@@ -680,7 +680,8 @@ public sealed class ConfigurationImportApplyService(
                 authorized,
                 verificationRequest,
                 cancellationToken,
-                inCurrentTransaction: true);
+                inCurrentTransaction: true,
+                retainedInstanceScope: preparation.InstanceSnapshotScope);
         if (admittedApply?.AnnouncementStore is { } verifiedAnnouncements)
         {
             var ownership = HumanConfigurationImportAnnouncementOwnership.Require(verifiedAnnouncements, importAdmission,

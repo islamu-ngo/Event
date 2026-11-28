@@ -11,6 +11,7 @@ public sealed class ConfigurationManifestGeneratedClientTests
             nameof(IInstance_ConfigurationClient.ExportConfigurationManifestAsync),
             [
                 typeof(ConfigurationManifestExportView?),
+                typeof(ConfigurationManifestExportScope?),
                 typeof(string),
                 typeof(string),
                 typeof(CancellationToken)
@@ -25,6 +26,10 @@ public sealed class ConfigurationManifestGeneratedClientTests
             .IsEqualTo(typeof(ConfigurationManifestExportView?));
         await Assert.That(parameters[0].IsOptional).IsTrue();
         await Assert.That(parameters[0].DefaultValue).IsNull();
+        await Assert.That(parameters[1].ParameterType)
+            .IsEqualTo(typeof(ConfigurationManifestExportScope?));
+        await Assert.That(parameters[1].IsOptional).IsTrue();
+        await Assert.That(parameters[1].DefaultValue).IsNull();
         await Assert.That(parameters[^1].ParameterType)
             .IsEqualTo(typeof(CancellationToken));
         await Assert.That(parameters[^1].IsOptional).IsTrue();

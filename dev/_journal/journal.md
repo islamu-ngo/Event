@@ -3927,3 +3927,58 @@ as potentially synchronous; an awaited initializer does not prevent reentrancy.
 
 **Promotion Consideration**:
 - [x] Stays in journal; the feature's refresh lifecycle is documented in CONTEXTUAL_LEARNING.md.
+
+[2026-11-29 Europe/Brussels] — Optional storage proofs must cover the zero-rights state
+
+**Context**: While integrating contextual onboarding and current develop for
+EVENT-6891, the PostgreSQL branding export guard encountered the existing
+guidance installation on their shared tenant-document table.
+
+**Symptom / Observation**: The original guard rejected the approved guidance
+column grants with `42501 tenant_branding_read_contract_drift`. An initial
+conditional exception passed seven tamper cases but failed the eighth:
+`Expected to throw PostgresException` after every Runtime document-column grant
+was removed while the restrictive guidance policy remained.
+
+**Root Cause**: Calling the complete-or-absent guidance proof only inside an
+any-column-privilege exception skips that proof when privileges fall to zero.
+No column access is not the same state as no guidance installation. Conversely,
+rejecting every Runtime column privilege conflicts with another legitimate
+capability on the same physical relation.
+
+**Resolution**: `PostgresTenantBrandingReadContract.Catalogue` independently
+ANDs the existing guidance owner's absent-or-complete proof and recognizes only
+its exact direct Runtime column rights. It retains the branding view owner,
+forced tenant RLS, PUBLIC/inherited privilege rejection, and original context,
+connection and transaction fences. The focused native class passed 10/10,
+covering real tenant/key reads, wholly absent guidance and eight tamper states.
+Its disposable fixture exercises a remapped physical schema and mirrors the
+production migrator's canonical-model migration followed by target-schema
+execution with unchanged credentials.
+
+The following commands passed in the constrained execution profile:
+
+```bash
+dotnet build tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj --configuration Release -m:1 -nr:false --verbosity quiet --nologo
+dotnet test --project tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj --configuration Release --no-build --verbosity quiet -- --treenode-filter '/*/*/*TenantBrandingGuidancePostgresTests/*' --minimum-expected-tests 10 --maximum-parallel-tests 1
+```
+
+Other providers and the larger export authority class were not executed under
+this task's one-class PostgreSQL verification exception. This is not full
+programme or hosted acceptance.
+
+**Why This Matters for Future Work**: Compose the source-owned proof for a
+co-located capability rather than copying its grant list or blanket-rejecting
+it. Evaluate an optional capability's whole state independently of a privilege
+whose absence could bypass the check. Keep both valid absence and partial
+removal in the native regression set.
+
+**References**:
+- `src/Explore.Persistence/Security/ProviderPrimitives/PostgresTenantBrandingReadContract.cs:192`
+- `src/Explore.Persistence/Schema/ProviderPrimitives/PostgresLearningPermissions.cs`
+- `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/TenantBrandingGuidancePostgresTests.cs`
+- `docs/internal/CONTEXTUAL_LEARNING.md`
+- PR85 / EVENT-6891
+
+**Promotion Consideration**:
+- [x] Stays in journal; the composed storage contract is documented in CONTEXTUAL_LEARNING.md.

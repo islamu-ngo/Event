@@ -223,6 +223,10 @@ source. Manual-only learning removes automatic invitations, not permitted
 manual access. Someone eligible for an invitation may explicitly Start even if
 the manual audience is narrower; Replay requires manual eligibility. Neither
 path bypasses current membership or workspace authority.
+On PostgreSQL, guidance and branding use the same document storage without
+sharing access: direct guidance reads remain limited to the selected tenant's
+guidance document, while authorized branding exports use their separate read
+path. Enabling guidance does not grant access to other document types or tenants.
 Targeted backend checks cover these policy gates. Rendered learning surfaces
 and complete deployment assurance remain separate programme gates.
 

@@ -391,6 +391,16 @@ the C05 mismatch was diagnosed before repairing this exact intersection.
 The new actual-role tamper/isolation gate passed; full provider and hosted
 acceptance are separate.
 
+The branding export read contract composes the same guidance storage owner.
+Its catalogue requires the guidance installation to be wholly absent or
+complete, independently of whether Runtime still has any document-column
+rights. Only the exact direct Runtime guidance grants receive the column-rights
+recognition; inherited or PUBLIC rights, grant options, extra columns and policy
+drift remain rejected. A leftover guidance policy after all its column grants
+are removed is a partial installation, not an absent one. Branding content still
+comes through the constrained branding-view owner under forced tenant RLS;
+direct Runtime document reads remain limited to that tenant's guidance key.
+
 The effective-policy resolver/store/representation extension passed targeted
 Application and HTTP checks. It distinguishes automatic invitation observations from
 action eligibility: non-replay Start and Progress/Complete accept current

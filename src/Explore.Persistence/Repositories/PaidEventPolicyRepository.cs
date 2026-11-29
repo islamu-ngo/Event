@@ -50,9 +50,14 @@ public sealed class PaidEventPolicyRepository(ExploreDbContext dbContext) : IPai
             .Where(policy => policy.TenantId == tenantId && policy.IsActive)
             .Select(policy => new
             {
-                policy.Id, policy.TenantId, policy.VersionNumber, policy.IsPaymentsEnabled,
-                policy.RequiresLocalVerification, policy.DefaultCurrencyCode,
-                policy.RequiresFirstPaidEventReview, policy.FarFutureReviewThresholdDays,
+                policy.Id,
+                policy.TenantId,
+                policy.VersionNumber,
+                policy.IsPaymentsEnabled,
+                policy.RequiresLocalVerification,
+                policy.DefaultCurrencyCode,
+                policy.RequiresFirstPaidEventReview,
+                policy.FarFutureReviewThresholdDays,
                 Kinds = EF.Property<IEnumerable<PaidEventPolicyAllowedOrganizerKind>>(
                         policy, "AllowedOrganizerKindRows")
                     .OrderBy(row => row.Ordinal).Select(row => row.ActorTypeId).ToArray(),
@@ -66,9 +71,13 @@ public sealed class PaidEventPolicyRepository(ExploreDbContext dbContext) : IPai
                         policy, "CurrencyRiskLimitRows")
                     .OrderBy(row => row.Ordinal).Select(row => new
                     {
-                        row.CurrencyCode, row.PerEventSalesCeilingMinor, row.PerEventSalesCountCeiling,
-                        row.RollingOrganizerSalesCeilingMinor, row.RollingOrganizerSalesCountCeiling,
-                        row.RollingOrganizerWindowDays, row.HighValueReviewThresholdMinor
+                        row.CurrencyCode,
+                        row.PerEventSalesCeilingMinor,
+                        row.PerEventSalesCountCeiling,
+                        row.RollingOrganizerSalesCeilingMinor,
+                        row.RollingOrganizerSalesCountCeiling,
+                        row.RollingOrganizerWindowDays,
+                        row.HighValueReviewThresholdMinor
                     }).ToArray()
             }).SingleOrDefaultAsync(cancellationToken);
         return source is null ? null : PaidEventPolicyVersion.RestoreActiveForPolicyEvaluation(

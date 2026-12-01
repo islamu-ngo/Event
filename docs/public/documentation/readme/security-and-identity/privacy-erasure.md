@@ -277,6 +277,21 @@ store identity or recovery generation. It does not provide independent
 protection against compromise of that Runtime credential; choose a separate
 authority topology when that separation is required.
 
+## PostgreSQL External Authority Upgrade
+
+For `ExternalDatabase`, run the selected dedicated authority migration step
+before starting the application. The
+`20261201093928_RestoreExternalAuthorityRecoveryCoordinates` migration adds the
+recovery coordinates required by the current authority installer, preserving
+existing erasure facts and sequence history. Upgrading the primary or co-located
+database does not upgrade this separate authority store.
+
+Back up the authority before upgrading. Do not add columns manually, reset the
+authority database or widen its runtime permissions to work around an installation
+failure. The generated downgrade removes store identity and recovery coordinates;
+use the [Backup, Restore & Upgrade](../configuration-and-operations/backup-restore-upgrade.md)
+procedure instead of downgrading an adopted authority store.
+
 ## The Golden Rule of Disaster Recovery
 
 > [!CAUTION]

@@ -563,6 +563,20 @@ discards recovery coordinates and store identity. It is not a data-preserving
 operational rollback after adoption. Preserve matched primary/authority backups
 and use the documented recovery procedure rather than downgrading the live store.
 
+The dedicated PostgreSQL `ExternalDatabase` catalog has its own generated
+`20261201093928_RestoreExternalAuthorityRecoveryCoordinates` correction. It adds
+the same three model-owned recovery coordinates and constraint to
+`privacy_erasure_authority.authority_counter`; the co-located migration cannot
+repair this separate schema or history. Apply the dedicated EF migrations before
+`ApplyExternalPrivacyErasureAuthorityContractAsync` installs authority objects.
+Otherwise the installer references a missing `revision` column.
+
+The correction preserves intent rows, sequence/floor values and identity-key
+metadata. The external runtime's function-only permissions and retained-evidence
+rollback guard remain unchanged. Its generated `Down` drops recovery coordinates;
+it is not an operational rollback after adoption. Preserve the authority store
+and follow the recovery procedure rather than resetting it or hand-patching DDL.
+
 ## 6. Retained Floor, Holds, and Recovery
 
 `PrivacyErasureAuthorityState` contains only `HighWaterSequence` and

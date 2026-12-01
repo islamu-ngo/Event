@@ -24,7 +24,11 @@ public sealed partial class ModerationCaseTargetProofOwner
                 var grant = await planning.ModerationCaseReadGrants.AsNoTracking().SingleOrDefaultAsync(row =>
                     row.Id == grantId && row.CallerUserId == callerId && row.TenantId == tenantId
                     && row.TrustDomainId == host.TrustDomainId, token);
-                if (grant is null) return null;
+                if (grant is not
+                    {
+                        CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                        IssuerUserId: { } issuer, IssuerRoleGrantId: { } issuerRole
+                    }) return null;
                 var source = await planning.ModerationCaseTargetSources.AsNoTracking().SingleOrDefaultAsync(row =>
                     row.Id == grant.SourceId && row.TenantId == tenantId && row.TrustDomainId == host.TrustDomainId, token);
                 if (source is null) return null;
@@ -38,7 +42,8 @@ public sealed partial class ModerationCaseTargetProofOwner
                         .Select(row => new EventActorPlan(row.Id, row.ActorId, row.OrganizerActorId)).SingleOrDefaultAsync(token);
                     if (ancestry is null) return null;
                 }
-                return new ReadIssuancePlan(ReadHostCoordinates.From(host), ReadGrantCoordinates.From(grant),
+                return new ReadIssuancePlan(ReadHostCoordinates.From(host),
+                    ReadGrantCoordinates.From(grant, grantCaller, issuer, issuerRole),
                     ReadSourceCoordinates.From(source), ancestry);
             }
             finally { planning.ModerationTrustDomainId = previousTrust; }
@@ -61,7 +66,12 @@ public sealed partial class ModerationCaseTargetProofOwner
         if (_readIssuancePlan is not { } plan) return false;
         var grant = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == plan.Grant.Id, token);
-        if (grant is null || ReadGrantCoordinates.From(grant) != plan.Grant) return false;
+        if (grant is not
+            {
+                CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                IssuerUserId: { } issuer, IssuerRoleGrantId: { } issuerRole
+            }
+            || ReadGrantCoordinates.From(grant, grantCaller, issuer, issuerRole) != plan.Grant) return false;
         var source = await context.ModerationCaseTargetSources.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == plan.Source.Id, token);
         return source is not null && ReadSourceCoordinates.From(source) == plan.Source;
@@ -81,9 +91,9 @@ public sealed partial class ModerationCaseTargetProofOwner
         long CaseRevision, Guid SourceId, Guid CallerUserId, Guid IssuerUserId, Guid IssuerRoleGrantId,
         bool IssuerPlatformGrant, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt, long Revision)
     {
-        public static ReadGrantCoordinates From(ModerationCaseReadGrant grant) =>
+        public static ReadGrantCoordinates From(ModerationCaseReadGrant grant, Guid caller, Guid issuer, Guid issuerRole) =>
             new(grant.Id, grant.TenantId, grant.TrustDomainId, grant.CaseId, grant.CaseRevision, grant.SourceId,
-                grant.CallerUserId, grant.IssuerUserId, grant.IssuerRoleGrantId, grant.IssuerPlatformGrant,
+                caller, issuer, issuerRole, grant.IssuerPlatformGrant,
                 grant.IssuedAt, grant.ExpiresAt, grant.RevokedAt, grant.Revision);
     }
 

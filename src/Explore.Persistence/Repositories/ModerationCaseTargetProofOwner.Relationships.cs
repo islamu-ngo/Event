@@ -75,15 +75,20 @@ public sealed partial class ModerationCaseTargetProofOwner
                     var grant = await context.ModerationCaseReadGrants.AsNoTracking().SingleOrDefaultAsync(row =>
                         row.Id == id && row.CaseId == caseId && row.SourceId == source.Id
                         && row.CallerUserId == environment.CallerId, token);
-                    if (grant is null || !grant.IsCurrentAt(now)) return null;
-                    if (_protectedReadPlan is { } protectedRead && ReadGrantCoordinates.From(grant) != protectedRead.Sources.Grant)
+                    if (grant is not
+                        {
+                            CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                            IssuerUserId: { } issuerId, IssuerRoleGrantId: { } issuerRole
+                        } || !grant.IsCurrentAt(now)) return null;
+                    if (_protectedReadPlan is { } protectedRead
+                        && ReadGrantCoordinates.From(grant, grantCaller, issuerId, issuerRole) != protectedRead.Sources.Grant)
                         return null;
                     if (!await FenceAsync<ModerationCase>(caseId, acquire, token)
                         || !await context.ModerationCases.AsNoTracking().AnyAsync(row =>
                             row.Id == caseId && row.Revision == grant.CaseRevision
                             && row.ScopeTenantId == environment.TenantId, token)) return null;
-                    var issuer = await AdministratorAsync(environment, grant.IssuerUserId,
-                        grant.IssuerRoleGrantId, grant.IssuerPlatformGrant, acquire, token);
+                    var issuer = await AdministratorAsync(environment, issuerId,
+                        issuerRole, grant.IssuerPlatformGrant, acquire, token);
                     return issuer is not null
                         ? new(ModerationCaseRelationshipGeneration.FromRevision(grant.Revision), grant.ExpiresAt,
                             $"read:{grant.Id:D}:{grant.Revision}:{grant.CaseId:D}:{grant.SourceId:D}:{issuer.Fingerprint}") : null;

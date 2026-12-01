@@ -1,6 +1,6 @@
+using System.Runtime.InteropServices;
 using Explore.Domain.Enums;
 using ISLAMU.Moderation.Domain;
-using System.Runtime.InteropServices;
 
 namespace Event.Domain.UnitTests.Entities;
 
@@ -139,7 +139,9 @@ public sealed class ModerationParticipantIncidentResponsibilitySourceTests
             case "foreign-read-case":
                 f.ReadGrant = ModerationCaseReadGrant.Grant(Guid.CreateVersion7(), f.Root.Scope.Id,
                     f.Root.Scope.TrustDomainId, Guid.CreateVersion7(), 1, f.Material.Id,
-                    f.ReadGrant.CallerUserId, f.ReadGrant.IssuerUserId, Guid.CreateVersion7(), false, Now, Now.AddMinutes(10));
+                    f.ReadGrant.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its assessor."),
+                    f.ReadGrant.IssuerUserId ?? throw new InvalidOperationException("The live fixture requires its read issuer."),
+                    Guid.CreateVersion7(), false, Now, Now.AddMinutes(10));
                 break;
             case "foreign-material": f.Material = f.NewMaterial(); break;
             case "foreign-narrative": f.Narrative = new Fixture().Narrative; break;

@@ -39,13 +39,18 @@ public sealed partial class ModerationCaseTargetProofOwner
                 var receipt = await planning.ModerationCaseTargetReceipts.AsNoTracking().SingleOrDefaultAsync(row =>
                     row.Id == request.ReceiptId && row.CallerUserId == userId && row.TenantId == tenantId
                     && row.HostBindingId == host.Id, cancellationToken);
-                if (receipt is null || receipt.RelationshipKind != ModerationCaseRelationshipKind.CaseReadGrant) return null;
+                if (receipt is not { CallerErased: false, CallerUserId: not null, RelationshipSourceId: { } relationshipId }
+                    || receipt.RelationshipKind != ModerationCaseRelationshipKind.CaseReadGrant) return null;
                 receipt.ValidatePersistedState();
                 var grant = await planning.ModerationCaseReadGrants.AsNoTracking().SingleOrDefaultAsync(row =>
-                    row.Id == receipt.RelationshipSourceId && row.CallerUserId == userId && row.TenantId == tenantId
+                    row.Id == relationshipId && row.CallerUserId == userId && row.TenantId == tenantId
                     && row.CaseId == request.CaseId && row.CaseRevision == request.ExpectedCaseRevision
                     && row.SourceId == receipt.SourceId, cancellationToken);
-                if (grant is null) return null;
+                if (grant is not
+                    {
+                        CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                        IssuerUserId: { } issuer, IssuerRoleGrantId: { } issuerRole
+                    }) return null;
                 var source = await planning.ModerationCaseTargetSources.AsNoTracking().SingleOrDefaultAsync(row =>
                     row.Id == grant.SourceId && row.TenantId == tenantId, cancellationToken);
                 if (source is null) return null;
@@ -63,10 +68,11 @@ public sealed partial class ModerationCaseTargetProofOwner
                     AuthorityScope.TrustDomain(host.TrustDomainId), host.SolutionId), host.InstanceId), tenantId);
                 var coordinates = new ModerationCaseReadSourcePlan(transaction.TransactionId, userId, receipt.Id,
                     host.Id, host.MaintenanceServicePrincipalId, scope, receipt.TargetKind,
-                    grant.IssuerUserId, grant.IssuerRoleGrantId, grant.IssuerPlatformGrant,
+                    issuer, issuerRole, grant.IssuerPlatformGrant,
                     parents?.EventId, parents?.ActorId, parents?.OrganizerActorId);
                 return new ProtectedReadPlan(coordinates, request.CaseId, request.ExpectedCaseRevision,
-                    tokenDigest, receipt, new(ReadHostCoordinates.From(host), ReadGrantCoordinates.From(grant),
+                    tokenDigest, receipt, new(ReadHostCoordinates.From(host),
+                        ReadGrantCoordinates.From(grant, grantCaller, issuer, issuerRole),
                         ReadSourceCoordinates.From(source), parents));
             }
             finally { planning.ModerationTrustDomainId = previousTrust; }
@@ -99,7 +105,12 @@ public sealed partial class ModerationCaseTargetProofOwner
         if (receipt is null || !SameReadReceipt(receipt, held.Receipt)) return false;
         var grant = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == held.Sources.Grant.Id, token);
-        if (grant is null || ReadGrantCoordinates.From(grant) != held.Sources.Grant) return false;
+        if (grant is not
+            {
+                CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                IssuerUserId: { } issuer, IssuerRoleGrantId: { } issuerRole
+            }
+            || ReadGrantCoordinates.From(grant, grantCaller, issuer, issuerRole) != held.Sources.Grant) return false;
         var source = await context.ModerationCaseTargetSources.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == held.Sources.Source.Id, token);
         return source is not null && ReadSourceCoordinates.From(source) == held.Sources.Source
@@ -107,10 +118,12 @@ public sealed partial class ModerationCaseTargetProofOwner
     }
 
     internal static bool SameReadReceipt(ModerationCaseTargetReceipt current, ModerationCaseTargetReceipt original) =>
-        current.Id == original.Id && current.TenantId == original.TenantId && current.CallerUserId == original.CallerUserId
+        current is { CallerErased: false, CallerUserId: { } currentCaller, RelationshipSourceId: { } currentRelationship }
+        && original is { CallerErased: false, CallerUserId: { } originalCaller, RelationshipSourceId: { } originalRelationship }
+        && current.Id == original.Id && current.TenantId == original.TenantId && currentCaller == originalCaller
         && current.HostBindingId == original.HostBindingId && current.QualificationEpochId == original.QualificationEpochId
         && current.QualificationRevision == original.QualificationRevision
-        && current.RelationshipSourceId == original.RelationshipSourceId && current.RelationshipKind == original.RelationshipKind
+        && currentRelationship == originalRelationship && current.RelationshipKind == original.RelationshipKind
         && current.RelationshipRevision == original.RelationshipRevision
         && current.RelationshipConcurrencyStamp == original.RelationshipConcurrencyStamp
         && current.RelationshipFactsDigest == original.RelationshipFactsDigest

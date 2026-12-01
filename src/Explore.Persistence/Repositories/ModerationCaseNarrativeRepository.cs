@@ -60,7 +60,8 @@ public sealed partial class ModerationCaseNarrativeRepository(
         // These coordinates select discovery only. Stage/Read independently authenticate the
         // token and actual relationship/material using the native target owner.
         var receipt = await context.ModerationCaseTargetReceipts.AsNoTracking().SingleOrDefaultAsync(row =>
-            row.Id == receiptId && row.CallerUserId == user && row.TenantId == tenant
+            row.Id == receiptId && !row.CallerErased && row.CallerUserId == user
+            && row.RelationshipSourceId != null && row.TenantId == tenant
             && row.HostBindingId == host.Id, cancellationToken);
         if (receipt is null) return false;
         receipt.ValidatePersistedState();
@@ -87,6 +88,11 @@ public sealed partial class ModerationCaseNarrativeRepository(
     {
         if (lease is not { } held || staged is not null || retainedAcceptance is not null || protection is null
             || !EnvironmentCurrent(held.Transaction) || stage.Receipt.Id != held.Receipt.Id
+            || held.Receipt is not
+            { CallerErased: false, CallerUserId: { } reporterId, RelationshipSourceId: { } relationshipId }
+            || reporterId != held.Authority.UserId
+            || stage.Receipt.CallerErased || stage.Receipt.CallerUserId != reporterId
+            || stage.Receipt.RelationshipSourceId != relationshipId
             || stage.Receipt.Evidence != held.Receipt.Evidence || stage.Case.Target != held.Receipt.Evidence.Target
             || stage.Case.Scope != held.Authority.Tenant || stage.Case.Subject is not null
             || material.Length < 1 || material.Length > held.Source.MaximumMaterialBytes)
@@ -131,7 +137,7 @@ public sealed partial class ModerationCaseNarrativeRepository(
             var cipher = Protector(id, stage.Case.Id, held.Receipt.TenantId, held.Source.TrustDomainId,
                 held.Receipt.SourceId, held.Receipt.SourceVersion, held.Receipt.MaterialFactId,
                 held.Source.Id, held.Adoption.Id, now, purgeAt, held.Receipt.HostBindingId,
-                held.Receipt.CallerUserId, held.Receipt.Id, held.Receipt.QualificationEpochId,
+                reporterId, held.Receipt.Id, held.Receipt.QualificationEpochId,
                 held.Receipt.QualificationRevision, held.Source.WriterGeneration, held.Adoption.WriterGeneration).Protect(owned);
             try
             {
@@ -175,6 +181,8 @@ public sealed partial class ModerationCaseNarrativeRepository(
     private async Task<bool> PolicyCurrentAsync(CancellationToken token)
     {
         if (lease is not { } held || !EnvironmentCurrent(held.Transaction) || caller.UserId != held.Authority.UserId
+            || held.Receipt.CallerErased || held.Receipt.CallerUserId != held.Authority.UserId
+            || held.Receipt.RelationshipSourceId is null
             || context.TenantFilterTenantId != held.Authority.Tenant.Id
             || context.ModerationTrustDomainId != held.Authority.Binding.TrustDomainId
             || await admin.ResolveUserIdAsync(token) != held.Authority.UserId

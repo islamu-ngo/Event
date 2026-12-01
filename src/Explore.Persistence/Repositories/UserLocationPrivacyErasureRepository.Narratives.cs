@@ -90,6 +90,7 @@ public sealed partial class UserLocationPrivacyErasureRepository
                 await EraseContentResponsesInTenantAsync(intent.SubjectId, tenant, cancellationToken);
                 await ErasePreFindingInTenantAsync(intent.SubjectId, tenant, cancellationToken);
                 await EraseAdjudicatedReadGrantsInTenantAsync(intent.SubjectId, tenant, cancellationToken);
+                await EraseCaseActorsInTenantAsync(intent.SubjectId, tenant, cancellationToken);
             }
             afterTenant = tenants[^1];
         }

@@ -943,8 +943,8 @@ internal sealed partial class ModerationQualificationAuthority(
             .SingleOrDefaultAsync(row => row.Id == attribution.ReadGrantId, token);
         if (grant is not null)
         {
-            humans.Add(grant.CallerUserId);
-            humans.Add(grant.IssuerUserId);
+            if (grant.CallerUserId is { } caller) humans.Add(caller);
+            if (grant.IssuerUserId is { } issuer) humans.Add(issuer);
         }
         var responseHumans = await DiscoverPreFindingHumansAsync(context, caseId, [], token);
         if (responseHumans is not null)

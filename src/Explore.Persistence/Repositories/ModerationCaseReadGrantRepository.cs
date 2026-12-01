@@ -65,16 +65,26 @@ public sealed class ModerationCaseReadGrantRepository(
                 await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
                 if (!CallerMatches()) return null;
                 var result = await stage(token);
-                if (result is null || context.ChangeTracker.Entries().Any(row => !owned(result, row.Entity))) return null;
+                if (result is not
+                    {
+                        CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                        IssuerUserId: { } grantIssuer, IssuerRoleGrantId: { } grantIssuerRole
+                    }
+                    || context.ChangeTracker.Entries().Any(row => !owned(result, row.Entity))) return null;
                 using var settlement = context.BindModerationReadGrantSettlement(result,
                     context.ChangeTracker.Entries<ModerationCaseReadGrantRevocationReceipt>().SingleOrDefault()?.Entity);
                 var expected = (result.Id, result.TenantId, result.TrustDomainId, result.CaseId, result.CaseRevision,
-                    result.SourceId, result.CallerUserId, result.IssuerUserId, result.IssuerRoleGrantId,
+                    result.SourceId, grantCaller, grantIssuer, grantIssuerRole,
                     result.IssuerPlatformGrant, result.IssuedAt, result.ExpiresAt, result.RevokedAt, result.Revision);
                 await context.SaveChangesAsync(token);
                 if (!await owner.RecheckIssuanceAsync(token) || !CallerMatches()
+                    || result is not
+                    {
+                        CallerErased: false, IssuerErased: false, CallerUserId: { } currentCaller,
+                        IssuerUserId: { } currentIssuer, IssuerRoleGrantId: { } currentIssuerRole
+                    }
                     || expected != (result.Id, result.TenantId, result.TrustDomainId, result.CaseId, result.CaseRevision,
-                        result.SourceId, result.CallerUserId, result.IssuerUserId, result.IssuerRoleGrantId,
+                        result.SourceId, currentCaller, currentIssuer, currentIssuerRole,
                         result.IssuerPlatformGrant, result.IssuedAt, result.ExpiresAt, result.RevokedAt, result.Revision)
                     || context.ChangeTracker.HasChanges()
                     || System.Transactions.Transaction.Current is not null)

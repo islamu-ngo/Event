@@ -36,7 +36,7 @@ internal sealed class ModerationOperationalBudgetStore(
             return false;
         var receipt = await context.ModerationCaseTargetReceipts.AsNoTracking().SingleOrDefaultAsync(row =>
             row.Id == receiptId && row.CallerUserId == humanId && row.TenantId == tenantId, token);
-        if (receipt is null) return false;
+        if (receipt is null || receipt.CallerErased) return false;
         var host = await context.ModerationHostBindings.AsNoTracking().SingleOrDefaultAsync(token);
         if (host is null || receipt.HostBindingId != host.Id) return false;
         var instance = AuthorityScope.Instance(
@@ -67,7 +67,8 @@ internal sealed class ModerationOperationalBudgetStore(
     internal async Task<bool> AssessAsync(ModerationCaseIntakeStage stage, CancellationToken token)
     {
         if (lease is not { } held || occurrenceId is not null || !EnvironmentCurrent(held)
-            || stage.Receipt.Id != held.Receipt.Id || stage.Receipt.Evidence != held.Receipt.Evidence
+            || stage.Receipt.CallerErased || stage.Receipt.Id != held.Receipt.Id
+            || stage.Receipt.Evidence != held.Receipt.Evidence
             || stage.Receipt.CallerUserId != held.Authority.UserId || stage.Case.Scope != held.Authority.Tenant
             || stage.Case.Target != held.Receipt.Evidence.Target)
             return false;
@@ -112,7 +113,8 @@ internal sealed class ModerationOperationalBudgetStore(
             return false;
         var persisted = await context.ModerationCaseIntakeAcknowledgements.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == captured.Id, token);
-        if (persisted is null || persisted.ReceiptId != captured.ReceiptId || persisted.OperationId != captured.OperationId
+        if (persisted is null || persisted.CallerDisposition != ModerationCaseIntakeDisposition.Live
+            || persisted.ReceiptId != captured.ReceiptId || persisted.OperationId != captured.OperationId
             || persisted.CallerUserId != captured.CallerUserId || persisted.CaseId != captured.CaseId
             || persisted.RequestDigest != captured.RequestDigest || persisted.AcceptedAt != captured.AcceptedAt
             || persisted.BudgetSourceId != held.Source.Id || persisted.BudgetAdoptionId != held.Adoption.Id
@@ -164,6 +166,8 @@ internal sealed class ModerationOperationalBudgetStore(
             var acknowledgement = row.Acknowledgement;
             acknowledgement.ValidatePersistedState();
             receipt.ValidatePersistedState();
+            if (acknowledgement.CallerDisposition != ModerationCaseIntakeDisposition.Live || receipt.CallerErased)
+                return null;
             if (receipt.SourceOriginTrustDomainId != held.Authority.Instance.TrustDomainId
                 || receipt.SourceOriginSolutionId != held.Authority.Binding.SolutionId
                 || receipt.SourceOriginInstanceId != held.Authority.Binding.InstanceId)

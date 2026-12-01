@@ -184,4 +184,93 @@ public sealed class ModerationCaseNativeSourceTests
         await Assert.That(grant.IsCurrentAt(now)).IsFalse();
         await Assert.That(() => grant.Revoke(1, now)).Throws<InvalidOperationException>();
     }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ErasingEitherReadGrantPrincipalPreservesTheOtherButBlocksUseAndRevocation(bool eraseCaller)
+    {
+        var issuedAt = new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
+        var expiresAt = issuedAt.AddMinutes(1);
+        var caseId = Guid.CreateVersion7();
+        var sourceId = Guid.CreateVersion7();
+        var caller = Guid.CreateVersion7();
+        var issuer = Guid.CreateVersion7();
+        var roleGrant = Guid.CreateVersion7();
+        var grant = ModerationCaseReadGrant.Grant(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            Guid.CreateVersion7(), caseId, 3, sourceId, caller, issuer, roleGrant, true, issuedAt, expiresAt);
+
+        if (eraseCaller)
+            grant.EraseCaller();
+        else
+            grant.EraseIssuer();
+
+        await Assert.That(grant.CallerUserId).IsEqualTo(eraseCaller ? (Guid?)null : caller);
+        await Assert.That(grant.CallerErased).IsEqualTo(eraseCaller);
+        await Assert.That(grant.IssuerUserId).IsEqualTo(eraseCaller ? issuer : (Guid?)null);
+        await Assert.That(grant.IssuerRoleGrantId).IsEqualTo(eraseCaller ? roleGrant : (Guid?)null);
+        await Assert.That(grant.IssuerErased).IsEqualTo(!eraseCaller);
+        await Assert.That(grant.IssuerPlatformGrant).IsEqualTo(eraseCaller);
+        await Assert.That(grant.IsCurrentAt(issuedAt)).IsFalse();
+        await Assert.That(() => grant.Revoke(1, issuedAt)).Throws<InvalidOperationException>();
+        await Assert.That(grant.Revision).IsEqualTo(1);
+        await Assert.That(grant.RevokedAt).IsNull();
+        await Assert.That(grant.CaseId).IsEqualTo(caseId);
+        await Assert.That(grant.CaseRevision).IsEqualTo(3);
+        await Assert.That(grant.SourceId).IsEqualTo(sourceId);
+        await Assert.That(grant.IssuedAt).IsEqualTo(issuedAt);
+        await Assert.That(grant.ExpiresAt).IsEqualTo(expiresAt);
+    }
+
+    [Test]
+    public async Task RevocationReceiptUnlinksAdministratorWithoutRewritingCompletedOperation()
+    {
+        var issuedAt = new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
+        var revokedAt = issuedAt.AddSeconds(15);
+        var operationId = Guid.CreateVersion7();
+        var grant = ModerationCaseReadGrant.Grant(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            Guid.CreateVersion7(), Guid.CreateVersion7(), 1, Guid.CreateVersion7(), Guid.CreateVersion7(),
+            Guid.CreateVersion7(), Guid.CreateVersion7(), false, issuedAt, issuedAt.AddMinutes(1));
+        grant.Revoke(1, revokedAt);
+        var receipt = ModerationCaseReadGrantRevocationReceipt.Record(
+            operationId, grant, 1, Guid.CreateVersion7(), Guid.CreateVersion7(), true);
+
+        receipt.EraseAdministrator();
+
+        await Assert.That(receipt.AdministratorErased).IsTrue();
+        await Assert.That(receipt.AdministratorUserId).IsNull();
+        await Assert.That(receipt.AdministratorRoleGrantId).IsNull();
+        await Assert.That(receipt.AdministratorPlatformGrant).IsFalse();
+        await Assert.That(receipt.Id).IsEqualTo(operationId);
+        await Assert.That(receipt.GrantId).IsEqualTo(grant.Id);
+        await Assert.That(receipt.ExpectedRevision).IsEqualTo(1);
+        await Assert.That(receipt.RevokedAt).IsEqualTo(revokedAt);
+    }
+
+    [Test]
+    public async Task ErasedPolicyAuthorshipLeavesDisabledTermsAndRevisionUntilAnotherAuthorChangesThem()
+    {
+        var submission = TimeSpan.FromMinutes(2);
+        var read = TimeSpan.FromSeconds(30);
+        var policy = ModerationCaseTargetPolicy.Adopt(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            Guid.CreateVersion7(), ModerationCaseTargetKind.Form, submission, read, Guid.CreateVersion7());
+        policy.Change(1, submission, read, false, Guid.CreateVersion7());
+
+        policy.EraseChangedBy();
+
+        await Assert.That(policy.ChangedByUserId).IsNull();
+        await Assert.That(policy.ChangedByErased).IsTrue();
+        await Assert.That(policy.SubmissionLifetime).IsEqualTo(submission);
+        await Assert.That(policy.ReadLifetime).IsEqualTo(read);
+        await Assert.That(policy.Enabled).IsFalse();
+        await Assert.That(policy.Revision).IsEqualTo(2);
+        await Assert.That(() => policy.Change(2, submission, read, true, Guid.Empty)).Throws<ArgumentException>();
+        await Assert.That(policy.ChangedByErased).IsTrue();
+        var newAuthor = Guid.CreateVersion7();
+        policy.Change(2, submission, read, true, newAuthor);
+        await Assert.That(policy.ChangedByUserId).IsEqualTo(newAuthor);
+        await Assert.That(policy.ChangedByErased).IsFalse();
+        await Assert.That(policy.Enabled).IsTrue();
+        await Assert.That(policy.Revision).IsEqualTo(3);
+    }
 }

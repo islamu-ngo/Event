@@ -1,8 +1,8 @@
 using Explore.Application.Caching;
 using Explore.Application.Configuration;
+using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Moderation;
 using Explore.Application.Contracts.Persistence;
-using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.PrivacyErasure;
 using Explore.Application.Contracts.Services;
 using Explore.Domain;
@@ -77,6 +77,14 @@ public sealed class PrivacyErasureApplier(
         await learning.RequireAbsentAsync(intent, cancellationToken);
         PrivacyErasureReplayCheckpoint? current =
             await checkpointRepository.GetLatestAsync(cancellationToken);
+        if (current?.AuthoritySequence == intent.AuthoritySequence && !current.Matches(intent))
+        {
+            throw new InvalidOperationException(
+                "The application erasure checkpoint does not match the retained authority.");
+        }
+        // Coverage cannot preserve restored moderation actor copies for this
+        // visited intent. Disposal still owns the exact saga and native transaction.
+        await privacyErasureRepository.EraseModerationCaseNarrativesAsync(intent, cancellationToken);
         if (current?.Matches(intent) == true
             && await stateRepository.HasCoverageAsync(
                 intent.IntentId,
@@ -84,12 +92,6 @@ public sealed class PrivacyErasureApplier(
                 cancellationToken))
         {
             return AppliedErasure.None;
-        }
-
-        if (current?.AuthoritySequence == intent.AuthoritySequence && !current.Matches(intent))
-        {
-            throw new InvalidOperationException(
-                "The application erasure checkpoint does not match the retained authority.");
         }
 
         PrivacyErasureReplayCheckpoint? checkpoint = current switch
@@ -106,7 +108,6 @@ public sealed class PrivacyErasureApplier(
                     prepared.CheckpointId),
             _ => null
         };
-        await privacyErasureRepository.EraseModerationCaseNarrativesAsync(intent, cancellationToken);
         if (native is not null)
         {
             int count = await ProtectProviderWorkAsync(intent, prepared, nativeCandidates!, cancellationToken);

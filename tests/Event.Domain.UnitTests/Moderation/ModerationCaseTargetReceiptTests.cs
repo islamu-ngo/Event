@@ -6,6 +6,41 @@ namespace Event.Domain.UnitTests.Moderation;
 public class ModerationCaseTargetReceiptTests
 {
     [Test]
+    [Arguments(ModerationCaseRelationshipKind.EventRole, true)]
+    [Arguments(ModerationCaseRelationshipKind.RegistrationParticipant, false)]
+    [Arguments(ModerationCaseRelationshipKind.InstanceAdministrator, true)]
+    public async Task ErasedReceiptRetainsEvidenceAndConsumptionWithoutLiveQualification(
+        ModerationCaseRelationshipKind relationshipKind, bool consumed)
+    {
+        var fixture = new ReceiptFixture(
+            relationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator
+                ? ModerationCaseTargetKind.Actor : ModerationCaseTargetKind.EventVersion, relationshipKind);
+        if (consumed)
+            fixture.Consume();
+        var receipt = fixture.Receipt;
+
+        receipt.EraseCaller();
+        receipt.ValidatePersistedState();
+
+        await Assert.That(receipt.CallerErased).IsTrue();
+        await Assert.That(receipt.CallerUserId).IsNull();
+        await Assert.That(receipt.RelationshipSourceId).IsNull();
+        await Assert.That(receipt.RelationshipRevision).IsNull();
+        await Assert.That(receipt.RelationshipConcurrencyStamp).IsNull();
+        await Assert.That(receipt.RelationshipFactsDigest).IsNull();
+        await Assert.That(receipt.Evidence).IsEqualTo(fixture.Evidence);
+        await Assert.That(receipt.TokenDigest).IsEqualTo(Convert.ToHexStringLower(fixture.Digest));
+        await Assert.That(receipt.IssuedAt).IsEqualTo(fixture.Now);
+        await Assert.That(receipt.ExpiresAt).IsEqualTo(fixture.Now.AddMinutes(5));
+        await Assert.That(receipt.ConsumedCaseId).IsEqualTo(consumed ? fixture.CaseId : (Guid?)null);
+        await Assert.That(receipt.ConsumedOperationId).IsEqualTo(consumed ? fixture.OperationId : (Guid?)null);
+        await Assert.That(receipt.ConsumedAt).IsEqualTo(consumed ? fixture.Now : (DateTimeOffset?)null);
+        await Assert.That(receipt.Revision).IsEqualTo(consumed ? 2L : 1L);
+        await Assert.That(() => { _ = receipt.RelationshipGeneration; }).Throws<InvalidOperationException>();
+        await Assert.That(() => fixture.Consume(revision: consumed ? 2 : 1)).Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task NativeReceiptCannotUseAnUnboundedExpirySentinel()
     {
         var fixture = new ReceiptFixture();
@@ -171,21 +206,31 @@ public class ModerationCaseTargetReceiptTests
         public DateTimeOffset Now { get; } = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
         public ModerationEvidenceReference Evidence { get; }
         public ModerationCaseTargetReceipt Receipt { get; }
+        private ModerationCaseRelationshipGeneration Generation { get; }
 
-        public ReceiptFixture(ModerationCaseTargetKind kind = ModerationCaseTargetKind.EventVersion)
+        public ReceiptFixture(ModerationCaseTargetKind kind = ModerationCaseTargetKind.EventVersion,
+            ModerationCaseRelationshipKind relationshipKind = ModerationCaseRelationshipKind.EventRole)
         {
+            var targetOrigin = relationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator
+                ? Tenant.Parent! : Tenant;
             Evidence = ModerationEvidenceReference.Create(
-                ModerationCaseTarget.Create(kind, Guid.CreateVersion7(), Tenant, Guid.CreateVersion7()),
+                ModerationCaseTarget.Create(kind, Guid.CreateVersion7(), targetOrigin, Guid.CreateVersion7()),
                 Tenant, Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+            Generation = relationshipKind switch
+            {
+                ModerationCaseRelationshipKind.InstanceAdministrator => ModerationCaseRelationshipGeneration.FromIdentity(RelationshipId),
+                ModerationCaseRelationshipKind.RegistrationParticipant => ModerationCaseRelationshipGeneration.FromStamp(Guid.CreateVersion7()),
+                _ => ModerationCaseRelationshipGeneration.FromRevision(1)
+            };
             Receipt = ModerationCaseTargetReceipt.Issue(Guid.CreateVersion7(), Tenant, CallerId,
-                HostId, EpochId, 1, RelationshipId, ModerationCaseRelationshipKind.EventRole,
-                ModerationCaseRelationshipGeneration.FromRevision(1), Guid.CreateVersion7(), 1,
-                Evidence, Digest, Now, Now.AddMinutes(5));
+                HostId, EpochId, 1, RelationshipId, relationshipKind, Generation, Guid.CreateVersion7(), 1,
+                Evidence, Digest, Now, Now.AddMinutes(5),
+                relationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator ? new string('a', 64) : null);
         }
 
         public void Consume(DateTimeOffset? now = null, Guid? caseId = null, Guid? operationId = null, long revision = 1) =>
             Receipt.Consume(Tenant.Id, CallerId, HostId, EpochId, 1, RelationshipId,
-                ModerationCaseRelationshipGeneration.FromRevision(1), Evidence,
+                Generation, Evidence,
                 Digest, caseId ?? CaseId, operationId ?? OperationId, revision, now ?? Now);
     }
 }

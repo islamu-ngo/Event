@@ -13,9 +13,14 @@ using Explore.Persistence;
 using Explore.Persistence.Privacy.ErasureAuthority;
 using Explore.Persistence.Privacy.ErasureAuthority.Repositories;
 using Explore.Persistence.Repositories;
+using Explore.Persistence.Security;
+using Explore.Persistence.Services;
+using ISLAMU.Moderation.Domain;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using SourceDatabase = Event.Persistence.IntegrationTests.Moderation.ModerationQualificationWriterTests.SourceDatabase;
 
@@ -25,6 +30,7 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
 {
     [Test]
     [Arguments(1, false)]
+    [Arguments(2, false)]
     [Arguments(101, true)]
     public async Task OrdinaryErasureSettlesEveryOriginalReporterTenantWithoutAdoption(
         int firstTenantRows, bool withdrawCustody)
@@ -43,7 +49,7 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
                     {
                         OperationId = Guid.CreateVersion7(),
                         Target = custody.Scope,
-                        ExpectedQualificationRevision = 3,
+                        ExpectedQualificationRevision = 5,
                         AdoptionId = adoption.Id,
                         ExpectedAdoptionRevision = 1
                     })).IsSuccess).IsTrue();
@@ -56,21 +62,28 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
         await using var authority = await NarrativeErasureAuthority.CreateAsync(clock);
         var commands = new NarrativeErasureCommands();
         Guid intentId = Guid.CreateVersion7();
-        await using (var context = first.Context(commands))
+        await using (var context = first.Context(global: true, commands))
+        await using (var humanGate = new HumanSecuritySourceGate(context))
+        await using (var human = await humanGate.AcquireAsync())
+        await using (var discoveryGate = new EventDiscoveryEnrollmentGate(context))
+        await using (var discovery = await discoveryGate.AcquireAsync())
         await using (var runtime = GlobalLocationPrivacyErasureTests.CreateRuntime(
             context, authority.Repository(context), clock))
         {
-            if (withdrawCustody) context.TenantContext = null;
             var result = await runtime.Service.EraseUserAsync(database.AdministratorId, intentId, default);
             await Assert.That(result.Status).IsEqualTo("completed");
         }
+        await AssertNarrativeErasureAsync(database, firstTenantRows + 3, intentId);
         await Assert.That(commands.PayloadSelected).IsFalse();
         await Assert.That(commands.MaximumDeletedRows).IsLessThanOrEqualTo(100);
         await Assert.That(commands.DeletedRows).IsEqualTo(firstTenantRows + 1);
-        await AssertNarrativeErasureAsync(database, firstTenantRows + 3, intentId);
 
         // Fresh runtime replay and the original native intake request cannot restore bytes.
-        await using (var context = second.Context())
+        await using (var context = second.Context(global: true))
+        await using (var humanGate = new HumanSecuritySourceGate(context))
+        await using (var human = await humanGate.AcquireAsync())
+        await using (var discoveryGate = new EventDiscoveryEnrollmentGate(context))
+        await using (var discovery = await discoveryGate.AcquireAsync())
         await using (var runtime = GlobalLocationPrivacyErasureTests.CreateRuntime(
             context, authority.Repository(context), clock))
             await runtime.Service.ReplayPendingAsync(default);
@@ -91,7 +104,11 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
         await using var authority = await NarrativeErasureAuthority.CreateAsync(clock);
         var commands = new NarrativeErasureCommands(failAfterFirstDelete: true);
         Guid intentId = Guid.CreateVersion7();
-        await using (var context = first.Context(commands))
+        await using (var context = first.Context(global: true, commands))
+        await using (var humanGate = new HumanSecuritySourceGate(context))
+        await using (var human = await humanGate.AcquireAsync())
+        await using (var discoveryGate = new EventDiscoveryEnrollmentGate(context))
+        await using (var discovery = await discoveryGate.AcquireAsync())
         await using (var runtime = GlobalLocationPrivacyErasureTests.CreateRuntime(
             context, authority.Repository(context), clock))
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -109,7 +126,11 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
             await Assert.That(await context.PrivacyErasureReplayCheckpoints.AnyAsync()).IsFalse();
             await Assert.That(await context.Users.AnyAsync(row => row.Id == database.AdministratorId && !row.IsDeleted)).IsTrue();
         }
-        await using (var context = first.Context())
+        await using (var context = first.Context(global: true))
+        await using (var humanGate = new HumanSecuritySourceGate(context))
+        await using (var human = await humanGate.AcquireAsync())
+        await using (var discoveryGate = new EventDiscoveryEnrollmentGate(context))
+        await using (var discovery = await discoveryGate.AcquireAsync())
         await using (var runtime = GlobalLocationPrivacyErasureTests.CreateRuntime(
             context, authority.Repository(context), clock))
             await runtime.Service.ReplayPendingAsync(default);
@@ -120,12 +141,49 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
     }
 
     [Test]
+    public async Task ErasedAdministratorReceiptCannotAcquireAnEventTarget()
+    {
+        await using var database = await SourceDatabase.CreateAsync();
+        var custody = new Custody(database);
+        await custody.PrepareAsync();
+        var issued = await custody.IssueAsync("Confidential erased relationship witness.");
+        await using var context = database.Context();
+        context.ModerationTrustDomainId = database.Instance.TrustDomainId;
+        var receipt = await context.ModerationCaseTargetReceipts.SingleAsync(row => row.Id == issued.Receipt.Id);
+        receipt.EraseCaller();
+        await context.SaveChangesAsync();
+        var retained = await context.ModerationCaseTargetReceipts.AsNoTracking()
+            .SingleAsync(row => row.Id == receipt.Id);
+        retained.ValidatePersistedState();
+        await Assert.That(retained.CallerErased).IsTrue();
+        await Assert.That(retained.CallerUserId).IsNull();
+        await Assert.That(retained.RelationshipSourceId).IsNull();
+        await Assert.That(retained.TargetKind).IsEqualTo(ModerationCaseTargetKind.Service);
+        await Assert.That(retained.RelationshipKind).IsEqualTo(ModerationCaseRelationshipKind.InstanceAdministrator);
+
+        await Assert.That(async () => await context.ModerationCaseTargetReceipts
+            .Where(row => row.Id == receipt.Id).ExecuteUpdateAsync(update => update
+                .SetProperty(row => row.TargetKind, ModerationCaseTargetKind.EventVersion)
+                .SetProperty(row => row.TargetOriginKind, ModerationScopeKind.Tenant)
+                .SetProperty(row => row.TargetOriginTenantId, (Guid?)custody.Scope.Id)))
+            .Throws<SqliteException>();
+        var unchanged = await context.ModerationCaseTargetReceipts.AsNoTracking()
+            .SingleAsync(row => row.Id == receipt.Id);
+        unchanged.ValidatePersistedState();
+        await Assert.That(unchanged.TargetKind).IsEqualTo(ModerationCaseTargetKind.Service);
+    }
+
+    [Test]
     public async Task OrdinaryErasureWithoutAnyNarrativeOrRecognitionPolicyCompletes()
     {
         await using var database = await SourceDatabase.CreateAsync();
         var clock = new NarrativeClock(database);
         await using var authority = await NarrativeErasureAuthority.CreateAsync(clock);
-        await using var context = database.Context();
+        await using var context = new Custody(database).Context(global: true);
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var human = await humanGate.AcquireAsync();
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var discovery = await discoveryGate.AcquireAsync();
         await using var runtime = GlobalLocationPrivacyErasureTests.CreateRuntime(
             context, authority.Repository(context), clock);
         var result = await runtime.Service.EraseUserAsync(database.AdministratorId, Guid.CreateVersion7(), default);
@@ -139,16 +197,25 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
     [Arguments("no-transaction")]
     [Arguments("no-saga")]
     [Arguments("foreign-intent")]
+    [Arguments("valid")]
     public async Task NarrativeDispositionRequiresTheExactNativeSagaInsideSettlement(string defect)
     {
         await using var database = await SourceDatabase.CreateAsync();
         var custody = new Custody(database);
         await custody.PrepareAsync();
         var issued = await custody.IssueAsync("Confidential authority witness.");
-        await using var context = custody.Context();
-        await Assert.That((await custody.Committer(context)
-            .SubmitAsync(custody.Request(issued, "Confidential authority witness."), default)).Outcome)
-            .IsEqualTo(ModerationCaseIntakeCommitOutcome.Accepted);
+        await using (var submission = custody.Context())
+            await Assert.That((await custody.Committer(submission)
+                .SubmitAsync(custody.Request(issued, "Confidential authority witness."), default)).Outcome)
+                .IsEqualTo(ModerationCaseIntakeCommitOutcome.Accepted);
+        using var selected = database.Context();
+        var options = (DbContextOptions<ExploreDbContext>)selected.GetService<IDbContextOptions>();
+        await using var context = new ExploreDbContext(options) { TenantContext = null };
+        context.BindTenantLease();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var human = await humanGate.AcquireAsync();
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var discovery = await discoveryGate.AcquireAsync();
         var now = database.EvaluationTime.UtcDateTime;
         var fact = PrivacyErasureIntent.Record(Guid.CreateVersion7(), 1, PrivacyErasureSubjectKind.User,
             database.AdministratorId, PrivacyErasureReasonCode.SubjectErasureRequest, 1, now, now);
@@ -165,9 +232,18 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
         context.ChangeTracker.Clear();
         await using var transaction = defect == "no-transaction" ? null
             : await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            new UserLocationPrivacyErasureRepository(context).EraseModerationCaseNarrativesAsync(fact, default));
-        await Assert.That(await context.ModerationCaseNarratives.IgnoreQueryFilters().CountAsync()).IsEqualTo(1);
+        var repository = new UserLocationPrivacyErasureRepository(context);
+        if (defect == "valid")
+        {
+            await repository.EraseModerationCaseNarrativesAsync(fact, default);
+            await Assert.That(await context.ModerationCaseNarratives.IgnoreQueryFilters().CountAsync()).IsEqualTo(0);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repository.EraseModerationCaseNarrativesAsync(fact, default));
+            await Assert.That(await context.ModerationCaseNarratives.IgnoreQueryFilters().CountAsync()).IsEqualTo(1);
+        }
     }
 
     private static async Task<(Custody First, Custody Second, ModerationCaseAccessRequest Original)>
@@ -177,7 +253,7 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
         await first.PrepareAsync();
         Guid tenantId = Guid.CreateVersion7();
         var second = new Custody(database, tenantId);
-        await using (var context = second.Context())
+        await using (var context = second.Context(global: true))
         {
             second.Identity(context);
             int status = await context.TenantStatuses.Where(row => row.IsActiveState).Select(row => row.Id).FirstAsync();
@@ -193,8 +269,11 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
                     TenantStatus = null!
                 });
             await context.SaveChangesAsync();
+        }
+        await using (var context = second.Context())
+        {
+            second.Identity(context);
             var host = await context.ModerationHostBindings.AsNoTracking().SingleAsync();
-            context.ChangeTracker.Clear();
             var established = await new EstablishModerationAuthoritySourcesCommandHandler(
                 new ModerationAuthoritySourceRepository(context, second.Admin(context), second.Machine))
                 .ExecuteAsync(new EstablishModerationAuthoritySourcesCommand
@@ -239,6 +318,33 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
         await Assert.That(survivors.Select(row => row.TenantId).Distinct().Count()).IsEqualTo(2);
         await Assert.That(await context.ModerationCaseIntakeAcknowledgements.IgnoreQueryFilters().CountAsync())
             .IsEqualTo(acknowledgements);
+        await Assert.That(await context.ModerationCaseIntakeAcknowledgements.IgnoreQueryFilters()
+            .AnyAsync(row => row.CallerUserId == database.AdministratorId)).IsFalse();
+        await Assert.That(await context.ModerationCaseIntakeAcknowledgements.IgnoreQueryFilters()
+            .CountAsync(row => row.CallerUserId == database.ReviewerId)).IsEqualTo(2);
+        var erasedAcceptances = await context.ModerationCaseIntakeAcknowledgements.IgnoreQueryFilters()
+            .Where(row => row.CallerDisposition != ModerationCaseIntakeDisposition.Live).ToArrayAsync();
+        await Assert.That(erasedAcceptances.Length).IsEqualTo(acknowledgements - 2);
+        await Assert.That(erasedAcceptances.All(row => row.CallerUserId is null)).IsTrue();
+        await Assert.That(erasedAcceptances.Count(row =>
+            row.CallerDisposition == ModerationCaseIntakeDisposition.ErasedChargeAnchor)).IsEqualTo(2);
+        await Assert.That(erasedAcceptances.Count(row =>
+            row.CallerDisposition == ModerationCaseIntakeDisposition.ErasedDuplicate)).IsEqualTo(acknowledgements - 4);
+        foreach (var tenantHistory in erasedAcceptances.GroupBy(row => row.TenantId))
+            await Assert.That(tenantHistory.OrderBy(row => row.AcceptedAt).ThenBy(row => row.Id).First().CallerDisposition)
+                .IsEqualTo(ModerationCaseIntakeDisposition.ErasedChargeAnchor);
+        await Assert.That(await context.ModerationCaseTargetReceipts.IgnoreQueryFilters().CountAsync())
+            .IsEqualTo(acknowledgements);
+        await Assert.That(await context.ModerationCaseTargetReceipts.IgnoreQueryFilters()
+            .AnyAsync(row => row.CallerUserId == database.AdministratorId)).IsFalse();
+        await Assert.That(await context.ModerationCaseTargetReceipts.IgnoreQueryFilters()
+            .CountAsync(row => row.CallerUserId == database.ReviewerId)).IsEqualTo(2);
+        var erasedReceipts = await context.ModerationCaseTargetReceipts.IgnoreQueryFilters()
+            .Where(row => row.CallerErased).ToArrayAsync();
+        await Assert.That(erasedReceipts.Length).IsEqualTo(acknowledgements - 2);
+        await Assert.That(erasedReceipts.All(row => row.CallerUserId is null && row.RelationshipSourceId is null
+            && row.RelationshipRevision is null && row.RelationshipConcurrencyStamp is null
+            && row.RelationshipFactsDigest is null)).IsTrue();
         var saga = await context.PrivacyErasureSagas.SingleAsync(row => row.IntentId == intentId);
         await Assert.That(saga.Status).IsEqualTo(PrivacyErasureSagaStatus.Completed);
         await Assert.That(await context.Set<ModerationRecognitionPrivacySource>().IgnoreQueryFilters().AnyAsync()).IsFalse();
@@ -266,8 +372,13 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
         public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             int result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase)
-                && command.CommandText.Contains("\"moderation_case_narratives\"", StringComparison.Ordinal))
+            if (!command.CommandText.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase))
+                return ValueTask.FromResult(result);
+            var context = eventData.Context ?? throw new InvalidOperationException("A native delete requires its original context.");
+            var table = context.Model.GetEntityTypes().Single(entity => entity.ClrType == typeof(ModerationCaseNarrative))
+                .GetTableName() ?? throw new InvalidOperationException("Narrative storage requires its mapped table.");
+            var identifier = context.GetService<ISqlGenerationHelper>().DelimitIdentifier(table);
+            if (command.CommandText.Contains(identifier, StringComparison.Ordinal))
             {
                 MaximumDeletedRows = Math.Max(MaximumDeletedRows, result);
                 DeletedRows += result;

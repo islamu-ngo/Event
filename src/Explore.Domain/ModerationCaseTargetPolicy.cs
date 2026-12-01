@@ -18,7 +18,8 @@ public sealed class ModerationCaseTargetPolicy
     public TimeSpan SubmissionLifetime => TimeSpan.FromTicks(SubmissionLifetimeTicks);
     public TimeSpan ReadLifetime => TimeSpan.FromTicks(ReadLifetimeTicks);
     public bool Enabled { get; private set; }
-    public Guid ChangedByUserId { get; private set; }
+    public Guid? ChangedByUserId { get; private set; }
+    public bool ChangedByErased { get; private set; }
     public long Revision { get; private set; }
 
     public static ModerationCaseTargetPolicy Adopt(Guid id, Guid tenantId, Guid trustDomainId,
@@ -51,6 +52,13 @@ public sealed class ModerationCaseTargetPolicy
         ReadLifetimeTicks = readLifetime.Ticks;
         Enabled = enabled;
         ChangedByUserId = changedBy;
+        ChangedByErased = false;
         Revision = revision;
+    }
+
+    public void EraseChangedBy()
+    {
+        ChangedByUserId = null;
+        ChangedByErased = true;
     }
 }

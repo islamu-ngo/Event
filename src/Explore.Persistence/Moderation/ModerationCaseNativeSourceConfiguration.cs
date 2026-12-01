@@ -57,10 +57,16 @@ public sealed class ModerationCaseNativeSourceConfiguration :
         builder.Ignore(row => row.ReadLifetime);
         builder.HasIndex(row => new { row.TenantId, row.TrustDomainId, row.TargetKind }).IsUnique();
         builder.HasOne<Tenant>().WithMany().HasForeignKey(row => row.TenantId).OnDelete(DeleteBehavior.Restrict);
-        builder.ToTable(table => table.HasCheckConstraint("ck_moderation_target_policy_lifetime",
-            "revision > 0 AND target_kind BETWEEN 1 AND 9 " +
-            "AND submission_lifetime_ticks > 0 AND submission_lifetime_ticks <= 864000000000 " +
-            "AND read_lifetime_ticks > 0 AND read_lifetime_ticks <= 864000000000"));
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint("ck_moderation_target_policy_lifetime",
+                "revision > 0 AND target_kind BETWEEN 1 AND 9 " +
+                "AND submission_lifetime_ticks > 0 AND submission_lifetime_ticks <= 864000000000 " +
+                "AND read_lifetime_ticks > 0 AND read_lifetime_ticks <= 864000000000");
+            table.HasCheckConstraint("ck_moderation_target_policy_author",
+                "(changed_by_erased = FALSE AND changed_by_user_id IS NOT NULL) " +
+                "OR (changed_by_erased = TRUE AND changed_by_user_id IS NULL)");
+        });
     }
 
     public void Configure(EntityTypeBuilder<ModerationCaseReadGrant> builder)
@@ -74,7 +80,15 @@ public sealed class ModerationCaseNativeSourceConfiguration :
         builder.HasOne<ModerationCaseTargetSource>().WithMany()
             .HasForeignKey(row => row.SourceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(row => new { row.TenantId, row.CaseId, row.CallerUserId });
-        builder.ToTable(table => table.HasCheckConstraint("ck_moderation_case_read_grant_validity",
-            "expires_at > issued_at AND revision > 0 AND case_revision > 0 AND (revoked_at IS NULL OR revoked_at >= issued_at)"));
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint("ck_moderation_case_read_grant_validity",
+                "expires_at > issued_at AND revision > 0 AND case_revision > 0 AND (revoked_at IS NULL OR revoked_at >= issued_at)");
+            table.HasCheckConstraint("ck_moderation_case_read_grant_caller",
+                "(caller_erased = FALSE AND caller_user_id IS NOT NULL) OR (caller_erased = TRUE AND caller_user_id IS NULL)");
+            table.HasCheckConstraint("ck_moderation_case_read_grant_issuer",
+                "(issuer_erased = FALSE AND issuer_user_id IS NOT NULL AND issuer_role_grant_id IS NOT NULL) " +
+                "OR (issuer_erased = TRUE AND issuer_user_id IS NULL AND issuer_role_grant_id IS NULL AND issuer_platform_grant = FALSE)");
+        });
     }
 }

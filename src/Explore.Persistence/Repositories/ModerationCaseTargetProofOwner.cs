@@ -35,6 +35,8 @@ public sealed partial class ModerationCaseTargetProofOwner(
     {
         ResetExpiredTransactionState();
         if (_proof is not null || observedAt > clock.GetUtcNow()
+            || authenticatedReceipt is not
+            { CallerErased: false, CallerUserId: { } callerId, RelationshipSourceId: { } relationshipId }
             || !Enum.IsDefined(request.Purpose))
             return null;
         if (_protectedReadPlan is { } readPlan)
@@ -48,7 +50,7 @@ public sealed partial class ModerationCaseTargetProofOwner(
         }
         var environment = await EnvironmentAsync(true, cancellationToken);
         if (environment is null || environment.TransactionId != transactionId
-            || authenticatedReceipt.CallerUserId != environment.CallerId
+            || callerId != environment.CallerId
             || authenticatedReceipt.HostBindingId != environment.HostId
             || authenticatedReceipt.QualificationEpochId != environment.EpochId
             || authenticatedReceipt.QualificationRevision != environment.EpochRevision)
@@ -59,7 +61,7 @@ public sealed partial class ModerationCaseTargetProofOwner(
         var observation = new ModerationCaseTargetObservation(transactionId, request.Purpose,
             request.CaseId, request.OperationId, request.ExpectedCaseRevision, authenticatedReceipt.Id,
             environment.CallerId, environment.HostId, environment.EpochId, environment.EpochRevision,
-            authenticatedReceipt.RelationshipSourceId, authenticatedReceipt.RelationshipGeneration,
+            relationshipId, authenticatedReceipt.RelationshipGeneration,
             environment.Scope, authority.Source.Evidence(environment.Scope), observedAt, authenticatedReceipt.ExpiresAt);
         _proof = new(observation, authenticatedReceipt, environment, authority);
         return observation;
@@ -73,9 +75,9 @@ public sealed partial class ModerationCaseTargetProofOwner(
             return null;
         if (_protectedReadPlan is not null && !await ProtectedReadCoordinatesMatchAsync(cancellationToken)) return null;
         var environment = await EnvironmentAsync(false, cancellationToken);
-        if (environment != held.Environment) return null;
+        if (environment is null || environment != held.Environment) return null;
         var authority = await ReceiptAuthorityAsync(held.Receipt, acquired.Purpose,
-            acquired.CaseId, environment!, false, observedAt, cancellationToken);
+            acquired.CaseId, environment, false, observedAt, cancellationToken);
         var completedAt = clock.GetUtcNow();
         return authority is not null && authority.Fingerprint == held.Authority.Fingerprint
             && completedAt >= observedAt && completedAt < acquired.ValidUntil
@@ -86,7 +88,9 @@ public sealed partial class ModerationCaseTargetProofOwner(
         ModerationCaseTargetReceipt receipt, ModerationCaseAccessPurpose purpose, Guid caseId,
         NativeEnvironment environment, bool acquire, DateTimeOffset now, CancellationToken token)
     {
-        if (receipt.TenantId != environment.TenantId || now < receipt.IssuedAt || now >= receipt.ExpiresAt
+        if (receipt is not { CallerErased: false, CallerUserId: { } callerId, RelationshipSourceId: { } relationshipId }
+            || callerId != environment.CallerId
+            || receipt.TenantId != environment.TenantId || now < receipt.IssuedAt || now >= receipt.ExpiresAt
             || (purpose == ModerationCaseAccessPurpose.ReadAllegation)
                 != (receipt.RelationshipKind == ModerationCaseRelationshipKind.CaseReadGrant))
             return null;
@@ -112,7 +116,7 @@ public sealed partial class ModerationCaseTargetProofOwner(
         if (native is null || native.TargetVersion != source.NativeTargetVersion
             || native.EventVersion != source.EventVersion || native.Fingerprint != source.NativeFactsDigest)
             return null;
-        var relationship = await RelationshipAsync(receipt.RelationshipKind, receipt.RelationshipSourceId,
+        var relationship = await RelationshipAsync(receipt.RelationshipKind, relationshipId,
             source, native, environment, caseId, acquire, now, token);
         if (relationship is null || relationship.Generation != receipt.RelationshipGeneration
             || receipt.RelationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator

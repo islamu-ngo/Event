@@ -82,10 +82,14 @@ public sealed class ModerationCaseAttributionSourceTests
         {
             case "caller":
                 f.Subject = SubjectReference.Create(
-                ModerationSubjectKind.Human, f.Grant.CallerUserId, f.Root.Scope.Parent!); break;
+                ModerationSubjectKind.Human,
+                f.Grant.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its caller."),
+                f.Root.Scope.Parent!); break;
             case "issuer":
                 f.Subject = SubjectReference.Create(
-                ModerationSubjectKind.Human, f.Grant.IssuerUserId, f.Root.Scope.Parent!); break;
+                ModerationSubjectKind.Human,
+                f.Grant.IssuerUserId ?? throw new InvalidOperationException("The live fixture requires its issuer."),
+                f.Root.Scope.Parent!); break;
             case "expired": f.At = f.Grant.ExpiresAt; break;
             case "longer-than-read": f.Until = f.Grant.ExpiresAt.AddTicks(1); break;
             case "longer-than-policy":

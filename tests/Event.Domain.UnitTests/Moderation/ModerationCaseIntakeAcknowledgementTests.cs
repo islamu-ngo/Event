@@ -7,6 +7,49 @@ namespace Event.Domain.UnitTests.Moderation;
 public sealed class ModerationCaseIntakeAcknowledgementTests
 {
     [Test]
+    [Arguments(ModerationCaseIntakeDisposition.ErasedChargeAnchor, ModerationCaseIntakeDisposition.ErasedDuplicate)]
+    [Arguments(ModerationCaseIntakeDisposition.ErasedDuplicate, ModerationCaseIntakeDisposition.ErasedChargeAnchor)]
+    public async Task ErasedAcceptanceRetainsItsOriginalChargeCoordinatesButCannotReplay(
+        ModerationCaseIntakeDisposition disposition, ModerationCaseIntakeDisposition otherDisposition)
+    {
+        var fixture = new IntakeFixture();
+        fixture.Consume();
+        var acknowledgement = fixture.Capture();
+
+        acknowledgement.EraseCaller(disposition);
+        acknowledgement.EraseCaller(disposition);
+        await Assert.That(() => acknowledgement.EraseCaller(otherDisposition)).Throws<InvalidOperationException>();
+
+        acknowledgement.ValidatePersistedState();
+        await Assert.That(acknowledgement.CallerUserId).IsNull();
+        await Assert.That(acknowledgement.CallerDisposition).IsEqualTo(disposition);
+        await Assert.That(acknowledgement.AcceptedAt).IsEqualTo(fixture.Now);
+        await Assert.That(acknowledgement.CaseId).IsEqualTo(fixture.Case.Id);
+        await Assert.That(acknowledgement.ReceiptId).IsEqualTo(fixture.Receipt.Id);
+        await Assert.That(acknowledgement.OperationId).IsEqualTo(fixture.OperationId);
+        await Assert.That(acknowledgement.BudgetSourceId).IsEqualTo(fixture.Budget.Id);
+        await Assert.That(acknowledgement.BudgetAdoptionId).IsEqualTo(fixture.Adoption.Id);
+        await Assert.That(acknowledgement.MatchesRequest(fixture.CallerId,
+            fixture.OperationId, fixture.Receipt.Id, fixture.Digest)).IsFalse();
+        await Assert.That(acknowledgement.MatchesRequest(Guid.Empty,
+            fixture.OperationId, fixture.Receipt.Id, fixture.Digest)).IsFalse();
+    }
+
+    [Test]
+    [Arguments(ModerationCaseIntakeDisposition.Live)]
+    [Arguments((ModerationCaseIntakeDisposition)99)]
+    public async Task InvalidErasureDispositionDoesNotUnlinkLiveAcceptance(ModerationCaseIntakeDisposition disposition)
+    {
+        var fixture = new IntakeFixture();
+        fixture.Consume();
+        var acknowledgement = fixture.Capture();
+
+        await Assert.That(() => acknowledgement.EraseCaller(disposition)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(acknowledgement.MatchesRequest(fixture.CallerId,
+            fixture.OperationId, fixture.Receipt.Id, fixture.Digest)).IsTrue();
+    }
+
+    [Test]
     public async Task AcknowledgementRetainsOriginalAcceptanceAfterNewMaterialAndClosure()
     {
         var fixture = new IntakeFixture();
@@ -50,12 +93,15 @@ public sealed class ModerationCaseIntakeAcknowledgementTests
     [Arguments("unconsumed")]
     [Arguments("another-case")]
     [Arguments("attributed")]
+    [Arguments("erased")]
     public async Task StorageAcknowledgementCannotSubstituteForActualOwnedIntake(string defect)
     {
         var fixture = new IntakeFixture();
         var allegation = fixture.Case;
         if (defect != "unconsumed")
             fixture.Consume(caseId: defect == "another-case" ? Guid.CreateVersion7() : fixture.Case.Id);
+        if (defect == "erased")
+            fixture.Receipt.EraseCaller();
         if (defect == "attributed")
             allegation = ModerationCase.Open(fixture.Case.Id,
                 SubjectReference.Create(ModerationSubjectKind.Human, Guid.CreateVersion7(), fixture.Scope.Parent!),
@@ -143,6 +189,7 @@ public sealed class ModerationCaseIntakeAcknowledgementTests
             AuthorityScope.Instance(AuthorityScope.Solution(AuthorityScope.TrustDomain(Guid.CreateVersion7()),
                 Guid.CreateVersion7()), Guid.CreateVersion7()), Guid.CreateVersion7());
         public Guid CallerId { get; } = Guid.CreateVersion7();
+        public Guid RelationshipId { get; } = Guid.CreateVersion7();
         public Guid OperationId { get; } = Guid.CreateVersion7();
         public byte[] Token { get; } = RandomNumberGenerator.GetBytes(32);
         public DateTimeOffset Now { get; } = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
@@ -161,7 +208,7 @@ public sealed class ModerationCaseIntakeAcknowledgementTests
                 Scope, Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
             Case = ModerationCase.OpenAllegation(Guid.CreateVersion7(), Scope, Evidence, Now);
             Receipt = ModerationCaseTargetReceipt.Issue(Guid.CreateVersion7(), Scope, CallerId,
-                Guid.CreateVersion7(), Guid.CreateVersion7(), 1, Guid.CreateVersion7(),
+                Guid.CreateVersion7(), Guid.CreateVersion7(), 1, RelationshipId,
                 ModerationCaseRelationshipKind.EventRole, ModerationCaseRelationshipGeneration.FromRevision(1),
                 Guid.CreateVersion7(), 1,
                 Evidence, SHA256.HashData(Token), Now, Now.AddMinutes(5));
@@ -176,7 +223,7 @@ public sealed class ModerationCaseIntakeAcknowledgementTests
 
         public void Consume(Guid? caseId = null) => Receipt.Consume(
             Scope.Id, CallerId, Receipt.HostBindingId, Receipt.QualificationEpochId,
-            Receipt.QualificationRevision, Receipt.RelationshipSourceId, Receipt.RelationshipGeneration,
+            Receipt.QualificationRevision, RelationshipId, Receipt.RelationshipGeneration,
             Evidence, SHA256.HashData(Token), caseId ?? Case.Id, OperationId, 1, Now);
 
         public ModerationCaseIntakeAcknowledgement Capture() =>

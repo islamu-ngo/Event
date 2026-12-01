@@ -16,11 +16,11 @@ using Explore.Persistence.Services;
 using ISLAMU.Moderation.Domain;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using SourceDatabase = Event.Persistence.IntegrationTests.Moderation.ModerationQualificationWriterTests.SourceDatabase;
 
@@ -282,9 +282,14 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
                         original.PurgeAt.AddTicks(TimeSpan.TicksPerMicrosecond)));
             context.ModerationTrustDomainId = null;
         }
-        var store = fixture.Store(context, foreignProtector: defect == "foreign-protector");
+        await using var foreignTenantContext = defect == "wrong-tenant"
+            ? new ExploreDbContext((DbContextOptions<ExploreDbContext>)context.GetService<IDbContextOptions>())
+            { TenantContext = new SelectedTenant(Guid.CreateVersion7()) }
+            : null;
+        foreignTenantContext?.BindTenantLease();
+        var store = fixture.Store(foreignTenantContext ?? context,
+            foreignProtector: defect == "foreign-protector");
         if (defect == "wrong-caller") fixture.ChangeCaller(database.SubjectId);
-        if (defect == "wrong-tenant") context.TenantContext = new SelectedTenant(Guid.CreateVersion7());
         await Assert.That(await store.ReadAsync(read, default)).IsNull();
         var released = false;
         await Assert.That(await store.DiscloseAsync(read, (_, _) =>
@@ -309,20 +314,27 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
         public void ChangeCaller(Guid id) => http.HttpContext!.User = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, id.ToString())], "narrative-witness"));
 
-        public ExploreDbContext Context(params IInterceptor[] interceptors)
+        public ExploreDbContext Context(params IInterceptor[] interceptors) => Context(false, interceptors);
+
+        public ExploreDbContext Context(bool global, params IInterceptor[] interceptors)
         {
             using var original = database.Context();
             var options = (DbContextOptions<ExploreDbContext>)original.GetService<IDbContextOptions>();
-            return new(new DbContextOptionsBuilder<ExploreDbContext>(options).AddInterceptors(interceptors)
+            var context = new ExploreDbContext(new DbContextOptionsBuilder<ExploreDbContext>(options).AddInterceptors(interceptors)
                 .ReplaceService<IExecutionStrategyFactory, NarrativeRetryingStrategyFactory>().Options)
-            { TenantContext = new SelectedTenant(Scope.Id) };
+            { TenantContext = global ? null : new SelectedTenant(Scope.Id) };
+            context.BindTenantLease();
+            return context;
         }
 
         public void Identity(ExploreDbContext context)
         {
-            context.TenantContext = new SelectedTenant(Scope.Id);
-            http.HttpContext!.User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, ReporterId.ToString())], "narrative-witness"));
+            context.ModerationTrustDomainId = null;
+            http.HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, ReporterId.ToString())], "narrative-witness"))
+            };
             context.CurrentUserService = new NarrativeCaller(http);
         }
 
@@ -399,15 +411,18 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
                 AdoptionId = Guid.CreateVersion7(),
                 ValidUntil = budget.ValidUntil
             })).IsSuccess).IsTrue();
-            await using var context = database.Context();
+            await using var context = Context();
             Identity(context);
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            var owner = Owner(context);
-            await Assert.That(await owner.SetLifetimePolicyAsync(ModerationCaseTargetKind.Service,
-                0, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(5), true, default)).IsNotNull();
-            await context.SaveChangesAsync();
-            await Assert.That(await owner.RecheckIssuanceAsync(default)).IsTrue();
-            await transaction.CommitAsync();
+            await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                var owner = Owner(context);
+                await Assert.That(await owner.SetLifetimePolicyAsync(ModerationCaseTargetKind.Service,
+                    0, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(5), true, default)).IsNotNull();
+                await context.SaveChangesAsync();
+                await Assert.That(await owner.RecheckIssuanceAsync(default)).IsTrue();
+                await transaction.CommitAsync();
+            });
         }
 
         public async Task<ModerationQualificationResponse> QualifyAsync(Guid actor, ModerationQualificationMutation mutation)
@@ -425,7 +440,7 @@ public sealed partial class ModerationCaseNarrativeCustodyTests
 
         public async Task<ModerationCaseIssuedReceipt> IssueAsync(string material)
         {
-            await using var context = database.Context();
+            await using var context = Context();
             Identity(context);
             var host = await context.ModerationHostBindings.SingleAsync();
             var grant = await context.PlatformUserRoles.SingleAsync(row => row.UserId == ReporterId);

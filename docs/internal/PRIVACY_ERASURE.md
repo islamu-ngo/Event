@@ -326,6 +326,55 @@ are likewise hard-delete copies through `Actor.UserId -> ActorPii.ActorId`.
 The inventory coverage gate resolves each named copy against EF metadata;
 renamed fields must replace the old entry rather than bypass that check.
 
+### Moderation Actor Links And Anonymous Intake History
+
+The existing `EraseModerationCaseNarrativesAsync` settlement owns moderation
+actor disposal through `EraseCaseActorsInTenantAsync`. Its retained intent,
+exact local saga, Human row fence and Serializable transaction remain required.
+It enumerates the complete tenant inventory, including archived tenants and
+former memberships, and uses each original PostgreSQL RLS tenant partition.
+Current adoption, policy availability and membership do not select the
+erased subject's historical rows.
+
+Before unlinking intake metadata, the repository validates both directions
+of consumed receipt/acknowledgement ownership while the original caller IDs
+remain present. It checks the tenant, trust domain, case, operation, receipt
+revision and acceptance time. Missing or inconsistent pairs abort the whole
+local settlement. Within each original Human/tenant/instance
+ancestry/occurrence history, the earliest acceptance, with acknowledgement ID
+as its tie-breaker, becomes `ErasedChargeAnchor`; later acceptances become
+`ErasedDuplicate`. `AcceptedAt` and the immutable receipt, case and budget
+coordinates remain unchanged. The original Human ID becomes null; no
+replacement identity or actor correlation key is introduced.
+
+Receipt disposal also clears relationship-source IDs, revisions, stamps and
+facts digests. Read-grant caller and issuer disposal are independent; issuer
+disposal removes its role-grant coordinate. Revocation receipts lose the
+erased administrator and role coordinates. Lifetime policies lose erased
+authorship while preserving their terms and revision. A later qualified
+policy change records its new author through the normal revision transition.
+EF constraints distinguish live actor coordinates from explicit erased states.
+
+Live intake replay requires a live caller on both receipt and acknowledgement.
+Read permission requires both surviving grant principals and the original
+qualified role source. Anonymous history supplies accounting evidence, never
+live authority. All unlinking shares the existing local transaction and
+completion checkpoint: failure rolls back the actor transitions with the
+rest of disposal; retained-authority replay resumes the original intent.
+These application-owned transitions do not add a signing key or a second
+accounting ledger.
+
+For every retained intent the protected applier visits, moderation disposal
+runs after subject fencing and checkpoint-mismatch rejection, before the
+existing coverage early return. Thus a completed current intent cannot leave
+restored actor copies merely because coverage already exists. Repeated replay
+retains its checkpoint, coverage, completion evidence and provider-work/outbox
+counts. Invalid original pairing still aborts the transaction, including any
+earlier tenant's unlinking. Policy version and the normal replay cursor remain
+unchanged. Older intents not selected by that cursor, including pruned facts,
+are outside this current-intent repair; coverage for them is not new evidence
+that the added actor disposal has run.
+
 ### Configuration Portability Privacy Boundary
 
 Configuration-manifest and tenant-package exports are not subject-data export

@@ -74,7 +74,13 @@ public sealed partial class ModerationCaseTargetProofOwner
             return null;
         var grant = await context.ModerationCaseReadGrants.AsNoTracking().SingleOrDefaultAsync(
             row => row.Id == readGrantId && row.CallerUserId == environment.CallerId, cancellationToken);
-        if (grant is null || _readIssuancePlan is not { } plan || ReadGrantCoordinates.From(grant) != plan.Grant
+        if (grant is not
+            {
+                CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                IssuerUserId: { } issuer, IssuerRoleGrantId: { } issuerRole
+            }
+            || _readIssuancePlan is not { } plan
+            || ReadGrantCoordinates.From(grant, grantCaller, issuer, issuerRole) != plan.Grant
             || !await FenceAsync<ModerationCaseTargetSource>(plan.Source.Id, true, cancellationToken))
             return null;
         var source = await context.ModerationCaseTargetSources.AsNoTracking()
@@ -112,9 +118,10 @@ public sealed partial class ModerationCaseTargetProofOwner
         {
             var persisted = await context.ModerationCaseTargetReceipts.AsNoTracking()
                 .SingleOrDefaultAsync(row => row.Id == receipt.Id, token);
-            if (persisted is null || persisted.Revision != 1 || persisted.TokenDigest != receipt.TokenDigest
-                || persisted.CallerUserId != environment.CallerId || persisted.Evidence != receipt.Evidence
-                || persisted.RelationshipKind != relationshipKind || persisted.RelationshipSourceId != relationshipId
+            if (persisted is not { CallerErased: false, CallerUserId: { } reporter, RelationshipSourceId: { } sourceId }
+                || persisted.Revision != 1 || persisted.TokenDigest != receipt.TokenDigest
+                || reporter != environment.CallerId || persisted.Evidence != receipt.Evidence
+                || persisted.RelationshipKind != relationshipKind || sourceId != relationshipId
                 || persisted.RelationshipGeneration != relationship.Generation
                 || persisted.RelationshipFactsDigest != receipt.RelationshipFactsDigest
                 || persisted.IssuedAt != receipt.IssuedAt || persisted.ExpiresAt != expiresAt

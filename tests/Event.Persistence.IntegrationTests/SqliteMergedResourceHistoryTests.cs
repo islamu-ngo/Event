@@ -11,12 +11,11 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace Event.Persistence.IntegrationTests;
 
-// Historical-model generation checks and focused native SQLite rebuild regressions.
+// Current resource storage and focused native SQLite rebuild regressions.
 public sealed class SqliteMergedResourceHistoryTests
 {
-    private const string Imports = "20261013111447_AllowRepeatedFailedConfigurationImports";
-    private const string Sources = "20261019145153_AddNativeModerationSourceOwners";
-    private const string BeforeImports = "20261009045410_AddModerationMachineSubjectBindings";
+    private const string Resources = "ie_event_resources";
+    private const string Quarantines = "ie_event_resource_moderation_quarantines";
     private const string RelativeOrder = "ck_event_resources_relative_availability_order";
 
     [Test]
@@ -105,7 +104,7 @@ public sealed class SqliteMergedResourceHistoryTests
         IReadOnlyList<MigrationCommand> commands;
         if (precedingRebuildBatch)
         {
-            // The merged resource history concatenates two provider batches before wrapping.
+            // The configurable generator concatenates two provider batches before wrapping.
             // An inner batch's FK-on command must not expose the next batch's incomplete keys.
             var dependencies = context.GetService<MigrationsSqlGeneratorDependencies>();
             var native = new SqliteMigrationsSqlGenerator(
@@ -175,110 +174,110 @@ public sealed class SqliteMergedResourceHistoryTests
     }
 
     [Test]
-    public async Task Source_owner_upgrade_rebuild_keeps_both_branches_resource_constraints()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Init_resources_enforce_current_constraints_and_keep_evidence_through_rebuild(bool rebuild)
     {
-        using var context = CreateContext();
-        Migration migration = ReadMigration(context, Sources);
-        string script = Generate(context, migration.UpOperations, TargetModel(context, migration));
-        string rebuild = ResourceRebuild(script);
+        await using var context = CreateContext();
+        await CreateResourceFixture(context);
+        if (rebuild)
+        {
+            IModel target = context.GetService<IDesignTimeModel>().Model;
+            var commands = context.GetService<IMigrationsSqlGenerator>()
+                .Generate([RelativeOrderCorrection(target)], target);
+            await Assert.That(commands.Any(command => command.CommandText.Contains(
+                "CREATE TABLE \"ef_temp_ie_event_resources\"", StringComparison.Ordinal))).IsTrue();
+            await ExecuteCommands(context, commands);
+        }
 
-        await Assert.That(rebuild).Contains(RelativeOrder);
-        await Assert.That(rebuild).Contains("ck_event_resources_material");
-        await Assert.That(rebuild).Contains("ck_event_resources_quarantine");
-        await Assert.That(rebuild).Contains("\"material_version_id\"");
-        await Assert.That(rebuild).Contains("\"moderation_quarantine_count\"");
-        await Assert.That(script).Contains("pragma_table_xinfo('ie_event_resources')");
-        await Assert.That(PreflightPrecedesMutation(script)).IsTrue();
+        await Assert.That(await ReadScalar(context, "PRAGMA foreign_keys;")).IsEqualTo(1L);
+        await Assert.That(await ReadScalar(context, """
+            SELECT COUNT(*) FROM ie_event_resources AS r
+            JOIN ie_event_resource_moderation_quarantines AS q
+              ON q.tenant_id = r.tenant_id AND q.event_id = r.event_id AND q.event_resource_id = r.id
+            WHERE r.title = 'retained resource' AND r.moderation_quarantine_count = 1
+              AND r.material_version_id = '00000000-0000-0000-0000-000000000004'
+              AND q.material_version_id = r.material_version_id
+              AND q.effect_id = '00000000-0000-0000-0000-000000000006' AND q.binding_ordinal = 2
+              AND r.availability_start_anchor_id = 1 AND r.availability_end_anchor_id = 1
+              AND r.availability_start_offset_ticks = 10 AND r.availability_end_offset_ticks = 20;
+            """)).IsEqualTo(1L);
+        await RejectSqliteWrite(context, "UPDATE ie_event_resources SET availability_end_offset_ticks = 10;",
+            275, RelativeOrder);
+        await RejectSqliteWrite(context, """
+            UPDATE ie_event_resources SET material_version_id = '00000000-0000-0000-0000-000000000000';
+            """, 275, "ck_event_resources_material");
+        await RejectSqliteWrite(context, "UPDATE ie_event_resources SET material_version_id = NULL;",
+            275, "ck_event_resources_quarantine");
+        await RejectSqliteWrite(context, "UPDATE ie_event_resources SET moderation_quarantine_count = -1;",
+            275, "ck_event_resources_quarantine");
+        await RejectSqliteWrite(context, """
+            UPDATE ie_event_resource_moderation_quarantines
+            SET material_version_id = '00000000-0000-0000-0000-000000000000';
+            """, 275, "ck_event_resource_quarantines_material");
+        await RejectSqliteWrite(context, """
+            UPDATE ie_event_resource_moderation_quarantines
+            SET tenant_id = '00000000-0000-0000-0000-000000000007';
+            """, 787, "FOREIGN KEY");
+        await RejectSqliteWrite(context, """
+            UPDATE ie_event_resource_moderation_quarantines
+            SET event_id = '00000000-0000-0000-0000-000000000008';
+            """, 787, "FOREIGN KEY");
+        await RejectSqliteWrite(context, """
+            UPDATE ie_event_resource_moderation_quarantines
+            SET release_id = '00000000-0000-0000-0000-000000000010';
+            """, 787, "FOREIGN KEY");
+        await Assert.That(await ReadScalar(context, "SELECT COUNT(*) FROM pragma_foreign_key_check;")).IsEqualTo(0L);
     }
 
     [Test]
-    public async Task Late_upstream_upgrade_guards_feature_columns_before_any_destructive_rebuild()
+    public async Task Unexpected_resource_column_is_rejected_before_rebuild_changes_rows_or_foreign_key_state()
     {
-        using var context = CreateContext();
-        Migration migration = ReadMigration(context, Imports);
-        string script = Generate(context, migration.UpOperations, TargetModel(context, migration));
-        string preflight = Preflight(script);
+        await using var context = CreateContext();
+        await CreateResourceFixture(context);
+        await context.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE ie_event_resources ADD COLUMN unrecognized_evidence TEXT;
+            UPDATE ie_event_resources SET unrecognized_evidence = 'must not be lost';
+            """);
+        IModel target = context.GetService<IDesignTimeModel>().Model;
+        var commands = context.GetService<IMigrationsSqlGenerator>()
+            .Generate([RelativeOrderCorrection(target)], target);
+        await RejectSqliteWrite(() => ExecuteCommands(context, commands), 275, "ck_sqlite_merged_resource_history");
 
-        // These existing feature columns must reject the old upstream copy, not be reset to defaults.
-        await Assert.That(preflight).Contains("pragma_table_xinfo('ie_event_resources')");
-        await Assert.That(preflight).Contains("NOT IN (");
-        await Assert.That(preflight.Contains("'material_version_id'", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(preflight.Contains("'moderation_quarantine_count'", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(ResourceRebuild(script)).Contains(RelativeOrder);
-        await Assert.That(PreflightPrecedesMutation(script)).IsTrue();
+        await Assert.That(await ReadScalar(context, "PRAGMA foreign_keys;")).IsEqualTo(1L);
+        await Assert.That(await ReadScalar(context, """
+            SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'ef_temp_ie_event_resources';
+            """)).IsEqualTo(0L);
+        await Assert.That(await ReadScalar(context, """
+            SELECT COUNT(*) FROM ie_event_resources
+            WHERE unrecognized_evidence = 'must not be lost' AND moderation_quarantine_count = 1
+              AND material_version_id = '00000000-0000-0000-0000-000000000004';
+            """)).IsEqualTo(1L);
     }
 
     [Test]
-    public async Task Source_owner_downgrade_removes_only_feature_fields_and_keeps_upstream_constraint()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Partial_or_unknown_resource_operations_fail_before_SQL_is_returned(bool partial)
     {
         using var context = CreateContext();
-        Migration migration = ReadMigration(context, Sources);
-        string script = Generate(context, ResourceOperations(migration.DownOperations),
-            TargetModel(context, ReadMigration(context, Imports)));
-        string rebuild = ResourceRebuild(script);
+        IModel target = context.GetService<IDesignTimeModel>().Model;
+        MigrationOperation[] operations = partial
+            ? NativeMaterialOperations(target).Skip(1).ToArray()
+            : [RelativeOrderCorrection(target), new RenameColumnOperation
+                { Table = Resources, Name = "title", NewName = "unexpected_title" }];
 
-        await Assert.That(rebuild).Contains(RelativeOrder);
-        await Assert.That(rebuild.Contains("\"material_version_id\"", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(rebuild.Contains("\"moderation_quarantine_count\"", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(Preflight(script)).Contains("'material_version_id'");
-        await Assert.That(Preflight(script)).Contains("'moderation_quarantine_count'");
-        await Assert.That(PreflightPrecedesMutation(script)).IsTrue();
-    }
-
-    [Test]
-    public async Task Upstream_downgrade_does_not_reintroduce_intentionally_removed_constraint_or_feature_fields()
-    {
-        using var context = CreateContext();
-        Migration migration = ReadMigration(context, Imports);
-        string script = Generate(context, migration.DownOperations,
-            TargetModel(context, ReadMigration(context, BeforeImports)));
-        string rebuild = ResourceRebuild(script);
-
-        await Assert.That(rebuild.Contains(RelativeOrder, StringComparison.Ordinal)).IsFalse();
-        await Assert.That(rebuild.Contains("\"material_version_id\"", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(rebuild.Contains("\"moderation_quarantine_count\"", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(PreflightPrecedesMutation(script)).IsTrue();
-    }
-
-    [Test]
-    public async Task Explicit_merged_constraint_correction_copies_existing_feature_values_instead_of_defaults()
-    {
-        using var context = CreateContext();
-        IModel merged = context.GetService<IDesignTimeModel>().Model;
-        var table = merged.GetRelationalModel().FindTable("ie_event_resources", null)!;
-        var constraint = table.CheckConstraints.Single(check => check.Name == RelativeOrder);
-        string script = Generate(context,
-            [new AddCheckConstraintOperation { Name = RelativeOrder, Table = table.Name, Sql = constraint.Sql }], merged);
-        int copy = script.IndexOf("INSERT INTO \"ef_temp_ie_event_resources\"", StringComparison.Ordinal);
-        if (copy < 0) throw new InvalidOperationException("Expected native resource evidence copy was not generated.");
-        string select = script[(script.IndexOf("SELECT ", copy, StringComparison.Ordinal))..script.IndexOf(';', copy)];
-
-        await Assert.That(select).Contains("\"material_version_id\"");
-        await Assert.That(select).Contains("\"moderation_quarantine_count\"");
-        await Assert.That(Preflight(script)).Contains("'material_version_id'");
-        await Assert.That(Preflight(script)).Contains("'moderation_quarantine_count'");
-        await Assert.That(ResourceRebuild(script)).Contains(RelativeOrder);
-    }
-
-    [Test]
-    public async Task Partial_or_unknown_resource_transitions_fail_before_SQL_is_returned()
-    {
-        using var context = CreateContext();
-        Migration migration = ReadMigration(context, Sources);
-        var operations = migration.UpOperations.Where(operation => operation is not AddColumnOperation
-        { Table: "ie_event_resources", Name: "material_version_id" }).ToArray();
-
-        await Assert.That(() => Generate(context, operations, TargetModel(context, migration)))
+        await Assert.That(() => Generate(context, operations, target))
             .Throws<InvalidOperationException>();
     }
 
     [Test]
-    public async Task Missing_historical_target_is_rejected_instead_of_using_the_current_model_for_everything()
+    public async Task Missing_rebuild_target_is_rejected_instead_of_falling_back_to_the_current_model()
     {
         using var context = CreateContext();
-        Migration migration = ReadMigration(context, Sources);
+        var correction = RelativeOrderCorrection(context.GetService<IDesignTimeModel>().Model);
 
-        await Assert.That(() => context.GetService<IMigrationsSqlGenerator>().Generate(migration.UpOperations, null))
+        await Assert.That(() => context.GetService<IMigrationsSqlGenerator>().Generate([correction], null))
             .Throws<InvalidOperationException>();
     }
 
@@ -293,16 +292,21 @@ public sealed class SqliteMergedResourceHistoryTests
     }
 
     [Test]
-    public async Task Repeated_generation_is_stable_and_does_not_mutate_historical_models()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Repeated_resource_rebuild_generation_is_stable_and_does_not_mutate_the_target(bool addMaterial)
     {
         using var context = CreateContext();
-        Migration migration = ReadMigration(context, Sources);
-        IModel target = TargetModel(context, migration);
-        string first = Generate(context, migration.UpOperations, target);
+        IModel target = context.GetService<IDesignTimeModel>().Model;
+        var entity = target.FindEntityType(typeof(EventResource).FullName!)!;
+        MigrationOperation[] operations = addMaterial ? NativeMaterialOperations(target) : [RelativeOrderCorrection(target)];
+        string targetChecks = string.Join('\n', entity.GetCheckConstraints().Select(check => $"{check.Name}: {check.Sql}"));
+        string first = Generate(context, operations, target);
 
-        await Assert.That(Generate(context, migration.UpOperations, target)).IsEqualTo(first);
-        await Assert.That(target.FindEntityType(typeof(EventResource).FullName!)!.GetCheckConstraints()
-            .Any(check => check.Name == RelativeOrder)).IsFalse();
+        await Assert.That(Generate(context, operations, target)).IsEqualTo(first);
+        await Assert.That(first).Contains("CREATE TABLE \"ef_temp_ie_event_resources\"");
+        await Assert.That(string.Join('\n', entity.GetCheckConstraints().Select(check => $"{check.Name}: {check.Sql}")))
+            .IsEqualTo(targetChecks);
     }
 
     private static ExploreDbContext CreateContext()
@@ -315,48 +319,106 @@ public sealed class SqliteMergedResourceHistoryTests
         return new ExploreDbContext(options.Options);
     }
 
-    private static Migration ReadMigration(ExploreDbContext context, string id)
+    private static async Task CreateResourceFixture(ExploreDbContext context)
     {
         IMigrationsAssembly assembly = context.GetService<IMigrationsAssembly>();
-        return assembly.CreateMigration(assembly.Migrations[id], context.Database.ProviderName!);
+        var init = assembly.CreateMigration(
+            assembly.Migrations.Single(entry => entry.Key.EndsWith("_Init", StringComparison.Ordinal)).Value,
+            context.Database.ProviderName!);
+        var tables = init.UpOperations.OfType<CreateTableOperation>().ToArray();
+        var quarantines = tables.Single(table => table.Name == Quarantines);
+        // The full Init defers the release FK to break a dependency cycle. This fixture already has its principal key.
+        quarantines.ForeignKeys.Add(init.UpOperations.OfType<AddForeignKeyOperation>()
+            .Single(key => key.Table == Quarantines));
+        // Use the generated DDL for the tables under test; supply only the principal keys they reference.
+        await context.Database.OpenConnectionAsync();
+        await context.Database.ExecuteSqlRawAsync("""
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE ie_tenants (id TEXT PRIMARY KEY);
+            CREATE TABLE ie_events (tenant_id TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+            CREATE TABLE ie_event_sessions (tenant_id TEXT, event_id TEXT, id TEXT, PRIMARY KEY (tenant_id, event_id, id));
+            CREATE TABLE ie_storage_objects (tenant_id TEXT, id TEXT, PRIMARY KEY (tenant_id, id));
+            CREATE TABLE ie_event_resource_delivery_types (id INTEGER PRIMARY KEY);
+            CREATE TABLE ie_event_resource_kinds (id INTEGER PRIMARY KEY);
+            CREATE TABLE ie_event_resource_quarantine_releases (tenant_id TEXT, id TEXT, PRIMARY KEY (tenant_id, id));
+            INSERT INTO ie_tenants VALUES ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000007');
+            INSERT INTO ie_events VALUES
+                ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'),
+                ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000008');
+            INSERT INTO ie_event_resource_delivery_types VALUES (1);
+            INSERT INTO ie_event_resource_kinds VALUES (1);
+            """);
+        await ExecuteCommands(context, context.GetService<IMigrationsSqlGenerator>().Generate(
+            [tables.Single(table => table.Name == Resources), quarantines],
+            context.GetService<IDesignTimeModel>().Model));
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO ie_event_resources (id, tenant_id, event_id, session_scope_id, event_resource_kind_id,
+                event_resource_delivery_type_id, publication_state_id, disclosure_mode_id, title, sort_order,
+                material_version_id, moderation_quarantine_count, availability_start_anchor_id, availability_start_offset_ticks,
+                availability_end_anchor_id, availability_end_offset_ticks, created_at, concurrency_stamp)
+            VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001',
+                '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002',
+                1, 1, 1, 1, 'retained resource', 0, '00000000-0000-0000-0000-000000000004', 1,
+                1, 10, 1, 20, '2026-11-30', '00000000-0000-0000-0000-000000000009');
+            INSERT INTO ie_event_resource_moderation_quarantines
+                (id, tenant_id, event_id, event_resource_id, material_version_id, effect_id, binding_ordinal, applied_at)
+            VALUES ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001',
+                '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003',
+                '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000006', 2, '2026-11-30');
+            """);
     }
 
-    private static IModel TargetModel(ExploreDbContext context, Migration migration) =>
-        context.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel, designTime: true);
+    private static MigrationOperation[] NativeMaterialOperations(IModel target) =>
+    [
+        new AddColumnOperation
+        {
+            Table = Resources, Name = "material_version_id", ClrType = typeof(Guid), ColumnType = "TEXT",
+            IsNullable = true
+        },
+        new AddColumnOperation
+        {
+            Table = Resources, Name = "moderation_quarantine_count", ClrType = typeof(int), ColumnType = "INTEGER",
+            DefaultValue = 0
+        },
+        ResourceCheck(target, "ck_event_resources_material"),
+        ResourceCheck(target, "ck_event_resources_quarantine")
+    ];
+
+    private static AddCheckConstraintOperation RelativeOrderCorrection(IModel target) => ResourceCheck(target, RelativeOrder);
+
+    private static AddCheckConstraintOperation ResourceCheck(IModel target, string name) => new()
+    {
+        Name = name,
+        Table = Resources,
+        Sql = target.GetRelationalModel().FindTable(Resources, null)!.CheckConstraints
+            .Single(check => check.Name == name).Sql
+    };
 
     private static string Generate(ExploreDbContext context, IReadOnlyList<MigrationOperation> operations, IModel model) =>
         string.Join('\n', context.GetService<IMigrationsSqlGenerator>().Generate(operations, model)
             .Select(command => command.CommandText));
 
-    private static MigrationOperation[] ResourceOperations(IReadOnlyList<MigrationOperation> operations) =>
-        operations.Where(operation => operation switch
+    private static async Task ExecuteCommands(ExploreDbContext context, IReadOnlyList<MigrationCommand> commands)
+    {
+        foreach (MigrationCommand command in commands)
+            await context.Database.ExecuteSqlRawAsync(command.CommandText);
+    }
+
+    private static Task RejectSqliteWrite(ExploreDbContext context, string sql, int code, string constraint) =>
+        RejectSqliteWrite(() => context.Database.ExecuteSqlRawAsync(sql), code, constraint);
+
+    private static async Task RejectSqliteWrite(Func<Task> execute, int code, string constraint)
+    {
+        try
         {
-            ColumnOperation column => column.Table == "ie_event_resources",
-            DropColumnOperation column => column.Table == "ie_event_resources",
-            AddCheckConstraintOperation check => check.Table == "ie_event_resources",
-            DropCheckConstraintOperation check => check.Table == "ie_event_resources",
-            _ => false
-        }).ToArray();
-
-    private static string ResourceRebuild(string script)
-    {
-        int start = script.IndexOf("CREATE TABLE \"ef_temp_ie_event_resources\"", StringComparison.Ordinal);
-        if (start < 0) throw new InvalidOperationException("Expected native SQLite resource rebuild was not generated.");
-        return script[start..script.IndexOf(';', start)];
-    }
-
-    private static string Preflight(string script)
-    {
-        int start = script.IndexOf("INSERT INTO \"ie_event_resources_merge_guard\"", StringComparison.Ordinal);
-        if (start < 0) throw new InvalidOperationException("Expected resource schema preflight was not generated.");
-        return script[start..script.IndexOf(';', start)];
-    }
-
-    private static bool PreflightPrecedesMutation(string script)
-    {
-        int validation = script.IndexOf(Preflight(script), StringComparison.Ordinal);
-        int mutation = script.IndexOf("CREATE TABLE \"ef_temp_", StringComparison.Ordinal);
-        int pragma = script.IndexOf("PRAGMA foreign_keys = OFF", StringComparison.OrdinalIgnoreCase);
-        return mutation > validation && (pragma < 0 || pragma > validation);
+            await execute();
+        }
+        catch (SqliteException rejection)
+        {
+            await Assert.That(rejection.SqliteExtendedErrorCode).IsEqualTo(code);
+            await Assert.That(rejection.Message).Contains(constraint);
+            return;
+        }
+        throw new InvalidOperationException($"Expected SQLite to reject the write: {constraint}.");
     }
 }

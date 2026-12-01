@@ -6,15 +6,29 @@ Project islamu_event {
   Note: 'ISLAMU Event multi-tenant platform with ATProto federation and modular event composition. This is the logical unprefixed model: PostgreSQL and SQL Server place these names in the configured schema; SQLite, MariaDB, and MySQL materialize them with the fixed ie_ prefix.'
 }
 
-// Generated application source heads (2026-11-06; not applied or runtime-certified):
-// PostgreSQL 20261106214421, SQLite 20261106214657,
-// SQL Server 20261106214726, MySQL 20261106214802.
+// Generated primary application initials (2026-11-30; MySQL regenerated 2026-12-01; provider acceptance tracked separately):
+// PostgreSQL 20261130141158_Init, SQLite 20261130142025_Init,
+// SQL Server 20261130142332_Init, MySQL 20261201103450_Init.
 // External Identity source heads: PostgreSQL 20261106191656,
 // SQLite 20261106191658, SQL Server 20261106191700, MySQL 20261106191702.
-// MariaDB shares the MySQL migration assembly. The SQL Server corrective Down has
-// an unresolved case-evidence FK predecessor discrepancy; it is not an approved rollback.
+// MariaDB shares the MySQL migration assembly. These fresh development initials
+// replace the prior primary history; they do not upgrade a retained old catalog.
+// Independent Identity, Data Protection and privacy-authority histories are separate.
 // Physical identifier shortening is provider-owned; this logical unprefixed reference
 // does not assert complete generated-model parity.
+
+// Moderation actor lifecycle in the authoritative current model:
+// intake acknowledgements: nullable caller_user_id; caller_disposition is
+// 0 Live, 1 ErasedChargeAnchor, 2 ErasedDuplicate.
+// target receipts: nullable caller_user_id and relationship_source_id;
+// caller_erased also clears relationship revision, stamp and facts.
+// read grants: nullable caller_user_id, issuer_user_id and issuer_role_grant_id;
+// caller_erased and issuer_erased are independent.
+// revocation receipts: nullable administrator_user_id and administrator_role_grant_id;
+// administrator_erased clears the platform-role coordinate.
+// target policies: nullable changed_by_user_id with changed_by_erased;
+// adopted policy terms and revision survive unlinking.
+// Erased historical records never supply live relationship or grant authority.
 
 // Local visitor enrollment: primary-store admission and recovery evidence.
 // The selected native identity store may be physically separate. Its operation

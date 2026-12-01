@@ -47,13 +47,16 @@ public sealed class SqliteApplicationInitialLifecycleTests
         await using var context = new ExploreDbContext(options.Options);
         IMigrator migrator = context.GetService<IMigrator>();
         string[] migrations = context.Database.GetMigrations().ToArray();
-        await Assert.That(migrations).IsNotEmpty();
-        string initialMigration = migrations[0];
+        await Assert.That(migrations).HasSingleItem();
+        string initialMigration = migrations.Single();
+        await Assert.That(initialMigration).EndsWith("_Init");
 
         await migrator.MigrateAsync(initialMigration);
         await Assert.That(await context.Database.GetAppliedMigrationsAsync())
-            .IsEquivalentTo([initialMigration], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(migrations, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(await context.Database.CanConnectAsync()).IsTrue();
+
+        // Applying the full catalog again must leave the sole Init history entry unchanged.
         await migrator.MigrateAsync();
         await Assert.That(await context.Database.GetAppliedMigrationsAsync())
             .IsEquivalentTo(migrations, TUnit.Assertions.Enums.CollectionOrdering.Matching);

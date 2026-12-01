@@ -2928,49 +2928,36 @@ Operator sequence:
 
 ### Development Application Migration Rebaseline
 
-All development application-provider chains are rebaselined at PostgreSQL
-`20260906223112_Init`, SQLite `20260906223113_Init`, SQL Server
-`20260906223115_Init`, and the shared MySQL/MariaDB catalog
-`20260906223116_Init`. These generated initials contain both complete Unicode
-location search fields and relational ATProto transient authentication storage.
-Existing development application
-databases must be recreated; incremental upgrade from the former development
-chains is intentionally unsupported. Data Protection and retained
-privacy-erasure authority keep their independent histories and must not be
-reset with the application catalog. All migration and snapshot files are
-generated artifacts and must never be patched by hand.
+The November 30, 2026 development rebaseline generates one complete current-model
+initial for each primary catalog: PostgreSQL `20261130141158_Init`,
+SQLite `20261130142025_Init`, SQL Server `20261130142332_Init`,
+and shared MySQL/MariaDB `20261201103450_Init`, regenerated December 1 to
+preserve moderation character limits without overflowing the native row budget.
+These source heads replace
+the former application chains and their intermediate rollback destinations.
+Generation alone is not provider runtime acceptance.
 
-The email-optional integration retains these initials and adds one natively
-generated `EmailOptionalSelfHostingIntegration` tail to each application catalog.
-It replaces the seven unapplied feature stages for credential operations,
-administrator bootstrap, email controls, Local lifecycle operations, challenge
-quotas, guest status, and anonymous retention. The final model retains all of
-those effects alongside the upstream Unicode and relational ATProto baseline.
-The separate external Identity Init and three feature migrations are unchanged;
-Data Protection and privacy-authority catalogs are not consolidated.
+An old development application database requires an explicitly disposable
+rebuild. Do not rewrite history rows or preserve an incremental compatibility
+path. External Identity, Data Protection and retained privacy authority keep
+their independent histories. All migration and snapshot files remain generated
+artifacts; change the model or tooling and regenerate rather than editing them.
 
-The generated integration heads are PostgreSQL
-`20260908213348_EmailOptionalSelfHostingIntegration`, SQLite
-`20260908213357_EmailOptionalSelfHostingIntegration`, SQL Server
-`20260908213409_EmailOptionalSelfHostingIntegration`, and shared MySQL/MariaDB
-`20260908213419_EmailOptionalSelfHostingIntegration`.
+Dedicated provider projects expose native `IDesignTimeDbContextFactory` entrypoints
+that delegate to the central factory, so a completely empty migration catalog
+can generate its initial without application hosting. The native scaffolder
+requires Development or Testing and selects model-only configuration without
+connection authority. Clean and build each empty provider assembly in Release
+before generation; otherwise stale compiled snapshots can produce a differential
+migration. Build and generate one provider at a time.
 
-This approved development consolidation removes six intermediate rollback
-destinations. The generated Down boundary is the entire application feature back
-to its retained upstream Init, not selective credential/email/retention rollback.
-It is not a retained-data recovery strategy: it drops receipts, control metadata
-and deadlines, and restoring the old bootstrap provider constraint can fail when
-a Local bootstrap row remains. Use forward correction or a tested matching
-backup/binary recovery while preserving newer independent erasure facts.
-
-Do not rewrite history-table rows to make a database with retired Init or feature
-IDs appear current. Such development stores require an explicitly disposable
-rebuild or the matching recovery procedure. When applying the new tail to a
-retained database already at the supported Init, check for duplicate nonnull
-normalized Local emails before the unique-index transition; the migration does
-not select a winner or deduplicate identities. Existing policy revisions start
-at zero; absent guest/privacy deadlines remain null, with no capability or
-historical PII-window backfill.
+The initials contain the current location, authentication, federation,
+moderation and learning model. Native permission installation and lookup/runtime
+seeding remain owned by `ExploreDatabaseMigrator`; generating tables does not
+replace those operations. Verify migration plus seeding and a second application
+on fresh storage. Down returns the application catalog to empty and is destructive;
+it cannot reconstruct erased identity or other removed data. Preserve independent
+erasure facts and use a verified matching recovery point for retained data.
 
 Verify a provider change through the generated lifecycle before starting an
 application host:

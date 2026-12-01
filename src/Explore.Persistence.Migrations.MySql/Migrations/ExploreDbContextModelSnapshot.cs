@@ -20171,7 +20171,11 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("budget_source_writer_generation");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<int>("CallerDisposition")
+                        .HasColumnType("int")
+                        .HasColumnName("caller_disposition");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("char(36)")
                         .HasColumnName("caller_user_id");
 
@@ -20233,6 +20237,8 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
 
                     b.ToTable("ie_moderation_case_intake_acknowledgements", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_case_acknowledgement_caller", "(caller_disposition = 0 AND caller_user_id IS NOT NULL) OR (caller_disposition IN (1, 2) AND caller_user_id IS NULL)");
+
                             t.HasCheckConstraint("ck_moderation_case_acknowledgement_revisions", "case_revision > 0 AND receipt_revision = 2 AND evidence_case_revision > 0 AND evidence_case_revision <= case_revision AND budget_source_writer_generation > 0 AND budget_adoption_writer_generation > budget_source_writer_generation AND budget_adoption_writer_generation < 9223372036854775807 AND budget_source_id <> budget_adoption_id");
                         });
                 });
@@ -20563,7 +20569,11 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<bool>("CallerErased")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("caller_erased");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("char(36)")
                         .HasColumnName("caller_user_id");
 
@@ -20583,15 +20593,19 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("issued_at");
 
+                    b.Property<bool>("IssuerErased")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("issuer_erased");
+
                     b.Property<bool>("IssuerPlatformGrant")
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("issuer_platform_grant");
 
-                    b.Property<Guid>("IssuerRoleGrantId")
+                    b.Property<Guid?>("IssuerRoleGrantId")
                         .HasColumnType("char(36)")
                         .HasColumnName("issuer_role_grant_id");
 
-                    b.Property<Guid>("IssuerUserId")
+                    b.Property<Guid?>("IssuerUserId")
                         .HasColumnType("char(36)")
                         .HasColumnName("issuer_user_id");
 
@@ -20630,6 +20644,10 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
 
                     b.ToTable("ie_moderation_case_read_grants", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_case_read_grant_caller", "(caller_erased = FALSE AND caller_user_id IS NOT NULL) OR (caller_erased = TRUE AND caller_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_moderation_case_read_grant_issuer", "(issuer_erased = FALSE AND issuer_user_id IS NOT NULL AND issuer_role_grant_id IS NOT NULL) OR (issuer_erased = TRUE AND issuer_user_id IS NULL AND issuer_role_grant_id IS NULL AND issuer_platform_grant = FALSE)");
+
                             t.HasCheckConstraint("ck_moderation_case_read_grant_validity", "expires_at > issued_at AND revision > 0 AND case_revision > 0 AND (revoked_at IS NULL OR revoked_at >= issued_at)");
                         });
                 });
@@ -20640,15 +20658,19 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AdministratorErased")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("administrator_erased");
+
                     b.Property<bool>("AdministratorPlatformGrant")
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("administrator_platform_grant");
 
-                    b.Property<Guid>("AdministratorRoleGrantId")
+                    b.Property<Guid?>("AdministratorRoleGrantId")
                         .HasColumnType("char(36)")
                         .HasColumnName("administrator_role_grant_id");
 
-                    b.Property<Guid>("AdministratorUserId")
+                    b.Property<Guid?>("AdministratorUserId")
                         .HasColumnType("char(36)")
                         .HasColumnName("administrator_user_id");
 
@@ -20687,6 +20709,8 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
 
                     b.ToTable("ie_moderation_case_read_grant_revocation_receipts", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_read_grant_revocation_administrator", "(administrator_erased = FALSE AND administrator_user_id IS NOT NULL AND administrator_role_grant_id IS NOT NULL) OR (administrator_erased = TRUE AND administrator_user_id IS NULL AND administrator_role_grant_id IS NULL AND administrator_platform_grant = FALSE)");
+
                             t.HasCheckConstraint("ck_moderation_read_grant_revocation_revision", "expected_revision = 1");
                         });
                 });
@@ -20697,7 +20721,11 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("ChangedByUserId")
+                    b.Property<bool>("ChangedByErased")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("changed_by_erased");
+
+                    b.Property<Guid?>("ChangedByUserId")
                         .HasColumnType("char(36)")
                         .HasColumnName("changed_by_user_id");
 
@@ -20739,6 +20767,8 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
 
                     b.ToTable("ie_moderation_case_target_policies", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_target_policy_author", "(changed_by_erased = FALSE AND changed_by_user_id IS NOT NULL) OR (changed_by_erased = TRUE AND changed_by_user_id IS NULL)");
+
                             t.HasCheckConstraint("ck_moderation_target_policy_lifetime", "revision > 0 AND target_kind BETWEEN 1 AND 9 AND submission_lifetime_ticks > 0 AND submission_lifetime_ticks <= 864000000000 AND read_lifetime_ticks > 0 AND read_lifetime_ticks <= 864000000000");
                         });
                 });
@@ -20749,7 +20779,11 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<bool>("CallerErased")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("caller_erased");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("char(36)")
                         .HasColumnName("caller_user_id");
 
@@ -20819,7 +20853,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("relationship_revision");
 
-                    b.Property<Guid>("RelationshipSourceId")
+                    b.Property<Guid?>("RelationshipSourceId")
                         .HasColumnType("char(36)")
                         .HasColumnName("relationship_source_id");
 
@@ -20950,7 +20984,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
 
                             t.HasCheckConstraint("ck_moderation_intake_receipt_consumption", "(revision = 1 AND consumed_case_id IS NULL AND consumed_operation_id IS NULL AND consumed_at IS NULL) OR (relationship_kind <> 5 AND revision = 2 AND consumed_case_id IS NOT NULL AND consumed_operation_id IS NOT NULL AND consumed_at IS NOT NULL AND consumed_at >= issued_at AND consumed_at < expires_at)");
 
-                            t.HasCheckConstraint("ck_moderation_intake_receipt_generations", "qualification_revision > 0 AND lifetime_policy_revision > 0 AND ((relationship_kind IN (2, 5) AND relationship_revision IS NOT NULL AND relationship_revision > 0 AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (relationship_kind IN (1, 3, 4, 6) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NOT NULL AND relationship_facts_digest IS NULL) OR (relationship_kind = 7 AND target_kind IN (3, 4) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NOT NULL AND length(relationship_facts_digest) = 64))");
+                            t.HasCheckConstraint("ck_moderation_intake_receipt_generations", "qualification_revision > 0 AND lifetime_policy_revision > 0 AND relationship_kind BETWEEN 1 AND 7 AND (relationship_kind <> 7 OR target_kind IN (3, 4)) AND ((caller_erased = TRUE AND caller_user_id IS NULL AND relationship_source_id IS NULL AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (caller_erased = FALSE AND caller_user_id IS NOT NULL AND relationship_source_id IS NOT NULL AND ((relationship_kind IN (2, 5) AND relationship_revision IS NOT NULL AND relationship_revision > 0 AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (relationship_kind IN (1, 3, 4, 6) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NOT NULL AND relationship_facts_digest IS NULL) OR (relationship_kind = 7 AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NOT NULL AND length(relationship_facts_digest) = 64))))");
 
                             t.HasCheckConstraint("ck_moderation_intake_receipt_origin", "target_origin_trust_domain_id = source_origin_trust_domain_id AND target_origin_solution_id = source_origin_solution_id AND target_origin_instance_id = source_origin_instance_id AND source_origin_kind IN (3, 4) AND (source_origin_tenant_id IS NULL OR source_origin_tenant_id = tenant_id) AND ((target_kind IN (3, 4) AND target_origin_kind = 3) OR (target_kind IN (1, 2, 5, 6, 7, 8, 9) AND target_origin_kind = 4 AND target_origin_tenant_id = tenant_id))");
 
@@ -21167,19 +21201,19 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("CalendarJurisdictionGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("calendar_jurisdiction_grounds");
 
                     b.Property<string>("ChildRiskGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("child_risk_grounds");
 
                     b.Property<string>("ChildSafeguardingMandateBasis")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("child_safeguarding_mandate_basis");
 
                     b.Property<int>("Classification")
@@ -21189,7 +21223,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ClassificationRationale")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("classification_rationale");
 
                     b.Property<int>("Collection")
@@ -21203,7 +21237,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("CollectionMandateBasis")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("collection_mandate_basis");
 
                     b.Property<Guid>("CollectionOwnerHumanId")
@@ -21217,7 +21251,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ConsentGuardianApplicabilityGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("consent_guardian_applicability_grounds");
 
                     b.Property<int>("Correction")
@@ -21247,13 +21281,13 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("IdentityAndIndependenceBasis")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("identity_and_independence_basis");
 
                     b.Property<string>("LawfulCollectionPurpose")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("lawful_collection_purpose");
 
                     b.Property<int>("LeapDay")
@@ -21263,7 +21297,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ManualAssuranceQualificationGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("manual_assurance_qualification_grounds");
 
                     b.Property<int>("ModeCode")
@@ -21285,13 +21319,13 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("PrivacyLegalGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("privacy_legal_grounds");
 
                     b.Property<string>("PrivacyLegalMandateBasis")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("privacy_legal_mandate_basis");
 
                     b.Property<Guid>("ProfileId")
@@ -21318,7 +21352,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
 
                     b.Property<string>("ProviderAssuranceReviewGrounds")
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("provider_assurance_review_grounds");
 
                     b.Property<Guid>("PublicationId")
@@ -21401,6 +21435,42 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.ToTable("ie_moderation_child_age_policy_sources", null, t =>
                         {
                             t.HasCheckConstraint("ck_moderation_child_age_independence", "reviewer_human_id <> recorded_by_human_id AND collection_owner_human_id <> recorded_by_human_id AND reviewer_human_id <> collection_owner_human_id AND reviewer_controller_human_id <> collection_controller_human_id AND reviewer_controller_human_id <> governance_controller_human_id AND collection_controller_human_id <> governance_controller_human_id AND reviewer_human_id <> collection_controller_human_id AND reviewer_human_id <> governance_controller_human_id AND collection_owner_human_id <> reviewer_controller_human_id AND collection_owner_human_id <> governance_controller_human_id AND recorded_by_human_id <> reviewer_controller_human_id AND recorded_by_human_id <> collection_controller_human_id");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_calendar_jurisdiction_grounds_max_length", "CHAR_LENGTH(`calendar_jurisdiction_grounds`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_calendar_jur_4fe176cd958c");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_child_risk_grounds_max_length", "CHAR_LENGTH(`child_risk_grounds`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_child_risk_g_89e422b841d6");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_child_safeguarding_mandate_basis_max_length", "CHAR_LENGTH(`child_safeguarding_mandate_basis`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_child_safegu_091bbb7f56fc");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_classification_rationale_max_length", "CHAR_LENGTH(`classification_rationale`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_classificati_a0e9aa7af841");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_collection_mandate_basis_max_length", "CHAR_LENGTH(`collection_mandate_basis`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_collection_m_a927b5ede463");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_consent_guardian_applicability_grounds_max_length", "CHAR_LENGTH(`consent_guardian_applicability_grounds`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_consent_guar_687aff59c421");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_identity_and_independence_basis_max_length", "CHAR_LENGTH(`identity_and_independence_basis`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_identity_and_d22ac4501259");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_lawful_collection_purpose_max_length", "CHAR_LENGTH(`lawful_collection_purpose`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_lawful_colle_4bda45d0a960");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_manual_assurance_qualification_grounds_max_length", "CHAR_LENGTH(`manual_assurance_qualification_grounds`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_manual_assur_45b4e6571cb1");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_privacy_legal_grounds_max_length", "CHAR_LENGTH(`privacy_legal_grounds`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_privacy_lega_71a687089e8d");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_privacy_legal_mandate_basis_max_length", "CHAR_LENGTH(`privacy_legal_mandate_basis`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_privacy_lega_e55369753bfe");
+
+                            t.HasCheckConstraint("ck_moderation_child_age_policy_sources_provider_assurance_review_grounds_max_length", "CHAR_LENGTH(`provider_assurance_review_grounds`) <= 2048")
+                                .HasName("ck_moderation_child_age_policy_sources_provider_ass_ef6268acd618");
 
                             t.HasCheckConstraint("ck_moderation_child_age_provider_review", "(provider_assurance = 1 AND provider_assurance_review_grounds IS NULL) OR (provider_assurance = 2 AND provider_assurance_review_grounds IS NOT NULL)");
 
@@ -24335,7 +24405,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ContinuityGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("continuity_grounds");
 
                     b.Property<Guid>("ContinuityMappingControllerHumanId")
@@ -24345,7 +24415,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ContinuityMappingMandateGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("continuity_mapping_mandate_grounds");
 
                     b.Property<Guid>("ContinuityMappingOwnerHumanId")
@@ -24355,7 +24425,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ControllerAndIndependenceGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("controller_and_independence_grounds");
 
                     b.Property<int>("Correction")
@@ -24369,7 +24439,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("EventRightsGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("event_rights_grounds");
 
                     b.Property<Guid>("GovernanceControllerHumanId")
@@ -24411,7 +24481,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("PremisesJurisdictionGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("premises_jurisdiction_grounds");
 
                     b.Property<Guid>("ProfileId")
@@ -24452,7 +24522,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("RightsReviewMandateGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("rights_review_mandate_grounds");
 
                     b.Property<int>("ScopeCeiling")
@@ -24470,13 +24540,13 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("SettlementMappingGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("settlement_mapping_grounds");
 
                     b.Property<string>("SettlementMappingMandateGrounds")
                         .IsRequired()
                         .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
+                        .HasColumnType("text")
                         .HasColumnName("settlement_mapping_mandate_grounds");
 
                     b.Property<Guid>("SettlementMappingOwnerHumanId")
@@ -24542,6 +24612,29 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                             t.HasCheckConstraint("ck_moderation_event_rights_source_mode", "mode_code BETWEEN 1 AND 2");
 
                             t.HasCheckConstraint("ck_moderation_event_rights_source_validity", "valid_until > recorded_at");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_continuity_grounds_max_length", "CHAR_LENGTH(`continuity_grounds`) <= 2048");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_continuity_mapping_mandate_grounds_max_length", "CHAR_LENGTH(`continuity_mapping_mandate_grounds`) <= 2048")
+                                .HasName("ck_moderation_event_rights_sources_continuity_mappi_9607709345e0");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_controller_and_independence_grounds_max_length", "CHAR_LENGTH(`controller_and_independence_grounds`) <= 2048")
+                                .HasName("ck_moderation_event_rights_sources_controller_and_i_04be3ffd58d5");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_event_rights_grounds_max_length", "CHAR_LENGTH(`event_rights_grounds`) <= 2048")
+                                .HasName("ck_moderation_event_rights_sources_event_rights_gro_a9ea2ada9528");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_premises_jurisdiction_grounds_max_length", "CHAR_LENGTH(`premises_jurisdiction_grounds`) <= 2048")
+                                .HasName("ck_moderation_event_rights_sources_premises_jurisdi_db27958aca45");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_rights_review_mandate_grounds_max_length", "CHAR_LENGTH(`rights_review_mandate_grounds`) <= 2048")
+                                .HasName("ck_moderation_event_rights_sources_rights_review_ma_6036b71ec017");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_settlement_mapping_grounds_max_length", "CHAR_LENGTH(`settlement_mapping_grounds`) <= 2048")
+                                .HasName("ck_moderation_event_rights_sources_settlement_mappi_99c3d3b000ad");
+
+                            t.HasCheckConstraint("ck_moderation_event_rights_sources_settlement_mapping_mandate_grounds_max_length", "CHAR_LENGTH(`settlement_mapping_mandate_grounds`) <= 2048")
+                                .HasName("ck_moderation_event_rights_sources_settlement_mappi_502519675d05");
 
                             t.HasCheckConstraint("ck_moderation_event_rights_terms", "continuity = 1 AND consent = 1 AND missing_steward = 1 AND physical_jurisdiction = 1 AND settlement = 1 AND missing_settlement = 1 AND companions = 1 AND historical_commerce = 1 AND correction = 1");
                         });
@@ -25185,7 +25278,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("Automation")
                         .IsRequired()
                         .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)")
+                        .HasColumnType("text")
                         .HasColumnName("automation");
 
                     b.Property<Guid>("CaseId")
@@ -25199,7 +25292,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ContentRepresentativesJson")
                         .IsRequired()
                         .HasMaxLength(8192)
-                        .HasColumnType("varchar(8192)")
+                        .HasColumnType("text")
                         .HasColumnName("content_representatives_json");
 
                     b.Property<Guid>("ContributionId")
@@ -25247,19 +25340,19 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("ReasonMeaning")
                         .IsRequired()
                         .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)")
+                        .HasColumnType("text")
                         .HasColumnName("reason_meaning");
 
                     b.Property<string>("Recourse")
                         .IsRequired()
                         .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)")
+                        .HasColumnType("text")
                         .HasColumnName("recourse");
 
                     b.Property<string>("RemainingActions")
                         .IsRequired()
                         .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)")
+                        .HasColumnType("text")
                         .HasColumnName("remaining_actions");
 
                     b.Property<DateTimeOffset>("RetainUntil")
@@ -25269,7 +25362,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("Retention")
                         .IsRequired()
                         .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)")
+                        .HasColumnType("text")
                         .HasColumnName("retention");
 
                     b.Property<long>("Revision")
@@ -25288,7 +25381,7 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                     b.Property<string>("RuleMeaning")
                         .IsRequired()
                         .HasMaxLength(4000)
-                        .HasColumnType("varchar(4000)")
+                        .HasColumnType("text")
                         .HasColumnName("rule_meaning");
 
                     b.Property<string>("SelectionDigest")
@@ -25340,6 +25433,24 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
 
                     b.ToTable("ie_moderation_notice_disclosure_approvals", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_notice_disclosure_approvals_automation_max_length", "CHAR_LENGTH(`automation`) <= 4000");
+
+                            t.HasCheckConstraint("ck_moderation_notice_disclosure_approvals_content_representatives_json_max_length", "CHAR_LENGTH(`content_representatives_json`) <= 8192")
+                                .HasName("ck_moderation_notice_disclosure_approvals_content_r_81639c024336");
+
+                            t.HasCheckConstraint("ck_moderation_notice_disclosure_approvals_reason_meaning_max_length", "CHAR_LENGTH(`reason_meaning`) <= 4000")
+                                .HasName("ck_moderation_notice_disclosure_approvals_reason_me_7314456652b4");
+
+                            t.HasCheckConstraint("ck_moderation_notice_disclosure_approvals_recourse_max_length", "CHAR_LENGTH(`recourse`) <= 4000");
+
+                            t.HasCheckConstraint("ck_moderation_notice_disclosure_approvals_remaining_actions_max_length", "CHAR_LENGTH(`remaining_actions`) <= 4000")
+                                .HasName("ck_moderation_notice_disclosure_approvals_remaining_73cbe74be13b");
+
+                            t.HasCheckConstraint("ck_moderation_notice_disclosure_approvals_retention_max_length", "CHAR_LENGTH(`retention`) <= 4000");
+
+                            t.HasCheckConstraint("ck_moderation_notice_disclosure_approvals_rule_meaning_max_length", "CHAR_LENGTH(`rule_meaning`) <= 4000")
+                                .HasName("ck_moderation_notice_disclosure_approvals_rule_mean_1fbb90a05a4b");
+
                             t.HasCheckConstraint("ck_moderation_notice_disclosure_generations", "decision_revision > 1 AND case_revision > 0 AND policy_revision > 0 AND writer_generation > 0");
 
                             t.HasCheckConstraint("ck_moderation_notice_disclosure_retention", "retain_until > approved_at");
@@ -57961,7 +58072,6 @@ namespace Explore.Persistence.Migrations.MySql.Migrations
                         .WithMany()
                         .HasForeignKey("AdministratorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_ie_moderation_case_read_grant_revocation_receipts_ie_abd1a88e");
 
                     b.HasOne("Explore.Domain.ModerationCaseReadGrant", null)

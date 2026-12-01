@@ -20074,7 +20074,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("budget_source_writer_generation");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<int>("CallerDisposition")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("caller_disposition");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("caller_user_id");
 
@@ -20136,6 +20140,8 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_intake_acknowledgements", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_case_acknowledgement_caller", "(caller_disposition = 0 AND caller_user_id IS NOT NULL) OR (caller_disposition IN (1, 2) AND caller_user_id IS NULL)");
+
                             t.HasCheckConstraint("ck_moderation_case_acknowledgement_revisions", "case_revision > 0 AND receipt_revision = 2 AND evidence_case_revision > 0 AND evidence_case_revision <= case_revision AND budget_source_writer_generation > 0 AND budget_adoption_writer_generation > budget_source_writer_generation AND budget_adoption_writer_generation < 9223372036854775807 AND budget_source_id <> budget_adoption_id");
                         });
                 });
@@ -20466,7 +20472,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<bool>("CallerErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("caller_erased");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("caller_user_id");
 
@@ -20486,15 +20496,19 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("issued_at");
 
+                    b.Property<bool>("IssuerErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("issuer_erased");
+
                     b.Property<bool>("IssuerPlatformGrant")
                         .HasColumnType("INTEGER")
                         .HasColumnName("issuer_platform_grant");
 
-                    b.Property<Guid>("IssuerRoleGrantId")
+                    b.Property<Guid?>("IssuerRoleGrantId")
                         .HasColumnType("TEXT")
                         .HasColumnName("issuer_role_grant_id");
 
-                    b.Property<Guid>("IssuerUserId")
+                    b.Property<Guid?>("IssuerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("issuer_user_id");
 
@@ -20533,6 +20547,10 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_read_grants", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_case_read_grant_caller", "(caller_erased = FALSE AND caller_user_id IS NOT NULL) OR (caller_erased = TRUE AND caller_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_moderation_case_read_grant_issuer", "(issuer_erased = FALSE AND issuer_user_id IS NOT NULL AND issuer_role_grant_id IS NOT NULL) OR (issuer_erased = TRUE AND issuer_user_id IS NULL AND issuer_role_grant_id IS NULL AND issuer_platform_grant = FALSE)");
+
                             t.HasCheckConstraint("ck_moderation_case_read_grant_validity", "expires_at > issued_at AND revision > 0 AND case_revision > 0 AND (revoked_at IS NULL OR revoked_at >= issued_at)");
                         });
                 });
@@ -20543,15 +20561,19 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AdministratorErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("administrator_erased");
+
                     b.Property<bool>("AdministratorPlatformGrant")
                         .HasColumnType("INTEGER")
                         .HasColumnName("administrator_platform_grant");
 
-                    b.Property<Guid>("AdministratorRoleGrantId")
+                    b.Property<Guid?>("AdministratorRoleGrantId")
                         .HasColumnType("TEXT")
                         .HasColumnName("administrator_role_grant_id");
 
-                    b.Property<Guid>("AdministratorUserId")
+                    b.Property<Guid?>("AdministratorUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("administrator_user_id");
 
@@ -20590,6 +20612,8 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_read_grant_revocation_receipts", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_read_grant_revocation_administrator", "(administrator_erased = FALSE AND administrator_user_id IS NOT NULL AND administrator_role_grant_id IS NOT NULL) OR (administrator_erased = TRUE AND administrator_user_id IS NULL AND administrator_role_grant_id IS NULL AND administrator_platform_grant = FALSE)");
+
                             t.HasCheckConstraint("ck_moderation_read_grant_revocation_revision", "expected_revision = 1");
                         });
                 });
@@ -20600,7 +20624,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("ChangedByUserId")
+                    b.Property<bool>("ChangedByErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("changed_by_erased");
+
+                    b.Property<Guid?>("ChangedByUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("changed_by_user_id");
 
@@ -20642,6 +20670,8 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_target_policies", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_target_policy_author", "(changed_by_erased = FALSE AND changed_by_user_id IS NOT NULL) OR (changed_by_erased = TRUE AND changed_by_user_id IS NULL)");
+
                             t.HasCheckConstraint("ck_moderation_target_policy_lifetime", "revision > 0 AND target_kind BETWEEN 1 AND 9 AND submission_lifetime_ticks > 0 AND submission_lifetime_ticks <= 864000000000 AND read_lifetime_ticks > 0 AND read_lifetime_ticks <= 864000000000");
                         });
                 });
@@ -20652,7 +20682,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<bool>("CallerErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("caller_erased");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("caller_user_id");
 
@@ -20722,7 +20756,7 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("relationship_revision");
 
-                    b.Property<Guid>("RelationshipSourceId")
+                    b.Property<Guid?>("RelationshipSourceId")
                         .HasColumnType("TEXT")
                         .HasColumnName("relationship_source_id");
 
@@ -20853,7 +20887,7 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                             t.HasCheckConstraint("ck_moderation_intake_receipt_consumption", "(revision = 1 AND consumed_case_id IS NULL AND consumed_operation_id IS NULL AND consumed_at IS NULL) OR (relationship_kind <> 5 AND revision = 2 AND consumed_case_id IS NOT NULL AND consumed_operation_id IS NOT NULL AND consumed_at IS NOT NULL AND consumed_at >= issued_at AND consumed_at < expires_at)");
 
-                            t.HasCheckConstraint("ck_moderation_intake_receipt_generations", "qualification_revision > 0 AND lifetime_policy_revision > 0 AND ((relationship_kind IN (2, 5) AND relationship_revision IS NOT NULL AND relationship_revision > 0 AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (relationship_kind IN (1, 3, 4, 6) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NOT NULL AND relationship_facts_digest IS NULL) OR (relationship_kind = 7 AND target_kind IN (3, 4) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NOT NULL AND length(relationship_facts_digest) = 64))");
+                            t.HasCheckConstraint("ck_moderation_intake_receipt_generations", "qualification_revision > 0 AND lifetime_policy_revision > 0 AND relationship_kind BETWEEN 1 AND 7 AND (relationship_kind <> 7 OR target_kind IN (3, 4)) AND ((caller_erased = TRUE AND caller_user_id IS NULL AND relationship_source_id IS NULL AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (caller_erased = FALSE AND caller_user_id IS NOT NULL AND relationship_source_id IS NOT NULL AND ((relationship_kind IN (2, 5) AND relationship_revision IS NOT NULL AND relationship_revision > 0 AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (relationship_kind IN (1, 3, 4, 6) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NOT NULL AND relationship_facts_digest IS NULL) OR (relationship_kind = 7 AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NOT NULL AND length(relationship_facts_digest) = 64))))");
 
                             t.HasCheckConstraint("ck_moderation_intake_receipt_origin", "target_origin_trust_domain_id = source_origin_trust_domain_id AND target_origin_solution_id = source_origin_solution_id AND target_origin_instance_id = source_origin_instance_id AND source_origin_kind IN (3, 4) AND (source_origin_tenant_id IS NULL OR source_origin_tenant_id = tenant_id) AND ((target_kind IN (3, 4) AND target_origin_kind = 3) OR (target_kind IN (1, 2, 5, 6, 7, 8, 9) AND target_origin_kind = 4 AND target_origin_tenant_id = tenant_id))");
 
@@ -57782,7 +57816,6 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .WithMany()
                         .HasForeignKey("AdministratorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_moderation_case_read_grant_revocation_receipts_users_administrator_user_id");
 
                     b.HasOne("Explore.Domain.ModerationCaseReadGrant", null)

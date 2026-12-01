@@ -236,6 +236,26 @@ internal static partial class PortableRelationalModelPolicy
                 property.SetColumnType(null);
             }
 
+            if (providerName == MySqlProvider
+                && (entityType.ClrType == typeof(ModerationChildAgePolicySource)
+                    || entityType.ClrType == typeof(ModerationEventRightsSource)
+                    || entityType.ClrType == typeof(ModerationNoticeDisclosureApproval))
+                && property.ClrType == typeof(string)
+                && property.GetMaxLength() is int maximumLength
+                && maximumLength is >= 2048 and <= 8192
+                && !property.GetContainingKeys().Any()
+                && !property.GetContainingIndexes().Any()
+                && !property.GetContainingForeignKeys().Any())
+            {
+                // utf8mb4 VARCHAR budgets overflow these narrative-heavy rows.
+                // TEXT keeps their existing character bounds through an explicit check.
+                property.SetColumnType("text");
+                string columnName = property.GetColumnName();
+                entityType.AddCheckConstraint(
+                    $"ck_{entityType.GetTableName()}_{columnName}_max_length",
+                    $"CHAR_LENGTH(`{columnName}`) <= {maximumLength}");
+            }
+
             var computedSql = property.GetComputedColumnSql();
             if (providerName == MySqlProvider &&
                 computedSql?.Contains("COALESCE(", StringComparison.OrdinalIgnoreCase) == true)

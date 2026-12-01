@@ -59,6 +59,13 @@ internal static class RegistrationProviderPublicationTransfer
         if (transition is CreateTableOperation && operations.OfType<CreateTableOperation>()
             .Any(operation => operation.Name == binding && operation.Schema == schema))
             return operations; // Initial creation has no historical bindings to transfer.
+        if (transition is DropTableOperation
+            && operations.OfType<DropTableOperation>().Any(operation => operation.Name == binding && operation.Schema == schema)
+            && operations.OfType<DropTableOperation>().Any(operation => operation.Name == attempts && operation.Schema == schema)
+            && operations.All(operation => operation is DropTableOperation or DropForeignKeyOperation
+                or DropIndexOperation or DropCheckConstraintOperation or DropUniqueConstraintOperation
+                or DropSequenceOperation or DropSchemaOperation or AlterDatabaseOperation))
+            return operations; // Catalog teardown retains no binding or attempt evidence to transfer.
 
         string provider = providerName switch
         {

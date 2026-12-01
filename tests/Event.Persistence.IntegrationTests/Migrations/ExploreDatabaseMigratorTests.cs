@@ -296,7 +296,10 @@ public sealed class ExploreDatabaseMigratorTests(RecipientDeliveryMigrationConta
         string authorityOperation)
     {
         string[] expected =
-            ["Application", "ProviderAdjustments", "DataProtection", authorityOperation, "Seed"];
+        [
+            "Application", "ProviderAdjustments", "DataProtection", authorityOperation,
+            "SeedLookups", "SeedLookups", "SeedTenantBranding", "SeedTenantBranding", "Seed"
+        ];
         await Assert.That(logger.Operations.Count).IsEqualTo(expected.Length);
         for (int index = 0; index < expected.Length; index++)
         {
@@ -360,7 +363,6 @@ public sealed class ExploreDatabaseMigratorTopologyTests
         try
         {
             await using ExploreDbContext runtime = CreateApplicationContext(runtimeDatabase);
-            await PrepareCurrentApplicationStoreAsync(runtime);
             await ExploreDatabaseMigrator.MigrateAndSeedAsync(
                 ProductionHostEnvironment.Instance,
                 configuration,
@@ -368,7 +370,10 @@ public sealed class ExploreDatabaseMigratorTopologyTests
                 logger);
 
             string[] expectedOperations =
-                ["Application", "ProviderAdjustments", "DataProtection", authorityOperation, "Seed"];
+            [
+                "Application", "ProviderAdjustments", "DataProtection", authorityOperation,
+                "SeedLookups", "SeedLookups", "SeedTenantBranding", "SeedTenantBranding", "Seed"
+            ];
             await Assert.That(logger.Operations.Count).IsEqualTo(expectedOperations.Length);
             for (int index = 0; index < expectedOperations.Length; index++)
             {
@@ -377,6 +382,16 @@ public sealed class ExploreDatabaseMigratorTopologyTests
             await AssertMigrationSetCompleteAsync(runtime);
             await Assert.That(await runtime.LocationKinds.AnyAsync()).IsTrue();
             await Assert.That(await ReadSqliteJournalModeAsync(runtime)).IsEqualTo("wal");
+            int locationKinds = await runtime.LocationKinds.CountAsync();
+            var repeatLogger = new MigrationOperationLogger();
+            await ExploreDatabaseMigrator.MigrateAndSeedAsync(
+                ProductionHostEnvironment.Instance,
+                configuration,
+                migrationDatabase,
+                repeatLogger);
+            await Assert.That(repeatLogger.Operations).IsEquivalentTo(expectedOperations);
+            await AssertMigrationSetCompleteAsync(runtime);
+            await Assert.That(await runtime.LocationKinds.CountAsync()).IsEqualTo(locationKinds);
 
             await using DataProtectionKeyContext dataProtection = CreateDataProtectionContext(migrationDatabase);
             await AssertMigrationSetCompleteAsync(dataProtection);
@@ -452,18 +467,6 @@ public sealed class ExploreDatabaseMigratorTopologyTests
         string[] applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
         await Assert.That(known).IsNotEmpty();
         await Assert.That(applied).IsEquivalentTo(known);
-    }
-
-    private static async Task PrepareCurrentApplicationStoreAsync(ExploreDbContext context)
-    {
-        await context.Database.EnsureCreatedAsync();
-        IHistoryRepository history = context.GetService<IHistoryRepository>();
-        await context.Database.ExecuteSqlRawAsync(history.GetCreateIfNotExistsScript());
-        foreach (string migration in context.Database.GetMigrations())
-        {
-            await context.Database.ExecuteSqlRawAsync(
-                history.GetInsertScript(new HistoryRow(migration, ProductInfo.GetVersion())));
-        }
     }
 
     private static async Task<string> ReadSqliteJournalModeAsync(DbContext context)

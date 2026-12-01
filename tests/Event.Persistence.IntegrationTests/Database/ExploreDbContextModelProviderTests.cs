@@ -1,21 +1,21 @@
-using System.Text.RegularExpressions;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Event.Persistence.IntegrationTests.Migrations;
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Identity;
 using Explore.Persistence.Models;
 using Explore.Persistence.Privacy.ErasureAuthority;
 using Explore.Persistence.Schema;
-using Event.Persistence.IntegrationTests.Migrations;
-using Microsoft.Extensions.Configuration;
 using Explore.Persistence.ValueGenerators;
+using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using Microsoft.Data.SqlClient;
-using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
 using MySqlConnector;
 using Npgsql;
 using TUnit.Core;
@@ -844,11 +844,19 @@ public sealed class ExploreDbContextModelProviderTests
         using var context = new ExploreDbContext(options.Options);
         var model = context.GetService<IDesignTimeModel>().Model;
         var storage = model.FindEntityType(typeof(Explore.Domain.StorageObject))!;
-        IModel targetModel = rollback
-            ? context.GetService<IModelRuntimeInitializer>().Initialize(
-                new Explore.Persistence.Migrations.MySql.Migrations.CanonicalIdentityEmailOwnership().TargetModel,
-                designTime: true)
-            : model;
+        IModel targetModel = model;
+        if (rollback)
+        {
+            // Native CHANGE COLUMN needs the renamed column's type, not a retired catalog.
+            var projection = new ModelBuilder();
+            var target = projection.Entity("StorageHashRename");
+            target.ToTable(storage.GetTableName()!, storage.GetSchema()).HasNoKey();
+            string columnType = storage.GetProperties().Single(property =>
+                property.GetColumnName() == "binding_object_key_uniqueness_hash").GetColumnType()!;
+            target.Property<byte[]>("provider_object_key_uniqueness_hash").HasColumnType(columnType);
+            targetModel = context.GetService<IModelRuntimeInitializer>()
+                .Initialize(projection.FinalizeModel(), designTime: true);
+        }
         var generator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsSqlGenerator>();
         var commands = generator.Generate(
         [

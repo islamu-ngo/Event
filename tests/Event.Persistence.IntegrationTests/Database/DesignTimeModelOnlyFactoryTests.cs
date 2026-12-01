@@ -41,6 +41,19 @@ public sealed class DesignTimeModelOnlyFactoryTests
     }
 
     [Test]
+    [Arguments(PrimaryDatabaseProvider.PostgreSql)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite)]
+    [Arguments(PrimaryDatabaseProvider.SqlServer)]
+    public async Task ModelOnlyScaffoldingAcceptsEmptyUnusedServerVersion(PrimaryDatabaseProvider provider)
+    {
+        await using var context = new ExploreDbContextFactory().CreateDbContext(
+            ["--DesignTime:ModelOnly=true", "--DOTNET_ENVIRONMENT=Testing",
+                $"--Database:Provider={provider}", "--Database:ServerVersion="]);
+        await Assert.That(context.Database.GetConnectionString()).IsNull();
+        await Assert.That(context.Model.FindEntityType(typeof(ModerationCaseIntakeAcknowledgement))).IsNotNull();
+    }
+
+    [Test]
     public async Task ProductionCannotSelectModelOnlyScaffolding()
     {
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

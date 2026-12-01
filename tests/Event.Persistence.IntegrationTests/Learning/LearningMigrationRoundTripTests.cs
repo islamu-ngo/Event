@@ -2,11 +2,11 @@ using System.Data.Common;
 using Explore.Domain.Learning;
 using Explore.Persistence;
 using Explore.Persistence.Database;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Event.Persistence.IntegrationTests.Learning;
@@ -14,165 +14,151 @@ namespace Event.Persistence.IntegrationTests.Learning;
 [Category("LearningProvider")]
 public sealed class LearningMigrationRoundTripTests
 {
+    private static readonly (Type Entity, string[] UniqueKey)[] LearningStorage =
+    [
+        (typeof(TenantLearningSpace), [nameof(TenantLearningSpace.TenantId)]),
+        (typeof(UserLearningState), [nameof(UserLearningState.TenantId), nameof(UserLearningState.UserId)]),
+        (typeof(LearningTourProgress), [nameof(LearningTourProgress.TenantId), nameof(LearningTourProgress.UserLearningStateId),
+            nameof(LearningTourProgress.Family), nameof(LearningTourProgress.MaterialVersion)]),
+        (typeof(LearningTourStepProgress), [nameof(LearningTourStepProgress.TenantId), nameof(LearningTourStepProgress.TourProgressId),
+            nameof(LearningTourStepProgress.StepKey), nameof(LearningTourStepProgress.StepVersion)]),
+        (typeof(LearningPracticeState), [nameof(LearningPracticeState.TenantId), nameof(LearningPracticeState.UserLearningStateId),
+            nameof(LearningPracticeState.ContextKey), nameof(LearningPracticeState.RecipeKey)]),
+        (typeof(LearningRequirementAcknowledgement),
+            [nameof(LearningRequirementAcknowledgement.TenantId), nameof(LearningRequirementAcknowledgement.UserLearningStateId),
+             nameof(LearningRequirementAcknowledgement.RequirementKey), nameof(LearningRequirementAcknowledgement.MaterialVersion)])
+    ];
+
     [Test]
-    public async Task GeneratedLearningCohortRoundTripsWithoutForgingPriorMigrationHistory()
+    public async Task SqliteInitCreatesEmptyLearningStorageAndRepeatApplicationLeavesItIntact()
     {
-        await using var database = await LearningProviderDatabase.CreateAsync(seed: false);
-        await using var context = database.OpenSystem();
+        await using var context = CreateSqliteContext();
         await context.Database.OpenConnectionAsync();
-        var assembly = context.GetService<IMigrationsAssembly>();
-        var migrations = assembly.Migrations
-            .Where(pair => pair.Key.EndsWith("_AddTenantLearningState", StringComparison.Ordinal)
-                || pair.Key.EndsWith("_AddSemanticLearningSteps", StringComparison.Ordinal)
-                || pair.Key.EndsWith("_AddLearningGuidancePolicy", StringComparison.Ordinal))
-            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => assembly.CreateMigration(pair.Value, context.Database.ProviderName!)).ToArray();
-        await Assert.That(migrations.Length).IsEqualTo(3);
-        var generator = context.GetService<IMigrationsSqlGenerator>();
-        string query = database.Provider switch
-        {
-            PrimaryDatabaseProvider.Sqlite => "SELECT name FROM sqlite_master WHERE type = 'table'",
-            PrimaryDatabaseProvider.PostgreSql or PrimaryDatabaseProvider.SqlServer =>
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = @schema",
-            PrimaryDatabaseProvider.MySql or PrimaryDatabaseProvider.MariaDb =>
-                "SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_SCHEMA = DATABASE()",
-            _ => throw new InvalidOperationException("Unsupported Learning schema provider.")
-        };
-        string? schema = context.Model.GetDefaultSchema();
-        string[] complete = await ReadNamesAsync(context, query, string.Empty, schema);
-        string[] learning = migrations.SelectMany(migration => migration.UpOperations).OfType<CreateTableOperation>()
-            .Select(operation => operation.Name).ToArray();
-        string[] preceding = complete.Except(learning, StringComparer.Ordinal).ToArray();
-        // Exercise only the generated cohort; the separate full-chain test remains mandatory.
-        foreach (bool present in new[] { false, true, false, true })
-        {
-            foreach (int index in present ? Enumerable.Range(0, migrations.Length)
-                : Enumerable.Range(0, migrations.Length).Reverse())
-            {
-                var migration = migrations[index];
-                var operations = present ? migration.UpOperations : migration.DownOperations;
-                var target = present ? migration.TargetModel : index > 0 ? migrations[index - 1].TargetModel : null;
-                var initialized = target is null ? null
-                    : context.GetService<IModelRuntimeInitializer>().Initialize(target, designTime: true);
-                foreach (var command in generator.Generate(operations, initialized))
-                    await context.Database.ExecuteSqlRawAsync(command.CommandText);
-            }
-            await AssertSchemaAsync(context, database.Provider, present);
-            await Assert.That(await ReadNamesAsync(context, query, string.Empty, schema))
-                .IsEquivalentTo(present ? complete : preceding);
-        }
+        string init = await GetSoleInitAsync(context);
         await Assert.That(await context.Database.GetAppliedMigrationsAsync()).IsEmpty();
+        await Assert.That(await ReadApplicationTablesAsync(context)).IsEmpty();
+
+        await context.Database.MigrateAsync();
+        await AssertInitAppliedAsync(context, init);
+        string[] tables = await ReadApplicationTablesAsync(context);
+        await AssertEmptyLearningSchemaAsync(context, tables);
+
+        await context.Database.MigrateAsync();
+        await AssertInitAppliedAsync(context, init);
+        string[] repeatedTables = await ReadApplicationTablesAsync(context);
+        await Assert.That(repeatedTables).IsEquivalentTo(tables);
+        await AssertEmptyLearningSchemaAsync(context, repeatedTables);
     }
 
     [Test]
-    public async Task GeneratedLearningMigrationAppliesTwiceDownAndUpWithRealSchemaObjects()
+    public async Task SqliteInitDownToZeroRemovesApplicationTablesAndReapplyRestoresEmptyLearningStorage()
     {
-        await using var database = await LearningProviderDatabase.CreateAsync(seed: false, migrations: true);
-        await using var context = database.OpenSystem();
-        string[] migrations = context.Database.GetMigrations().ToArray();
-        string learning = migrations.Single(id => id.EndsWith("_AddTenantLearningState", StringComparison.Ordinal));
-        int index = Array.IndexOf(migrations, learning);
-        await Assert.That(index > 0).IsTrue();
-        string before = migrations[index - 1];
+        await using var context = CreateSqliteContext();
+        await context.Database.OpenConnectionAsync();
+        string init = await GetSoleInitAsync(context);
         var migrator = context.GetService<IMigrator>();
-        await AssertSchemaAsync(context, database.Provider, present: true);
+
         await migrator.MigrateAsync();
-        await Assert.That(await context.Database.GetAppliedMigrationsAsync())
-            .IsEquivalentTo(migrations, TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        await AssertSchemaAsync(context, database.Provider, present: true);
-        await migrator.MigrateAsync(before);
-        await Assert.That(await context.Database.GetAppliedMigrationsAsync())
-            .IsEquivalentTo(migrations.Take(index), TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        await AssertSchemaAsync(context, database.Provider, present: false);
+        await AssertInitAppliedAsync(context, init);
+        string[] tables = await ReadApplicationTablesAsync(context);
+        await AssertEmptyLearningSchemaAsync(context, tables);
+
+        await migrator.MigrateAsync(Migration.InitialDatabase);
+        await Assert.That(await context.Database.GetAppliedMigrationsAsync()).IsEmpty();
+        await Assert.That(await ReadApplicationTablesAsync(context)).IsEmpty();
+
         await migrator.MigrateAsync();
-        await Assert.That(await context.Database.GetAppliedMigrationsAsync())
-            .IsEquivalentTo(migrations, TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        await AssertSchemaAsync(context, database.Provider, present: true);
-        await Assert.That(await context.TenantLearningSpaces.CountAsync()).IsEqualTo(0);
-        await Assert.That(await context.UserLearningStates.CountAsync()).IsEqualTo(0);
+        await AssertInitAppliedAsync(context, init);
+        string[] restoredTables = await ReadApplicationTablesAsync(context);
+        await Assert.That(restoredTables).IsEquivalentTo(tables);
+        await AssertEmptyLearningSchemaAsync(context, restoredTables);
     }
 
-    private static async Task AssertSchemaAsync(
-        ExploreDbContext context, PrimaryDatabaseProvider provider, bool present)
+    private static ExploreDbContext CreateSqliteContext()
     {
-        await context.Database.OpenConnectionAsync();
-        foreach (Type type in new[] { typeof(TenantLearningSpace), typeof(UserLearningState),
-            typeof(LearningTourProgress), typeof(LearningTourStepProgress), typeof(LearningPracticeState),
-            typeof(LearningRequirementAcknowledgement) })
+        var builder = TestDbContextOptions.Create<ExploreDbContext>();
+        // Keep the application migration services while supplying a test-only connection.
+        PrimaryDatabaseProviderComposition.ConfigureApplicationModel(builder, new PrimaryDatabaseConnectionOptions
+        {
+            Provider = PrimaryDatabaseProvider.Sqlite,
+            Role = PrimaryDatabaseRole.Migrator
+        });
+        builder.UseSqlite(new SqliteConnectionStringBuilder
+        {
+            DataSource = ":memory:",
+            Pooling = false
+        }.ToString());
+        return new ExploreDbContext(builder.Options);
+    }
+
+    private static async Task<string> GetSoleInitAsync(ExploreDbContext context)
+    {
+        string init = context.Database.GetMigrations().Single();
+        await Assert.That(init.EndsWith("_Init", StringComparison.Ordinal)).IsTrue();
+        return init;
+    }
+
+    private static async Task AssertInitAppliedAsync(ExploreDbContext context, string init)
+    {
+        await Assert.That(await context.Database.GetAppliedMigrationsAsync()).IsEquivalentTo(new[] { init });
+    }
+
+    private static Task<string[]> ReadApplicationTablesAsync(ExploreDbContext context)
+    {
+        var history = PrimaryDatabaseProviderComposition.GetMigrationsHistoryTable(
+            PrimaryDatabaseProvider.Sqlite, PrimaryDatabaseMigrationTarget.Application);
+        // SQLite and EF can retain bookkeeping tables after all application migrations are rolled back.
+        return ReadNamesAsync(context, """
+            SELECT name FROM sqlite_schema
+            WHERE type = 'table' AND name NOT GLOB 'sqlite_*'
+                AND name <> @name AND name <> '__EFMigrationsLock'
+            """, history.Table);
+    }
+
+    private static async Task AssertEmptyLearningSchemaAsync(ExploreDbContext context, string[] tables)
+    {
+        var sql = context.GetService<ISqlGenerationHelper>();
+        foreach (var (type, uniqueKey) in LearningStorage)
         {
             var entity = context.Model.FindEntityType(type)!;
             string table = entity.GetTableName()!;
-            string? schema = entity.GetSchema();
-            string tableQuery = provider switch
-            {
-                PrimaryDatabaseProvider.Sqlite => "SELECT name FROM sqlite_master WHERE type = 'table' AND name = @table",
-                PrimaryDatabaseProvider.PostgreSql => "SELECT table_name FROM information_schema.tables WHERE table_schema = @schema AND table_name = @table",
-                PrimaryDatabaseProvider.SqlServer => "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = @table",
-                PrimaryDatabaseProvider.MySql or PrimaryDatabaseProvider.MariaDb =>
-                    "SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @table",
-                _ => throw new InvalidOperationException("Unsupported Learning schema provider.")
-            };
-            var tables = await ReadNamesAsync(context, tableQuery, table, schema);
-            await Assert.That(tables.Contains(table, StringComparer.Ordinal)).IsEqualTo(present);
-            if (!present) continue;
+            await Assert.That(tables).Contains(table);
 
-            var store = StoreObjectIdentifier.Table(table, schema);
-            var sql = context.GetService<ISqlGenerationHelper>();
-            string qualified = sql.DelimitIdentifier(table, schema);
-            string columns = string.Join(", ", entity.GetProperties().Select(property =>
-                sql.DelimitIdentifier(property.GetColumnName(store)!)));
-            await using (var probe = context.Database.GetDbConnection().CreateCommand())
+            var store = StoreObjectIdentifier.Table(table, entity.GetSchema());
+            string[] columns = await ReadNamesAsync(context, "SELECT name FROM pragma_table_info(@name)", table);
+            foreach (var property in entity.GetProperties())
+                await Assert.That(columns).Contains(property.GetColumnName(store)!);
+
+            var uniqueIndexes = entity.GetIndexes().Where(index => index.IsUnique).ToArray();
+            await Assert.That(uniqueIndexes.Any(index =>
+                index.Properties.Select(property => property.Name).SequenceEqual(uniqueKey))).IsTrue();
+            string[] indexes = await ReadNamesAsync(context,
+                """SELECT name FROM pragma_index_list(@name) WHERE "unique" = 1 AND partial = 0""", table);
+            foreach (var unique in uniqueIndexes)
             {
-                probe.CommandText = $"SELECT {columns} FROM {qualified} WHERE 1 = 0";
-                await using var reader = await probe.ExecuteReaderAsync();
-                await Assert.That(reader.FieldCount).IsEqualTo(entity.GetProperties().Count());
+                string index = unique.GetDatabaseName()!;
+                await Assert.That(indexes).Contains(index);
+                string[] indexColumns = await ReadNamesAsync(context,
+                    "SELECT name FROM pragma_index_info(@name) ORDER BY seqno", index);
+                await Assert.That(indexColumns).IsEquivalentTo(
+                    unique.Properties.Select(property => property.GetColumnName(store)!),
+                    TUnit.Assertions.Enums.CollectionOrdering.Matching);
             }
-            string indexQuery = provider switch
-            {
-                PrimaryDatabaseProvider.Sqlite => "SELECT name FROM pragma_index_list(@table) WHERE \"unique\" = 1",
-                PrimaryDatabaseProvider.PostgreSql => """
-                    SELECT i.relname FROM pg_catalog.pg_index x
-                    JOIN pg_catalog.pg_class t ON t.oid = x.indrelid
-                    JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
-                    JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
-                    WHERE n.nspname = @schema AND t.relname = @table AND x.indisunique
-                    """,
-                PrimaryDatabaseProvider.SqlServer => """
-                    SELECT i.name FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id
-                    JOIN sys.schemas s ON s.schema_id = t.schema_id
-                    WHERE s.name = @schema AND t.name = @table AND i.is_unique = 1
-                    """,
-                PrimaryDatabaseProvider.MySql or PrimaryDatabaseProvider.MariaDb => """
-                    SELECT DISTINCT INDEX_NAME FROM information_schema.statistics
-                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @table AND NON_UNIQUE = 0
-                    """,
-                _ => throw new InvalidOperationException("Unsupported Learning index provider.")
-            };
-            string[] indexes = await ReadNamesAsync(context, indexQuery, table, schema);
-            foreach (var unique in entity.GetIndexes().Where(value => value.IsUnique))
-                await Assert.That(indexes).Contains(unique.GetDatabaseName()!);
+
+            await using var count = context.Database.GetDbConnection().CreateCommand();
+            count.CommandText = $"SELECT COUNT(*) FROM {sql.DelimitIdentifier(table)}";
+            await Assert.That((long)(await count.ExecuteScalarAsync())!).IsEqualTo(0L);
         }
     }
 
-    private static async Task<string[]> ReadNamesAsync(
-        ExploreDbContext context, string query, string table, string? schema)
+    private static async Task<string[]> ReadNamesAsync(ExploreDbContext context, string query, string name)
     {
         await using DbCommand command = context.Database.GetDbConnection().CreateCommand();
         command.CommandText = query;
-        if (query.Contains("@table", StringComparison.Ordinal))
-        {
-            var tableParameter = command.CreateParameter();
-            tableParameter.ParameterName = "table";
-            tableParameter.Value = table;
-            command.Parameters.Add(tableParameter);
-        }
-        if (query.Contains("@schema", StringComparison.Ordinal))
-        {
-            var schemaParameter = command.CreateParameter();
-            schemaParameter.ParameterName = "schema";
-            schemaParameter.Value = schema ?? throw new InvalidOperationException("A schema-capable provider requires its native model schema.");
-            command.Parameters.Add(schemaParameter);
-        }
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "name";
+        parameter.Value = name;
+        command.Parameters.Add(parameter);
         var result = new List<string>();
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) result.Add(reader.GetString(0));

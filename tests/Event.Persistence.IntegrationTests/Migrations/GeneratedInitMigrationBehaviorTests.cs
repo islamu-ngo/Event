@@ -35,9 +35,8 @@ public sealed class GeneratedInitMigrationBehaviorTests(
         string[] exploreMigrations = MigrationIds(explore);
         string[] dataProtectionMigrations = MigrationIds(dataProtection);
         string[] authorityMigrations = MigrationIds(authority);
-        await Assert.That(exploreMigrations.Where(id => id.EndsWith("_Init", StringComparison.Ordinal)))
-            .HasSingleItem();
-        await Assert.That(exploreMigrations[0]).EndsWith("_Init");
+        await Assert.That(exploreMigrations).HasSingleItem();
+        await Assert.That(exploreMigrations.Single()).EndsWith("_Init");
         await Assert.That(dataProtectionMigrations).HasSingleItem();
         await Assert.That(authorityMigrations.Where(id => id.EndsWith("_Init", StringComparison.Ordinal)))
             .HasSingleItem();
@@ -108,9 +107,10 @@ public sealed class GeneratedInitMigrationBehaviorTests(
         try
         {
             await using ExploreDbContext context = CreateExploreContext();
+            context.BindTenantLease();
             IMigrator migrator = context.GetService<IMigrator>();
             string[] migrations = MigrationIds(context);
-            string migrationId = migrations[^1];
+            string migrationId = migrations.Single();
 
             await migrator.MigrateAsync(migrationId);
             await Assert.That(await context.Database.GetAppliedMigrationsAsync())
@@ -230,8 +230,9 @@ public sealed class GeneratedInitMigrationBehaviorTests(
         try
         {
             await using ExploreDbContext context = CreateExploreContext();
+            context.BindTenantLease();
             IMigrator migrator = context.GetService<IMigrator>();
-            await migrator.MigrateAsync(MigrationIds(context)[^1]);
+            await migrator.MigrateAsync(MigrationIds(context).Single());
 
             await Assert.That(await ScalarIntAsync(
                 "SELECT count(*)::integer FROM islamu_event.location_kinds")).IsEqualTo(0);
@@ -322,7 +323,6 @@ public sealed class GeneratedInitMigrationBehaviorTests(
                 FROM privacy_erasure_authority.append_erasure_intent(
                     uuidv7(), 1::smallint, uuidv7(), 1::smallint, 1)
                 """);
-
             Exception rollback = (await Assert.ThrowsAsync<Exception>(
                 () => migrator.MigrateAsync(Migration.InitialDatabase)))!;
             PostgresException postgres = FindPostgresException(rollback)
@@ -372,7 +372,7 @@ public sealed class GeneratedInitMigrationBehaviorTests(
         try
         {
             await using ExploreDbContext context = CreateExploreContext();
-            await context.GetService<IMigrator>().MigrateAsync(MigrationIds(context)[^1]);
+            await context.GetService<IMigrator>().MigrateAsync(MigrationIds(context).Single());
             await Assert.That(await ScalarIntAsync(
                 "SELECT count(*)::integer FROM information_schema.tables WHERE table_schema = 'privacy_erasure_authority'"))
                 .IsEqualTo(0);
@@ -396,30 +396,42 @@ public sealed class GeneratedInitMigrationBehaviorTests(
             string applicationMigratorUsername = applicationTarget.Username + "_migrator";
             string authorityRuntimeUsername = authorityTarget.Username + "_runtime";
             string authorityMigratorUsername = authorityTarget.Username + "_migrator";
-            IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["PrivacyErasure:Authority:Topology"] = "ExternalDatabase",
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = applicationTarget.Host,
-                    ["Database:Port"] = applicationTarget.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["Database:Database"] = applicationTarget.Database,
-                    ["Database:Runtime:Username"] = applicationRuntimeUsername,
-                    ["Database:Runtime:Password"] = applicationTarget.Password,
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Migrator:Username"] = applicationMigratorUsername,
-                    ["Database:Migrator:Password"] = applicationTarget.Password,
-                    ["PrivacyErasureAuthorityDatabase:Provider"] = "PostgreSql",
-                    ["PrivacyErasureAuthorityDatabase:Host"] = authorityTarget.Host,
-                    ["PrivacyErasureAuthorityDatabase:Port"] = authorityTarget.Port.ToString(
-                        System.Globalization.CultureInfo.InvariantCulture),
-                    ["PrivacyErasureAuthorityDatabase:Database"] = authorityTarget.Database,
-                    ["PrivacyErasureAuthorityDatabase:TlsMode"] = "Prefer",
-                    ["PrivacyErasureAuthorityDatabase:Runtime:Username"] = authorityRuntimeUsername,
-                    ["PrivacyErasureAuthorityDatabase:Runtime:Password"] = authorityTarget.Password,
-                    ["PrivacyErasureAuthorityDatabase:Migrator:Username"] = authorityMigratorUsername,
-                    ["PrivacyErasureAuthorityDatabase:Migrator:Password"] = authorityTarget.Password
-                }).Build();
+            var configurationValues = new Dictionary<string, string?>
+            {
+                ["PrivacyErasure:Authority:Topology"] = "ExternalDatabase",
+                ["Database:Provider"] = "PostgreSql",
+                ["Database:Host"] = applicationTarget.Host,
+                ["Database:Port"] = applicationTarget.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["Database:Database"] = applicationTarget.Database,
+                ["Database:Runtime:Username"] = applicationRuntimeUsername,
+                ["Database:Runtime:Password"] = applicationTarget.Password,
+                ["Database:Runtime:TlsMode"] = "Prefer",
+                ["Database:Migrator:Username"] = applicationMigratorUsername,
+                ["Database:Migrator:Password"] = applicationTarget.Password,
+                ["PrivacyErasureAuthorityDatabase:Provider"] = "PostgreSql",
+                ["PrivacyErasureAuthorityDatabase:Host"] = authorityTarget.Host,
+                ["PrivacyErasureAuthorityDatabase:Port"] = authorityTarget.Port.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                ["PrivacyErasureAuthorityDatabase:Database"] = authorityTarget.Database,
+                ["PrivacyErasureAuthorityDatabase:TlsMode"] = "Prefer",
+                ["PrivacyErasureAuthorityDatabase:Runtime:Username"] = authorityRuntimeUsername,
+                ["PrivacyErasureAuthorityDatabase:Runtime:Password"] = authorityTarget.Password,
+                ["PrivacyErasureAuthorityDatabase:Migrator:Username"] = authorityMigratorUsername,
+                ["PrivacyErasureAuthorityDatabase:Migrator:Password"] = authorityTarget.Password
+            };
+            foreach (PrimaryDatabaseRole role in Enum.GetValues<PrimaryDatabaseRole>())
+            {
+                if (role is PrimaryDatabaseRole.Runtime or PrimaryDatabaseRole.Migrator)
+                    continue;
+
+                configurationValues[$"Database:{role}:Username"] =
+                    applicationTarget.Username + "_" + role.ToString().ToLowerInvariant();
+                configurationValues[$"Database:{role}:Password"] =
+                    Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+                configurationValues[$"Database:{role}:TlsMode"] = "Prefer";
+            }
+            IConfiguration configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(configurationValues).Build();
             var services = new ServiceCollection();
 
             OptionsValidationException? exception = await Assert.That(() =>

@@ -171,6 +171,13 @@ direction. Do not begin the next PR in that same execution invocation.
 
 ## Merge Reconciliation And Authorized Cleanup
 
+After review, route an explicit `pr-cleanup #<PR number>` request to the
+[PR cleanup skill](../../pr-cleanup/SKILL.md). It is the final step for that PR,
+not an automatic continuation of `implement-tasks`. The invocation authorizes
+only that PR and its verified branch and worktree. Preserve the canonical
+programme and record unfinished work in the local `develop` backlog before
+merging or removing anything.
+
 On later user merge/finalization direction, use native evidence such as
 `gh pr view <number> --json state,mergedAt,mergeCommit,baseRefName,headRefName,url`
 and refreshed target history. Verify the actual repository, target, merged state
@@ -187,8 +194,10 @@ successor. Dependent readiness requires merged and reconciled predecessor contra
 Advance Plane Done only with acceptance evidence; complete the parent only when
 every retained obligation is resolved.
 
-Before cleanup, require the user's current authorization naming the intended
-worktree and/or local/remote branches. Confirm:
+Before cleanup, require current user authorization for the intended worktree
+and branch operations. For `pr-cleanup`, use the named PR's verified artifacts;
+for standalone cleanup requests, confirm which operations the user authorized.
+Confirm:
 
 - All owned tracked and untracked work is integrated, preserved or explicitly
   disposed of; unrelated hunks are not reverted.

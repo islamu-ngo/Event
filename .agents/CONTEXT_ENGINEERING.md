@@ -210,6 +210,12 @@ require current user authorization, native merge/target evidence and preservatio
 of ignored/local work. A clean status does not account for ignored planning files.
 Intermediate merges and interrupted cleanup cannot retire the canonical programme.
 
+The final step for a reviewed PR targeting `develop` is a separate user invocation
+of [`pr-cleanup #<PR number>`](skills/pr-cleanup/SKILL.md). It inventories unfinished
+work in the main checkout's gitignored `dev/backlog/` before merge or deletion.
+Keep required acceptance visible in the canonical plan as well. Neither
+`implement-tasks` nor a review-only request invokes cleanup.
+
 A handoff is written directly into the task-owned context and contains only:
 
 - current outcome and next action;

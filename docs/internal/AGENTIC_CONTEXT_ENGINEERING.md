@@ -112,10 +112,10 @@ flowchart TD
         MorePhases -->|"No"| FinalReview["PR Scope Review & Teaching Summary\n• Pre-review reconciliation against original intent\n• Comprehensive technical explanation\n• No unrelated shared-tree files committed\n• Dual-documentation parity (public vs internal)"]
         FinalReview --> KnowledgeGraduation["Knowledge Graduation & Ring 3 Gate\n• dev/backlog/, ADRs, dev/_journal/\n• Plane preflight (validate --offline, push --work-only --dry-run)\n• PR item to Review Needed (PR [EVENT-XXX] links Development panel)\n• Mandatory acceptance gate: checks affected by this PR\n• Update branch against target (no force-push)"]
         KnowledgeGraduation --> PRSubmission["PR Creation & Worktree Parking\n• Pre-flight ## Release Impact checklist + ## Issues [EVENT-XXX]\n• Park .worktrees/<programme>--<scope> for review\n• Halt & Partitioned Status Brief"]
-        PRSubmission --> MergeRecon["On merge direction: post-merge reconciliation\n• Final reviewed evidence, squash/rebase aware\n• Retain unmet obligations, refresh future contracts\n• Cleanup only with current user authorization"]
+        PRSubmission -->|"After review: explicit pr-cleanup #PR"| MergeRecon["Final PR step: pr-cleanup\n• Record all unfinished work in the local develop backlog\n• Merge with a merge commit if open; verify on develop\n• Reconcile acceptance, preserve local records, then remove authorized refs and worktree\n• Report what remains"]
         MergeRecon --> MoreScopes{"Retained programme scopes?"}
-        MoreScopes -->|"Yes: next readiness evaluation"| ExecTrigger
-        MoreScopes -->|"No"| Retire["Final programme acceptance\n• Fold active YAML into workitems.yaml\n• Graduate knowledge, retire canonical triad"]
+        MoreScopes -->|"Yes"| Retain["Keep canonical triad and active YAML\n• Evaluate next scope only on a later invocation"]
+        MoreScopes -->|"No"| Retire["Separate final programme acceptance\n• After all obligations are resolved, fold active YAML into workitems.yaml\n• Graduate knowledge, retire canonical triad"]
     end
 ```
 
@@ -123,7 +123,7 @@ flowchart TD
 
 | Tier | Invocation Model | Key Skills | Role & Primary Responsibility |
 |---|---|---|---|
-| **Orchestration Tier** | **User-Invoked** (Direct developer prompt or slash command) | `i-vsd`, `implementation-plan`, `senior-cto-feedback`, `implement-tasks`, `/grill-me`, `/goal`, `robin-neutral` | Sets ethical boundaries, interrogates requirements, authors workstream triads (`dev/active/<task>/`), audits architecture, directly refines triads before implementation, and executes phases autonomously via `implement-tasks` and `/goal`. |
+| **Orchestration Tier** | **User-Invoked** (Direct developer prompt or slash command) | `i-vsd`, `implementation-plan`, `senior-cto-feedback`, `implement-tasks`, `/grill-me`, `/goal`, `robin-neutral`, [`pr-cleanup`](../../.agents/skills/pr-cleanup/SKILL.md) | Sets ethical boundaries, plans and audits work, executes one PR scope through review handoff, and finalizes that PR only on separate user direction. |
 | **Phase Closure Tier** | **Planning/Review-Invoked Dependency; Standalone Human Tool** | `conventional-commit` | Dependency of `implementation-plan` and `senior-cto-feedback` for authoring declarative commit contracts in `tasks.md`. Normal execution does not reload the skill (conserving context); only material divergence reloads it to author recorded replacements before committing owned paths. Also used standalone by humans for manual or ad-hoc commits. |
 | **Domain Execution Tier** | **Indirectly-Invoked** (Autonomously activated via matched intent, rule path, or graph trigger) | `clean-architecture-rules`, `cqrs-guidelines`, `dotnet-efcore-guidelines`, `blazor-ui-conventions`, `auth-patterns`, `outbox-pattern`, `debug-issue`, `refactor-safely`, `review-changes`, `review-pr`, `accessibility` | Enforces layer boundaries, immutable record contracts, zero-internal-mocking, fail-closed auth, transactional outbox dispatch, and two-axis review during active coding. |
 
@@ -639,7 +639,7 @@ Before declaring work complete or pushing, the agent promotes durable knowledge 
    - Observed CI and automated reviewer status; label unavailable or unstarted checks honestly.
    - Clear instruction to user: report review comments or CI failures, or give merge/finalization direction.
 5. **Post-Merge Reconciliation**: On merge direction, verify the actual merged state with native evidence (`gh pr view <number> --json state,mergedAt,mergeCommit,baseRefName,headRefName,url` plus refreshed target history). Approval or Closed unmerged is not delivery; squash and rebase merges are proven by merge metadata and target content, not original-tip ancestry. Reconcile final reviewed changes, keep unmet acceptance as retained obligations, and correct affected future contracts.
-6. **Authorized Cleanup (Separate Operation)**: Cleanup needs the user's current authorization naming the worktree and/or branches. First account for owned tracked and untracked work, ignored discoveries and context (a clean `git status` doesn't cover ignored files), and local overrides and credentials. Then, from outside the worktree, `git worktree remove .worktrees/<programme>--<scope>`. Local and remote branch deletion are separately authorized; a `git branch -d` refusal after a squash merge isn't permission to force-delete. Interrupted cleanup resumes only the remaining operations. Removing a worktree never retires the canonical programme.
+6. **Final PR Step — Authorized Cleanup**: After review, invoke [`pr-cleanup #<PR number>`](../../.agents/skills/pr-cleanup/SKILL.md) to authorize finalization of that PR and its verified branch and worktree. The skill first records **all** unfinished work in the gitignored `dev/backlog/` on `develop` and indexes it at Highest priority. For an open, merge-ready PR, it uses a merge commit; for an already-merged PR, it verifies the actual result without re-merging. After fast-forwarding `develop` and reconciling the outcome, it preserves local records, unlinks only the worktree's `event` symlink, removes the authorized branch refs and worktree, prunes stale metadata, and reports any remaining obligations. A refused removal is not permission to force it. Cleanup neither retires the canonical programme nor starts the next PR.
 
 ---
 
@@ -849,8 +849,8 @@ git fetch origin develop
 # 8. PR Creation with Pre-Flight Release Impact (inside execution context):
 gh pr create --base <target> --title "<type>(<scope>): <title>" --body "<body-with-release-impact>"
 
-# 9. Cleanup (from root, only after post-merge reconciliation and current user authorization):
-git worktree remove .worktrees/<programme>--<scope>
+# 9. Finalize after review (agent prompt, not a shell command):
+# pr-cleanup #<PR number>
 ```
 
 ### Critical Negative Constraints (What is FORBIDDEN)

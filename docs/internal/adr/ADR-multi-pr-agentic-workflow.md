@@ -76,6 +76,8 @@ Removing a worktree, a local branch, or a remote branch is destructive, and the 
 
 Cleanup that stops midway is recorded as pending and resumed later without repeating implementation or touching the canonical programme.
 
+[`pr-cleanup #<PR number>`](../../../.agents/skills/pr-cleanup/SKILL.md) is the explicit finalization entrypoint after review. It records all remaining work in the gitignored `dev/backlog/` on `develop` without removing obligations from the canonical triad. It verifies the merge on `develop` before removing the authorized branch and worktree. The implementation handoff does not invoke it.
+
 ### I. Legacy plans are normalized on explicit resume
 
 There is no bulk migration and no compatibility switch. When the owner of an existing active plan explicitly resumes it under this workflow, the executor first takes an inventory of what was actually completed, what is uncommitted, what is still required, and what was deferred. It then normalizes that into PR scopes, keeping existing IDs and authority, before any relocation or cleanup. Plans that are not resumed are left untouched.

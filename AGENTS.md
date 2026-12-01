@@ -110,6 +110,7 @@ Every change must answer these eight questions **before editing any file**:
 | Local agent browser authentication | [`docs/internal/BLAZOR_DEV_WORKFLOW.md#2-local-agent-browser-authentication`](docs/internal/BLAZOR_DEV_WORKFLOW.md#2-local-agent-browser-authentication) |
 | Agent Ops | [`.agents/CONTEXT_ENGINEERING.md`](.agents/CONTEXT_ENGINEERING.md) |
 | PR Review | [`.agents/skills/review-pr/SKILL.md`](.agents/skills/review-pr/SKILL.md) |
+| Finalize a reviewed PR on `develop` (explicit `pr-cleanup #<PR number>` request) | [`.agents/skills/pr-cleanup/SKILL.md`](.agents/skills/pr-cleanup/SKILL.md) |
 | Log Finding | [`.agents/skills/finding/SKILL.md`](.agents/skills/finding/SKILL.md) |
 | Project Tracking / Plane | [`.agents/skills/plane-compose/SKILL.md`](.agents/skills/plane-compose/SKILL.md) (YAML) · [`.agents/skills/plane-mcp/SKILL.md`](.agents/skills/plane-mcp/SKILL.md) (remote) |
 | Work-item sizing & taxonomy | [`docs/internal/project-management/work-item-taxonomy-and-granularity-report.md`](docs/internal/project-management/work-item-taxonomy-and-granularity-report.md) · [ADR](docs/internal/adr/ADR-plane-project-management-standardization.md) |

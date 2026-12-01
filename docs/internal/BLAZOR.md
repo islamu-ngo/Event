@@ -81,6 +81,11 @@ shell, Studio, event navigation and shared normal-AI rail, not synthetic cards
 or guessed selectors. Context generations and owner disposal remove stale
 targets. Existing dialogs and edited/saving content defer optional guidance.
 
+The workspace rail reports its rendered navigation element to the layout through
+an `ElementRendered` callback. The layout publishes that same element under the
+existing shell target identity. A wrapper around a fixed-position rail has no
+layout height and is not a valid spotlight target.
+
 A current HAL `tour-plan` relation gates both plan reads and renderer mounting.
 Server-derived due-family observations can produce a fresh invitation read;
 they never acquire a claim automatically. Explicit Start claims, accepted

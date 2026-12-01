@@ -243,6 +243,28 @@ public class MainLayoutTests : IDisposable
         await Assert.That(facade.Context!.ScopeStamp).IsEqualTo("recovered");
     }
 
+    [Test]
+    public async Task ShellTourWorkspaceTargetUsesRenderedWorkspaceNavigation()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var (facade, transport) = CreateLearningFacade(tenantId, userId);
+        var scope = new LearningClientScope(tenantId, userId, "self");
+        transport.GetLearningContextAsync(Arg.Any<string>(), cancellationToken: Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(LearningContext(scope, "workspace-target")));
+        var targets = _ctx.Services.GetRequiredService<ILearningTargetRegistry>();
+
+        var cut = RenderLayout();
+        WaitForLearningGuidance(cut, facade, scope.ContextKey);
+        cut.WaitForState(() => targets.Current is { } context
+            && targets.Find(context, "shell.studio") is not null, TimeSpan.FromSeconds(10));
+
+        var target = targets.Find(targets.Current!, "shell.studio")!;
+        var navigation = cut.Find($"#{target.ElementId}");
+        await Assert.That(navigation.LocalName).IsEqualTo("nav");
+        await Assert.That(navigation.GetAttribute("data-testid")).IsEqualTo("app-workspace-rail");
+    }
+
     private (LearningClientService Facade, ILearningClient Transport) CreateLearningFacade(
         Guid tenantId, Guid userId, params ManagedActorDto[] actors)
     {

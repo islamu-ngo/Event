@@ -29,9 +29,7 @@
                 </nav>
                 <SupportAccessBanner OnVisibilityChanged="OnSupportAccessBannerVisibilityChanged" />
             </header>
-            <div id="learning-shell-workspaces" @ref="_tourWorkspaces">
-                <AppWorkspaceRail />
-            </div>
+            <AppWorkspaceRail ElementRendered="OnWorkspaceRailRendered" />
         }
         else
         {

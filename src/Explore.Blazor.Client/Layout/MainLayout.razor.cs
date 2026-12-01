@@ -1,13 +1,13 @@
 using Explore.Blazor.Client.Clients;
 using Explore.Blazor.Client.Components.Shell;
 using Explore.Blazor.Client.Contracts.Services.Accessibility;
-using Explore.Blazor.Client.Contracts.Services.Shell;
 using Explore.Blazor.Client.Contracts.Services.Learning;
+using Explore.Blazor.Client.Contracts.Services.Shell;
 using Explore.Blazor.Client.Pages.Studio;
 using Explore.Blazor.Client.Services;
 using Explore.Blazor.Client.Services.Docking;
-using Explore.Blazor.Client.Services.Shell;
 using Explore.Blazor.Client.Services.Learning;
+using Explore.Blazor.Client.Services.Shell;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -91,6 +91,12 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
             return new(family, generation,
                 family == LearningTourFamily.EventManagement ? eventId : null);
         }
+    }
+
+    private void OnWorkspaceRailRendered(ElementReference element)
+    {
+        _tourWorkspaces = element;
+        PublishTourLayout();
     }
 
     private void PublishTourLayout()

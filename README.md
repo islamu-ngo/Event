@@ -434,7 +434,7 @@ The AGPL-3.0-or-later license and any alternative license offered by ISLAMU appl
 [privacy-policy]: https://openislamu.org/privacy
 [license-link]: LICENSE
 [contact-email]: mailto:contact@openislamu.org
-[security-email]: mailto: security@openislamu.org
+[security-email]: mailto:security@openislamu.org
 
 [github-repo-link]: https://github.com/islamu-ngo/Event
 [github-issues-link]: https://github.com/islamu-ngo/Event/issues/new

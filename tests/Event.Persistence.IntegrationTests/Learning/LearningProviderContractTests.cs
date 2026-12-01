@@ -220,30 +220,44 @@ public sealed class LearningProviderContractTests
         await using var database = await LearningProviderDatabase.CreateAsync();
         var state = await SeedConstraintChildrenAsync(database);
         await using var context = database.Open(database.TenantId);
-        foreach (Type child in new[] { typeof(LearningTourProgress), typeof(LearningPracticeState),
-            typeof(LearningTourStepProgress), typeof(LearningRequirementAcknowledgement) })
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            var entity = context.Model.FindEntityType(child)!;
-            var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
-            var sql = context.GetService<ISqlGenerationHelper>();
-            string tenantColumn = sql.DelimitIdentifier(entity.FindProperty(nameof(LearningPracticeState.TenantId))!.GetColumnName(table)!);
-            bool step = child == typeof(LearningTourStepProgress);
-            string parentColumn = sql.DelimitIdentifier(entity.FindProperty(
-                step ? "TourProgressId" : "UserLearningStateId")!.GetColumnName(table)!);
-            Guid parentId = step ? state.Tours.Single().Id : state.Id;
-            string name = sql.DelimitIdentifier(table.Name, table.Schema);
-            var failure = await Assert.ThrowsAsync<System.Data.Common.DbException>(() => context.Database.ExecuteSqlRawAsync(
-                $"UPDATE {name} SET {tenantColumn} = {{0}} WHERE {parentColumn} = {{1}}",
-                database.OtherTenantId, parentId));
-            await Assert.That(failure switch
+            foreach (Type child in new[] { typeof(LearningTourProgress), typeof(LearningPracticeState),
+                typeof(LearningTourStepProgress), typeof(LearningRequirementAcknowledgement) })
             {
-                Npgsql.PostgresException postgres => postgres.SqlState == "23503",
-                Microsoft.Data.Sqlite.SqliteException sqlite => sqlite.SqliteExtendedErrorCode == 787,
-                Microsoft.Data.SqlClient.SqlException sqlServer => sqlServer.Number == 547,
-                MySqlConnector.MySqlException mysql => mysql.Number == 1452,
-                _ => false
-            }).IsTrue();
-        }
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                if (child == typeof(LearningTourProgress))
+                {
+                    // Isolate the tour's parent FK from its step's inverse FK.
+                    // Rollback restores the descendant before the other probes.
+                    await context.Set<LearningTourStepProgress>()
+                        .Where(row => row.TenantId == database.TenantId
+                            && EF.Property<Guid>(row, "TourProgressId") == state.Tours.Single().Id)
+                        .ExecuteDeleteAsync();
+                }
+                var entity = context.Model.FindEntityType(child)!;
+                var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+                var sql = context.GetService<ISqlGenerationHelper>();
+                string tenantColumn = sql.DelimitIdentifier(entity.FindProperty(nameof(LearningPracticeState.TenantId))!.GetColumnName(table)!);
+                bool step = child == typeof(LearningTourStepProgress);
+                string parentColumn = sql.DelimitIdentifier(entity.FindProperty(
+                    step ? "TourProgressId" : "UserLearningStateId")!.GetColumnName(table)!);
+                Guid parentId = step ? state.Tours.Single().Id : state.Id;
+                string name = sql.DelimitIdentifier(table.Name, table.Schema);
+                var failure = await Assert.ThrowsAsync<System.Data.Common.DbException>(() => context.Database.ExecuteSqlRawAsync(
+                    $"UPDATE {name} SET {tenantColumn} = {{0}} WHERE {parentColumn} = {{1}}",
+                    database.OtherTenantId, parentId));
+                await Assert.That(failure switch
+                {
+                    Npgsql.PostgresException postgres => postgres.SqlState == "23503",
+                    Microsoft.Data.Sqlite.SqliteException sqlite => sqlite.SqliteExtendedErrorCode == 787,
+                    Microsoft.Data.SqlClient.SqlException sqlServer => sqlServer.Number == 547,
+                    MySqlConnector.MySqlException mysql => mysql.Number == 1452,
+                    _ => false
+                }).IsTrue();
+                await transaction.RollbackAsync();
+            }
+        });
         await Assert.That(await context.Set<LearningTourProgress>().CountAsync()).IsEqualTo(1);
         await Assert.That(await context.Set<LearningPracticeState>().CountAsync()).IsEqualTo(1);
         await Assert.That(await context.Set<LearningTourStepProgress>().CountAsync()).IsEqualTo(1);
@@ -298,7 +312,7 @@ public sealed class LearningProviderContractTests
         await using var database = await LearningProviderDatabase.CreateTenantDeletionAsync();
         await database.SeedLearningAsync(withChildren: true);
         await database.SeedLearningAsync(database.OtherTenantId, withChildren: true);
-        await using (var context = database.Open(database.TenantId))
+        await using (var context = await database.OpenTenantDeletionAsync())
         {
             Tenant tenant = await context.Tenants.SingleAsync(row => row.Id == database.TenantId);
             await using var sourceOwner = new HumanSecuritySourceGate(context);
@@ -331,10 +345,10 @@ public sealed class LearningSourceRetentionPostgresTests(PostgreSqlContainerFixt
     [Test]
     public async Task OriginalRuntimeHumanRetainsActualAbsenceAndInstanceTenantSettings()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var token = timeout.Token;
         await using var authentication = await AuthenticatedSettingsFixture.CreateAsync(
             CreateInstanceSeed, fixture);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
         await using var rows = await SourceRows.CreateAsync(fixture, token);
 
         await authentication.RunAsync(rows.TenantId, async session =>
@@ -387,10 +401,10 @@ public sealed class LearningSourceRetentionPostgresTests(PostgreSqlContainerFixt
     [Arguments("document-insert")]
     public async Task CommittedSourceChangeBetweenObservationAndAcquisitionRejectsOriginalImage(string change)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var token = timeout.Token;
         await using var authentication = await AuthenticatedSettingsFixture.CreateAsync(
             CreateInstanceSeed, fixture);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
         await using var rows = await SourceRows.CreateAsync(fixture, token);
 
         await authentication.RunAsync(rows.TenantId, async session =>
@@ -416,10 +430,10 @@ public sealed class LearningSourceRetentionPostgresTests(PostgreSqlContainerFixt
     [Test]
     public async Task AnotherLiveRuntimeIssuerCannotAcquireOriginalObservation()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var token = timeout.Token;
         await using var authentication = await AuthenticatedSettingsFixture.CreateAsync(
             CreateInstanceSeed, fixture);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
         await using var rows = await SourceRows.CreateAsync(fixture, token);
 
         await authentication.RunAsync(rows.TenantId, async original =>
@@ -447,10 +461,10 @@ public sealed class LearningSourceRetentionPostgresTests(PostgreSqlContainerFixt
     [Test]
     public async Task RetainedLeaseCannotMoveToReplacementSerializablePhysicalOwner()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var token = timeout.Token;
         await using var authentication = await AuthenticatedSettingsFixture.CreateAsync(
             CreateInstanceSeed, fixture);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
         await using var rows = await SourceRows.CreateAsync(fixture, token);
 
         await authentication.RunAsync(rows.TenantId, async session =>
@@ -480,12 +494,51 @@ public sealed class LearningSourceRetentionPostgresTests(PostgreSqlContainerFixt
     }
 
     [Test]
-    public async Task ActualGlobalHumanCannotBorrowSelectedRuntimeRetention()
+    public async Task RetainedLeaseRejectsReplacementOfOriginalRequestPrincipal()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var token = timeout.Token;
         await using var authentication = await AuthenticatedSettingsFixture.CreateAsync(
             CreateInstanceSeed, fixture);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
+        await using var rows = await SourceRows.CreateAsync(fixture, token);
+
+        await authentication.RunAsync(rows.TenantId, async session =>
+        {
+            await RequireHumanRoleAsync(session, PrimaryDatabaseRole.Runtime, token);
+            var requests = session.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>();
+            var request = requests.HttpContext
+                ?? throw new InvalidOperationException("The selected request is required.");
+            var principal = request.User;
+            var source = session.Services.GetRequiredService<ILearningSourceRetention>();
+            var observation = await source.ObserveAsync(token);
+            await using var owner = await session.Context.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, token);
+            var held = await source.AcquireAsync(observation, token);
+            await held.ValidateAsync(token);
+
+            request.User = new System.Security.Claims.ClaimsPrincipal(principal);
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => held.RequireCurrentAt(DateTimeOffset.UtcNow));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => held.ValidateAsync(token));
+            }
+            finally
+            {
+                request.User = principal;
+            }
+
+            await owner.RollbackAsync(token);
+            return true;
+        }, cancellationToken: token);
+    }
+
+    [Test]
+    public async Task ActualGlobalHumanCannotBorrowSelectedRuntimeRetention()
+    {
+        await using var authentication = await AuthenticatedSettingsFixture.CreateAsync(
+            CreateInstanceSeed, fixture);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
         await using var rows = await SourceRows.CreateAsync(fixture, token);
 
         await authentication.RunAsync(rows.TenantId, async runtime =>
@@ -661,23 +714,24 @@ public sealed class LearningSourceRetentionPostgresTests(PostgreSqlContainerFixt
         {
             try
             {
-                Restore(events, originalEvents);
-                Restore(ai, originalAi);
-                await arrangement.SaveChangesAsync();
-            }
-            finally { await arrangement.DisposeAsync(); }
+                await using var cleanup = fixture.CreateDbContext();
+                cleanup.BindTenantLease();
+                await RestoreAsync(events.Id, originalEvents);
+                await RestoreAsync(ai.Id, originalAi);
+                await cleanup.SaveChangesAsync();
 
-            void Restore(SystemSetting row, (bool Inserted, string Value, bool Locked) original)
-            {
-                if (original.Inserted) arrangement.SystemSettings.Remove(row);
-                else
+                async Task RestoreAsync(Guid id, (bool Inserted, string Value, bool Locked) original)
                 {
-                    row.Value = original.Value;
-                    row.IsLocked = original.Locked;
-                    arrangement.Entry(row).Property(value => value.Value).IsModified = true;
-                    arrangement.Entry(row).Property(value => value.IsLocked).IsModified = true;
+                    var row = await cleanup.SystemSettings.SingleAsync(value => value.Id == id);
+                    if (original.Inserted) cleanup.SystemSettings.Remove(row);
+                    else
+                    {
+                        row.Value = original.Value;
+                        row.IsLocked = original.Locked;
+                    }
                 }
             }
+            finally { await arrangement.DisposeAsync(); }
         }
     }
 }
@@ -955,39 +1009,6 @@ public sealed class LearningGuidanceStoragePostgresTests
         using (var payload = System.Text.Json.JsonDocument.Parse(accepted.PayloadJson))
             await Assert.That(payload.RootElement.GetProperty("automaticInvitations").GetBoolean()).IsFalse();
 
-        // Creation's full catalog includes this document table even when its caller's
-        // direct sources do not. Its optional guidance intersection must remain exact.
-        await PostgresTenantCreationPermissions.ApplyAsync(
-            migrator, owned.NativeQueueEnrollment, IdentityDatabaseTopology.Colocated, token);
-        string runtimeLogin = names.DelimitIdentifier(owned.NativeQueueEnrollment.RuntimeLogin);
-        foreach (var (change, restore) in new[]
-        {
-            ($"GRANT UPDATE ({keyColumn}) ON {tableName} TO {runtimeLogin}",
-                $"REVOKE UPDATE ({keyColumn}) ON {tableName} FROM {runtimeLogin}"),
-            ($"GRANT SELECT ({payloadColumn}) ON {tableName} TO {runtimeLogin} WITH GRANT OPTION",
-                $"REVOKE GRANT OPTION FOR SELECT ({payloadColumn}) ON {tableName} FROM {runtimeLogin}"),
-            ($"REVOKE UPDATE ({stampColumn}) ON {tableName} FROM {runtimeLogin}",
-                $"GRANT UPDATE ({stampColumn}) ON {tableName} TO {runtimeLogin}")
-        })
-        {
-            await migrator.Database.ExecuteSqlRawAsync(change, token);
-            try
-            {
-                var drift = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                    PostgresTenantCreationPermissions.ApplyAsync(
-                        migrator, owned.NativeQueueEnrollment, IdentityDatabaseTopology.Colocated, token));
-                await Assert.That(drift!.Message).IsEqualTo("tenant_creation_permissions_drift");
-            }
-            finally
-            {
-                // Restore only this invocation's one privilege change, including when
-                // an assertion fails. Do not rerun the guidance installer to hide drift.
-                await migrator.Database.ExecuteSqlRawAsync(restore, CancellationToken.None);
-            }
-            await PostgresTenantCreationPermissions.ApplyAsync(
-                migrator, owned.NativeQueueEnrollment, IdentityDatabaseTopology.Colocated, token);
-        }
-
         // Autocommit isolates each denied statement; no failed transaction is reused.
         var otherKey = await Assert.ThrowsAsync<PostgresException>(() =>
             InsertAsync(tenantId, SettingsDocumentKeys.Tenant.DirectoryOperatorIdentity, Guid.CreateVersion7()));
@@ -1032,6 +1053,63 @@ public sealed class LearningGuidanceStoragePostgresTests
         using var brandingPayload = System.Text.Json.JsonDocument.Parse(
             stored.Single(row => row.Id == brandingId).PayloadJson);
         await Assert.That(brandingPayload.RootElement.EnumerateObject().Count()).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("document-key-update")]
+    [Arguments("payload-grant-option")]
+    [Arguments("stamp-update-revoked")]
+    public async Task TenantCreationRejectsGuidancePrivilegeDrift(string driftCase)
+    {
+        await using var owned = new PostgreSqlContainerFixture();
+        await owned.InitializeAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
+        var options = TestDbContextOptions.Create<ExploreDbContext>();
+        PrimaryDatabaseProviderComposition.ConfigureApplication(options,
+            owned.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator));
+        await using var migrator = new ExploreDbContext(options.Options);
+        migrator.BindTenantLease();
+
+        var entity = migrator.Model.FindEntityType(typeof(TenantSettingsDocument))!;
+        var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+        var names = migrator.GetService<ISqlGenerationHelper>();
+        string tableName = names.DelimitIdentifier(table.Name, table.Schema);
+        string Column(string property) =>
+            names.DelimitIdentifier(entity.FindProperty(property)!.GetColumnName(table)!);
+        string keyColumn = Column(nameof(TenantSettingsDocument.DocumentKey));
+        string payloadColumn = Column(nameof(TenantSettingsDocument.PayloadJson));
+        string stampColumn = Column(nameof(TenantSettingsDocument.ConcurrencyStamp));
+        string runtimeLogin = names.DelimitIdentifier(owned.NativeQueueEnrollment.RuntimeLogin);
+
+        // Creation's catalog must retain the exact optional guidance intersection.
+        await PostgresTenantCreationPermissions.ApplyAsync(
+            migrator, owned.NativeQueueEnrollment, IdentityDatabaseTopology.Colocated, token);
+        var (change, restore) = driftCase switch
+        {
+            "document-key-update" => ($"GRANT UPDATE ({keyColumn}) ON {tableName} TO {runtimeLogin}",
+                $"REVOKE UPDATE ({keyColumn}) ON {tableName} FROM {runtimeLogin}"),
+            "payload-grant-option" => ($"GRANT SELECT ({payloadColumn}) ON {tableName} TO {runtimeLogin} WITH GRANT OPTION",
+                $"REVOKE GRANT OPTION FOR SELECT ({payloadColumn}) ON {tableName} FROM {runtimeLogin}"),
+            "stamp-update-revoked" => ($"REVOKE UPDATE ({stampColumn}) ON {tableName} FROM {runtimeLogin}",
+                $"GRANT UPDATE ({stampColumn}) ON {tableName} TO {runtimeLogin}"),
+            _ => throw new ArgumentOutOfRangeException(nameof(driftCase))
+        };
+        await migrator.Database.ExecuteSqlRawAsync(change, token);
+        try
+        {
+            var drift = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                PostgresTenantCreationPermissions.ApplyAsync(
+                    migrator, owned.NativeQueueEnrollment, IdentityDatabaseTopology.Colocated, token));
+            await Assert.That(drift!.Message).IsEqualTo("tenant_creation_permissions_drift");
+        }
+        finally
+        {
+            // Restore only this invocation's privilege change, including on failure.
+            await migrator.Database.ExecuteSqlRawAsync(restore, CancellationToken.None);
+        }
+        await PostgresTenantCreationPermissions.ApplyAsync(
+            migrator, owned.NativeQueueEnrollment, IdentityDatabaseTopology.Colocated, token);
     }
 }
 
@@ -1405,6 +1483,16 @@ internal sealed class LearningProviderDatabase : IAsyncDisposable
     internal ExploreDbContext Open(Guid? tenantId)
     {
         var context = _fixture.CreateTenantContext(tenantId);
+        context.BindTenantLease();
+        return context;
+    }
+
+    internal async Task<ExploreDbContext> OpenTenantDeletionAsync()
+    {
+        if (_enrolled is null)
+            return Open(TenantId);
+        var context = await new TenantExploreDbContextFactory(
+            _enrolled.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime)).CreateDbContextAsync(TenantId);
         context.BindTenantLease();
         return context;
     }

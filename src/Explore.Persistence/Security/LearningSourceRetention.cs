@@ -22,6 +22,7 @@ internal sealed class LearningSourceRetention(
     ExploreDbContext context,
     ExploreDbContextExecutionLease selection,
     IInstanceTenantSettingsReader settings,
+    IHumanOriginalCredentialCustody custody,
     TimeProvider clock,
     PostgresNativeQueueEnrollment? enrollment = null) : ILearningSourceRetention, IDisposable
 {
@@ -40,6 +41,7 @@ internal sealed class LearningSourceRetention(
     private readonly object? _lifetime = selection.HumanLifetime;
     private RelationalConnectionIdentity? _connection;
     private int? _backend;
+    private IDbContextTransaction? _owner;
     private DbTransaction? _transaction;
     private Observation? _observed;
     private bool _interrupted;
@@ -74,6 +76,7 @@ internal sealed class LearningSourceRetention(
             throw new UnauthorizedAccessException("Only this issuer's original observation may be acquired once.");
         try
         {
+            _owner = context.Database.CurrentTransaction;
             _transaction = RequireOwner(clock.GetUtcNow());
             await new LearningSourceProviderLock(context, _connection!, _tenant)
                 .AcquireAsync(_transaction, cancellationToken);
@@ -149,15 +152,17 @@ internal sealed class LearningSourceRetention(
     private void RequireSelection(DateTimeOffset now)
     {
         selection.RequireOriginalOwner(context);
+        var lifetime = selection.HumanLifetime;
         if (_tenant == Guid.Empty || selection.SelectedTenantId != _tenant
             || !ReferenceEquals(selection.HumanScope, _human) || !ReferenceEquals(selection.HumanLifetime, _lifetime)
             || selection.HumanScope?.Purpose != HumanAdministratorCommitPurpose.RuntimeTenant
             || selection.PolicyPurpose is not (null or PolicyMutationPurpose.Standard)
-            || selection.HumanLifetime?.IsValidAt(now) != true || context.ContextId != _contextId
+            || lifetime is null || !lifetime.IsValidAt(now) || context.ContextId != _contextId
             || context.IsConfigurationInstanceImportOwner || context.IsTenantFilterBypassed
             || context.HumanCommitContextLease != _contextId
             || !ReferenceEquals(context.HumanCommitAuditSubject, selection.HumanScope?.Subject))
             throw new UnauthorizedAccessException("The original learning source selection changed.");
+        custody.RequireOriginalCredential(lifetime);
     }
 
     private void RequireConnection(DateTimeOffset now)
@@ -171,9 +176,10 @@ internal sealed class LearningSourceRetention(
     private DbTransaction RequireOwner(DateTimeOffset now)
     {
         RequireConnection(now);
-        var transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+        var owner = context.Database.CurrentTransaction;
+        var transaction = owner?.GetDbTransaction();
         if (System.Transactions.Transaction.Current is not null
-            || transaction is null
+            || transaction is null || !ReferenceEquals(_owner, owner)
             || transaction.IsolationLevel != IsolationLevel.Serializable || !_connection!.Owns(transaction)
             || _transaction is not null && !ReferenceEquals(_transaction, transaction))
             throw new UnauthorizedAccessException("Learning sources require the original Serializable owner.");

@@ -10,7 +10,7 @@ ISLAMU Event utilizes **Stripe Connect** as its primary payment adapter. The com
 
 ## 1. Organizer-Direct Commerce Flow
 
-1. **Provider Onboarding**: The organizer completes Stripe-hosted Express/Standard onboarding via organization settings (see [Administration Guide](../administration-and-branding/admin-guide.md#4-organization--group-governance)).
+1. **Provider Onboarding**: The organizer starts from the event’s ticketing workspace in [Studio](studio-workspace.md) and completes onboarding on Stripe’s hosted page.
 2. **Checkout Session**: When an attendee registers for a paid ticket (see [Ticketing & Check-In](ticketing-and-check-in.md)), a Stripe Checkout session is created in the connected account's context.
 3. **Webhook Reconciliation**: Payment truth is established strictly by signed Stripe webhook events (see [Webhooks & Callbacks](../integrations-and-ai/webhooks.md)). A browser redirect back to the app is never treated as financial settlement.
 4. **Admission Issuance**: Cryptographic admission tickets are generated only after signed webhook reconciliation succeeds.
@@ -20,6 +20,24 @@ ISLAMU Event utilizes **Stripe Connect** as its primary payment adapter. The com
 > Paid checkout and ticket publication retain their persisted operator-identity readiness gates. Review **Required before paid events** in the [getting-started checklist](../administration-and-branding/admin-guide.md#getting-started-after-setup); installation completion and disclosure readiness alone do not imply commerce readiness. Configure the current document through authenticated administration. Environment identity values are optional bootstrap seeds. Merchant, recipient, revision, terms and payment-acceptance checks remain independently enforced.
 
 ---
+
+## Planned pilot: starting a Stripe connection
+
+The proposed pilot is **not implemented**. It would control one action: whether an eligible organizer can **start connecting a Stripe account**. It would not give every instance admin a “Payments on/off” button.
+
+| Control | Who decides? | What does the decision mean? |
+|---|---|---|
+| Paid-event setting | The tenant admin, within the instance’s limits | “Our organization offers paid events” or “We run free events only.” That choice can last indefinitely. |
+| Temporary rollout flag | The operator managing the release | “This group may try the new onboarding flow.” Selecting a tenant does not give that tenant control of the rollout. |
+| Permanent emergency switch | An operator with explicit operational permission | “Stop accepting new operations of this kind during an incident.” This is a separate safety control, not the rollout flag kept after release. |
+
+For example, a mosque that chooses free events stays free-only even if the operator includes it in the pilot. At a mosque that offers paid workshops, inclusion would let **an authorized organizer** start onboarding; it would not grant that permission to another member.
+
+**How the first release would work.** The self-hosting operator would opt in through deployment configuration, without editing or rebuilding Event. A validated policy file could be reloaded; changing an environment variable would require restarting the affected process. An instance-admin login alone would not grant deployment access. Audited changes without a restart are planned for a later phase and would require a separate operational permission.
+
+**What “off” would do.** Studio would hide the start action, and a saved link could not start a new connection. An organizer with an existing connection could still see its status. If Stripe sent confirmation for work Event had already accepted, Event would still process it. This flag would not switch off ticket sales, refunds, reconciliation or payouts.
+
+**When the flag would go away.** The team would test both states, widen the rollout gradually and observe one full clean release cycle at 100%. After reviewing that evidence, it would remove the check, key and configuration—not leave the flag permanently on. Tenant settings and organizer permissions would still apply.
 
 ## Reconciliation Worker Recovery
 

@@ -4,7 +4,7 @@
 # Payments Architecture And Provider Integration
 
 > **Audience:** Operators | Integrators | Contributors | AI agents
-> **Status:** Implemented
+> **Status:** Payment subsystem implemented; the organizer onboarding rollout described below is planned, not implemented.
 > **Owner:** Platform/Commerce
 > **Last Verified:** 2026-08-29
 > **Source Anchors:** `Explore.Domain/PaymentAttempt.cs`, `Explore.Domain/OrganizerPaymentProviderConnection.cs`, `Explore.Domain/PaidEventPolicyVersion.cs`, `Explore.Domain/Services/Registration/PaidEventPolicyRules.cs`, `Explore.Application/Contracts/Payments/`, `Explore.Application/Contracts/Services/IOrganizerPaymentOnboardingProvider.cs`, `Explore.Application/Services/Registration/RegistrationPaymentAttemptClaimService.cs`, `Explore.Infrastructure/Payments/Stripe/`, `Explore.API/Controllers/PaidEventPolicySettingsController.cs`, `Explore.Blazor/Extensions/BffRegistrationPaymentEndpoints.cs`, `docs/adr/ADR-022-paid-event-commerce-and-stripe-connect.md`, `docs/adr/ADR-024-external-business-integrations-and-protected-payout-boundaries.md`
@@ -219,7 +219,7 @@ graph TD
 | **Domain** | Provider-neutral aggregates, financial value objects, immutable recipient snapshots, and pure policy narrowing rules. | [`PaymentAttempt`](../../src/Explore.Domain/PaymentAttempt.cs), [`OrganizerPaymentProviderConnection`](../../src/Explore.Domain/OrganizerPaymentProviderConnection.cs), [`PaidEventPolicyVersion`](../../src/Explore.Domain/PaidEventPolicyVersion.cs), [`PaidEventPolicyRules`](../../src/Explore.Domain/Services/Registration/PaidEventPolicyRules.cs) |
 | **Application** | Use-case orchestration, payment claim management, preflight checks, and provider capability interfaces. | [`IOrganizerPaymentOnboardingProvider`](../../src/Explore.Application/Contracts/Services/IOrganizerPaymentOnboardingProvider.cs), [`IHostedCheckoutSessionCreator`](../../src/Explore.Application/Contracts/Payments/IHostedCheckoutProvider.cs), [`PaidEventPublicationPreflightService`](../../src/Explore.Application/Features/EventTicketing/Services/PaidEventPublicationPreflightService.cs) |
 | **Infrastructure** | Concrete third-party SDK calls, HTTP clients, signature verifications, retries, and error mapping. | [`StripeConnectAccountAdapter`](../../src/Explore.Infrastructure/Payments/Stripe/StripeConnectAccountAdapter.cs), [`StripeCheckoutAdapter`](../../src/Explore.Infrastructure/Payments/Stripe/Checkout/StripeCheckoutAdapter.cs) |
-| **Presentation (API/BFF)** | HAL resource links, antiforgery-protected checkout redirection, and incoming webhook ingestion endpoints. | `PaidEventPolicySettingsController`, `OrganizerPaymentConnectionsController`, `BffRegistrationPaymentEndpoints`, `IncomingWebhooksController` |
+| **Presentation (API/BFF)** | HAL resource links, antiforgery-protected checkout redirection, and incoming webhook ingestion endpoints. | `PaidEventPolicySettingsController`, `EventTicketingController`, `BffRegistrationPaymentEndpoints`, `IncomingWebhooksController` |
 
 ---
 
@@ -244,6 +244,23 @@ Under [`PaidEventPolicyRules`](../../src/Explore.Domain/Services/Registration/Pa
 3. **Organizer Types**: If the instance allows `[Organization, Group, User]`, a tenant can restrict its policy to `[Organization]` only.
 4. **Verification Floor**: If the instance requires local verification, a tenant cannot waive it.
 5. **Refund Floor**: A tenant or organizer can offer more generous refunds, but can never reduce protections below the instance baseline.
+
+### Planned organizer onboarding rollout
+
+`payments-organizer-connections` is a proposed **temporary release flag**, not a tenant setting, an authorization policy, or the existing checkout stop-sale. The paid-event policy above answers whether the organization permits paid events. The rollout answers whether this deployment exposes **new Stripe onboarding** to that tenant yet. Targeting a tenant gives its admin no authority to change the rollout.
+
+| Effective paid-event policy | Rollout | Caller | Planned result for a new start |
+|---|---|---|---|
+| Free-only at instance or tenant level | On | Authorized organizer | No start. Rollout cannot widen policy. |
+| Paid events allowed | Off | Authorized organizer | Omit `start-onboarding`; a stale POST returns not found and creates no operation or provider link. |
+| Paid events allowed | On | Unauthorized | No start. Ordinary authorization and tenant isolation still apply. |
+| Paid events allowed | On | Authorized organizer | May start, subject to existing organizer and provider prerequisites. |
+
+**Where to enforce it.** The current flow uses [`EventTicketingController.StartPaymentOnboarding`](../../src/Explore.API/Controllers/EventTicketingController.cs) and the [native onboarding command handler](../../src/Explore.Application/Features/OrganizerPaymentConnections/Commands/OrganizerPaymentConnectionCommandHandlers.cs). Apply the planned guard before admitting new work. Use the same decision when offering `start-onboarding` in HAL; Studio renders that link rather than granting authority locally. Do not gate the whole controller, status reads, return navigation, signed provider callbacks or reconciliation workers. If Event accepted an operation before disable, it must still reconcile late or duplicate evidence against the original account and recipient. Checkout, refund issuance and payouts are independent operations, not children of this flag.
+
+**Who writes the value.** The pilot is planned to default off. Its code checks a deployment-owned value: a validated policy file may reload, while an environment change requires a process restart. Neither requires a rebuild. There is no first-release admin write endpoint or dashboard for this control. Later, an explicitly authorized operator could make audited runtime changes without restarting. A permanent emergency switch must have its own scope and authority; it stops new operations, not obligations already accepted.
+
+**Removal criterion.** Assign an owner and removal date at introduction. Test both branches, including a disable with a provider operation in flight. Promote gradually; require one full clean release cycle at 100%, acceptable service health, no attributable severe incident, and human review. Then delete the conditional, key, configuration and off-only tests. Retain successful-path, authorization, tenant-policy and recovery tests, and any independent emergency switch. See the [public operator explanation](../public/documentation/readme/events-and-ticketing/paid-events-and-payouts.md#planned-pilot-starting-a-stripe-connection).
 
 ---
 
@@ -457,7 +474,7 @@ To publish paid events, an organizer actor must connect an eligible merchant acc
 [Organizer in Studio UI]
        │
        ▼ 1. Request Onboarding Link
-[API: OrganizerPaymentConnectionsController]
+[API: EventTicketingController.StartPaymentOnboarding]
        │
        ▼ 2. Claim Operation & Call Provider Adapter
 [Infrastructure: IOrganizerPaymentOnboardingProvider]

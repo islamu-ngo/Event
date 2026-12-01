@@ -37,6 +37,7 @@ related_intents: [registration-data-collection, webhook-delivery-redesign]
 | 7 | **Multi-Tenant Account Fencing** | Create ticket charges as direct charges in the organizer's connected merchant account context (`StripeAccount: acct_...`). | Mixing organizer payouts or routing payments to instance-level administrator accounts. |
 
 ## Must Read
+- [Planned organizer onboarding rollout](../../docs/internal/PAYMENTS.md#planned-organizer-onboarding-rollout): a temporary flag may narrow new starts, never widen tenant policy or grant permission. Do not put existing account status, signed callbacks or recovery behind the start flag.
 - [docs/internal/PAYMENTS.md](../../docs/internal/PAYMENTS.md)
 - [docs/internal/adr/ADR-022-paid-event-commerce-and-stripe-connect.md](../../docs/internal/adr/ADR-022-paid-event-commerce-and-stripe-connect.md)
 - [docs/internal/QUICK_REFERENCE.md#critical-rules](../../docs/internal/QUICK_REFERENCE.md#critical-rules)

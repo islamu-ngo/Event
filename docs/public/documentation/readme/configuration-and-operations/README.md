@@ -31,6 +31,7 @@ This section covers the operational contract after selecting a deployment topolo
 
 ## Related Guides & Next Steps
 
+* **[Planned Stripe onboarding pilot](../events-and-ticketing/paid-events-and-payouts.md#planned-pilot-starting-a-stripe-connection)** — Who would control rollout, how that differs from a tenant’s paid-event setting, and what would keep working while onboarding is off.
 * **[Docker Compose Runbook](../self-hosting/docker-compose.md)** — Production split container deployment.
 * **[Docker Standalone Runbook](../self-hosting/docker-standalone.md)** — Single-container deployment with SQLite.
 * **[Authentication Setup](../security-and-identity/authentication.md)** — Configure Keycloak OIDC integration.

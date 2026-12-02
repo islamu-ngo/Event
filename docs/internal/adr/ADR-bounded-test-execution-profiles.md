@@ -40,7 +40,7 @@ All **16** TUnit projects across `tests/` and `eng/` share `tests/Shared/Executi
 
 Every Testcontainers builder chains `.ApplyBoundedResourcePolicy(...)` (`tests/Shared/Containers/TestcontainersBuilderExtensions.cs` + dependency-free `tests/Shared/Containers/ContainerResourceBounds.cs`) enforcing Docker `HostConfig.Memory` ceilings and optional Keycloak JVM caps (`JAVA_OPTS_APPEND`), plus safe reuse suppression:
 
-- **Default memory ceilings (`ContainerServiceRole`)**: `Redis` / `Mailpit` (`128 MiB`), `Cerbos` / `Svix` (`256 MiB`), `RabbitMq` / `Generic` (`512 MiB`), `MySql` / `MariaDb` (`768 MiB`), `PostgreSql` / `PostGis` / `Keycloak` (`1024 MiB`), `SqlServer` (`2048 MiB`).
+- **Default memory ceilings (`ContainerServiceRole`)**: `Redis` / `Mailpit` (`128 MiB`), `Cerbos` / `Svix` (`256 MiB`), `RabbitMq` / `Generic` (`512 MiB`), `MySql` / `MariaDb` (`768 MiB`), `Keycloak` (`1024 MiB`), `SqlServer` (`2048 MiB`), `PostgreSql` / `PostGis` (`4096 MiB`).
 - **Environment overrides**: `ISLAMU_CONTAINER_MEMORY_MB` and `ISLAMU_KEYCLOAK_HEAP_MB`.
 - **Worst Break #2 isolation guard**: Opt-in `ISLAMU_TEST_CONTAINER_REUSE=true` is unconditionally forced to `false` when `disableReuse`, `hasAssuranceOwner`, or custom container names are active so `AssuranceOwnershipContext` ownership checks never trip on pre-existing containers.
 - **Lazy provider boot**: `AdmissionAuthorityProviderFixture` and `SemanticValueNonTransactionalProviderFixture` follow `MySqlMigrationGuardFixture`'s `IAsyncDisposable` + `SemaphoreSlim(1, 1)` lazy startup + async `CreateOptionsAsync(...)` contract, starting only the single engine requested by a test.
@@ -58,7 +58,7 @@ Every Testcontainers builder chains `.ApplyBoundedResourcePolicy(...)` (`tests/S
 
 1. **Checked-in Bash wrapper script (`eng/scripts/dotnet-bounded.sh`) with mandatory `flock`**: Rejected after maintainer review because a bespoke shell wrapper introduces maintenance drag across CLI evolution and duplicates native `.NET` SDK flags (`-m:1 -nr:false`) and conditional MSBuild properties. Machine-local `systemd-run --user --scope` / `flock` remains documented externally in `docs/internal/OPERATIONS.md` as an optional operator snippet.
 2. **Global static `[assembly: ParallelLimiter<T>]` attributes**: Rejected because compile-time attributes cannot inspect host RAM, distinguish `constrained` vs `performance` workstations, or yield cleanly to `--maximum-parallel-tests`.
-3. **Uniform `512 MiB` PostgreSQL container cap**: Rejected after empirical OOM failure (`EndOfStreamException` during `PostgreSqlContainerFixture.MigrateAsync()` + security contract installation); raised `PostgreSql` / `PostGis` floor to `1024 MiB` and re-verified green.
+3. **Uniform `512 MiB` / `1024 MiB` PostgreSQL container cap**: Rejected after empirical OOM failures (`EndOfStreamException` during `PostgreSqlContainerFixture` migrations and full native security/privilege contract enrollment, including `PostgresLookupCatalogueReadPermissions.ApplyAsync`); raised `PostgreSql` / `PostGis` default floor to `4096 MiB` (overrideable via `ISLAMU_CONTAINER_MEMORY_MB`).
 
 ---
 

@@ -71,33 +71,38 @@ public class LookupDataCache : ILookupDataCache, IDisposable
             .CreateDbContextAsync(cancellationToken);
         var enrollment = dbContext.Database.IsNpgsql()
             ? scope.ServiceProvider.GetRequiredService<PostgresNativeQueueEnrollment>() : null;
-        var snapshot = new Dictionary<Type, object>(17);
+        return await GlobalLookupCatalogueProviderOperations.ReadBatchAsync(dbContext, enrollment,
+            async (readScope, token) =>
+            {
+                var snapshot = new Dictionary<Type, object>(17);
 
-        await LoadLookupAsync<EventType>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<EventFormat>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<EventStatus>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<AudienceAge>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<AudienceGender>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<Madhab>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<Language>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<VisibilityType>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<ApprovalStatus>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<RegistrationMode>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<Role>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<OrganizationPosition>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<ActorType>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<DidCustodyType>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<FileType>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<TagType>(snapshot, dbContext, enrollment, cancellationToken);
-        await LoadLookupAsync<OwnerType>(snapshot, dbContext, enrollment, cancellationToken);
+                await LoadLookupAsync<EventType>(snapshot, readScope, token);
+                await LoadLookupAsync<EventFormat>(snapshot, readScope, token);
+                await LoadLookupAsync<EventStatus>(snapshot, readScope, token);
+                await LoadLookupAsync<AudienceAge>(snapshot, readScope, token);
+                await LoadLookupAsync<AudienceGender>(snapshot, readScope, token);
+                await LoadLookupAsync<Madhab>(snapshot, readScope, token);
+                await LoadLookupAsync<Language>(snapshot, readScope, token);
+                await LoadLookupAsync<VisibilityType>(snapshot, readScope, token);
+                await LoadLookupAsync<ApprovalStatus>(snapshot, readScope, token);
+                await LoadLookupAsync<RegistrationMode>(snapshot, readScope, token);
+                await LoadLookupAsync<Role>(snapshot, readScope, token);
+                await LoadLookupAsync<OrganizationPosition>(snapshot, readScope, token);
+                await LoadLookupAsync<ActorType>(snapshot, readScope, token);
+                await LoadLookupAsync<DidCustodyType>(snapshot, readScope, token);
+                await LoadLookupAsync<FileType>(snapshot, readScope, token);
+                await LoadLookupAsync<TagType>(snapshot, readScope, token);
+                await LoadLookupAsync<OwnerType>(snapshot, readScope, token);
 
-        return snapshot.ToFrozenDictionary();
+                return snapshot.ToFrozenDictionary();
+            }, cancellationToken);
     }
 
-    private async Task LoadLookupAsync<T>(Dictionary<Type, object> snapshot, ExploreDbContext dbContext,
-        PostgresNativeQueueEnrollment? enrollment, CancellationToken cancellationToken) where T : class
+    private async Task LoadLookupAsync<T>(Dictionary<Type, object> snapshot,
+        GlobalLookupCatalogueProviderOperations.AuthorizedReadScope readScope,
+        CancellationToken cancellationToken) where T : class
     {
-        var items = await GlobalLookupCatalogueProviderOperations.ReadAsync<T>(dbContext, enrollment, cancellationToken);
+        var items = await readScope.ReadAsync<T>(cancellationToken);
 
         var idProperty = typeof(T).GetProperty("Id");
         if (idProperty is null || idProperty.PropertyType != typeof(int))

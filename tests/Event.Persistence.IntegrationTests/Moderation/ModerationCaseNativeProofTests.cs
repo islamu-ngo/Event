@@ -18,6 +18,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Caching.Memory;
 using DomainEvent = Explore.Domain.Event;
 
 namespace Event.Persistence.IntegrationTests.Moderation;
@@ -950,6 +951,7 @@ public sealed partial class ModerationCaseNativeProofTests
 
     private sealed class NativeDatabase(string path, ModerationCaseTargetKind kind, bool standalone) : IAsyncDisposable
     {
+        private readonly MemoryCache _metadataCache = new(new MemoryCacheOptions());
         public Guid TenantId { get; } = Guid.CreateVersion7();
         public Guid CallerId { get; } = Guid.CreateVersion7();
         public Guid EventId { get; } = Guid.CreateVersion7();
@@ -971,6 +973,7 @@ public sealed partial class ModerationCaseNativeProofTests
         public ExploreDbContext Context(params IInterceptor[] interceptors)
         {
             var context = new ExploreDbContext(TestDbContextOptions.Create<ExploreDbContext>()
+            .UseMemoryCache(_metadataCache)
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors([SqliteNamedLockTransactionInterceptor.Instance, .. interceptors])
             .UseSnakeCaseNamingConvention().Options)
@@ -987,6 +990,7 @@ public sealed partial class ModerationCaseNativeProofTests
         {
             var context = new ExploreDbContext(
             TestDbContextOptions.Create<ExploreDbContext>()
+                .UseMemoryCache(_metadataCache)
                 .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
                 .ReplaceService<IExecutionStrategyFactory, ReceiptRetryingStrategyFactory>()
                 .AddInterceptors([SqliteNamedLockTransactionInterceptor.Instance, .. interceptors])
@@ -1185,6 +1189,7 @@ public sealed partial class ModerationCaseNativeProofTests
 
         public ValueTask DisposeAsync()
         {
+            _metadataCache.Dispose();
             SqliteConnection.ClearAllPools();
             foreach (var suffix in new[] { "", "-wal", "-shm" }) File.Delete(path + suffix);
             return ValueTask.CompletedTask;

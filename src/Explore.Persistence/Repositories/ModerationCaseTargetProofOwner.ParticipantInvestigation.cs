@@ -16,7 +16,7 @@ public sealed partial class ModerationCaseTargetProofOwner
     /// exact primary context. Only subordinate native rows are acquired here. Original
     /// allegation authentication and separate investigator custody remain on that transaction.
     /// </summary>
-    internal async Task<ParticipantInvestigationFacts?> AcquireParticipantInvestigationAsync(
+    internal Task<ParticipantInvestigationFacts?> AcquireParticipantInvestigationAsync(
         ExploreDbContext primary, RecordModerationParticipantIncidentResponsibilitySource request,
         ModerationSourceAuthority authority, IDataProtectionProvider protection,
         DateTimeOffset qualifiedAt, CancellationToken token)
@@ -28,8 +28,20 @@ public sealed partial class ModerationCaseTargetProofOwner
             || !caller.IsAuthenticated || machine.IsMachineCaller
             || context.TenantFilterTenantId != authority.Tenant.Id || context.IsTenantFilterBypassed
             || context.ModerationTrustDomainId != authority.Binding.TrustDomainId)
-            return null;
+            return Task.FromResult<ParticipantInvestigationFacts?>(null);
 
+        return AcquireParticipantInvestigationFactsAsync(
+            new(request.OccurrenceCaseId, request.ExpectedCaseRevision, request.EvidenceCaseRevision,
+                request.ReadGrantId, request.EvidenceSourceId, request.EvidenceSourceVersion,
+                request.SubjectHumanId, request.SessionId, request.ExpectedSessionGeneration,
+                request.IncidentWindowFrom, request.IncidentWindowUntil, request.ValidUntil, request.PurgeAt),
+            authority, protection, qualifiedAt, token);
+    }
+
+    private async Task<ParticipantInvestigationFacts?> AcquireParticipantInvestigationFactsAsync(
+        ParticipantInvestigationCoordinates request, ModerationSourceAuthority authority,
+        IDataProtectionProvider protection, DateTimeOffset qualifiedAt, CancellationToken token)
+    {
         // The writer authority comes only from ModerationQualificationAuthority, which fences
         // these rows before host/tenant/epoch. Mirror its borrowed custody, never lock Humans late.
         var humans = authority.FencedHumans.ToArray();
@@ -171,6 +183,13 @@ public sealed partial class ModerationCaseTargetProofOwner
         ModerationCaseNarrative original, string originalDigest) =>
         Digest(System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant(
             $"{native.Fingerprint}|{assessor.Fingerprint}|{relationship.Fingerprint}|{grant.IssuedAt.UtcTicks}|{issuerRoleGrantId:N}|{grant.IssuerPlatformGrant}|{session.StartTime!.Value.UtcTicks}|{session.EndTime!.Value.UtcTicks}|{(int)session.EndTimeType}|{session.EventSessionStatusId}|{originalDigest}|{original.ReporterUserId:N}|{original.ReceiptId:N}|{original.PolicySourceId:N}|{original.AdoptionId:N}|{original.PolicyWriterGeneration}|{original.AdoptionWriterGeneration}|{original.CapturedAt.UtcTicks}|{original.QualificationEpochId:N}|{original.QualificationRevision}")));
+
+    private readonly record struct ParticipantInvestigationCoordinates(
+        Guid OccurrenceCaseId, long ExpectedCaseRevision, long EvidenceCaseRevision,
+        Guid ReadGrantId, Guid EvidenceSourceId, Guid EvidenceSourceVersion,
+        Guid SubjectHumanId, Guid SessionId, Guid ExpectedSessionGeneration,
+        DateTimeOffset IncidentWindowFrom, DateTimeOffset IncidentWindowUntil,
+        DateTimeOffset ValidUntil, DateTimeOffset PurgeAt);
 
     internal sealed record ParticipantInvestigationFacts(
         ModerationHostBinding Host, ModerationCase Occurrence, ModerationCaseTargetSource Material,

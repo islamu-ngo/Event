@@ -12,7 +12,6 @@ using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
 using TUnit.Assertions.Enums;
 
@@ -24,18 +23,18 @@ public sealed class CustomPropertyPatternLengthLifecycleTests
     [Test]
     [Arguments(false)]
     [Arguments(true)]
-    public Task MySql_ActualGeneratedDowngradePreservesDataAndHistory(bool exportedScript) =>
+    public Task MySql_InitInstallsPatternStorageAndRepeatApplyPreservesDataAndHistory(bool exportedScript) =>
         AssertLifecycleAsync(PrimaryDatabaseProvider.MySql, exportedScript);
 
     [Test]
     [Arguments(false)]
     [Arguments(true)]
-    public Task MariaDb_ActualGeneratedDowngradePreservesDataAndHistory(bool exportedScript) =>
+    public Task MariaDb_InitInstallsPatternStorageAndRepeatApplyPreservesDataAndHistory(bool exportedScript) =>
         AssertLifecycleAsync(PrimaryDatabaseProvider.MariaDb, exportedScript);
 
     private static async Task AssertLifecycleAsync(PrimaryDatabaseProvider provider, bool exportedScript)
     {
-        // Each history lifecycle owns an empty database; no synthetic history or reset SQL is needed.
+        // Each install path starts with its own empty database.
         await using var fixture = new MySqlMigrationGuardFixture();
         var options = TestDbContextOptions.Create<ExploreDbContext>();
         PrimaryDatabaseProviderComposition.ConfigureApplication(options,
@@ -43,33 +42,30 @@ public sealed class CustomPropertyPatternLengthLifecycleTests
         var tenantIdentity = new TenantIdentity(Guid.CreateVersion7());
         await using var context = new ExploreDbContext(options.Options) { TenantContext = tenantIdentity };
         context.BindTenantLease();
-        IMigrationsAssembly assembly = context.GetService<IMigrationsAssembly>();
-        string[] migrations = context.Database.GetMigrations().ToArray();
-        string target = migrations.Single(id => id.EndsWith(
-            "_ReconcileCustomPropertyPatternLength", StringComparison.Ordinal));
-        int targetIndex = Array.IndexOf(migrations, target);
-        await Assert.That(targetIndex).IsGreaterThan(0);
-        string predecessor = migrations[targetIndex - 1];
-        string[] beforeHistory = migrations[..targetIndex];
-        // This lifecycle targets the reconciliation, not subsequently added migrations.
-        string[] throughTargetHistory = migrations[..(targetIndex + 1)];
-        Migration generated = assembly.CreateMigration(assembly.Migrations[target], context.Database.ProviderName!);
-        AlterColumnOperation[] reductions = generated.DownOperations.OfType<AlterColumnOperation>().ToArray();
-        await Assert.That(reductions.Length).IsEqualTo(5);
-        foreach (AlterColumnOperation reduction in reductions)
-        {
-            await Assert.That(reduction.Name).IsEqualTo("regex_pattern");
-            await Assert.That(reduction.MaxLength).IsEqualTo(1000);
-            await Assert.That(reduction.OldColumn.MaxLength).IsEqualTo(2048);
-        }
-        string definitionTable = context.Model.FindEntityType(typeof(CustomPropertyDefinition))!.GetTableName()!;
-        await Assert.That(reductions[^1].Table).IsEqualTo(definitionTable);
+        string init = context.Database.GetMigrations().Single();
+        await Assert.That(init).EndsWith("_Init");
+        Type[] definitionTypes =
+        [
+            typeof(CustomPropertyDefinition),
+            typeof(EventCustomPropertyDefinition),
+            typeof(EventSessionCustomPropertyDefinition),
+            typeof(EventTemplateCustomPropertyDefinition),
+            typeof(EventSessionTemplateCustomPropertyDefinition)
+        ];
+        string[] definitionTables = definitionTypes.Select(type => context.Model.FindEntityType(type)!.GetTableName()!)
+            .ToArray();
+        await Assert.That(definitionTables.Distinct(StringComparer.Ordinal).Count()).IsEqualTo(5);
+        string definitionTable = definitionTables[0];
 
         await context.Database.OpenConnectionAsync();
         IMigrator migrator = context.GetService<IMigrator>();
-        await migrator.MigrateAsync(predecessor);
-        await AssertHistoryAsync(context, beforeHistory);
-        await AssertWidthsAsync(context, reductions, 1000);
+        await Assert.That(await context.Database.GetAppliedMigrationsAsync()).IsEmpty();
+        if (exportedScript)
+            await ExecuteAsync(context.Database.GetDbConnection(), migrator.GenerateScript(Migration.InitialDatabase, init));
+        else
+            await migrator.MigrateAsync();
+        await AssertHistoryAsync(context, [init]);
+        await AssertPatternStorageAsync(context, definitionTables);
 
         TenantStatus status = await context.Set<TenantStatus>().FindAsync((int)TenantStatusEnum.Active)
             ?? new TenantStatus
@@ -87,7 +83,7 @@ public sealed class CustomPropertyPatternLengthLifecycleTests
             TenantStatusId = status.Id,
             TenantStatus = status
         };
-        string fitting = new('a', 1000);
+        string pattern = new string('a', 2045) + "\u00e9  ";
         var definition = new CustomPropertyDefinition
         {
             Id = Guid.CreateVersion7(),
@@ -101,90 +97,40 @@ public sealed class CustomPropertyPatternLengthLifecycleTests
             PropertyType = PropertyType.Text,
             ExposureLevel = ExposureLevel.Internal,
             IsActive = true,
-            RegexPattern = fitting
+            RegexPattern = pattern
         };
         context.Add(definition);
         await context.SaveChangesAsync();
-        await AssertPatternAsync(context, definitionTable, definition.Id, fitting);
+        await AssertPatternAsync(context, definitionTable, definition.Id, pattern);
 
-        await TransitionAsync(context, migrator, predecessor, target, exportedScript);
-        await AssertHistoryAsync(context, throughTargetHistory);
-        await AssertWidthsAsync(context, reductions, 2048);
-        await AssertPatternAsync(context, definitionTable, definition.Id, fitting);
-
-        string overflow = fitting + " ";
-        definition.RegexPattern = overflow;
-        await context.SaveChangesAsync();
-        await AssertPatternAsync(context, definitionTable, definition.Id, overflow);
-        DbConnection connection = context.Database.GetDbConnection();
-        await ExecuteAsync(connection, "SET SESSION sql_mode = ''");
-        await Assert.That(await ScalarAsync(connection, "SELECT @@SESSION.sql_mode")).IsEqualTo(string.Empty);
-        if (provider == PrimaryDatabaseProvider.MariaDb)
-            await ExecuteAsync(connection, "SET SESSION check_constraint_checks = OFF");
-
-        DbException? rejection = null;
-        try
-        {
-            await TransitionAsync(context, migrator, target, predecessor, exportedScript);
-        }
-        catch (DbException exception)
-        {
-            rejection = exception;
-        }
-        await Assert.That(rejection).IsNotNull();
-        await Assert.That(rejection!.Message).Contains("ck_varchar_narrowing_");
-        await AssertHistoryAsync(context, throughTargetHistory);
-        await AssertWidthsAsync(context, reductions, 2048);
-        await AssertPatternAsync(context, definitionTable, definition.Id, overflow);
-        await Assert.That(await ScalarAsync(connection, "SELECT @@SESSION.sql_mode")).IsEqualTo(string.Empty);
-
-        // Explicit test-owned correction after proving preservation; the migrator never normalizes data.
-        definition.RegexPattern = fitting;
-        await context.SaveChangesAsync();
-        await TransitionAsync(context, migrator, target, predecessor, exportedScript);
-        await AssertHistoryAsync(context, beforeHistory);
-        await AssertWidthsAsync(context, reductions, 1000);
-        await AssertPatternAsync(context, definitionTable, definition.Id, fitting);
-        await AssertNoGuardsAsync(context, reductions);
-
-        await TransitionAsync(context, migrator, predecessor, target, exportedScript);
-        await AssertHistoryAsync(context, throughTargetHistory);
-        await AssertWidthsAsync(context, reductions, 2048);
-        await AssertPatternAsync(context, definitionTable, definition.Id, fitting);
-        await AssertNoGuardsAsync(context, reductions);
+        // Native reapply must recognize history recorded by either fresh install path.
+        await migrator.MigrateAsync();
+        await AssertHistoryAsync(context, [init]);
+        await AssertPatternStorageAsync(context, definitionTables);
+        await AssertPatternAsync(context, definitionTable, definition.Id, pattern);
         await Assert.That(await context.Tenants.Where(row => row.Id == tenant.Id)
             .Select(row => row.Slug).SingleAsync()).IsEqualTo(tenant.Slug);
     }
-
-    private static Task TransitionAsync(ExploreDbContext context, IMigrator migrator,
-        string from, string to, bool exportedScript) => exportedScript
-        ? ExecuteAsync(context.Database.GetDbConnection(), migrator.GenerateScript(from, to))
-        : migrator.MigrateAsync(to);
 
     private static async Task AssertHistoryAsync(ExploreDbContext context, string[] expected) =>
         await Assert.That(await context.Database.GetAppliedMigrationsAsync())
             .IsEquivalentTo(expected, CollectionOrdering.Matching);
 
-    private static async Task AssertWidthsAsync(ExploreDbContext context,
-        IEnumerable<AlterColumnOperation> reductions, long expected)
+    private static async Task AssertPatternStorageAsync(ExploreDbContext context, string[] tables)
     {
-        foreach (AlterColumnOperation reduction in reductions)
-            await Assert.That(Convert.ToInt64(await ScalarAsync(context.Database.GetDbConnection(),
+        DbConnection connection = context.Database.GetDbConnection();
+        foreach (string table in tables)
+        {
+            await Assert.That(Convert.ToInt64(await ScalarAsync(connection,
                 "SELECT character_maximum_length FROM information_schema.columns "
-                + "WHERE table_schema = DATABASE() AND table_name = @table AND column_name = @column",
-                ("@table", reduction.Table), ("@column", reduction.Name)), CultureInfo.InvariantCulture))
-                .IsEqualTo(expected);
-    }
-
-    private static async Task AssertNoGuardsAsync(ExploreDbContext context,
-        IEnumerable<AlterColumnOperation> reductions)
-    {
-        foreach (AlterColumnOperation reduction in reductions)
-            await Assert.That(Convert.ToInt32(await ScalarAsync(context.Database.GetDbConnection(),
+                + "WHERE table_schema = DATABASE() AND table_name = @table AND column_name = 'regex_pattern'",
+                ("@table", table)), CultureInfo.InvariantCulture)).IsEqualTo(2048L);
+            await Assert.That(Convert.ToInt32(await ScalarAsync(connection,
                 "SELECT COUNT(*) FROM information_schema.table_constraints "
                 + "WHERE constraint_schema = DATABASE() AND table_name = @table "
-                + "AND constraint_type = 'CHECK' AND constraint_name LIKE 'ck_varchar_narrowing_%'",
-                ("@table", reduction.Table)), CultureInfo.InvariantCulture)).IsEqualTo(0);
+                + "AND constraint_type = 'CHECK' AND LOCATE('ck_varchar_narrowing_', constraint_name) = 1",
+                ("@table", table)), CultureInfo.InvariantCulture)).IsEqualTo(0);
+        }
     }
 
     private static async Task AssertPatternAsync(ExploreDbContext context, string table,

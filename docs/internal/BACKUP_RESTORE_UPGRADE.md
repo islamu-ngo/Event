@@ -531,8 +531,12 @@ instructions.
 
 ### Pre-v1 rebaseline boundary
 
-The current five application migration chains were regenerated as one initial
-per provider during development. A database carrying a removed development
+The four primary application catalogs were regenerated as one initial each
+on November 30, 2026: PostgreSQL `20261130141158_Init`, SQLite
+`20261130142025_Init`, SQL Server `20261130142332_Init`, and shared
+MySQL/MariaDB `20261201103450_Init` (regenerated December 1 to correct bounded
+moderation-text storage). These are generated source heads;
+generation alone is not runtime acceptance. A database carrying a removed development
 application history has no supported incremental path to these initials.
 Before using the target build:
 

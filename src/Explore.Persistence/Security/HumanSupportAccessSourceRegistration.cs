@@ -55,6 +55,8 @@ public static class HumanSupportAccessSourceRegistration
                 || !connection.Matches(context))
                 throw new InvalidOperationException("human_support_capture_owner_changed");
             var purpose = context.IsConfigurationInstanceImportOwner ? PolicySourceSetPurpose.ConfigurationImport
+                : context.IsTenantRetirementOwner || lease.PolicyPurpose == PolicyMutationPurpose.TenantRetirement
+                    ? PolicySourceSetPurpose.TenantRetirement
                 : lease.SelectedTenantId.HasValue ? PolicySourceSetPurpose.RuntimeTenant : PolicySourceSetPurpose.Global;
             return new HumanSupportAccessSourceFence(context, subject, forwarding, purpose,
                 HumanSourceProviderOperations.BindEnrollment(context, () => provider.GetRequiredService<IConfiguration>()),

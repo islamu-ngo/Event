@@ -1320,6 +1320,16 @@ with no safe defaults. Split Compose projects them through the API-only
 `database-runtime-env` anchor, preserving the separate selected native mutation
 owners rather than borrowing Runtime, Global, or Migrator credentials.
 
+### Tenant retirement database profile
+
+`DATABASE_TENANT_RETIREMENT_USERNAME` and `DATABASE_TENANT_RETIREMENT_PASSWORD`
+bind `Database:TenantRetirement` for the dedicated C# human tenant-retirement
+owner (`DeleteTenantCommand`). Split Compose projects both through the API-only
+`database-runtime-env` anchor and forwards only `Database__TenantRetirement__Username`
+to the migration worker anchor for PostgreSQL enrollment and permission
+installation. Neither the migration worker nor the BFF receives the retirement
+password, and missing credentials never fall back to Runtime, Global, or Migrator.
+
 ### Operator editor and portable identity authority
 
 Operator save and manifest import retain their actual immutable command.

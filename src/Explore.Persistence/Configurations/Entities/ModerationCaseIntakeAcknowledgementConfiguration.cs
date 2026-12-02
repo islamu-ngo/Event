@@ -10,10 +10,15 @@ public sealed class ModerationCaseIntakeAcknowledgementConfiguration : IEntityTy
     public void Configure(EntityTypeBuilder<ModerationCaseIntakeAcknowledgement> builder)
     {
         builder.ToTable("moderation_case_intake_acknowledgements", table =>
+        {
             table.HasCheckConstraint("ck_moderation_case_acknowledgement_revisions",
                 "case_revision > 0 AND receipt_revision = 2 AND evidence_case_revision > 0 AND evidence_case_revision <= case_revision " +
                 "AND budget_source_writer_generation > 0 AND budget_adoption_writer_generation > budget_source_writer_generation " +
-                "AND budget_adoption_writer_generation < 9223372036854775807 AND budget_source_id <> budget_adoption_id"));
+                "AND budget_adoption_writer_generation < 9223372036854775807 AND budget_source_id <> budget_adoption_id");
+            table.HasCheckConstraint("ck_moderation_case_acknowledgement_caller",
+                "(caller_disposition = 0 AND caller_user_id IS NOT NULL) " +
+                "OR (caller_disposition IN (1, 2) AND caller_user_id IS NULL)");
+        });
         builder.HasKey(entity => entity.Id);
         builder.Property(entity => entity.Id).ValueGeneratedNever();
         builder.Property(entity => entity.RequestDigest).HasMaxLength(64).IsUnicode(false).IsRequired();

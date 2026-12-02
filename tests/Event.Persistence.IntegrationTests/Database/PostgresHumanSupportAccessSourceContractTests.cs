@@ -391,7 +391,8 @@ public sealed class PostgresHumanSupportAccessSourceContractTests(PostgreSqlCont
         {
             foreach (var role in new[]
             {
-                PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global, PrimaryDatabaseRole.EmailPolicyInstanceMutation
+                PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,
+                PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.TenantRetirement
             })
             {
                 var original = fixture.GetNativeQueueOptions(role);

@@ -96,7 +96,9 @@ public sealed class ModerationParticipantIncidentResponsibilitySource
         custodyAdoption.ValidatePersistedState();
         var evidence = material.Evidence(occurrence.Scope);
         var @event = session.Event;
-        if (occurrence.Scope.Kind != ModerationScopeKind.Tenant
+        if (readGrant.CallerUserId is not { } assessorHumanId
+            || readGrant.IssuerUserId is not { } readIssuerHumanId
+            || occurrence.Scope.Kind != ModerationScopeKind.Tenant
             || occurrence.Scope.Coordinates.SolutionId != host.SolutionId
             || occurrence.Scope.Coordinates.InstanceId != host.InstanceId
             || occurrence.Scope.TrustDomainId != host.TrustDomainId
@@ -157,9 +159,9 @@ public sealed class ModerationParticipantIncidentResponsibilitySource
             ParticipantGeneration = participant.ConcurrencyStamp,
             SubjectKind = subject.Kind,
             SubjectId = subject.Id,
-            AssessorHumanId = readGrant.CallerUserId,
+            AssessorHumanId = assessorHumanId,
             AssessorRoleGrantId = assessorRoleGrantId,
-            ReadIssuerHumanId = readGrant.IssuerUserId,
+            ReadIssuerHumanId = readIssuerHumanId,
             ReadGrantId = readGrant.Id,
             ReadGrantRevision = readGrant.Revision,
             ReadGrantExpiresAt = readGrant.ExpiresAt,

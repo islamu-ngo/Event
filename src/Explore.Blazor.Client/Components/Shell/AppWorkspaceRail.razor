@@ -1,6 +1,6 @@
 @using Explore.Blazor.Client.Services.Shell
 
-<nav class="app-workspace-rail" aria-label="Application workspaces" data-testid="app-workspace-rail">
+<nav id="learning-shell-workspaces" @ref="_railElement" class="app-workspace-rail" aria-label="Application workspaces" data-testid="app-workspace-rail">
     <ul class="app-workspace-rail__list">
         @foreach (var workspace in _visibleWorkspaces.Where(workspace => workspace.Key != WorkspaceKey.Settings))
         {

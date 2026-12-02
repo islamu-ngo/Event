@@ -14,21 +14,31 @@ public sealed class ModerationCaseTargetReceipt
 
     public Guid Id { get; private set; }
     public Guid TenantId { get; private set; }
-    public Guid CallerUserId { get; private set; }
+    public Guid? CallerUserId { get; private set; }
+    public bool CallerErased { get; private set; }
     public Guid HostBindingId { get; private set; }
     public Guid QualificationEpochId { get; private set; }
     public long QualificationRevision { get; private set; }
-    public Guid RelationshipSourceId { get; private set; }
+    public Guid? RelationshipSourceId { get; private set; }
     public ModerationCaseRelationshipKind RelationshipKind { get; private set; }
     public long? RelationshipRevision { get; private set; }
     public Guid? RelationshipConcurrencyStamp { get; private set; }
     public string? RelationshipFactsDigest { get; private set; }
-    public ModerationCaseRelationshipGeneration RelationshipGeneration =>
-        RelationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator
-            ? ModerationCaseRelationshipGeneration.FromIdentity(RelationshipSourceId)
-        : RelationshipConcurrencyStamp is { } stamp
-            ? ModerationCaseRelationshipGeneration.FromStamp(stamp)
-            : ModerationCaseRelationshipGeneration.FromRevision(RelationshipRevision ?? 0);
+    public ModerationCaseRelationshipGeneration RelationshipGeneration
+    {
+        get
+        {
+            if (CallerErased || CallerUserId is null || CallerUserId == Guid.Empty
+                || RelationshipSourceId is not { } source || source == Guid.Empty)
+                throw new InvalidOperationException("The receipt has no live caller relationship.");
+
+            return RelationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator
+                ? ModerationCaseRelationshipGeneration.FromIdentity(source)
+                : RelationshipConcurrencyStamp is { } stamp
+                    ? ModerationCaseRelationshipGeneration.FromStamp(stamp)
+                    : ModerationCaseRelationshipGeneration.FromRevision(RelationshipRevision ?? 0);
+        }
+    }
     public Guid LifetimePolicyId { get; private set; }
     public long LifetimePolicyRevision { get; private set; }
     public string TokenDigest { get; private set; } = string.Empty;
@@ -159,7 +169,8 @@ public sealed class ModerationCaseTargetReceipt
         Guid caseId, Guid operationId, long expectedRevision, DateTimeOffset now)
     {
         ValidatePersistedState();
-        if (TenantId != tenantId || CallerUserId != callerUserId || HostBindingId != hostBindingId
+        if (CallerErased || CallerUserId is null || TenantId != tenantId
+            || CallerUserId != callerUserId || HostBindingId != hostBindingId
             || QualificationEpochId != qualificationEpochId || QualificationRevision != qualificationRevision
             || RelationshipKind == ModerationCaseRelationshipKind.CaseReadGrant
             || RelationshipSourceId != relationshipSourceId || RelationshipGeneration != relationshipGeneration
@@ -183,29 +194,29 @@ public sealed class ModerationCaseTargetReceipt
         Revision = nextRevision;
     }
 
+    /// <summary>Retains intake evidence and consumption history without its caller qualification.</summary>
+    public void EraseCaller()
+    {
+        ValidatePersistedState();
+        CallerUserId = null;
+        CallerErased = true;
+        RelationshipSourceId = null;
+        RelationshipRevision = null;
+        RelationshipConcurrencyStamp = null;
+        RelationshipFactsDigest = null;
+    }
+
     public void ValidatePersistedState()
     {
         var evidence = Evidence;
         if (Id == Guid.Empty || Id.Version != 7 || Id.Variant is < 8 or > 11
-            || TenantId == Guid.Empty || CallerUserId == Guid.Empty || HostBindingId == Guid.Empty
+            || TenantId == Guid.Empty || HostBindingId == Guid.Empty
             || QualificationEpochId == Guid.Empty || QualificationRevision < 1
-            || RelationshipSourceId == Guid.Empty || !Enum.IsDefined(RelationshipKind)
+            || !Enum.IsDefined(RelationshipKind)
             || LifetimePolicyId == Guid.Empty || LifetimePolicyRevision < 1
-            || (RelationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator
-                ? RelationshipFactsDigest is null || RelationshipFactsDigest.Length != 64
-                    || RelationshipFactsDigest.Any(character => !char.IsAsciiHexDigitLower(character))
-                    || RelationshipRevision is not null
-                    || RelationshipConcurrencyStamp is not null
-                    || TargetKind is not (ModerationCaseTargetKind.Actor or ModerationCaseTargetKind.Service)
-                : RelationshipFactsDigest is not null)
-            || (RelationshipKind switch
-            {
-                ModerationCaseRelationshipKind.InstanceAdministrator => false,
-                ModerationCaseRelationshipKind.EventRole or ModerationCaseRelationshipKind.CaseReadGrant =>
-                    RelationshipRevision is null or < 1 || RelationshipConcurrencyStamp is not null,
-                _ => RelationshipRevision is not null || RelationshipConcurrencyStamp is null
-                    || RelationshipConcurrencyStamp == Guid.Empty
-            })
+            || RelationshipKind == ModerationCaseRelationshipKind.InstanceAdministrator
+                && TargetKind is not (ModerationCaseTargetKind.Actor or ModerationCaseTargetKind.Service)
+            || !HasValidCallerRelationship()
             || TokenDigest.Length != 64 || TokenDigest.Any(character => !char.IsAsciiHexDigitLower(character))
             || IssuedAt == default || ExpiresAt <= IssuedAt || ExpiresAt == DateTimeOffset.MaxValue
             || RelationshipKind == ModerationCaseRelationshipKind.CaseReadGrant && Revision != 1
@@ -217,6 +228,28 @@ public sealed class ModerationCaseTargetReceipt
                     || ConsumedOperationId is null || ConsumedOperationId == Guid.Empty
                     || ConsumedAt is null || ConsumedAt < IssuedAt || ConsumedAt >= ExpiresAt))
             throw new ArgumentException("The persisted intake receipt provenance or consumption audit is inconsistent.");
+    }
+
+    private bool HasValidCallerRelationship()
+    {
+        if (CallerErased)
+            return CallerUserId is null && RelationshipSourceId is null && RelationshipRevision is null
+                && RelationshipConcurrencyStamp is null && RelationshipFactsDigest is null;
+
+        if (CallerUserId is null || CallerUserId == Guid.Empty
+            || RelationshipSourceId is null || RelationshipSourceId == Guid.Empty)
+            return false;
+
+        return RelationshipKind switch
+        {
+            ModerationCaseRelationshipKind.InstanceAdministrator =>
+                RelationshipFactsDigest is { Length: 64 } facts && facts.All(char.IsAsciiHexDigitLower)
+                && RelationshipRevision is null && RelationshipConcurrencyStamp is null,
+            ModerationCaseRelationshipKind.EventRole or ModerationCaseRelationshipKind.CaseReadGrant =>
+                RelationshipFactsDigest is null && RelationshipRevision is >= 1 && RelationshipConcurrencyStamp is null,
+            _ => RelationshipFactsDigest is null && RelationshipRevision is null
+                && RelationshipConcurrencyStamp is { } stamp && stamp != Guid.Empty
+        };
     }
 
     public override string ToString() => nameof(ModerationCaseTargetReceipt);

@@ -13,7 +13,8 @@ public sealed record PostgresNativeQueueEnrollment(
     string GlobalLogin,
     string RuntimeLogin,
     string EmailInstanceMutationLogin,
-    string EmailTenantMutationLogin)
+    string EmailTenantMutationLogin,
+    string TenantRetirementLogin)
 {
     public static PostgresNativeQueueEnrollment Bind(IConfiguration configuration)
     {
@@ -22,7 +23,8 @@ public sealed record PostgresNativeQueueEnrollment(
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Global),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Runtime),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.EmailPolicyInstanceMutation),
-            PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.EmailPolicyTenantMutation));
+            PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.EmailPolicyTenantMutation),
+            PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.TenantRetirement));
         enrollment.Validate();
         return enrollment;
     }
@@ -30,7 +32,7 @@ public sealed record PostgresNativeQueueEnrollment(
     public void Validate()
     {
         string[] logins = [MigratorLogin, GlobalLogin, RuntimeLogin,
-            EmailInstanceMutationLogin, EmailTenantMutationLogin];
+            EmailInstanceMutationLogin, EmailTenantMutationLogin, TenantRetirementLogin];
         if (logins.Any(login => string.IsNullOrWhiteSpace(login) ||
                 login != login.Trim() || login.Any(char.IsControl) || Encoding.UTF8.GetByteCount(login) > 63) ||
             logins.Distinct(StringComparer.Ordinal).Count() != logins.Length)

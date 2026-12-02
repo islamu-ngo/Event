@@ -61,6 +61,7 @@ public static class RuntimeSecretEnvironment
                 "DATABASE_INSTANCE_KEY_READ_USERNAME", "DATABASE_INSTANCE_KEY_WRITE_USERNAME",
                 "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME", "DATABASE_PLATFORM_KEY_REPORT_USERNAME",
                 "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME", "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME",
+                "DATABASE_TENANT_RETIREMENT_USERNAME",
                 "DATABASE_LOCAL_IDENTITY_WRITER_USERNAME", "IDENTITY_DATABASE_RUNTIME_USERNAME",
                 "IDENTITY_DATABASE_MIGRATOR_USERNAME", "IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_USERNAME"
             })
@@ -73,7 +74,8 @@ public static class RuntimeSecretEnvironment
                 ("Database:InstanceKeyRead:Username", "DATABASE_INSTANCE_KEY_READ_USERNAME"),
                 ("Database:InstanceKeyWrite:Username", "DATABASE_INSTANCE_KEY_WRITE_USERNAME"),
                 ("Database:InstanceKeyIssuance:Username", "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME"),
-                ("Database:PlatformKeyReport:Username", "DATABASE_PLATFORM_KEY_REPORT_USERNAME")
+                ("Database:PlatformKeyReport:Username", "DATABASE_PLATFORM_KEY_REPORT_USERNAME"),
+                ("Database:TenantRetirement:Username", "DATABASE_TENANT_RETIREMENT_USERNAME")
             })
             {
                 if (operatorInputs[canonical] is not { } value)
@@ -183,6 +185,7 @@ public static class RuntimeSecretEnvironment
             return true;
         if (consumer is not (SecretConsumerRole.Api or SecretConsumerRole.Combined)
             && normalized is "DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD" or "DATABASE_LOCALIDENTITYWRITER_PASSWORD"
+                or "DATABASE_TENANT_RETIREMENT_PASSWORD" or "DATABASE_TENANTRETIREMENT_PASSWORD"
                 or "IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD" or "IDENTITYDATABASE_LOCALIDENTITYWRITER_PASSWORD")
             return true;
         if (normalized.StartsWith("INFISICAL_", StringComparison.Ordinal)

@@ -53,8 +53,12 @@ public sealed partial class ModerationPolicyPublicationTests
         {
             tenantSeed.TenantSettingOverrides.Add(new TenantSetting
             {
-                Id = Guid.CreateVersion7(), TenantId = database.TenantId, Tenant = null!,
-                SettingKey = EventSettingDefinitions.RequireApproval.Key, Value = "true", CreatedAt = Now.UtcDateTime
+                Id = Guid.CreateVersion7(),
+                TenantId = database.TenantId,
+                Tenant = null!,
+                SettingKey = EventSettingDefinitions.RequireApproval.Key,
+                Value = "true",
+                CreatedAt = Now.UtcDateTime
             });
             await tenantSeed.SaveChangesAsync();
         }

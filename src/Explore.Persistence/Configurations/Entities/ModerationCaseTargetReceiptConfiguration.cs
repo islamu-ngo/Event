@@ -34,13 +34,18 @@ public sealed class ModerationCaseTargetReceiptConfiguration : IEntityTypeConfig
             table.HasCheckConstraint("ck_moderation_intake_receipt_validity", "expires_at > issued_at");
             table.HasCheckConstraint("ck_moderation_intake_receipt_generations",
                 "qualification_revision > 0 AND lifetime_policy_revision > 0 AND " +
+                "relationship_kind BETWEEN 1 AND 7 AND " +
+                "(relationship_kind <> 7 OR target_kind IN (3, 4)) AND " +
+                "((caller_erased = TRUE AND caller_user_id IS NULL AND relationship_source_id IS NULL " +
+                "AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR " +
+                "(caller_erased = FALSE AND caller_user_id IS NOT NULL AND relationship_source_id IS NOT NULL AND " +
                 "((relationship_kind IN (2, 5) AND relationship_revision IS NOT NULL AND relationship_revision > 0 " +
                 "AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR " +
                 "(relationship_kind IN (1, 3, 4, 6) AND relationship_revision IS NULL " +
                 "AND relationship_concurrency_stamp IS NOT NULL AND relationship_facts_digest IS NULL) OR " +
-                "(relationship_kind = 7 AND target_kind IN (3, 4) AND relationship_revision IS NULL " +
+                "(relationship_kind = 7 AND relationship_revision IS NULL " +
                 "AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NOT NULL " +
-                "AND length(relationship_facts_digest) = 64))");
+                "AND length(relationship_facts_digest) = 64))))");
             table.HasCheckConstraint("ck_moderation_intake_receipt_origin",
                 "target_origin_trust_domain_id = source_origin_trust_domain_id " +
                 "AND target_origin_solution_id = source_origin_solution_id " +

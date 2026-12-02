@@ -87,7 +87,7 @@ public sealed class ModerationCaseIntakeCommitter(
                         return false;
                     staged = await mint(cancellationToken);
                     if (staged is null || staged.Receipt.TenantId != tenantId
-                        || staged.Receipt.CallerUserId != callerId
+                        || !IsLiveReceiptFor(staged.Receipt, callerId)
                         || (staged.Receipt.RelationshipKind == Explore.Domain.ModerationCaseRelationshipKind.CaseReadGrant) != readPurpose)
                         return false;
                     var issued = staged;
@@ -109,6 +109,7 @@ public sealed class ModerationCaseIntakeCommitter(
                     await context.FlushDisclosureAsync(cancellationToken);
                     if (!await issuer.RecheckIssuanceAsync(cancellationToken)
                         || !CallerUnchanged(tenantId, callerId)
+                        || !IsLiveReceiptFor(staged.Receipt, callerId)
                         || !OwnsIssuanceWork() || context.ChangeTracker.HasChanges()
                         || System.Transactions.Transaction.Current is not null
                         || clock.GetUtcNow() < staged.Receipt.IssuedAt
@@ -133,6 +134,7 @@ public sealed class ModerationCaseIntakeCommitter(
             cancellationToken.ThrowIfCancellationRequested();
             var publicationTime = clock.GetUtcNow();
             if (!CallerUnchanged(tenantId, callerId) || context.ContextId != contextId
+                || !IsLiveReceiptFor(publication.Receipt, callerId)
                 || !ReferenceEquals(context.Database.GetDbConnection(), connection)
                 || publicationTime < publication.Receipt.IssuedAt
                 || publicationTime >= publication.Receipt.ExpiresAt
@@ -188,7 +190,8 @@ public sealed class ModerationCaseIntakeCommitter(
                     // target-specific human/source fence ordering to StageAsync.
                     if (await context.ModerationCaseIntakeAcknowledgements
                             .IgnoreQueryFilters(["ModerationAuthority"]).AsNoTracking().AnyAsync(
-                                row => row.TenantId == tenantId && row.CallerUserId == callerId
+                                row => row.TenantId == tenantId && row.CallerDisposition == ModerationCaseIntakeDisposition.Live
+                                    && row.CallerUserId == callerId
                                     && row.OperationId == request.OperationId, token))
                     {
                         if (!await AcquireCallerAsync(tenantId, callerId, token))
@@ -206,9 +209,9 @@ public sealed class ModerationCaseIntakeCommitter(
                     if (!await budgets.AcquireAsync(request.ReceiptId, token))
                         throw new AbortIntake(new(ModerationCaseIntakeCommitOutcome.Unavailable));
                     var staged = await intake.StageAsync(request, token);
-                    if (staged is null)
-                        throw new AbortIntake(new(ModerationCaseIntakeCommitOutcome.Unavailable));
-                    if (staged.Receipt.ConsumedCaseId is not null)
+                    if (staged is null || staged.Receipt is not
+                        { CallerErased: false, CallerUserId: { } reporterId, RelationshipSourceId: { } relationshipId }
+                        || reporterId != callerId || staged.Receipt.ConsumedCaseId is not null)
                         throw new AbortIntake(new(ModerationCaseIntakeCommitOutcome.Unavailable));
                     if (!await budgets.AssessAsync(staged, token))
                         throw new AbortIntake(new(ModerationCaseIntakeCommitOutcome.Unavailable));
@@ -216,7 +219,7 @@ public sealed class ModerationCaseIntakeCommitter(
                         throw new AbortIntake(new(ModerationCaseIntakeCommitOutcome.Unavailable));
                     var receipt = staged.Receipt;
                     receipt.Consume(tenantId, callerId, receipt.HostBindingId, receipt.QualificationEpochId,
-                        receipt.QualificationRevision, receipt.RelationshipSourceId, receipt.RelationshipGeneration,
+                        receipt.QualificationRevision, relationshipId, receipt.RelationshipGeneration,
                         receipt.Evidence, SHA256.HashData(request.PresentedToken.Span), staged.Case.Id,
                         request.OperationId, receipt.Revision, clock.GetUtcNow());
                     var acknowledgement = budgets.Capture(acknowledgementId, staged, digest);
@@ -225,6 +228,8 @@ public sealed class ModerationCaseIntakeCommitter(
                     await context.FlushDisclosureAsync(token);
                     if (!await intake.RecheckStagedAsync(token) || !await narratives.RecheckAsync(token)
                         || !await budgets.RecheckAsync(token)
+                        || acknowledgement.CallerDisposition != ModerationCaseIntakeDisposition.Live
+                        || acknowledgement.CallerUserId != callerId || !IsLiveReceiptFor(receipt, callerId)
                         || !CallerUnchanged(tenantId, callerId) || clock.GetUtcNow() >= receipt.ExpiresAt)
                         throw new AbortIntake(new(ModerationCaseIntakeCommitOutcome.Unavailable));
                     committedAcknowledgementId = acknowledgement.Id;
@@ -281,14 +286,16 @@ public sealed class ModerationCaseIntakeCommitter(
         ModerationCaseAccessRequest request, Guid callerId, byte[] digest, CancellationToken token)
     {
         var acknowledgement = await context.ModerationCaseIntakeAcknowledgements.AsNoTracking().SingleOrDefaultAsync(
-            row => row.CallerUserId == callerId && row.OperationId == request.OperationId, token);
+            row => row.CallerDisposition == ModerationCaseIntakeDisposition.Live
+                && row.CallerUserId == callerId && row.OperationId == request.OperationId, token);
         if (acknowledgement is null) return null;
         acknowledgement.ValidatePersistedState();
         if (!acknowledgement.MatchesRequest(callerId, request.OperationId, request.ReceiptId, digest))
             return null;
         var receipt = await context.ModerationCaseTargetReceipts.AsNoTracking()
-            .SingleOrDefaultAsync(row => row.Id == acknowledgement.ReceiptId && row.CallerUserId == callerId, token);
-        if (receipt is null) return null;
+            .SingleOrDefaultAsync(row => row.Id == acknowledgement.ReceiptId
+                && !row.CallerErased && row.CallerUserId == callerId, token);
+        if (receipt is null || !IsLiveReceiptFor(receipt, callerId)) return null;
         receipt.ValidatePersistedState();
         if (receipt.Revision != acknowledgement.ReceiptRevision || receipt.ConsumedCaseId != acknowledgement.CaseId
             || receipt.ConsumedOperationId != acknowledgement.OperationId || receipt.ConsumedAt != acknowledgement.AcceptedAt
@@ -308,6 +315,10 @@ public sealed class ModerationCaseIntakeCommitter(
     private bool CallerUnchanged(Guid tenantId, Guid callerId) =>
         currentUser.IsAuthenticated && currentUser.UserId == callerId && machine.Current is null
         && context.TenantFilterTenantId == tenantId && !context.IsTenantFilterBypassed;
+
+    private static bool IsLiveReceiptFor(ModerationCaseTargetReceipt receipt, Guid callerId) =>
+        receipt is { CallerErased: false, CallerUserId: { } reporterId, RelationshipSourceId: not null }
+        && reporterId == callerId;
 
     private bool HasForeignIssuanceWork(ModerationCaseIssuedReceipt issued, ModerationCaseTargetSource? ownedSource) =>
         context.ChangeTracker.Entries().Any(entry => entry.Entity switch

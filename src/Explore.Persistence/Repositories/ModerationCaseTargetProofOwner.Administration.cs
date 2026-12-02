@@ -1,5 +1,5 @@
-using Explore.Domain;
 using Explore.Application.Contracts.Moderation;
+using Explore.Domain;
 using Explore.Persistence.Database;
 using ISLAMU.Moderation.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +50,7 @@ public sealed partial class ModerationCaseTargetProofOwner
                 return false;
             return await context.ModerationCaseTargetPolicies.AsNoTracking().AnyAsync(row =>
                 row.Id == id && row.Revision == revision && row.TargetKind == kind && row.Enabled == enabled
-                && row.ChangedByUserId == environment.CallerId
+                && !row.ChangedByErased && row.ChangedByUserId == environment.CallerId
                 && row.SubmissionLifetimeTicks == submissionLifetime.Ticks && row.ReadLifetimeTicks == readLifetime.Ticks, token);
         });
         return policy;
@@ -75,14 +75,24 @@ public sealed partial class ModerationCaseTargetProofOwner
             $"moderation.read-grant:{environment.TenantId:D}:{request.OperationId:D}", cancellationToken);
         var original = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == request.OperationId, cancellationToken);
-        if (original is not null && (original.IssuerUserId != environment.CallerId
-            || original.CaseId != caseId || original.SourceId != sourceId || original.CallerUserId != callerUserId
-            || original.CaseRevision != request.ExpectedCaseRevision || original.ExpiresAt != requestedUntil
-            || original.Revision != 1 || !original.IsCurrentAt(clock.GetUtcNow())
-            || !await FenceAsync<ModerationCaseReadGrant>(original.Id, true, cancellationToken)))
-            return null;
+        Guid? selectedIssuerRole = null;
+        if (original is not null)
+        {
+            if (original is not
+                {
+                    CallerErased: false, IssuerErased: false, CallerUserId: { } originalCaller,
+                    IssuerUserId: { } originalIssuer, IssuerRoleGrantId: { } originalIssuerRole
+                }
+                || originalIssuer != environment.CallerId
+                || original.CaseId != caseId || original.SourceId != sourceId || originalCaller != callerUserId
+                || original.CaseRevision != request.ExpectedCaseRevision || original.ExpiresAt != requestedUntil
+                || original.Revision != 1 || !original.IsCurrentAt(clock.GetUtcNow())
+                || !await FenceAsync<ModerationCaseReadGrant>(original.Id, true, cancellationToken))
+                return null;
+            selectedIssuerRole = originalIssuerRole;
+        }
         var admin = await AdministratorAsync(environment, environment.CallerId,
-            original?.IssuerRoleGrantId, original?.IssuerPlatformGrant, true, cancellationToken);
+            selectedIssuerRole, original?.IssuerPlatformGrant, true, cancellationToken);
         if (admin is null || !await AccountAsync(callerUserId, true, cancellationToken)
             || !await FenceAsync<ModerationCaseTargetSource>(sourceId, true, cancellationToken)
             || !await FenceAsync<ModerationCase>(caseId, true, cancellationToken))
@@ -137,6 +147,7 @@ public sealed partial class ModerationCaseTargetProofOwner
                     == source.Evidence(environment.Scope))
                 && await context.ModerationCaseReadGrants.AsNoTracking().AnyAsync(row =>
                     row.Id == grantId && row.Revision == 1 && row.RevokedAt == null
+                    && !row.CallerErased && !row.IssuerErased
                     && row.CaseId == caseId && row.CaseRevision == request.ExpectedCaseRevision
                     && row.SourceId == sourceId && row.CallerUserId == callerUserId
                     && row.IssuerUserId == environment.CallerId && row.IssuerRoleGrantId == admin.GrantId
@@ -157,16 +168,31 @@ public sealed partial class ModerationCaseTargetProofOwner
             $"moderation.read-revoke:{environment.TenantId:D}:{operationId:D}", cancellationToken);
         var original = await context.ModerationCaseReadGrantRevocationReceipts.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == operationId, cancellationToken);
-        if (original is not null && (original.GrantId != grantId || original.ExpectedRevision != expectedRevision
-            || original.AdministratorUserId != environment.CallerId
-            || !await FenceAsync<ModerationCaseReadGrantRevocationReceipt>(operationId, true, cancellationToken)))
-            return null;
+        Guid? selectedAdministratorRole = null;
+        if (original is not null)
+        {
+            if (original is not
+                {
+                    AdministratorErased: false, AdministratorUserId: { } originalAdmin,
+                    AdministratorRoleGrantId: { } originalAdminRole
+                }
+                || original.GrantId != grantId || original.ExpectedRevision != expectedRevision
+                || originalAdmin != environment.CallerId
+                || !await FenceAsync<ModerationCaseReadGrantRevocationReceipt>(operationId, true, cancellationToken))
+                return null;
+            selectedAdministratorRole = originalAdminRole;
+        }
         var admin = await AdministratorAsync(environment, environment.CallerId,
-            original?.AdministratorRoleGrantId, original?.AdministratorPlatformGrant, true, cancellationToken);
+            selectedAdministratorRole, original?.AdministratorPlatformGrant, true, cancellationToken);
         if (admin is null || !await FenceAsync<ModerationCaseReadGrant>(grantId, true, cancellationToken)) return null;
         var grant = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == grantId, cancellationToken);
-        if (grant is null || context.ChangeTracker.Entries<ModerationCaseReadGrant>().Any(row => row.Entity.Id == grantId))
+        if (grant is not
+            {
+                CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                IssuerUserId: { } grantIssuer, IssuerRoleGrantId: { } grantIssuerRole
+            }
+            || context.ChangeTracker.Entries<ModerationCaseReadGrant>().Any(row => row.Entity.Id == grantId))
             return null;
         var now = PersistedTime(clock.GetUtcNow());
         if (original is null)
@@ -182,18 +208,20 @@ public sealed partial class ModerationCaseTargetProofOwner
         else if (grant.Revision != expectedRevision + 1 || grant.RevokedAt != original.RevokedAt)
             return null;
         var revokedAt = original.RevokedAt;
-        var grantTuple = (grant.CaseId, grant.CaseRevision, grant.SourceId, grant.CallerUserId,
-            grant.IssuerUserId, grant.IssuerRoleGrantId, grant.IssuerPlatformGrant, grant.IssuedAt, grant.ExpiresAt);
+        var grantTuple = (grant.CaseId, grant.CaseRevision, grant.SourceId, grant.IssuerPlatformGrant,
+            grant.IssuedAt, grant.ExpiresAt);
         _pending = new(environment, now, DateTimeOffset.MaxValue, async token =>
             await AdministratorAsync(environment, environment.CallerId, admin.GrantId, admin.Platform, false, token) == admin
             && await context.ModerationCaseReadGrants.AsNoTracking().AnyAsync(row =>
                 row.Id == grantId && row.Revision == expectedRevision + 1 && row.RevokedAt == revokedAt
+                && !row.CallerErased && !row.IssuerErased
                 && row.CaseId == grantTuple.CaseId && row.CaseRevision == grantTuple.CaseRevision && row.SourceId == grantTuple.SourceId
-                && row.CallerUserId == grantTuple.CallerUserId && row.IssuerUserId == grantTuple.IssuerUserId
-                && row.IssuerRoleGrantId == grantTuple.IssuerRoleGrantId && row.IssuerPlatformGrant == grantTuple.IssuerPlatformGrant
+                && row.CallerUserId == grantCaller && row.IssuerUserId == grantIssuer
+                && row.IssuerRoleGrantId == grantIssuerRole && row.IssuerPlatformGrant == grantTuple.IssuerPlatformGrant
                 && row.IssuedAt == grantTuple.IssuedAt && row.ExpiresAt == grantTuple.ExpiresAt, token)
             && await context.ModerationCaseReadGrantRevocationReceipts.AsNoTracking().AnyAsync(row =>
                 row.Id == operationId && row.GrantId == grantId && row.ExpectedRevision == expectedRevision
+                && !row.AdministratorErased
                 && row.AdministratorUserId == environment.CallerId && row.AdministratorRoleGrantId == admin.GrantId
                 && row.AdministratorPlatformGrant == admin.Platform && row.RevokedAt == revokedAt, token));
         return grant;

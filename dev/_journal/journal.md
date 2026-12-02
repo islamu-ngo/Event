@@ -3497,6 +3497,156 @@ dotnet test --project tests/Event.Persistence.IntegrationTests/Event.Persistence
 
 ---
 
+[2026-10-28 Europe/Brussels] — Wire namespaces can shadow the Domain Event type
+
+**Context**: While implementing the contextual-learning `add-cqrs-handler` and
+`openapi-contract-change` contracts, new immutable records were added to the
+`Event.Wire.Contracts` project.
+
+**Symptom / Observation**: A fresh Persistence integration-project build failed
+through existing Application mappings with `error RMG072: The source type Event?
+of the referenced mapping EventTitle does not match the expected type
+Explore.Domain.Event`. The affected mappings had not changed.
+
+**Root Cause**: The new files explicitly declared the root namespace
+`Event.Wire.Contracts.Learning`. A C# namespace rooted at `Event` shadows the
+existing unqualified Domain `Event` type throughout consumers. The project
+assembly name is not its namespace contract; its configured root is `ISLAMU`.
+
+**Resolution**: Use `ISLAMU.Wire.Contracts.Learning` in the six new wire files
+and their two consumers. Do not add aliases or rewrite unrelated mappers to
+compensate. Fresh `dotnet build tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj --configuration Release --no-restore --verbosity quiet`
+then exited 0. The fresh Domain learning slice passed 27/27 and the SQLite
+storage slice passed 9/9. Application unit execution remains separately blocked
+by a reproduced pre-existing duplicate import, not by this namespace issue.
+
+**Why This Matters for Future Work**: Follow the actual native namespace
+convention when adding contracts to an existing assembly. A seemingly local
+namespace addition can produce misleading source-generator failures across
+otherwise unchanged Domain consumers.
+
+**References**:
+- `src/Event.Wire.Contracts/Event.Wire.Contracts.csproj:4`
+- `src/Event.Wire.Contracts/Learning/LearningContextDto.cs:5`
+- `src/Explore.Application/Features/Learning/LearningLessonCatalog.cs`
+- `src/Explore.Application/Mappings/EventMapper.Agenda.cs:28`
+- `docs/internal/CONTEXTUAL_LEARNING.md`
+
+**Promotion Consideration**:
+- [x] Stays in journal only; the existing project namespace convention suffices.
+
+---
+
+[2026-10-28 Europe/Brussels] — Register deferred human admission before dependent native reads
+
+**Context**: The closed learning writer acquired its original physical owner and
+then called its preparation's current-source validator. That validator also
+enumerated currently available actors through the existing native repository.
+
+**Symptom / Observation**: A fresh Release build succeeded and five private HTTP
+contract cases passed, but all nine valid operation cases returned 401. A bounded
+test-only FirstChance probe against those original compiled dependencies captured
+`UnauthorizedAccessException: A held original human admission is required.`
+The probe was removed after diagnosis.
+
+**Root Cause**: `AiActorContextRepository` requires registered original-human
+admission even for its private read. The learning store registered the deferred
+finalizer only after initial source validation and the effect. Physical owner
+selection alone does not satisfy this separate admission contract.
+
+**Resolution**: Register the real deferred completion/source/time callbacks
+immediately after binding the original physical owner, before initial
+`RequireCurrentAsync`. The callbacks still run against the completed persisted
+image and held current sources at the actual commit; they are not a no-op grant.
+The repaired fresh API run passed 6 contract, 9 operation and 7 final-admission
+cases, including whole rollback after saved-image, membership, credential,
+principal and save-inventory changes. Later actor/lifecycle/provider assurance
+has its own receipts and is not implied by those 22 cases.
+
+**Why This Matters for Future Work**: When composing a new closed human operation,
+check admission prerequisites on dependent reads as well as writes. Keep the
+native repository guard and correct the issuer's lifecycle order instead of
+loosening the guard or adding a temporary admission.
+
+**References**:
+- `src/Explore.Persistence/Security/HumanLearningMutationStore.cs`
+- `src/Explore.Persistence/Repositories/AiActorContextRepository.cs`
+- `src/Explore.Persistence/ExploreDbContext.HumanCommitAdmission.cs`
+- `tests/Event.API.IntegrationTests/Learning/LearningOperationTests.cs`
+
+**Promotion Consideration**:
+- [x] Stays in journal only; reuse the existing original-human admission contract.
+
+---
+
+[2026-10-28 Europe/Brussels] — Observe actual request-scope return before testing pooled human cleanup
+
+**Context**: A learning regression must reuse the actual context that held a
+refused original human write, not a different factory or a new context.
+
+**Symptom / Observation**: Renting immediately after the HTTP response returned a
+different object. The Local admission fixture normally uses an unpooled factory;
+even after opt-in pooling, the response did not prove request-scope disposal.
+
+**Resolution**: The test-only opt-in pool uses its actual factory. A scoped
+observer is resolved before the context, so reverse disposal signals after the
+context returns. It records the captured `DbContextId` as well as object identity,
+avoiding a signal from an older use of the same pooled object. An idle slot is
+held while the intercepted original write settles, making the tested original
+return/re-rental deterministic without sleeps or polling.
+
+**Evidence**: `RefusedOriginalWriteReturnsACleanReusedTenantPoolLease` passed
+against fresh compiled test source. It verifies the same object/new lease, no
+transaction, tracked rows, original human admission or audit subject, no
+cross-tenant access to a positively seeded private root, and a successful next
+authorized write.
+
+**Why This Matters for Future Work**: HTTP completion is not a context-lifetime
+signal. Subscribe to actual scope disposal before the request, then test the
+security state of the proven reused original lease.
+
+**References**:
+- `tests/Event.API.IntegrationTests/Learning/LearningRaceTests.cs`
+- `tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs`
+
+**Promotion Consideration**:
+- [x] Stays in journal only; this is a bounded test-fixture lifetime pattern.
+
+---
+
+[2026-10-28 Europe/Brussels] — Enroll fixed Global storage rights without weakening native policy attestation
+
+**Context**: The protected PostgreSQL subject-erasure login needs to delete
+private learning roots across tenants while retaining no practice-detail or
+insert authority.
+
+**Observation**: The declared Global login is `NOINHERIT`; granting its purpose
+role root-table rights alone did not authorize the real C# purge. Granting the
+declared login fixed SELECT/DELETE rights and a purpose-membership RLS policy
+then correctly triggered the existing exact policy-readiness guard.
+
+**Resolution**: Keep the direct login rights limited to the learner root. Target
+the policy only at that declared login, require its existing erasure-purpose
+membership and reject inserts with `WITH CHECK(false)`. Extend readiness by an
+exact recognized component: login, schema, relation, policy name, command,
+permissive mode, singleton role and canonical PostgreSQL expressions. Do not
+allow every policy with a familiar name or bypass readiness.
+
+**Evidence**: The actual Runtime/Global role slice passed all three cases,
+including retained-fact cross-tenant purge and denied child-detail/insert
+authority. PostgreSQL supplied the canonical expression through a rolled-back
+temporary probe; the expected deparse was not guessed.
+
+**References**:
+- `src/Explore.Persistence/Schema/ProviderPrimitives/PostgresLearningPermissions.cs`
+- `src/Explore.Persistence/Security/ProviderPrimitives/PostgresTenantRuntimeReadiness.cs`
+- `tests/Event.Persistence.IntegrationTests/Learning/LearningPostgresPermissionsTests.cs`
+
+**Promotion Consideration**:
+- [x] Stays in journal only; this preserves the existing native purpose boundary.
+
+---
+
 [2026-10-28 Europe/Brussels] — Managed launch calibration needs an absolute DLL entry
 
 **Context**: While resuming PR79's testing-assurance modernization, a host-free process-custody regression inspected its own native launch inputs before exercising identity replacement.
@@ -3517,6 +3667,94 @@ dotnet test --project tests/Event.Persistence.IntegrationTests/Event.Persistence
 **Promotion Consideration**:
 - [x] Stays in journal only; bounded launch-calibration lesson, not a new general test-runner policy.
 
+---
+
+[2026-10-30 Europe/Brussels] — Diagnose login reads under their actual database purpose
+
+**Context**: Contextual onboarding needed genuine original-human PostgreSQL
+source admission. An explicit external privacy-authority test profile passed
+host composition but failed real Local login before learning assertions.
+
+**Symptom / Observation**: The targeted Persistence Release build succeeded.
+The single `OriginalRuntimeHumanRetainsSourcesWithDedicatedExternalAuthority`
+case failed during login with HTTP503 and Npgsql SQLSTATE42501. A bounded,
+test-only EF command-error observer identified the actual command connection
+as `LocalIdentityWriter` and confirmed that its generated SELECT requested
+`DeclaredBirthDate`, `BirthDateCollectionReceiptId` and `BirthDateRevision`.
+Only fixed purpose/property labels and booleans were reported; no SQL,
+parameters, credentials or exception messages were retained by that observer.
+
+**Root Cause**: `IdentityAccountResolver.ResolveAsync` calls generic
+`UserRepository.GetById`, whose `Include(user => user.Pii)` loads the full PII
+entity. `LocalIdentityWriterInventory` deliberately permits SELECT of only
+UserId, Email, FirstName and LastName on UserPii, excluding the three private
+birth fields. The actual failed query and the declared purpose therefore
+disagree. The synchronization handler catches the exception and returns a
+controlled failure, so middleware exception observation alone missed it.
+
+**Resolution**: Unresolved and quarantined from the learning packet. Separate
+identity-lookup correction scope was requested; no production repository,
+authorization, authentication or grant was changed. The recommended correction
+is an identity-purpose read consistent with its admitted data, not expanded
+birth-data access. The new external-profile case was not executed against an
+untouched baseline; this is not an invented baseline reproduction or a learning
+invariant Red result.
+
+**Why This Matters for Future Work**: Establish the physical command's purpose
+and requested fields before changing a fixture or widening permissions. An
+independent authority topology does not change the login's identity purpose,
+and a caught login failure can prevent every downstream feature assertion.
+Keep these setup failures separate from feature test results.
+
+**References**:
+- `src/Explore.Persistence/Repositories/UserRepository.cs:16`
+- `src/Explore.Application/Services/IdentityAccountResolver.cs`
+- `src/Explore.Persistence/Identity/LocalIdentityWriterInventory.cs`
+- `src/Explore.Application/Features/Users/Handlers/Commands/SyncUserCommandHandler.cs`
+- `tests/Event.Persistence.IntegrationTests/Fixtures/AuthenticatedSettingsFixture.cs`
+- `dev/active/contextual-tenant-onboarding/contextual-tenant-onboarding-context.md`
+
+**Promotion Consideration**:
+- [x] Stays in journal only; the correction and its regression proof remain open.
+
+[2026-11-01 Europe/Brussels] — Shared privacy transactions have a different commit observer
+
+**Context**: While repairing SQLite Studio and initial draft creation during
+contextual onboarding, a real HTTP draft-save test needed to inject connector
+loss immediately after the physical commit without substituting authority.
+
+**Symptom / Observation**: Draft creation succeeded while the event-context
+commit interceptor observed zero commits. Matching EF diagnostic commit events
+to the event-writing `ExploreDbContext` also missed the commit. Matching the
+physical transaction reproduced a lost-outcome classification after a real save.
+
+**Root Cause**: Co-located privacy enrollment starts the transaction on
+`EmbeddedPrivacyErasureAuthorityDbContext` and enlists `ExploreDbContext` into
+that transaction. The authority context commits it. Consequently, the context
+that writes the event differs from the context in the commit diagnostic, even
+though both use the same physical `DbTransaction`. Separately constructed tenant
+factories also bypass interceptor options applied to the ordinary DI context.
+
+**Resolution**: The HTTP test captures the physical transaction from the exact
+fixture-owned draft write and matches that reference at commit. Initial event
+creation now acquires source/discovery custody before its transaction and retains
+original transport plus reconciliation evidence when custody is lost. The real
+commit-loss case proves explicit outcome classification and exactly one stored
+event. The complete native HTTP slice passed five cases with:
+`dotnet run --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj --configuration Release --no-build -- --treenode-filter "/*/*/LocalEventManagementHttpTests/*" --minimum-expected-tests 5 --progress off --maximum-parallel-tests 1`.
+
+**Why This Matters for Future Work**: Identify the physical transaction owner
+before injecting commit failures. A test whose injector never fires is setup
+evidence, not a passing failure-path test. Lost original custody must not silently
+authorize a new connector or replay a possibly committed operation.
+
+**References**:
+- `src/Explore.Persistence/Privacy/ErasureAuthority/Repositories/EmbeddedPrivacyErasureAuthorityRepository.IdentityFence.cs:98`
+- `src/Explore.Persistence/Services/EventRoleAssignmentMutationBoundary.InitialCreation.cs`
+- `tests/Event.API.IntegrationTests/Features/LocalEventManagementHttpTests.cs`
+
+**Promotion Consideration**:
+- [x] Stays in journal only; reusable fault-injection lesson, no new authority policy.
 ---
 
 [2026-11-06 Europe/Brussels] — Tenant scalar commands need explicit native owner selection
@@ -3646,3 +3884,165 @@ that the entire registered security lane or product runtime passed.
 
 **Promotion Consideration**:
 - [x] Stays in journal; the delivered API cleanup boundary is documented in TESTING.md.
+
+[2026-11-23 Europe/Brussels] — Bind ownership before opening scoped refresh consumers
+
+**Context**: While reconciling contextual guidance after actor changes and private
+learning invalidation, the real scoped facade correctly rejected stale responses
+but the mounted shell did not consistently request replacement state.
+
+**Symptom / Observation**: A delayed former-actor read left guidance unavailable
+for the replacement actor. Adding the missing refresh consumer then exposed a
+second defect: initial loading could issue three reads where only the original
+and replacement requests were expected.
+
+**Root Cause**: `MainLayout` originally loaded private learning only during its
+first render. The facade could later invalidate its owner and publish
+`RequiresContextRefresh`, but nothing consumed that signal. Opening the new
+consumer before tenant binding was complete allowed synchronous ownership
+notifications to reenter loading during shell hydration.
+
+**Resolution**: Bind the tenant before dock hydration opens the consumer, then
+consume the facade signal after preference and dock hydration. The facade
+consumes its signal before transport, so failed reads remain consumed across
+ordinary renders and navigation until another explicit invalidation. The complete
+mounted layout class passed 40/40 with
+`dotnet test --project tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj --configuration Release --no-build --verbosity quiet -- --treenode-filter '/*/*/*MainLayoutTests/*' --maximum-parallel-tests 2`.
+Both adjacent mounted Help cases passed using the existing real facade with
+`dotnet test --project tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj --configuration Release --no-build --verbosity quiet -- --treenode-filter '/*/*/*LearningContextHelpTests/ActualMainLayout_ForwardsServerScopesAndLoadsTheInteractiveLearner*' --maximum-parallel-tests 2`.
+No automatic retry, duplicate actor cache or production renderer workaround was
+introduced.
+
+**Why This Matters for Future Work**: Rejecting stale work does not itself make a
+replacement owner live. A scoped invalidation signal needs a consumer, and that
+consumer must remain closed until ownership inputs are bound. Treat notifications
+as potentially synchronous; an awaited initializer does not prevent reentrancy.
+
+**References**:
+- `src/Explore.Blazor.Client/Layout/MainLayout.razor.cs`
+- `src/Explore.Blazor.Client/Services/Learning/LearningClientService.cs`
+- `tests/Explore.Blazor.Client.Tests/Layout/MainLayoutTests.cs`
+- `tests/Explore.Blazor.Client.Tests/Learning/LearningContextHelpTests.cs`
+- `docs/internal/CONTEXTUAL_LEARNING.md`
+
+**Promotion Consideration**:
+- [x] Stays in journal; the feature's refresh lifecycle is documented in CONTEXTUAL_LEARNING.md.
+
+[2026-11-29 Europe/Brussels] — Optional storage proofs must cover the zero-rights state
+
+**Context**: While integrating contextual onboarding and current develop for
+EVENT-6891, the PostgreSQL branding export guard encountered the existing
+guidance installation on their shared tenant-document table.
+
+**Symptom / Observation**: The original guard rejected the approved guidance
+column grants with `42501 tenant_branding_read_contract_drift`. An initial
+conditional exception passed seven tamper cases but failed the eighth:
+`Expected to throw PostgresException` after every Runtime document-column grant
+was removed while the restrictive guidance policy remained.
+
+**Root Cause**: Calling the complete-or-absent guidance proof only inside an
+any-column-privilege exception skips that proof when privileges fall to zero.
+No column access is not the same state as no guidance installation. Conversely,
+rejecting every Runtime column privilege conflicts with another legitimate
+capability on the same physical relation.
+
+**Resolution**: `PostgresTenantBrandingReadContract.Catalogue` independently
+ANDs the existing guidance owner's absent-or-complete proof and recognizes only
+its exact direct Runtime column rights. It retains the branding view owner,
+forced tenant RLS, PUBLIC/inherited privilege rejection, and original context,
+connection and transaction fences. The focused native class passed 10/10,
+covering real tenant/key reads, wholly absent guidance and eight tamper states.
+Its disposable fixture exercises a remapped physical schema and mirrors the
+production migrator's canonical-model migration followed by target-schema
+execution with unchanged credentials.
+
+The following commands passed in the constrained execution profile:
+
+```bash
+dotnet build tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj --configuration Release -m:1 -nr:false --verbosity quiet --nologo
+dotnet test --project tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj --configuration Release --no-build --verbosity quiet -- --treenode-filter '/*/*/*TenantBrandingGuidancePostgresTests/*' --minimum-expected-tests 10 --maximum-parallel-tests 1
+```
+
+Other providers and the larger export authority class were not executed under
+this task's one-class PostgreSQL verification exception. This is not full
+programme or hosted acceptance.
+
+**Why This Matters for Future Work**: Compose the source-owned proof for a
+co-located capability rather than copying its grant list or blanket-rejecting
+it. Evaluate an optional capability's whole state independently of a privilege
+whose absence could bypass the check. Keep both valid absence and partial
+removal in the native regression set.
+
+**References**:
+- `src/Explore.Persistence/Security/ProviderPrimitives/PostgresTenantBrandingReadContract.cs:192`
+- `src/Explore.Persistence/Schema/ProviderPrimitives/PostgresLearningPermissions.cs`
+- `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/TenantBrandingGuidancePostgresTests.cs`
+- `docs/internal/CONTEXTUAL_LEARNING.md`
+- PR85 / EVENT-6891
+
+**Promotion Consideration**:
+- [x] Stays in journal; the composed storage contract is documented in CONTEXTUAL_LEARNING.md.
+
+[2026-12-02 Europe/Brussels] — Separate TenantRetirement credential from ambient authorization route
+
+**Context**: Implementing physical human tenant deletion on least-privilege PostgreSQL for EVENT-6891 (`b0648487d4`), where ordinary `Runtime` logins are forbidden from deleting `tenants` or protected discovery rows and extending `Global` would broaden instance-wide blast radius.
+
+**Symptom / Observation**: Enrolled PostgreSQL tenant deletion initially failed with `42501 permission denied event_discovery_snapshot_reservations` on `Runtime`. During adversarial Tier 1 review of the new `TenantRetirement` purpose, two custody flaws surfaced: `HumanTenantMutationPreparation.PrepareAsync` did not verify `selected == ambientTenant` and `ExecuteDeletionAsync` did not pin `ambientTenant` across rollback retries, while `CompareFinal` projected `expectedRoute` using `finalPrincipal.LocalSession` instead of `acquiredPrincipal.LocalSession`.
+
+**Root Cause**: Conflating the destructive target (`DeleteTenantCommand.Id`), the caller's original ambient authorization route (instance or exact tenant), and the database storage credential allows either privilege broadening on `Runtime`/`Global` or subtle session/scope drift across retries and commit-time reconciliation.
+
+**Resolution**: Added `PrimaryDatabaseRole.TenantRetirement = 11`, `TenantRetirementDbContextFactory`, `PostgresTenantRetirementPermissions`, `PostgresTenantSessionInterceptor.ForTenantRetirement`, and a sixth required login in `PostgresNativeQueueEnrollment`, plus purpose `4` (`PolicySourceSetPurpose.TenantRetirement`) across all four native human/policy source contracts. Pinned `ambientTenant` and `acquiredPrincipal.LocalSession` in `HumanTenantMutationPreparation` (`b0648487d4`). Verified locally on PostgreSQL (`TenantRetirementNativeTests` 9/9 + 2/2 post-MAD, `PhysicalTenantDeletionCascadesLearningOnlyWithinThatTenant` 1/1, `PostgresNativeEnrollmentTests` 19/19, `HumanTenantRetirementCustodyInvariantTests` 5/5).
+
+**Why This Matters for Future Work**: Any destructive cross-table retirement workflow on PostgreSQL must keep three coordinates distinct: the dedicated storage credential, the caller's original ambient authorization route (never switched to target B on an instance-origin delete), and the exact destructive target ID pinned across retries.
+
+**References**:
+- `src/Explore.Persistence/Database/TenantRetirementDbContextFactory.cs`
+- `src/Explore.Persistence/Schema/ProviderPrimitives/PostgresTenantRetirementPermissions.cs`
+- `src/Explore.Infrastructure/Services/HumanTenantMutationPreparation.cs`
+- `docs/internal/adr/ADR-contextual-learning-orchestration.md`
+- PR85 / commit `b0648487d4` / EVENT-6891
+
+**Promotion Consideration**:
+- [x] Promoted to ADR (`docs/internal/adr/ADR-contextual-learning-orchestration.md`).
+
+[2026-12-02 Europe/Brussels] — Materialize PostgreSQL catalogue predicates and batch LookupDataCache reads
+
+**Context**: Diagnosing severe latency and Npgsql read timeouts in `OpenAPI Contract Guard` and `SetupLiveAuthoritySecurityTests` on PR85 (`EVENT-6891`).
+
+**Symptom / Observation**: Optional PostgreSQL catalogue readiness queries repeated large multi-table subqueries inside `Base(false) AND (Fresh OR Base(true))` branches, causing multi-copy SQL AST expansion, while `LookupDataCache.LoadSnapshotAsync` opened 17 independent `Serializable` transactions and executed 17 full `PostgresLookupCatalogueReadPermissions.RequireReadyAsync` attestations per refresh (697 calls in `SetupLiveAuthoritySecurityTests`).
+
+**Root Cause**: Repeating optional-catalogue readiness predicates inline multiplied planner/parsing work per query, and reading each lookup table via an individual repository round-trip repeated full PostgreSQL catalog attestation 17 times per snapshot load.
+
+**Resolution**: Materialized repeated catalogue predicates via `MATERIALIZED` CTEs, Boolean-factored `Base(false) AND (Fresh OR CompleteRequirements)` across all five optional catalogues, and split `PostgresLookupCatalogueReadPermissions.ApplyAsync` into sequential commands inside one atomic transaction with exception-safe savepoint rollback (`785ffb183c`). Added `GlobalLookupCatalogueProviderOperations.ReadBatchAsync` so `LookupDataCache` reads all 17 lookup tables inside a single serializable readiness scope (`5704df90e3`). Verified: `OpenAPI Contract Guard` dropped from 11m 10s to 8m 12s on CI; `SetupLiveAuthoritySecurityTests` passed 41/41 with `lookup-cache-ready` at 481 ms.
+
+**Why This Matters for Future Work**: Compose optional PostgreSQL capability predicates with `MATERIALIZED` CTEs and factored requirements rather than duplicating whole subqueries in `OR` branches, and batch multi-table snapshot reads inside one readiness scope whenever a single consistent point-in-time snapshot is required.
+
+**References**:
+- `src/Explore.Persistence/Schema/ProviderPrimitives/PostgresLookupCatalogueReadPermissions.cs`
+- `src/Explore.Persistence/Database/ProviderPrimitives/GlobalLookupCatalogueProviderOperations.cs`
+- `src/Explore.Persistence/Caching/LookupDataCache.cs`
+- `docs/internal/adr/ADR-contextual-learning-orchestration.md`
+- PR85 / commits `785ffb183c`, `5704df90e3` / EVENT-6891
+
+**Promotion Consideration**:
+- [x] Stays in journal; cross-referenced in `ADR-contextual-learning-orchestration.md`.
+
+[2026-12-02 Europe/Brussels] — Reuse fixture-owned MemoryCache when EF service-provider caching is disabled
+
+**Context**: Investigating remote CI `Focused Grant Settlement` 5-minute step timeout (`exit 124`) on PR85 (`EVENT-6891`).
+
+**Symptom / Observation**: `ModerationCaseNativeProofTests/ReadGrantSettlement*` (8 SQLite tests) took 2m 57.8s locally and exceeded the 5-minute CI runner timeout.
+
+**Root Cause**: `TestDbContextOptions.Create<ExploreDbContext>()` disables EF Core service-provider caching (`EnableServiceProviderCaching(false)`) for test isolation. Without an explicit fixture-owned `IMemoryCache`, every `database.Context()` invocation rebuilt EF Core's ~220-entity `ExploreDbContext` model from scratch (~14 times per test).
+
+**Resolution**: Bound a fixture-owned `MemoryCache` via `.UseMemoryCache(_metadataCache)` (disposed in `DisposeAsync()`) in `ModerationCaseNativeProofTests.NativeDatabase` and `ModerationQualificationWriterTests.SourceDatabase` (`45fb06468c`), matching `PostgreSqlContainerFixture` and `LocalIdentitySqliteTemplate`. Local `Ordinary Grant Settlement` dropped from 2m 57.8s to 47.0s (8/8 passed) and remote CI `Focused Grant Settlement` passed in 13m 10s.
+
+**Why This Matters for Future Work**: Any test harness that calls `TestDbContextOptions.Create<ExploreDbContext>()` repeatedly per test should bind and dispose a fixture-owned `MemoryCache` via `UseMemoryCache(...)` to retain test isolation without paying repeated full-model construction cost.
+
+**References**:
+- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationCaseNativeProofTests.cs`
+- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs`
+- PR85 / commit `45fb06468c` / EVENT-6891
+
+**Promotion Consideration**:
+- [ ] Candidate for `docs/internal/TESTING.md` (SQLite harness performance convention).

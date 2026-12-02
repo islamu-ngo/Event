@@ -38,7 +38,8 @@ public sealed class ModerationCaseNarrative
         receipt.ValidatePersistedState();
         policy.ValidatePersistedState();
         adoption.ValidatePersistedState();
-        if (receipt.RelationshipKind == ModerationCaseRelationshipKind.CaseReadGrant
+        if (receipt.CallerErased || receipt.CallerUserId is not { } reporterUserId
+            || receipt.RelationshipKind == ModerationCaseRelationshipKind.CaseReadGrant
             || policy.Purpose != ModerationCaseNarrativePurpose.ConfidentialAllegation
             || !adoption.MatchesCurrent(policy, now) || receipt.TargetKind != policy.TargetKind
             || receipt.TenantId != policy.TenantId || receipt.HostBindingId != policy.HostBindingId
@@ -53,7 +54,7 @@ public sealed class ModerationCaseNarrative
             TrustDomainId = policy.TrustDomainId,
             HostBindingId = receipt.HostBindingId,
             CaseId = caseId,
-            ReporterUserId = receipt.CallerUserId,
+            ReporterUserId = reporterUserId,
             ReceiptId = receipt.Id,
             SourceId = receipt.SourceId,
             SourceVersion = receipt.SourceVersion,

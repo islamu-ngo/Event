@@ -37,7 +37,7 @@ public sealed class HumanPrincipalSourceFence : IHumanPrincipalSourceFence
         execution.RequireCurrent(_context, identity);
         if (!_context.Database.IsRelational() || _context.Database.CurrentTransaction is not null
             || identity.Database.CurrentTransaction is not null
-            || _context.IsConfigurationInstanceImportOwner)
+            || _context.IsConfigurationInstanceImportOwner || _context.IsTenantRetirementOwner)
             throw new InvalidOperationException("human_principal_requires_selected_idle_owner");
         bool localBinding = subject.AccountKey?.ProviderKind == AuthenticationProviderKind.Local;
         if (localBinding != (localSession is not null))
@@ -67,8 +67,10 @@ public sealed class HumanPrincipalSourceFence : IHumanPrincipalSourceFence
             || context.Database.CurrentTransaction is not null || context.IsTenantFilterBypassed)
             throw new InvalidOperationException("human_principal_requires_selected_idle_owner");
         _tenant = context.BindTenantLease();
-        if ((purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
-            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner)
+        if (purpose != PolicySourceSetPurpose.TenantRetirement
+            && (purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
+            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner
+            || (purpose == PolicySourceSetPurpose.TenantRetirement) != context.IsTenantRetirementOwner)
             throw new InvalidOperationException("human_principal_purpose_mismatch");
         bool localBinding = subject.AccountKey?.ProviderKind == AuthenticationProviderKind.Local;
         if (localBinding != (localSession is not null))
@@ -137,6 +139,7 @@ public sealed class HumanPrincipalSourceFence : IHumanPrincipalSourceFence
         if (_context.ContextId != _contextLease || _context.IsTenantFilterBypassed
             || _context.TenantFilterTenantId != _tenant
             || (_purpose == PolicySourceSetPurpose.ConfigurationImport) != _context.IsConfigurationInstanceImportOwner
+            || (_purpose == PolicySourceSetPurpose.TenantRetirement) != _context.IsTenantRetirementOwner
             || !_connection.Matches(_context))
             throw new InvalidOperationException("human_principal_original_selection_changed");
     }

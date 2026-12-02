@@ -124,6 +124,7 @@ public sealed class TenantVisitorDiscoveryPrivacyTests(PostgreSqlContainerFixtur
                 {
                     PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,
                     PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+                    PrimaryDatabaseRole.TenantRetirement,
                     PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
                     PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport
                 })

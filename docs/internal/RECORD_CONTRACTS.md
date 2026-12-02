@@ -137,6 +137,16 @@ Never hand-edit a migration or model snapshot. Correct the Domain/EF model or
 generation input, remove only the unapplied development migration through the
 approved workflow, and regenerate every provider artifact.
 
+For MySQL/MariaDB, `PortableRelationalModelPolicy` maps the bounded, unindexed
+moderation narratives on child-age policy sources, event-rights sources and
+notice disclosure approvals to `TEXT`. Their original `HasMaxLength` metadata,
+nullability and Unicode charset remain intact; generated `CHAR_LENGTH` checks
+preserve the same database character bounds. This avoids counting all large
+`utf8mb4 VARCHAR` capacities against the native 65,535-byte row budget. Keys,
+indexes, larger `LONGTEXT` facts and other providers retain their existing
+mapping. Native catalog and multibyte boundary tests verify the installed
+column/constraint behavior rather than inferring it from a successful build.
+
 ## Generated C# Client
 
 The OpenAPI document owns wire behavior. The repository generation pipeline

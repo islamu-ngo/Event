@@ -73,8 +73,11 @@ public sealed class PostgresManifestExportAuthorityTests(PostgreSqlContainerFixt
             seed.PaidEventPolicyVersions.Add(instancePolicy);
             seed.Tenants.Add(new Tenant
             {
-                Id = tenantId, Slug = $"legal-source-{tenantId:N}", FullName = "Legal source tenant",
-                TenantStatusId = (int)TenantStatusEnum.Active, TenantStatus = null!
+                Id = tenantId,
+                Slug = $"legal-source-{tenantId:N}",
+                FullName = "Legal source tenant",
+                TenantStatusId = (int)TenantStatusEnum.Active,
+                TenantStatus = null!
             });
             seed.LegalDocuments.AddRange(
                 LegalDocument.CreateImportedDraft(LegalDocumentScope.Instance, null,
@@ -304,10 +307,22 @@ public sealed class PostgresManifestExportAuthorityTests(PostgreSqlContainerFixt
         {
             seed.BindTenantLease();
             seed.Tenants.AddRange(
-                new Tenant { Id = tenantB, Slug = TenantBSlug, FullName = "Tenant B",
-                    TenantStatusId = (int)TenantStatusEnum.Active, TenantStatus = null! },
-                new Tenant { Id = inactiveTenant, Slug = $"inactive-{inactiveTenant:N}", FullName = "Inactive tenant",
-                    TenantStatusId = (int)TenantStatusEnum.Suspended, TenantStatus = null! });
+                new Tenant
+                {
+                    Id = tenantB,
+                    Slug = TenantBSlug,
+                    FullName = "Tenant B",
+                    TenantStatusId = (int)TenantStatusEnum.Active,
+                    TenantStatus = null!
+                },
+                new Tenant
+                {
+                    Id = inactiveTenant,
+                    Slug = $"inactive-{inactiveTenant:N}",
+                    FullName = "Inactive tenant",
+                    TenantStatusId = (int)TenantStatusEnum.Suspended,
+                    TenantStatus = null!
+                });
             await seed.SaveChangesAsync();
         }
         await SeedExportStateAsync(tenantA, tenantB, inactiveTenant);
@@ -370,10 +385,12 @@ public sealed class PostgresManifestExportAuthorityTests(PostgreSqlContainerFixt
             await deniedContext.Database.OpenConnectionAsync();
             await using var payloadProbe = deniedContext.Database.GetDbConnection().CreateCommand();
             payloadProbe.CommandText =
-                $"SELECT {sourceNames.Column(typeof(TenantSettingsDocument), nameof(TenantSettingsDocument.PayloadJson))} " +
-                $"FROM {sourceNames.Table(typeof(TenantSettingsDocument))} WHERE false";
-            var deniedPayload = await Assert.ThrowsAsync<PostgresException>(() => payloadProbe.ExecuteScalarAsync());
-            await Assert.That(deniedPayload!.SqlState).IsEqualTo("42501");
+                $"SELECT count(*) FROM {sourceNames.Table(typeof(TenantSettingsDocument))} " +
+                $"WHERE {sourceNames.Column(typeof(TenantSettingsDocument), nameof(TenantSettingsDocument.DocumentKey))} <> @guidance " +
+                $"OR {sourceNames.Column(typeof(TenantSettingsDocument), nameof(TenantSettingsDocument.TenantId))} <> @tenant";
+            payloadProbe.Parameters.Add(new NpgsqlParameter("guidance", SettingsDocumentKeys.Tenant.LearningGuidance));
+            payloadProbe.Parameters.Add(new NpgsqlParameter("tenant", tenantA));
+            await Assert.That(await payloadProbe.ExecuteScalarAsync()).IsEqualTo(0L);
             return true;
 
             async Task AssertOriginalTenantReadAsync()
@@ -1243,6 +1260,7 @@ public sealed class PostgresManifestExportAuthorityTests(PostgreSqlContainerFixt
         {
             PrimaryDatabaseRole.Migrator,
             PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+            PrimaryDatabaseRole.TenantRetirement,
             PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
             PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport
         })

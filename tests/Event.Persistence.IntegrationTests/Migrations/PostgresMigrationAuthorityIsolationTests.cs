@@ -236,6 +236,8 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
                     fixture.NativeQueueEnrollment.EmailInstanceMutationLogin,
                 ["Database:EmailPolicyTenantMutation:Username"] =
                     fixture.NativeQueueEnrollment.EmailTenantMutationLogin,
+                ["Database:TenantRetirement:Username"] =
+                    fixture.NativeQueueEnrollment.TenantRetirementLogin,
                 ["Database:InstanceKeyRead:Username"] =
                     fixture.GetNativeQueueOptions(PrimaryDatabaseRole.InstanceKeyRead).Username,
                 ["Database:InstanceKeyWrite:Username"] =
@@ -253,6 +255,7 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
         {
             PrimaryDatabaseRole.Global, PrimaryDatabaseRole.Runtime,
             PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+            PrimaryDatabaseRole.TenantRetirement,
             PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
             PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport
         })

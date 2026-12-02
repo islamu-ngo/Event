@@ -13,9 +13,11 @@ public sealed class ModerationCaseReadGrant
     public Guid CaseId { get; private set; }
     public long CaseRevision { get; private set; }
     public Guid SourceId { get; private set; }
-    public Guid CallerUserId { get; private set; }
-    public Guid IssuerUserId { get; private set; }
-    public Guid IssuerRoleGrantId { get; private set; }
+    public Guid? CallerUserId { get; private set; }
+    public bool CallerErased { get; private set; }
+    public Guid? IssuerUserId { get; private set; }
+    public bool IssuerErased { get; private set; }
+    public Guid? IssuerRoleGrantId { get; private set; }
     public bool IssuerPlatformGrant { get; private set; }
     public DateTimeOffset IssuedAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
@@ -50,11 +52,31 @@ public sealed class ModerationCaseReadGrant
         };
     }
 
-    public bool IsCurrentAt(DateTimeOffset now) => RevokedAt is null && now >= IssuedAt && now < ExpiresAt;
+    public void EraseCaller()
+    {
+        CallerUserId = null;
+        CallerErased = true;
+    }
+
+    public void EraseIssuer()
+    {
+        IssuerUserId = null;
+        IssuerErased = true;
+        IssuerRoleGrantId = null;
+        IssuerPlatformGrant = false;
+    }
+
+    private bool HasLivePrincipals =>
+        !CallerErased && CallerUserId is { } caller && caller != Guid.Empty
+        && !IssuerErased && IssuerUserId is { } issuer && issuer != Guid.Empty
+        && IssuerRoleGrantId is { } roleGrant && roleGrant != Guid.Empty;
+
+    public bool IsCurrentAt(DateTimeOffset now) =>
+        HasLivePrincipals && RevokedAt is null && now >= IssuedAt && now < ExpiresAt;
 
     public void Revoke(long expectedRevision, DateTimeOffset now)
     {
-        if (Revision != expectedRevision || now < IssuedAt || RevokedAt is not null)
+        if (!HasLivePrincipals || Revision != expectedRevision || now < IssuedAt || RevokedAt is not null)
             throw new InvalidOperationException("The read grant is no longer current.");
         var revision = checked(Revision + 1);
         RevokedAt = now;

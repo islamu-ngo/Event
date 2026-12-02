@@ -81,8 +81,11 @@ internal sealed class ConfigurationManifestExportExecutor(
                 {
                     RequireLiveCredential();
                     lease.RequireOriginalCredential(requests.HttpContext, lifetime);
-                    if (lease.HumanScope is not { Purpose: HumanAdministratorCommitPurpose.ConfigurationManifestExport,
-                            TenantId: null } human || !ReferenceEquals(human.Subject, subject)
+                    if (lease.HumanScope is not
+                        {
+                            Purpose: HumanAdministratorCommitPurpose.ConfigurationManifestExport,
+                            TenantId: null
+                        } human || !ReferenceEquals(human.Subject, subject)
                         || !ReferenceEquals(context.Database.CurrentTransaction?.GetDbTransaction(), transaction))
                         throw new InvalidOperationException("Export must retain its original owner and transaction.");
                     human.RequireOwner(context);

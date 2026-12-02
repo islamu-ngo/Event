@@ -43,7 +43,7 @@ public static class PostgresAdministrativeAuthorityReadPermissions
     internal static string OptionalGlobalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
     {
         var sources = ReadSources(context);
-        return $"({NoObsoleteInstallation(context)}) AND ({Manifest(context, sources, enrollment, false)}) AND (({Fresh(context, sources, enrollment)}) OR ({Manifest(context, sources, enrollment, true)}))";
+        return $"({NoObsoleteInstallation(context)}) AND ({Manifest(context, sources, enrollment, false)}) AND (({Fresh(context, sources, enrollment)}) OR ({PostgresGlobalReadPermissionsHelper.BuildCompleteRequirementsSql(sources, enrollment, Policy)}))";
     }
 
     public static Task ApplyAsync(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,

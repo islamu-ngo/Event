@@ -18,6 +18,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Caching.Memory;
 using DomainEvent = Explore.Domain.Event;
 
 namespace Event.Persistence.IntegrationTests.Moderation;
@@ -246,8 +247,10 @@ public sealed partial class ModerationCaseNativeProofTests
         await Assert.That(stage).IsNotNull();
         await Assert.That(stage!.Case.Subject).IsNull();
         var receipt = stage.Receipt;
-        receipt.Consume(receipt.TenantId, receipt.CallerUserId, receipt.HostBindingId,
-            receipt.QualificationEpochId, receipt.QualificationRevision, receipt.RelationshipSourceId,
+        receipt.Consume(receipt.TenantId,
+            receipt.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its caller."), receipt.HostBindingId,
+            receipt.QualificationEpochId, receipt.QualificationRevision,
+            receipt.RelationshipSourceId ?? throw new InvalidOperationException("The live fixture requires its relationship."),
             receipt.RelationshipGeneration, receipt.Evidence, System.Security.Cryptography.SHA256.HashData(issued.Token.Span),
             stage.Case.Id, request.OperationId, receipt.Revision, database.Clock.Now);
         await context.SaveChangesAsync();
@@ -521,8 +524,10 @@ public sealed partial class ModerationCaseNativeProofTests
             var fresh = await intake.StageAsync(request, default);
             await Assert.That(fresh).IsNotNull();
             var receipt = fresh!.Receipt;
-            receipt.Consume(receipt.TenantId, receipt.CallerUserId, receipt.HostBindingId,
-                receipt.QualificationEpochId, receipt.QualificationRevision, receipt.RelationshipSourceId,
+            receipt.Consume(receipt.TenantId,
+                receipt.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its caller."), receipt.HostBindingId,
+                receipt.QualificationEpochId, receipt.QualificationRevision,
+                receipt.RelationshipSourceId ?? throw new InvalidOperationException("The live fixture requires its relationship."),
                 receipt.RelationshipGeneration, receipt.Evidence, System.Security.Cryptography.SHA256.HashData(issued.Token.Span),
                 fresh.Case.Id, request.OperationId, receipt.Revision, database.Clock.Now);
             await context.SaveChangesAsync();
@@ -559,9 +564,11 @@ public sealed partial class ModerationCaseNativeProofTests
         await Assert.That(stage.Case.Target).IsEqualTo(issued.Receipt.Evidence.Target);
         await Assert.That(stage.Receipt.RelationshipGeneration)
             .IsEqualTo(ModerationCaseRelationshipGeneration.FromRevision(7));
-        stage.Receipt.Consume(stage.Receipt.TenantId, stage.Receipt.CallerUserId, stage.Receipt.HostBindingId,
+        stage.Receipt.Consume(stage.Receipt.TenantId,
+            stage.Receipt.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its caller."), stage.Receipt.HostBindingId,
             stage.Receipt.QualificationEpochId, stage.Receipt.QualificationRevision,
-            stage.Receipt.RelationshipSourceId, stage.Receipt.RelationshipGeneration, stage.Receipt.Evidence,
+            stage.Receipt.RelationshipSourceId ?? throw new InvalidOperationException("The live fixture requires its relationship."),
+            stage.Receipt.RelationshipGeneration, stage.Receipt.Evidence,
             System.Security.Cryptography.SHA256.HashData(issued.Token.Span), stage.Case.Id, request.OperationId, 1, database.Clock.Now);
         await context.SaveChangesAsync();
         await Assert.That(await intake.RecheckStagedAsync(default)).IsTrue();
@@ -752,8 +759,10 @@ public sealed partial class ModerationCaseNativeProofTests
             Guid.Empty, Guid.CreateVersion7(), 0, issued.Receipt.Id, issued.Token);
         var stage = await intake.StageAsync(request, default);
         await Assert.That(stage).IsNotNull();
-        stage!.Receipt.Consume(stage.Receipt.TenantId, stage.Receipt.CallerUserId, stage.Receipt.HostBindingId,
-            stage.Receipt.QualificationEpochId, stage.Receipt.QualificationRevision, stage.Receipt.RelationshipSourceId,
+        stage!.Receipt.Consume(stage.Receipt.TenantId,
+            stage.Receipt.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its caller."), stage.Receipt.HostBindingId,
+            stage.Receipt.QualificationEpochId, stage.Receipt.QualificationRevision,
+            stage.Receipt.RelationshipSourceId ?? throw new InvalidOperationException("The live fixture requires its relationship."),
             stage.Receipt.RelationshipGeneration, stage.Receipt.Evidence,
             System.Security.Cryptography.SHA256.HashData(issued.Token.Span),
             stage.Case.Id, request.OperationId, 1, database.Clock.Now);
@@ -942,6 +951,7 @@ public sealed partial class ModerationCaseNativeProofTests
 
     private sealed class NativeDatabase(string path, ModerationCaseTargetKind kind, bool standalone) : IAsyncDisposable
     {
+        private readonly MemoryCache _metadataCache = new(new MemoryCacheOptions());
         public Guid TenantId { get; } = Guid.CreateVersion7();
         public Guid CallerId { get; } = Guid.CreateVersion7();
         public Guid EventId { get; } = Guid.CreateVersion7();
@@ -963,6 +973,7 @@ public sealed partial class ModerationCaseNativeProofTests
         public ExploreDbContext Context(params IInterceptor[] interceptors)
         {
             var context = new ExploreDbContext(TestDbContextOptions.Create<ExploreDbContext>()
+            .UseMemoryCache(_metadataCache)
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors([SqliteNamedLockTransactionInterceptor.Instance, .. interceptors])
             .UseSnakeCaseNamingConvention().Options)
@@ -979,6 +990,7 @@ public sealed partial class ModerationCaseNativeProofTests
         {
             var context = new ExploreDbContext(
             TestDbContextOptions.Create<ExploreDbContext>()
+                .UseMemoryCache(_metadataCache)
                 .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
                 .ReplaceService<IExecutionStrategyFactory, ReceiptRetryingStrategyFactory>()
                 .AddInterceptors([SqliteNamedLockTransactionInterceptor.Instance, .. interceptors])
@@ -1177,6 +1189,7 @@ public sealed partial class ModerationCaseNativeProofTests
 
         public ValueTask DisposeAsync()
         {
+            _metadataCache.Dispose();
             SqliteConnection.ClearAllPools();
             foreach (var suffix in new[] { "", "-wal", "-shm" }) File.Delete(path + suffix);
             return ValueTask.CompletedTask;

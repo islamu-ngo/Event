@@ -281,7 +281,8 @@ public sealed partial class PostgresHumanPrincipalSourceContractTests(PostgreSql
             foreach (var role in new[]
             {
                 PrimaryDatabaseRole.Global, PrimaryDatabaseRole.Runtime,
-                PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation
+                PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+                PrimaryDatabaseRole.TenantRetirement
             })
             {
                 var original = fixture.GetNativeQueueOptions(role);

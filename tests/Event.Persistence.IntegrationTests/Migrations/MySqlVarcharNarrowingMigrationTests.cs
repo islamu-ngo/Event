@@ -25,7 +25,7 @@ public sealed class MySqlVarcharNarrowingMigrationTests(MySqlMigrationGuardFixtu
     [Arguments(true, "trailing")]
     [Arguments(false, "multibyte")]
     [Arguments(true, "multibyte")]
-    public Task MySql_OverflowInLastTableRejectsBeforeAnyColumnNarrows(
+    public Task MySql_LastTableOverflowBlocksNarrowingUntilCorrected(
         bool exportedScript, string overflowKind) =>
         AssertNarrowingAsync(PrimaryDatabaseProvider.MySql, exportedScript, overflowKind);
 
@@ -36,7 +36,7 @@ public sealed class MySqlVarcharNarrowingMigrationTests(MySqlMigrationGuardFixtu
     [Arguments(true, "trailing")]
     [Arguments(false, "multibyte")]
     [Arguments(true, "multibyte")]
-    public Task MariaDb_DisabledChecksAndLastTableOverflowRejectBeforeAnyColumnNarrows(
+    public Task MariaDb_LastTableOverflowBlocksNarrowingUntilCorrectedEvenWithChecksDisabled(
         bool exportedScript, string overflowKind) =>
         AssertNarrowingAsync(PrimaryDatabaseProvider.MariaDb, exportedScript, overflowKind);
 
@@ -110,6 +110,7 @@ public sealed class MySqlVarcharNarrowingMigrationTests(MySqlMigrationGuardFixtu
                 await ExecuteAsync(connection, $"INSERT INTO {sql.DelimitIdentifier(tables[^1])} "
                     + "(id, pattern) VALUES (4, @value)", ("@value", overflow));
 
+            // Exercise the provider's guard without requiring an application downgrade target.
             var operations = tables.Select(table => (MigrationOperation)new AlterColumnOperation
             {
                 Table = table,
@@ -130,8 +131,7 @@ public sealed class MySqlVarcharNarrowingMigrationTests(MySqlMigrationGuardFixtu
                 .Generate(operations, context.Model, exportedScript
                     ? MigrationsSqlGenerationOptions.Script
                     : MigrationsSqlGenerationOptions.Default);
-            DbException? rejection = null;
-            try
+            async Task ApplyNarrowingAsync()
             {
                 if (exportedScript)
                     await ExecuteAsync(connection, string.Join(Environment.NewLine,
@@ -140,39 +140,58 @@ public sealed class MySqlVarcharNarrowingMigrationTests(MySqlMigrationGuardFixtu
                     foreach (MigrationCommand command in commands)
                         await command.ExecuteNonQueryAsync(context.GetService<IRelationalConnection>());
             }
-            catch (DbException exception)
+
+            async Task AssertStorageAsync(long expectedWidth)
             {
-                rejection = exception;
+                foreach (string table in tables)
+                {
+                    long width = Convert.ToInt64(await ScalarAsync(connection,
+                        "SELECT character_maximum_length FROM information_schema.columns "
+                        + "WHERE table_schema = DATABASE() AND table_name = @table AND column_name = 'pattern'",
+                        ("@table", table)), CultureInfo.InvariantCulture);
+                    await Assert.That(width).IsEqualTo(expectedWidth);
+                    await Assert.That(await ScalarAsync(connection,
+                        $"SELECT pattern FROM {sql.DelimitIdentifier(table)} WHERE id = 0")).IsEqualTo(DBNull.Value);
+                    for (int index = 0; index < fittingValues.Length; index++)
+                        await AssertHexAsync(connection, sql, table, index + 1, fittingValues[index]);
+                }
             }
 
-            foreach (string table in tables)
-            {
-                long width = Convert.ToInt64(await ScalarAsync(connection,
-                    "SELECT character_maximum_length FROM information_schema.columns "
-                    + "WHERE table_schema = DATABASE() AND table_name = @table AND column_name = 'pattern'",
-                    ("@table", table)), CultureInfo.InvariantCulture);
-                await Assert.That(width).IsEqualTo(overflow is null ? 1000L : 2048L);
-                await Assert.That(await ScalarAsync(connection,
-                    $"SELECT pattern FROM {sql.DelimitIdentifier(table)} WHERE id = 0")).IsEqualTo(DBNull.Value);
-                for (int index = 0; index < fittingValues.Length; index++)
-                    await AssertHexAsync(connection, sql, table, index + 1, fittingValues[index]);
-            }
+            string? corrected = null;
             if (overflow is not null)
             {
+                DbException? rejection = null;
+                try
+                {
+                    await ApplyNarrowingAsync();
+                }
+                catch (DbException exception)
+                {
+                    rejection = exception;
+                }
+                await AssertStorageAsync(2048L);
                 await AssertHexAsync(connection, sql, tables[^1], 4, overflow);
                 await Assert.That(rejection).IsNotNull();
                 await Assert.That(rejection!.Message).Contains("ck_varchar_narrowing_");
+                await Assert.That(await ScalarAsync(connection, "SELECT @@SESSION.sql_mode"))
+                    .IsEqualTo(string.Empty);
+
+                // Only the caller corrects data; retry the same guarded batch after that write.
+                corrected = new string('y', 999) + " ";
+                await ExecuteAsync(connection, $"UPDATE {sql.DelimitIdentifier(tables[^1])} "
+                    + "SET pattern = @value WHERE id = 4", ("@value", corrected));
             }
-            else
-            {
-                await Assert.That(rejection).IsNull();
-                foreach (string table in tables)
-                    await Assert.That(Convert.ToInt32(await ScalarAsync(connection,
-                        "SELECT COUNT(*) FROM information_schema.table_constraints "
-                        + "WHERE constraint_schema = DATABASE() AND table_name = @table "
-                        + "AND constraint_type = 'CHECK'", ("@table", table)),
-                        CultureInfo.InvariantCulture)).IsEqualTo(0);
-            }
+
+            await ApplyNarrowingAsync();
+            await AssertStorageAsync(1000L);
+            if (corrected is not null)
+                await AssertHexAsync(connection, sql, tables[^1], 4, corrected);
+            foreach (string table in tables)
+                await Assert.That(Convert.ToInt32(await ScalarAsync(connection,
+                    "SELECT COUNT(*) FROM information_schema.table_constraints "
+                    + "WHERE constraint_schema = DATABASE() AND table_name = @table "
+                    + "AND constraint_type = 'CHECK'", ("@table", table)),
+                    CultureInfo.InvariantCulture)).IsEqualTo(0);
             await Assert.That(await ScalarAsync(connection, "SELECT @@SESSION.sql_mode"))
                 .IsEqualTo(string.Empty);
             await Assert.That(await ScalarAsync(connection, "SELECT @@GLOBAL.sql_mode"))

@@ -205,6 +205,25 @@ internal static class PostgresGlobalReadPermissionsHelper
             """;
     }
 
+    internal static string BuildCompleteRequirementsSql(SourceDescriptor[] sources,
+        PostgresNativeQueueEnrollment enrollment, string policyName)
+    {
+        string global = Text(enrollment.GlobalLogin), migrator = Text(enrollment.MigratorLogin);
+        string requiredColumns = string.Join(" AND ", sources.SelectMany(source => source.Columns.Select(column => $"""
+            EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                WHERE a.attrelid=pg_catalog.to_regclass({Text(source.Table)}) AND a.attname={Text(column.Name)}
+                    AND acl.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={global})
+                    AND acl.grantor=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={migrator})
+                    AND acl.privilege_type='SELECT' AND NOT acl.is_grantable)
+            """)));
+        string[] requiredPolicies = sources.Where(source => source.TenantMetadata is not null)
+            .Select(source => $"EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE {BuildPolicyPredicateSql(source, policyName, enrollment.GlobalLogin)})")
+            .ToArray();
+        return requiredPolicies.Length == 0
+            ? $"({requiredColumns})"
+            : $"(({requiredColumns}) AND {string.Join(" AND ", requiredPolicies)})";
+    }
+
     internal static string BuildFreshPredicateSql(ExploreDbContext context, SourceDescriptor[] sources,
         PostgresNativeQueueEnrollment enrollment, string policyName, bool excludeOwnSelectFromBaseline = true) =>
         string.Join(" AND ", sources.Select(source =>

@@ -11,7 +11,8 @@ public static partial class PostgresDiscoveryTraversalContract
     {
         enrollment.Validate();
         if (new[] { enrollment.MigratorLogin, enrollment.GlobalLogin, enrollment.RuntimeLogin,
-                enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin }.Any(Roles.Contains))
+                enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
+                enrollment.TenantRetirementLogin }.Any(Roles.Contains))
             throw new InvalidOperationException("discovery_traversal_enrollment_collision");
         var sql = new HumanPrincipalSourceSql(context);
         return new(sql.Schema, Roles,

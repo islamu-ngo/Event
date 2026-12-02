@@ -293,7 +293,8 @@ public sealed class AppHostCompositionContractTests
                                 foreach (var purpose in new[]
                                 {
                                 PrimaryDatabaseRole.EmailPolicyInstanceMutation,
-                                PrimaryDatabaseRole.EmailPolicyTenantMutation
+                                PrimaryDatabaseRole.EmailPolicyTenantMutation,
+                                PrimaryDatabaseRole.TenantRetirement
                                 })
                                 {
                                     string prefix = $"Database__{purpose}__";
@@ -319,8 +320,12 @@ public sealed class AppHostCompositionContractTests
                                         };
                                         var shared = PrimaryDatabaseConfiguration.BindRuntime(builder.Configuration);
                                         var selected = PrimaryDatabaseConfiguration.Bind(builder.Configuration, purpose);
-                                        string alias = purpose == PrimaryDatabaseRole.EmailPolicyInstanceMutation
-                                            ? "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_" : "DATABASE_EMAIL_POLICY_TENANT_MUTATION_";
+                                        string alias = purpose switch
+                                        {
+                                            PrimaryDatabaseRole.EmailPolicyInstanceMutation => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_",
+                                            PrimaryDatabaseRole.EmailPolicyTenantMutation => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_",
+                                            _ => "DATABASE_TENANT_RETIREMENT_"
+                                        };
                                         // Use owned nonsecret coordinates; model endpoints have not been allocated.
                                         var inputs = new Dictionary<string, string?>
                                         {
@@ -360,12 +365,15 @@ public sealed class AppHostCompositionContractTests
                                 }
                             }
                             if (!ReferenceEquals(project, backend))
-                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation" })
+                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement" })
                                     await Assert.That(!HasActiveEnvironmentEntry(environment, $"Database__{purpose}__Password")
-                                        && !HasActiveEnvironmentEntry(environment, purpose == "EmailPolicyInstanceMutation"
-                                            ? "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD"
-                                            : "DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD")).IsTrue()
-                                        .Because("BFF-only and migration resources must not receive email-policy workflow passwords.");
+                                        && !HasActiveEnvironmentEntry(environment, purpose switch
+                                        {
+                                            "EmailPolicyInstanceMutation" => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD",
+                                            "EmailPolicyTenantMutation" => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD",
+                                            _ => "DATABASE_TENANT_RETIREMENT_PASSWORD"
+                                        })).IsTrue()
+                                        .Because("BFF-only and migration resources must not receive dedicated workflow passwords.");
                             if (!bff && erasure == "EmbeddedSqlite")
                             {
                                 string root = builder.Configuration["ISLAMU_TEST_ROOT"]!;

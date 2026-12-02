@@ -14,7 +14,8 @@ public sealed class ModerationCaseIntakeAcknowledgement
     public Guid Id { get; private set; }
     public Guid TenantId { get; private set; }
     public Guid TrustDomainId { get; private set; }
-    public Guid CallerUserId { get; private set; }
+    public Guid? CallerUserId { get; private set; }
+    public ModerationCaseIntakeDisposition CallerDisposition { get; private set; }
     public Guid CaseId { get; private set; }
     public long CaseRevision { get; private set; }
     public Guid ReceiptId { get; private set; }
@@ -50,7 +51,8 @@ public sealed class ModerationCaseIntakeAcknowledgement
         var evidence = allegation.Target is { } target
             ? allegation.Evidence.SingleOrDefault(item => item.ToReference(target, allegation.OccurrenceId) == receipt.Evidence)
             : null;
-        if (allegation.Subject is not null
+        if (receipt.CallerErased || receipt.CallerUserId is null
+            || allegation.Subject is not null
             || allegation.Target != receipt.Evidence.Target || evidence is null
             || allegation.Scope.TrustDomainId != receipt.TargetOriginTrustDomainId
             || receipt.ConsumedCaseId != allegation.Id || receipt.ConsumedOperationId is null
@@ -83,14 +85,36 @@ public sealed class ModerationCaseIntakeAcknowledgement
         };
     }
 
+    /// <summary>Unlinks the caller without rewriting the original acceptance or its charge classification.</summary>
+    public void EraseCaller(ModerationCaseIntakeDisposition disposition)
+    {
+        if (disposition is not (ModerationCaseIntakeDisposition.ErasedChargeAnchor
+            or ModerationCaseIntakeDisposition.ErasedDuplicate))
+            throw new ArgumentOutOfRangeException(nameof(disposition));
+        ValidatePersistedState();
+        if (CallerDisposition != ModerationCaseIntakeDisposition.Live && CallerDisposition != disposition)
+            throw new InvalidOperationException("The erased acknowledgement disposition cannot change.");
+
+        CallerUserId = null;
+        CallerDisposition = disposition;
+    }
+
     public bool MatchesRequest(Guid callerUserId, Guid operationId, Guid receiptId, ReadOnlySpan<byte> digest) =>
-        CallerUserId == callerUserId && OperationId == operationId && ReceiptId == receiptId
+        CallerDisposition == ModerationCaseIntakeDisposition.Live && callerUserId != Guid.Empty
+        && CallerUserId == callerUserId && OperationId == operationId && ReceiptId == receiptId
         && digest.Length == 32 && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(RequestDigest), digest);
 
     public void ValidatePersistedState()
     {
+        var validCaller = CallerDisposition switch
+        {
+            ModerationCaseIntakeDisposition.Live => CallerUserId is { } caller && caller != Guid.Empty,
+            ModerationCaseIntakeDisposition.ErasedChargeAnchor or ModerationCaseIntakeDisposition.ErasedDuplicate =>
+                CallerUserId is null,
+            _ => false
+        };
         if (Id == Guid.Empty || Id.Version != 7 || Id.Variant is < 8 or > 11
-            || TenantId == Guid.Empty || TrustDomainId == Guid.Empty || CallerUserId == Guid.Empty
+            || TenantId == Guid.Empty || TrustDomainId == Guid.Empty || !validCaller
             || CaseId == Guid.Empty || CaseRevision < 1 || ReceiptId == Guid.Empty
             || ReceiptRevision != 2 || OperationId == Guid.Empty
             || EvidenceCaseRevision < 1 || EvidenceCaseRevision > CaseRevision

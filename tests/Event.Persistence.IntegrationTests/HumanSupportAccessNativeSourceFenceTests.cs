@@ -32,6 +32,7 @@ public sealed class HumanSupportAccessNativeSourceFenceTests(PostgreSqlContainer
                     PrimaryDatabaseRole.Global,
                     PrimaryDatabaseRole.EmailPolicyInstanceMutation,
                     PrimaryDatabaseRole.EmailPolicyTenantMutation,
+                    PrimaryDatabaseRole.TenantRetirement,
                     PrimaryDatabaseRole.InstanceKeyRead,
                     PrimaryDatabaseRole.InstanceKeyWrite,
                     PrimaryDatabaseRole.InstanceKeyIssuance,

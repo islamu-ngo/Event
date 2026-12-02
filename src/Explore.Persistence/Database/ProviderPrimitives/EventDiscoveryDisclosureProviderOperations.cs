@@ -61,7 +61,9 @@ internal sealed class EventDiscoveryDisclosureProviderOperations(ExploreDbContex
         ExploreDbContext context, Guid tenantId, Func<Task<T>> operation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (context.Database.IsNpgsql() && (tenantId == Guid.Empty || context.TenantFilterTenantId != tenantId))
+        bool instanceOriginRetirement = context.IsTenantRetirementOwner && context.TenantFilterTenantId is null;
+        if (context.Database.IsNpgsql()
+            && (tenantId == Guid.Empty || !instanceOriginRetirement && context.TenantFilterTenantId != tenantId))
             throw new InvalidOperationException("Discovery tenant operation requires the exact immutable lease.");
         return operation();
     }

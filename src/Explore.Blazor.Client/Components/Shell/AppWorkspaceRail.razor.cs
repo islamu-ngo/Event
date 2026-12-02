@@ -10,6 +10,10 @@ namespace Explore.Blazor.Client.Components.Shell;
 
 public partial class AppWorkspaceRail : ComponentBase, IDisposable
 {
+    /// <summary>Reports the actual navigation element after interactive rendering.</summary>
+    [Parameter]
+    public EventCallback<ElementReference> ElementRendered { get; set; }
+
     [Inject]
     private IWorkspaceRegistry Registry { get; set; } = null!;
 
@@ -42,8 +46,12 @@ public partial class AppWorkspaceRail : ComponentBase, IDisposable
     private bool _showSiteAdministration;
     private bool _isMobileLinksSheetOpen;
     private bool _disposed;
+    private ElementReference _railElement;
 
     private IReadOnlyList<TenantNavigationLinkDto> TenantLinks => TenantNavLinksState.Links;
+
+    protected override Task OnAfterRenderAsync(bool firstRender) =>
+        firstRender ? ElementRendered.InvokeAsync(_railElement) : Task.CompletedTask;
 
     protected override async Task OnInitializedAsync()
     {

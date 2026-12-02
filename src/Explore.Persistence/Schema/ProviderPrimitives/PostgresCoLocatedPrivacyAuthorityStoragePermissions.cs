@@ -193,7 +193,8 @@ public static class PostgresCoLocatedPrivacyAuthorityStoragePermissions
         command.Parameters.Add(new NpgsqlParameter("runtime", enrollment.RuntimeLogin));
         command.Parameters.Add(new NpgsqlParameter("other_logins", new[]
         {
-            enrollment.GlobalLogin, enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin
+            enrollment.GlobalLogin, enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
+            enrollment.TenantRetirementLogin
         }));
         var columnRows = new List<string>();
         var tableRows = new List<string>();

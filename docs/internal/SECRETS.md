@@ -44,7 +44,8 @@ vault-returned configuration. User Secrets remains a separately selected local
 authority rather than an Infisical bootstrap fallback.
 
 `MigrationDatabaseAcquisition` retains the complete alias map for null masks but
-excludes `Database:LocalIdentityWriter:Password` and
+excludes `Database:LocalIdentityWriter:Password`,
+`Database:TenantRetirement:Password`, and
 `IdentityDatabase:LocalIdentityWriter:Password` from acquisition. It still acquires
 those roles' usernames for enrollment. Canonical and environment password aliases
 remain masked when this projection overlays lower-priority host configuration.
@@ -936,15 +937,16 @@ unavailable. An explicit Aspire target value survives when no canonical
 operator value is declared. BFF remains excluded, and Infisical consumers
 continue acquiring configuration through their own selected authority.
 
-`EmailPolicyInstanceMutation` and `EmailPolicyTenantMutation` use their existing
-dedicated username/password pairs. For Environment and permitted User Secrets
-authorities, AppHost projects these pairs as structured `Database:<role>:*`
-values only to API and Combined resources. The API also maps these purposes from
-its own selected authority, including Infisical's `/database` root. A declared
-canonical value takes precedence over its flat alias, including an empty value;
-missing selected values mask lower-priority credentials rather than inheriting
-them. Startup composition snapshots all declared values, including null, empty
-and whitespace, before adding locked provider metadata.
+`EmailPolicyInstanceMutation`, `EmailPolicyTenantMutation`, and `TenantRetirement`
+use their dedicated username/password pairs. For Environment and permitted User
+Secrets authorities, AppHost projects these pairs as structured `Database:<role>:*`
+values only to API and Combined resources (and projects `TenantRetirement`'s
+username for migration enrollment without forwarding its password). The API also
+maps these purposes from its own selected authority, including Infisical's
+`/database` root. A declared canonical value takes precedence over its flat alias,
+including an empty value; missing selected values mask lower-priority credentials
+rather than inheriting them. Startup composition snapshots all declared values,
+including null, empty and whitespace, before adding locked provider metadata.
 `PreserveProviderSelection` borrows its input; `SecretAuthorityConfiguration.Build`
 disposes its private source roots after capture. API isolation owns its private
 snapshot and retains the caller's host configuration. Neither the migration
@@ -2073,6 +2075,8 @@ Infisical uses `SCREAMING_SNAKE_CASE` with path-based sections. The provider map
 | `/database/DATABASE_GLOBAL_PASSWORD` | Startup-owned Global database password |
 | `/database/DATABASE_LOCAL_IDENTITY_WRITER_USERNAME` | Dedicated application-side Local Identity workflow login; distinct from Runtime, Global and Migrator |
 | `/database/DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD` | Dedicated Local Identity workflow password; never a sibling-role fallback |
+| `/database/DATABASE_TENANT_RETIREMENT_USERNAME` | Dedicated application-side human tenant-retirement login; distinct from Runtime, Global, Email mutation and Migrator |
+| `/database/DATABASE_TENANT_RETIREMENT_PASSWORD` | Dedicated tenant-retirement password; delivered only to API/Combined hosts, never MigrationService or BFF |
 | `/database/DATABASE_MIGRATOR_USERNAME` | Migrator database username |
 | `/database/DATABASE_MIGRATOR_PASSWORD` | Migrator database password |
 | `/database/ERASURE_DATABASE_TOPOLOGY` | Privacy erasure topology: `EmbeddedSqlite`, `CoLocated`, `ExternalDatabase` |

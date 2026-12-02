@@ -74,7 +74,41 @@ public static partial class PostgresSetupLiveStoragePermissions
                         AND NOT (acl.privilege_type='SELECT' AND ({baseline})))
                 """;
         }));
-        return $"((({GlobalCompletionCataloguePredicate(context, enrollment, complete: false)}) AND ({absent})) OR ({GlobalCompletionCataloguePredicate(context, enrollment)}))";
+        return $"(({GlobalCompletionCataloguePredicate(context, enrollment, complete: false)}) AND (({absent}) OR ({GlobalCompletionRequiredPredicate(context, enrollment)})))";
+    }
+
+    internal static string ComposeOptionalGlobalCompletionCataloguePredicate(
+        ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
+        string? catalogueReference, Func<string, string> predicate)
+    {
+        if (catalogueReference is not null)
+            return predicate(catalogueReference);
+        return $"""
+            COALESCE((WITH global_setup_completion_catalogue AS MATERIALIZED (
+                SELECT ({OptionalGlobalCompletionCataloguePredicate(context, enrollment)}) AS ready)
+            SELECT ({predicate("(SELECT ready FROM global_setup_completion_catalogue)")})),false)
+            """;
+    }
+
+    private static string GlobalCompletionRequiredPredicate(
+        ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
+    {
+        string global = SettingText(enrollment.GlobalLogin);
+        return string.Join(" AND ", GlobalCompletionStorage.Select(item =>
+        {
+            string table = SettingText(GlobalCompletionTable(context, item.Type));
+            var columns = GlobalCompletionColumns(context, item.Type);
+            string expected = "VALUES " + string.Join(',', columns.Select(column =>
+                $"({SettingText(column.Column)},{SettingText(column.Privilege)})"));
+            return $"""
+                EXISTS (SELECT 1 FROM pg_catalog.pg_class t WHERE t.oid=pg_catalog.to_regclass({table})
+                    AND NOT EXISTS (SELECT 1 FROM ({expected}) e(column_name,privilege) WHERE NOT EXISTS (
+                        SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                        WHERE a.attrelid=t.oid AND a.attname=e.column_name AND acl.grantee=pg_catalog.to_regrole(pg_catalog.quote_ident({global}))::oid
+                            AND acl.grantor=t.relowner AND acl.privilege_type=e.privilege AND NOT acl.is_grantable))
+                    {(item.Delete ? $"AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=pg_catalog.to_regrole(pg_catalog.quote_ident({global}))::oid AND acl.grantor=t.relowner AND acl.privilege_type='DELETE' AND NOT acl.is_grantable)" : "")})
+                """;
+        }));
     }
 
     private static string GlobalCompletionTable(ExploreDbContext context, Type type)

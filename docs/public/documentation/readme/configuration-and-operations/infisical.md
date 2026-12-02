@@ -369,6 +369,8 @@ Primary application database. Every key maps into the structured `Database:*` co
 | `DATABASE_GLOBAL_PASSWORD` | Startup-owned Global login password. |
 | `DATABASE_LOCAL_IDENTITY_WRITER_USERNAME` | Dedicated application-side Local Identity workflow login; distinct from Runtime, Global and Migrator. |
 | `DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD` | Dedicated workflow password, delivered only to the owning API or combined host; role enrollment needs the username, not this password. |
+| `DATABASE_TENANT_RETIREMENT_USERNAME` | Dedicated human tenant-retirement login; distinct from Runtime, Global, email-policy mutation, and Migrator. |
+| `DATABASE_TENANT_RETIREMENT_PASSWORD` | Dedicated tenant-retirement password, delivered only to the owning API or combined host; migration enrollment needs the username, not this password. |
 | `DATABASE_INSTANCE_KEY_READ_USERNAME`, `DATABASE_INSTANCE_KEY_READ_PASSWORD` | Dedicated instance-key metadata login/password. |
 | `DATABASE_INSTANCE_KEY_WRITE_USERNAME`, `DATABASE_INSTANCE_KEY_WRITE_PASSWORD` | Dedicated fixed policy/revocation login/password. |
 | `DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME`, `DATABASE_INSTANCE_KEY_ISSUANCE_PASSWORD` | Dedicated issuance and metadata-only recovery login/password. |
@@ -711,24 +713,29 @@ old-folder fallback. Tenant-qualified keys remain supported inside their
 registered folder.
 
 For split deployments using Environment authority, supply the instance and
-tenant email-policy database credential pairs already listed in `.env.example`:
-`DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME` / `_PASSWORD` and
-`DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME` / `_PASSWORD`. Compose passes
-these pairs only to the API. Provision the corresponding limited database roles;
-ordinary Runtime or Migrator credentials are not substitutes for these profiles.
+tenant email-policy database credential pairs and the tenant-retirement pair
+already listed in `.env.example`:
+`DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME` / `_PASSWORD`,
+`DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME` / `_PASSWORD`, and
+`DATABASE_TENANT_RETIREMENT_USERNAME` / `_PASSWORD`. Compose passes these
+passwords only to the API (and forwards the enrollment usernames to the
+migration worker). Provision the corresponding limited database roles; ordinary
+Runtime, Global, or Migrator credentials are not substitutes for these profiles.
 
 Aspire forwards these existing pairs to API and Combined hosts when Environment
-or permitted User Secrets is selected. With Infisical, the API acquires them
-through its own selected `/database` authority. Structured
-`Database:EmailPolicyInstanceMutation:*` and
-`Database:EmailPolicyTenantMutation:*` values take precedence over the flat
-aliases, including an explicitly empty value. Missing selected credentials do
-not inherit lower-priority values; whitespace-only declarations also remain
-unavailable. These startup declarations are captured as a snapshot. After
-changing Environment or permitted User Secrets credentials projected by Aspire,
-restart the AppHost and its managed applications. For direct Infisical
-acquisition, restart the owning API or Combined host. Keep both purpose passwords
-out of the migration worker and BFF configuration.
+or permitted User Secrets is selected (and forwards the enrollment usernames to
+the migration worker without their passwords). With Infisical, the API acquires
+them through its own selected `/database` authority. Structured
+`Database:EmailPolicyInstanceMutation:*`,
+`Database:EmailPolicyTenantMutation:*`, and `Database:TenantRetirement:*` values
+take precedence over the flat aliases, including an explicitly empty value.
+Missing selected credentials do not inherit lower-priority values;
+whitespace-only declarations also remain unavailable. These startup declarations
+are captured as a snapshot. After changing Environment or permitted User Secrets
+credentials projected by Aspire, restart the AppHost and its managed
+applications. For direct Infisical acquisition, restart the owning API or
+Combined host. Keep all purpose passwords out of the migration worker and BFF
+configuration.
 
 The enrolled setup writer has two dedicated instance binding purposes:
 `setup.signing` and `setup.encryption`, with default names `SETUP_SIGNING` and

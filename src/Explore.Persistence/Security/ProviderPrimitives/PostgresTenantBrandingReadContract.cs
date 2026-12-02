@@ -4,6 +4,7 @@ using Explore.Application.Features.ConfigurationManifest.Catalog;
 using Explore.Domain.Settings.Documents;
 using Explore.Persistence.Database;
 using Explore.Persistence.Database.ProviderPrimitives;
+using Explore.Persistence.Schema;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -62,7 +63,7 @@ public static class PostgresTenantBrandingReadContract
                     REVOKE CREATE ON SCHEMA {sql.SchemaIdentifier} FROM {OwnerRole};
                     EXECUTE 'COMMENT ON ROLE {OwnerRole} IS ' || pg_catalog.quote_literal(signature);
                 END IF;
-                IF ({sql.Catalogue(enrollment)}) IS NOT TRUE THEN
+                IF ({sql.Catalogue(context, enrollment)}) IS NOT TRUE THEN
                     RAISE EXCEPTION '{Drift}' USING ERRCODE='42501';
                 END IF;
             END
@@ -109,7 +110,7 @@ public static class PostgresTenantBrandingReadContract
         await using var proof = Command(context, $"""
             SELECT ({Identity(enrollment.RuntimeLogin)})
                 AND pg_catalog.current_setting('app.current_tenant_id',true)={Text(tenantId.ToString("D"))}
-                AND ({sql.Catalogue(enrollment)})
+                AND ({sql.Catalogue(context, enrollment)})
                 AND NOT EXISTS (SELECT 1 FROM {sql.View} LIMIT 0)
             """);
         if (await proof.ExecuteScalarAsync(ct) is not true) throw new UnauthorizedAccessException(Drift);
@@ -120,9 +121,14 @@ public static class PostgresTenantBrandingReadContract
             .Where(d => d.TenantId == tenantId && d.DocumentKey == Key)
             .Select(d => new TenantSettingsDocument
             {
-                Id = d.Id, TenantId = d.TenantId, Tenant = null!, DocumentKey = d.DocumentKey,
-                SchemaVersion = d.SchemaVersion, DefaultsVersion = d.DefaultsVersion,
-                PayloadJson = d.PayloadJson, ConcurrencyStamp = d.ConcurrencyStamp
+                Id = d.Id,
+                TenantId = d.TenantId,
+                Tenant = null!,
+                DocumentKey = d.DocumentKey,
+                SchemaVersion = d.SchemaVersion,
+                DefaultsVersion = d.DefaultsVersion,
+                PayloadJson = d.PayloadJson,
+                ConcurrencyStamp = d.ConcurrencyStamp
             }).ToListAsync(ct));
         RequireOriginal();
         if (owned is not null) await owned.CommitAsync(ct);
@@ -183,14 +189,17 @@ public static class PostgresTenantBrandingReadContract
             _policyPrefix = PostgresTenantRowLevelSecurityModel.BuildPolicyFingerprintPrefix(tenant, schema);
         }
 
-        internal string Catalogue(PostgresNativeQueueEnrollment enrollment)
+        internal string Catalogue(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
         {
             string columns = $"ARRAY[{string.Join(',', _columns.Select(Text))}]::text[]";
+            string guidanceRuntime =
+                PostgresLearningPermissions.OptionalGuidanceRuntimeCataloguePredicate(context, enrollment);
             string condition = $"""
                 '(' || pg_catalog.quote_ident({Text(_columns[1])}) || ' = (NULLIF(current_setting(''app.current_tenant_id''::text, true), ''''::text))::uuid)'
                 """;
             return $"""
-                EXISTS (SELECT 1 FROM pg_catalog.pg_class t
+                ({guidanceRuntime})
+                AND EXISTS (SELECT 1 FROM pg_catalog.pg_class t
                     JOIN pg_catalog.pg_namespace n ON n.oid=t.relnamespace
                     JOIN pg_catalog.pg_class v ON v.relnamespace=n.oid AND v.oid=pg_catalog.to_regclass({Text(View)})
                     JOIN pg_catalog.pg_roles o ON o.oid=v.relowner AND o.rolname='{OwnerRole}'
@@ -236,8 +245,9 @@ public static class PostgresTenantBrandingReadContract
                         AND (p.oid IN (m.oid,o.oid) OR p.rolsuper OR p.rolbypassrls OR p.rolcreatedb OR p.rolcreaterole OR p.rolreplication
                             OR pg_catalog.has_schema_privilege(p.oid,n.oid,'CREATE')
                             OR pg_catalog.has_table_privilege(p.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                            OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("p.oid","t.oid",false)}
-                            OR pg_catalog.has_any_column_privilege(p.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
+                            OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("p.oid", "t.oid", false)}
+                            OR (pg_catalog.has_any_column_privilege(p.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+                                AND p.oid<>r.oid)))
                     AND pg_catalog.has_schema_privilege(r.oid,n.oid,'USAGE') AND pg_catalog.has_schema_privilege(o.oid,n.oid,'USAGE')
                     AND NOT pg_catalog.has_schema_privilege(o.oid,n.oid,'CREATE,USAGE WITH GRANT OPTION')
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace ns WHERE pg_catalog.has_schema_privilege(o.oid,ns.oid,'CREATE'))
@@ -246,11 +256,11 @@ public static class PostgresTenantBrandingReadContract
                         WHERE ns.nspname NOT IN ('information_schema','pg_catalog') AND ns.nspname !~ '^pg_(toast|temp)'
                         AND other.oid NOT IN (v.oid,t.oid) AND (other.relkind IN ('r','p','v','m','f') AND
                             (pg_catalog.has_table_privilege(o.oid,other.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                             OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("o.oid","other.oid",false)}
+                             OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("o.oid", "other.oid", false)}
                              OR pg_catalog.has_any_column_privilege(o.oid,other.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
                             OR other.relkind='S' AND pg_catalog.has_sequence_privilege(o.oid,other.oid,'USAGE,SELECT,UPDATE')))
                     AND NOT pg_catalog.has_table_privilege(o.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                    AND NOT ({PostgresPrivilegeGuard.MaintainPrivilegeSql("o.oid","t.oid",false)})
+                    AND NOT ({PostgresPrivilegeGuard.MaintainPrivilegeSql("o.oid", "t.oid", false)})
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
                         AND (pg_catalog.has_column_privilege(o.oid,t.oid,a.attnum,'SELECT')<>(a.attname::text=ANY({columns}))
                             OR pg_catalog.has_column_privilege(o.oid,t.oid,a.attnum,'SELECT WITH GRANT OPTION,INSERT,UPDATE,REFERENCES')))

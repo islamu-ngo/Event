@@ -225,6 +225,8 @@ internal static class SecretStartupConfigurationProjection
                 "DATABASE_GLOBAL_PASSWORD" or "GLOBAL_PASSWORD" => "Database:Global:Password",
                 "DATABASE_LOCAL_IDENTITY_WRITER_USERNAME" or "LOCAL_IDENTITY_WRITER_USERNAME" => "Database:LocalIdentityWriter:Username",
                 "DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD" or "LOCAL_IDENTITY_WRITER_PASSWORD" => "Database:LocalIdentityWriter:Password",
+                "DATABASE_TENANT_RETIREMENT_USERNAME" or "TENANT_RETIREMENT_USERNAME" => "Database:TenantRetirement:Username",
+                "DATABASE_TENANT_RETIREMENT_PASSWORD" or "TENANT_RETIREMENT_PASSWORD" => "Database:TenantRetirement:Password",
                 "DATABASE_INSTANCE_KEY_READ_USERNAME" or "INSTANCE_KEY_READ_USERNAME" => "Database:InstanceKeyRead:Username",
                 "DATABASE_INSTANCE_KEY_READ_PASSWORD" or "INSTANCE_KEY_READ_PASSWORD" => "Database:InstanceKeyRead:Password",
                 "DATABASE_INSTANCE_KEY_WRITE_USERNAME" or "INSTANCE_KEY_WRITE_USERNAME" => "Database:InstanceKeyWrite:Username",

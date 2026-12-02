@@ -254,6 +254,10 @@ public static class ConfigurationExtensions
             ["DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD"] = null,
             ["DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME"] = null,
             ["DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD"] = null,
+            ["DATABASE_TENANT_RETIREMENT_USERNAME"] = null,
+            ["DATABASE_TENANT_RETIREMENT_PASSWORD"] = null,
+            ["Database:TenantRetirement:Username"] = null,
+            ["Database:TenantRetirement:Password"] = null,
             ["Database:Migrator:Username"] = null,
             ["Database:Migrator:Password"] = null,
             ["Database:TlsMode"] = null,
@@ -389,6 +393,8 @@ public static class ConfigurationExtensions
         mappedConfig["Database:EmailPolicyInstanceMutation:Password"] = config["Database:EmailPolicyInstanceMutation:Password"] ?? config["DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD"];
         mappedConfig["Database:EmailPolicyTenantMutation:Username"] = config["Database:EmailPolicyTenantMutation:Username"] ?? config["DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME"];
         mappedConfig["Database:EmailPolicyTenantMutation:Password"] = config["Database:EmailPolicyTenantMutation:Password"] ?? config["DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD"];
+        mappedConfig["Database:TenantRetirement:Username"] = config["Database:TenantRetirement:Username"] ?? config["DATABASE_TENANT_RETIREMENT_USERNAME"];
+        mappedConfig["Database:TenantRetirement:Password"] = config["Database:TenantRetirement:Password"] ?? config["DATABASE_TENANT_RETIREMENT_PASSWORD"];
         TrySet(mappedConfig, config, "Database:Migrator:Username", ReadFirst(config, "DATABASE_MIGRATOR_USERNAME", "Database:Migrator:Username"));
         TrySet(mappedConfig, config, "Database:Migrator:Password", ReadFirst(config, "DATABASE_MIGRATOR_PASSWORD", "Database:Migrator:Password"));
         TrySet(mappedConfig, config, "Database:TlsMode", ReadFirst(config, "DATABASE_TLS_MODE", "Database:TlsMode"));

@@ -9,8 +9,9 @@ public sealed class ModerationCaseReadGrantRevocationReceipt
     public Guid TenantId { get; private set; }
     public Guid TrustDomainId { get; private set; }
     public long ExpectedRevision { get; private set; }
-    public Guid AdministratorUserId { get; private set; }
-    public Guid AdministratorRoleGrantId { get; private set; }
+    public Guid? AdministratorUserId { get; private set; }
+    public Guid? AdministratorRoleGrantId { get; private set; }
+    public bool AdministratorErased { get; private set; }
     public bool AdministratorPlatformGrant { get; private set; }
     public DateTimeOffset RevokedAt { get; private set; }
 
@@ -35,6 +36,14 @@ public sealed class ModerationCaseReadGrantRevocationReceipt
             AdministratorPlatformGrant = administratorPlatformGrant,
             RevokedAt = revokedAt
         };
+    }
+
+    public void EraseAdministrator()
+    {
+        AdministratorUserId = null;
+        AdministratorRoleGrantId = null;
+        AdministratorPlatformGrant = false;
+        AdministratorErased = true;
     }
 
     public override string ToString() => nameof(ModerationCaseReadGrantRevocationReceipt);

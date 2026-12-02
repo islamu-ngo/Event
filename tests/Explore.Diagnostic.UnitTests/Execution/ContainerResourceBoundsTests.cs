@@ -15,8 +15,8 @@ public class ContainerResourceBoundsTests
     [Arguments(ContainerServiceRole.Generic, 512)]
     [Arguments(ContainerServiceRole.MySql, 768)]
     [Arguments(ContainerServiceRole.MariaDb, 768)]
-    [Arguments(ContainerServiceRole.PostgreSql, 1024)]
-    [Arguments(ContainerServiceRole.PostGis, 1024)]
+    [Arguments(ContainerServiceRole.PostgreSql, 4096)]
+    [Arguments(ContainerServiceRole.PostGis, 4096)]
     [Arguments(ContainerServiceRole.Keycloak, 1024)]
     [Arguments(ContainerServiceRole.SqlServer, 2048)]
     public async Task GetDefaultMemoryMegabytes_ByRole_ReturnsBoundedCeiling(
@@ -63,7 +63,7 @@ public class ContainerResourceBoundsTests
             ContainerServiceRole.PostgreSql,
             getEnv: env);
 
-        await Assert.That(policy.MemoryLimitBytes).IsEqualTo(1024L * BytesPerMegabyte);
+        await Assert.That(policy.MemoryLimitBytes).IsEqualTo(4096L * BytesPerMegabyte);
     }
 
     [Test]

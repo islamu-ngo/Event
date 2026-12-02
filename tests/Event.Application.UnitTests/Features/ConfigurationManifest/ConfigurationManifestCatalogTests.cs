@@ -40,6 +40,7 @@ public sealed class ConfigurationManifestCatalogTests
         "modules.tech_enabled",
         "organizations.self_registration_enabled",
         "organizations.verification_required",
+        "public_experience.announcement_bar.publication",
         "public_experience.event_catalog_label",
         "public_experience.mode",
         "routing.default_public_home_page",
@@ -92,6 +93,7 @@ public sealed class ConfigurationManifestCatalogTests
             .Concat(EventResourceSettingDefinitions.All
                 .Where(definition => definition.MaxScope >= SettingScope.Tenant)
                 .Select(definition => definition.Key))
+            .Append(PublicExperienceSettingDefinitions.AnnouncementBarPublication.Key)
             .Order(StringComparer.Ordinal)
             .ToArray();
 

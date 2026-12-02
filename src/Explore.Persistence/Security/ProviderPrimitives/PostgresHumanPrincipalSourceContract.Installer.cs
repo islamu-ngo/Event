@@ -113,7 +113,7 @@ public static partial class PostgresHumanPrincipalSourceContract
             CREATE OR REPLACE FUNCTION {sql.Name(function.Name)}({function.Arguments}) RETURNS {function.Result}
                 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $body${function.Body}$body$;
             REVOKE ALL ON FUNCTION {sql.Name(function.Name)}({function.Signature}) FROM PUBLIC;
-            {(function.Result == "jsonb" ? $"GRANT EXECUTE ON FUNCTION {sql.Name(function.Name)}({function.Signature}) TO {RuntimeRole}{(function.Name == Session ? "" : "," + GlobalRole)};" : "")}
+            {(function.Result == "jsonb" ? $"GRANT EXECUTE ON FUNCTION {sql.Name(function.Name)}({function.Signature}) TO {RuntimeRole}{(function.Name == Session ? "" : "," + GlobalRole + "," + RetirementRole)};" : "")}
             COMMENT ON FUNCTION {sql.Name(function.Name)}({function.Signature}) IS {Text(Stamp + Hash(function.Body))};
             """));
         string triggers = string.Join("\n", Sources.Where(source => source.Type != typeof(RolePermission)).Select(source =>

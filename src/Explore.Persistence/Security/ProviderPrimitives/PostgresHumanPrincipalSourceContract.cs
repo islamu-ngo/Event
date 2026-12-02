@@ -19,6 +19,7 @@ public static partial class PostgresHumanPrincipalSourceContract
     public const string MigratorRole = "event_human_principal_source_migrator";
     public const string RuntimeRole = "event_human_principal_source_runtime";
     public const string GlobalRole = "event_human_principal_source_global";
+    public const string RetirementRole = "event_human_principal_source_retirement";
     private const string Observe = "human_principal_source_observe";
     private const string Acquire = "human_principal_source_acquire";
     private const string Write = "human_principal_source_write";
@@ -29,7 +30,7 @@ public static partial class PostgresHumanPrincipalSourceContract
     private const string Signature = "uuid,integer,text,integer,uuid,text";
     private const string Arguments = "p_actor uuid,p_provider integer,p_account text,p_purpose integer,p_tenant uuid,p_stamp text";
     private const string Stamp = "human-principal-source:v1:";
-    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole];
+    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole, RetirementRole];
     private static readonly (Type Type, string[] Columns)[] Sources =
         [.. HumanPrincipalSourceSql.Sources, .. HumanPrincipalSourceSql.LocalSources];
 
@@ -77,7 +78,8 @@ public static partial class PostgresHumanPrincipalSourceContract
             {(acquire ? "OR pg_catalog.current_setting('transaction_isolation') <> 'serializable'" : "")}
             OR NULLIF(pg_catalog.current_setting('app.current_tenant_id', true), '')::uuid IS DISTINCT FROM p_tenant
             OR NOT COALESCE((p_purpose = 1 AND session_user = {Text(enrollment.RuntimeLogin)} AND p_tenant IS NOT NULL
-                OR p_purpose IN (2,3) AND session_user = {Text(enrollment.GlobalLogin)} AND p_tenant IS NULL), false)
+                OR p_purpose IN (2,3) AND session_user = {Text(enrollment.GlobalLogin)} AND p_tenant IS NULL
+                OR p_purpose = 4 AND session_user = {Text(enrollment.TenantRetirementLogin)}), false)
             OR p_tenant = '00000000-0000-0000-0000-000000000000'::uuid
             OR p_actor IS NULL OR p_actor = '00000000-0000-0000-0000-000000000000'::uuid
             OR (p_provider IS NULL) <> (p_account IS NULL) OR p_account = ''
@@ -212,8 +214,8 @@ public static partial class PostgresHumanPrincipalSourceContract
         enrollment.Validate();
         var sql = new HumanPrincipalSourceSql(context);
         return new(sql.Schema, Roles,
-            [new(Observe, Signature, OwnerRole, [RuntimeRole, GlobalRole]),
-                new(Acquire, Signature, OwnerRole, [RuntimeRole, GlobalRole]),
+            [new(Observe, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]),
+                new(Acquire, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]),
                 new(Session, SessionSignature, OwnerRole, [RuntimeRole]),
                 new(Write, "", OwnerRole, [OwnerRole]), new(SettingWrite, "", OwnerRole, [OwnerRole]),
                 new(CatalogueGuardName, "", OwnerRole, [OwnerRole])],
@@ -225,6 +227,7 @@ public static partial class PostgresHumanPrincipalSourceContract
             [new(OwnerRole, MigratorRole, false, true, false),
                 new(MigratorRole, enrollment.MigratorLogin, false, true, false),
                 new(RuntimeRole, enrollment.RuntimeLogin, true, false, false),
-                new(GlobalRole, enrollment.GlobalLogin, true, false, false)]);
+                new(GlobalRole, enrollment.GlobalLogin, true, false, false),
+                new(RetirementRole, enrollment.TenantRetirementLogin, true, false, false)]);
     }
 }

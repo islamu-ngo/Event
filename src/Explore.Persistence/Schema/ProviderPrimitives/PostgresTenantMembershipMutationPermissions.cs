@@ -32,7 +32,22 @@ public static partial class PostgresTenantMembershipMutationPermissions
         string? externalCataloguePredicate = null) =>
         PostgresExternalTenantEnrollmentPermissions.ComposeCataloguePredicate(context, enrollment,
             externalCataloguePredicate, reference =>
-                $"(({Catalogue(context, enrollment, false, reference)}) AND (({Absent(context, enrollment)}) OR ({Catalogue(context, enrollment, true, reference)})))");
+                $"(({Catalogue(context, enrollment, false, reference)}) AND (({Absent(context, enrollment)}) OR ({CompleteRequirements(context, enrollment)})))");
+
+    private static string CompleteRequirements(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
+        string.Join(" AND ", Sources(context, enrollment).Select(source =>
+        {
+            string required = string.Join(" AND ", source.Own.Select(grant => $"""
+                EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    WHERE a.attrelid=pg_catalog.to_regclass({Text(source.Table)}) AND a.attname={Text(grant.Column)}
+                        AND acl.grantee={Role(source.Login)} AND acl.grantor={Role(enrollment.MigratorLogin)}
+                        AND acl.privilege_type={Text(grant.Privilege)} AND NOT acl.is_grantable)
+                """));
+            string delete = source.Delete
+                ? $" AND ({RuntimeDeletePredicate(context, enrollment, Role(source.Login), $"pg_catalog.to_regclass({Text(source.Table)})")})"
+                : "";
+            return $"(pg_catalog.has_schema_privilege({Role(source.Login)},pg_catalog.to_regnamespace({Text(source.Schema)}),'USAGE'){delete} AND ({required}))";
+        }));
 
     public static async Task ApplyAsync(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
         CancellationToken cancellationToken = default)

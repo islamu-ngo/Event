@@ -379,7 +379,9 @@ public sealed partial class BaseCommandResponseContractTests
         AuthorityScope scope = CreateModerationScope();
         ModerationCase allegation = ModerationCase.OpenAllegation(
             Guid.CreateVersion7(), scope, receipt.Evidence, FixtureOffset);
-        receipt.Consume(TenantId, RelatedId, ResultId, RefundId, 1, receipt.RelationshipSourceId,
+        Guid relationshipSourceId = receipt.RelationshipSourceId
+            ?? throw new InvalidOperationException("The live intake fixture requires its caller relationship.");
+        receipt.Consume(TenantId, RelatedId, ResultId, RefundId, 1, relationshipSourceId,
             receipt.RelationshipGeneration, receipt.Evidence, SHA256.HashData(token), allegation.Id, ResultId, 1, FixtureOffset);
         ModerationOperationalBudgetSource budget = ModerationOperationalBudgetSource.Record(
             Guid.CreateVersion7(), ResultId, RelatedId, TenantId,

@@ -18,8 +18,8 @@ internal sealed partial class ModerationQualificationAuthority
             .SingleOrDefaultAsync(row => row.Id == request.ReadGrantId && row.TenantId == tenantId, token);
         if (grant is not null)
         {
-            AddRequired(grant.CallerUserId);
-            AddRequired(grant.IssuerUserId);
+            if (grant.CallerUserId is { } caller) AddRequired(caller);
+            if (grant.IssuerUserId is { } issuer) AddRequired(issuer);
         }
         var reporter = await context.ModerationCaseNarratives.AsNoTracking()
             .Where(row => row.HostBindingId == hostId && row.TenantId == tenantId

@@ -17778,6 +17778,391 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                     b.ToTable("ie_languages", (string)null);
                 });
 
+            modelBuilder.Entity("Explore.Domain.Learning.LearningPracticeState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Choice")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("choice");
+
+                    b.Property<string>("ContextKey")
+                        .IsRequired()
+                        .HasMaxLength(42)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("context_key");
+
+                    b.Property<bool>("IsConfirmed")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_confirmed");
+
+                    b.Property<int>("LastAction")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("last_action");
+
+                    b.Property<string>("LastIntentFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_fingerprint");
+
+                    b.Property<Guid>("LastIntentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_id");
+
+                    b.Property<string>("RecipeKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recipe_key");
+
+                    b.Property<int>("RecipeVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("recipe_version");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("step");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserLearningStateId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("user_learning_state_id");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ie_learning_practice_states");
+
+                    b.HasIndex("TenantId", "UserLearningStateId", "ContextKey", "RecipeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_learning_practice_states_tenant_id_user_learning_state_id_context_key_recipe_key");
+
+                    b.ToTable("ie_learning_practice_states", (string)null);
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.LearningRequirementAcknowledgement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AcknowledgedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledged_at_utc");
+
+                    b.Property<string>("LastIntentFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_fingerprint");
+
+                    b.Property<Guid>("LastIntentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_id");
+
+                    b.Property<int>("MaterialVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("material_version");
+
+                    b.Property<string>("PolicySourceStamp")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("policy_source_stamp");
+
+                    b.Property<string>("RequirementKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("requirement_key");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("UserLearningStateId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("user_learning_state_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ie_learning_requirement_acknowledgements");
+
+                    b.HasIndex("TenantId", "UserLearningStateId", "RequirementKey", "MaterialVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ix_learning_requirement_acknowledgements_tenant_id_user_learning_state_id_requirement_key_material_version");
+
+                    b.ToTable("ie_learning_requirement_acknowledgements", (string)null);
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.LearningTourProgress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Family")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("family");
+
+                    b.Property<string>("LastIntentFingerprint")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_fingerprint");
+
+                    b.Property<Guid?>("LastIntentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_id");
+
+                    b.Property<string>("LastStepKey")
+                        .HasMaxLength(96)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_step_key");
+
+                    b.Property<int>("MaterialVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("material_version");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("outcome");
+
+                    b.Property<DateTime?>("SnoozedUntilUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("snoozed_until_utc");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserLearningStateId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("user_learning_state_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ie_learning_tour_progress");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_learning_tour_progress_tenant_id_id");
+
+                    b.HasIndex("TenantId", "UserLearningStateId", "Family", "MaterialVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ix_learning_tour_progress_tenant_id_user_learning_state_id_family_material_version");
+
+                    b.ToTable("ie_learning_tour_progress", (string)null);
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.LearningTourStepProgress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CompletedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<string>("StepKey")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("step_key");
+
+                    b.Property<int>("StepVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("step_version");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("TourProgressId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tour_progress_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ie_learning_tour_step_progress");
+
+                    b.HasIndex("TenantId", "TourProgressId", "StepKey", "StepVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ix_learning_tour_step_progress_tenant_id_tour_progress_id_step_key_step_version");
+
+                    b.ToTable("ie_learning_tour_step_progress", (string)null);
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.TenantLearningSpace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_removed");
+
+                    b.Property<string>("PackKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("pack_key");
+
+                    b.Property<int>("PackVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("pack_version");
+
+                    b.Property<DateTime?>("RemovedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("removed_at_utc");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ie_tenant_learning_spaces");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenant_learning_spaces_tenant_id");
+
+                    b.ToTable("ie_tenant_learning_spaces", (string)null);
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.UserLearningState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActiveClaimId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("active_claim_id");
+
+                    b.Property<string>("ActiveContextKey")
+                        .HasMaxLength(42)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("active_context_key");
+
+                    b.Property<Guid?>("ActiveEventContextId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("active_event_context_id");
+
+                    b.Property<string>("ActivePlanFingerprint")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("active_plan_fingerprint");
+
+                    b.Property<string>("ActivePolicySourceStamp")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("active_policy_source_stamp");
+
+                    b.Property<Guid?>("ActiveTourId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("active_tour_id");
+
+                    b.Property<DateTime?>("ClaimExpiresAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("claim_expires_at_utc");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_hidden");
+
+                    b.Property<bool>("IsPinned")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_pinned");
+
+                    b.Property<string>("LastIntentFingerprint")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_fingerprint");
+
+                    b.Property<Guid?>("LastIntentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_intent_id");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.Property<bool>("SuppressAutomaticTours")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("suppress_automatic_tours");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ie_user_learning_states");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_user_learning_states_tenant_id_id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_learning_states_tenant_id_user_id");
+
+                    b.ToTable("ie_user_learning_states", (string)null);
+                });
+
             modelBuilder.Entity("Explore.Domain.LegalDocument", b =>
                 {
                     b.Property<Guid>("Id")
@@ -19689,7 +20074,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("budget_source_writer_generation");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<int>("CallerDisposition")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("caller_disposition");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("caller_user_id");
 
@@ -19751,6 +20140,8 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_intake_acknowledgements", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_case_acknowledgement_caller", "(caller_disposition = 0 AND caller_user_id IS NOT NULL) OR (caller_disposition IN (1, 2) AND caller_user_id IS NULL)");
+
                             t.HasCheckConstraint("ck_moderation_case_acknowledgement_revisions", "case_revision > 0 AND receipt_revision = 2 AND evidence_case_revision > 0 AND evidence_case_revision <= case_revision AND budget_source_writer_generation > 0 AND budget_adoption_writer_generation > budget_source_writer_generation AND budget_adoption_writer_generation < 9223372036854775807 AND budget_source_id <> budget_adoption_id");
                         });
                 });
@@ -20081,7 +20472,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<bool>("CallerErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("caller_erased");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("caller_user_id");
 
@@ -20101,15 +20496,19 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("issued_at");
 
+                    b.Property<bool>("IssuerErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("issuer_erased");
+
                     b.Property<bool>("IssuerPlatformGrant")
                         .HasColumnType("INTEGER")
                         .HasColumnName("issuer_platform_grant");
 
-                    b.Property<Guid>("IssuerRoleGrantId")
+                    b.Property<Guid?>("IssuerRoleGrantId")
                         .HasColumnType("TEXT")
                         .HasColumnName("issuer_role_grant_id");
 
-                    b.Property<Guid>("IssuerUserId")
+                    b.Property<Guid?>("IssuerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("issuer_user_id");
 
@@ -20148,6 +20547,10 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_read_grants", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_case_read_grant_caller", "(caller_erased = FALSE AND caller_user_id IS NOT NULL) OR (caller_erased = TRUE AND caller_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_moderation_case_read_grant_issuer", "(issuer_erased = FALSE AND issuer_user_id IS NOT NULL AND issuer_role_grant_id IS NOT NULL) OR (issuer_erased = TRUE AND issuer_user_id IS NULL AND issuer_role_grant_id IS NULL AND issuer_platform_grant = FALSE)");
+
                             t.HasCheckConstraint("ck_moderation_case_read_grant_validity", "expires_at > issued_at AND revision > 0 AND case_revision > 0 AND (revoked_at IS NULL OR revoked_at >= issued_at)");
                         });
                 });
@@ -20158,15 +20561,19 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AdministratorErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("administrator_erased");
+
                     b.Property<bool>("AdministratorPlatformGrant")
                         .HasColumnType("INTEGER")
                         .HasColumnName("administrator_platform_grant");
 
-                    b.Property<Guid>("AdministratorRoleGrantId")
+                    b.Property<Guid?>("AdministratorRoleGrantId")
                         .HasColumnType("TEXT")
                         .HasColumnName("administrator_role_grant_id");
 
-                    b.Property<Guid>("AdministratorUserId")
+                    b.Property<Guid?>("AdministratorUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("administrator_user_id");
 
@@ -20205,6 +20612,8 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_read_grant_revocation_receipts", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_read_grant_revocation_administrator", "(administrator_erased = FALSE AND administrator_user_id IS NOT NULL AND administrator_role_grant_id IS NOT NULL) OR (administrator_erased = TRUE AND administrator_user_id IS NULL AND administrator_role_grant_id IS NULL AND administrator_platform_grant = FALSE)");
+
                             t.HasCheckConstraint("ck_moderation_read_grant_revocation_revision", "expected_revision = 1");
                         });
                 });
@@ -20215,7 +20624,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("ChangedByUserId")
+                    b.Property<bool>("ChangedByErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("changed_by_erased");
+
+                    b.Property<Guid?>("ChangedByUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("changed_by_user_id");
 
@@ -20257,6 +20670,8 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                     b.ToTable("ie_moderation_case_target_policies", null, t =>
                         {
+                            t.HasCheckConstraint("ck_moderation_target_policy_author", "(changed_by_erased = FALSE AND changed_by_user_id IS NOT NULL) OR (changed_by_erased = TRUE AND changed_by_user_id IS NULL)");
+
                             t.HasCheckConstraint("ck_moderation_target_policy_lifetime", "revision > 0 AND target_kind BETWEEN 1 AND 9 AND submission_lifetime_ticks > 0 AND submission_lifetime_ticks <= 864000000000 AND read_lifetime_ticks > 0 AND read_lifetime_ticks <= 864000000000");
                         });
                 });
@@ -20267,7 +20682,11 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("CallerUserId")
+                    b.Property<bool>("CallerErased")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("caller_erased");
+
+                    b.Property<Guid?>("CallerUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("caller_user_id");
 
@@ -20337,7 +20756,7 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("relationship_revision");
 
-                    b.Property<Guid>("RelationshipSourceId")
+                    b.Property<Guid?>("RelationshipSourceId")
                         .HasColumnType("TEXT")
                         .HasColumnName("relationship_source_id");
 
@@ -20468,7 +20887,7 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
 
                             t.HasCheckConstraint("ck_moderation_intake_receipt_consumption", "(revision = 1 AND consumed_case_id IS NULL AND consumed_operation_id IS NULL AND consumed_at IS NULL) OR (relationship_kind <> 5 AND revision = 2 AND consumed_case_id IS NOT NULL AND consumed_operation_id IS NOT NULL AND consumed_at IS NOT NULL AND consumed_at >= issued_at AND consumed_at < expires_at)");
 
-                            t.HasCheckConstraint("ck_moderation_intake_receipt_generations", "qualification_revision > 0 AND lifetime_policy_revision > 0 AND ((relationship_kind IN (2, 5) AND relationship_revision IS NOT NULL AND relationship_revision > 0 AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (relationship_kind IN (1, 3, 4, 6) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NOT NULL AND relationship_facts_digest IS NULL) OR (relationship_kind = 7 AND target_kind IN (3, 4) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NOT NULL AND length(relationship_facts_digest) = 64))");
+                            t.HasCheckConstraint("ck_moderation_intake_receipt_generations", "qualification_revision > 0 AND lifetime_policy_revision > 0 AND relationship_kind BETWEEN 1 AND 7 AND (relationship_kind <> 7 OR target_kind IN (3, 4)) AND ((caller_erased = TRUE AND caller_user_id IS NULL AND relationship_source_id IS NULL AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (caller_erased = FALSE AND caller_user_id IS NOT NULL AND relationship_source_id IS NOT NULL AND ((relationship_kind IN (2, 5) AND relationship_revision IS NOT NULL AND relationship_revision > 0 AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NULL) OR (relationship_kind IN (1, 3, 4, 6) AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NOT NULL AND relationship_facts_digest IS NULL) OR (relationship_kind = 7 AND relationship_revision IS NULL AND relationship_concurrency_stamp IS NULL AND relationship_facts_digest IS NOT NULL AND length(relationship_facts_digest) = 64))))");
 
                             t.HasCheckConstraint("ck_moderation_intake_receipt_origin", "target_origin_trust_domain_id = source_origin_trust_domain_id AND target_origin_solution_id = source_origin_solution_id AND target_origin_instance_id = source_origin_instance_id AND source_origin_kind IN (3, 4) AND (source_origin_tenant_id IS NULL OR source_origin_tenant_id = tenant_id) AND ((target_kind IN (3, 4) AND target_origin_kind = 3) OR (target_kind IN (1, 2, 5, 6, 7, 8, 9) AND target_origin_kind = 4 AND target_origin_tenant_id = tenant_id))");
 
@@ -56816,6 +57235,70 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Explore.Domain.Learning.LearningPracticeState", b =>
+                {
+                    b.HasOne("Explore.Domain.Learning.UserLearningState", null)
+                        .WithMany("Practices")
+                        .HasForeignKey("TenantId", "UserLearningStateId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_learning_practice_states_user_learning_states_tenant_id_user_learning_state_id");
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.LearningRequirementAcknowledgement", b =>
+                {
+                    b.HasOne("Explore.Domain.Learning.UserLearningState", null)
+                        .WithMany("RequirementAcknowledgements")
+                        .HasForeignKey("TenantId", "UserLearningStateId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_learning_requirement_acknowledgements_user_learning_states_tenant_id_user_learning_state_id");
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.LearningTourProgress", b =>
+                {
+                    b.HasOne("Explore.Domain.Learning.UserLearningState", null)
+                        .WithMany("Tours")
+                        .HasForeignKey("TenantId", "UserLearningStateId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_learning_tour_progress_user_learning_states_tenant_id_user_learning_state_id");
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.LearningTourStepProgress", b =>
+                {
+                    b.HasOne("Explore.Domain.Learning.LearningTourProgress", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("TenantId", "TourProgressId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_learning_tour_step_progress_learning_tour_progress_tenant_id_tour_progress_id");
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.TenantLearningSpace", b =>
+                {
+                    b.HasOne("Explore.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_learning_spaces_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.UserLearningState", b =>
+                {
+                    b.HasOne("Explore.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_learning_states_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("Explore.Domain.LegalDocumentLocalizedSource", b =>
                 {
                     b.HasOne("Explore.Domain.LegalDocumentVersion", "LegalDocumentVersion")
@@ -57333,7 +57816,6 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                         .WithMany()
                         .HasForeignKey("AdministratorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_moderation_case_read_grant_revocation_receipts_users_administrator_user_id");
 
                     b.HasOne("Explore.Domain.ModerationCaseReadGrant", null)
@@ -67816,6 +68298,20 @@ namespace Explore.Persistence.Migrations.Sqlite.Migrations
                     b.Navigation("ProcessingAttempts");
 
                     b.Navigation("RedriveRecords");
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.LearningTourProgress", b =>
+                {
+                    b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("Explore.Domain.Learning.UserLearningState", b =>
+                {
+                    b.Navigation("Practices");
+
+                    b.Navigation("RequirementAcknowledgements");
+
+                    b.Navigation("Tours");
                 });
 
             modelBuilder.Entity("Explore.Domain.LegalDocument", b =>

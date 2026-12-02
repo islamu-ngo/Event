@@ -3,6 +3,67 @@
 
 # Operations
 
+## API Controller Assembly Ownership
+
+`AddApiHostServices` owns the MVC controller boundary: it clears inferred
+application parts and adds only the API assembly. Combined hosting must not scan
+persistence, migration or orchestration dependencies as controller libraries.
+Those assemblies can contain design-time types whose tooling dependencies are
+intentionally absent from the serving output. Adding EF design packages to the
+runtime is not the correction. JSON/HAL configuration and explicit test
+application parts registered after API composition retain their normal roles.
+
+## SQLite Startup Rebuild Integrity
+
+Normal Standalone startup applies the historical migrations before accepting
+traffic. `ConfigurableSqliteMigrationsSqlGenerator` keeps deferred temporary-table
+copies and both merged-resource batches in one connection-local foreign-key-off
+window. It recognizes native rebuild pragmas even when the migration contains no
+explicit table drop; nested pragma pairs must not reopen enforcement before a
+principal's alternate key has been rebuilt.
+
+The resource schema preflight remains before that window. After all copies, a
+temporary integer-only CHECK guard rejects any `pragma_foreign_key_check` result
+before the transaction-suppressed foreign-key-on command commits the batch.
+Restoring enforcement alone does not validate existing rows. Failure blocks
+startup; it is not permission to serve with broken relationships, forge migration
+history or replace normal migration with `EnsureCreated`. Generated migration
+files and their constraint definitions remain untouched.
+
+Browser sessions separately require the Redis ticket authority even with a
+SQLite application database. This is not the ordinary availability cache and
+must not fall back to one. See the [Standalone operator guide](../public/documentation/readme/self-hosting/docker-standalone.md)
+and [session authority inputs](../public/documentation/readme/configuration-and-operations/environment-variables.md#shared-browser-session-authority).
+
+## Private Learning Rollout And Recovery
+
+Learning adds four tenant-filtered entity tables through the generated
+`AddTenantLearningState` provider cohorts. Deploy through the normal migration
+owner; MariaDB uses the MySQL cohort but still requires its own engine receipt.
+No secret, configuration flag, background worker, live AI provider or external
+lesson asset is added. Ordinary reads never seed a learner or shared source.
+
+Shared-source removal is an explicitly authorized tenant-administrator operation
+and retains a tombstone. Recreating it requires its current revision; restarting
+the application or viewing context cannot undo removal. Learners retain their
+preferences and can clear their own orphaned practice without preview authority.
+Do not repair state by inserting production events or impersonating its owner.
+
+The learning writer uses one original selected human and physical Serializable
+settlement inside recognition/retained-erasure exclusion. It checks the persisted
+completion image before commit and publishes only after transaction disposal and
+receipt consumption. A stale request returns a conflict requiring a fresh private
+context. An uncertain commit is not a refusal and must not be automatically
+replayed with a new intent. Preserve the original intent when retrying a still
+retained operation; changed payloads are conflicts.
+
+Internal-user erasure purges learning across tenants in the existing protected
+applier, including retained covered replay and native PostgreSQL execution.
+Provider migration/race receipts and failures must be recorded explicitly;
+current-model SQLite tests cannot certify an entire historical migration chain.
+See [private learning](CONTEXTUAL_LEARNING.md) and the
+[operator guide](../public/documentation/readme/getting-started/contextual-learning.md).
+
 ## CodeQL analysis cancellation
 
 For CodeQL cancellation, distinguish the local watch deadline from the actual
@@ -10,6 +71,41 @@ job conclusion. The C# scan budget covers traced build, database finalization
 and query evaluation. Inspect phase timestamps before changing resources or
 rerunning; see [the measured budget](CI_CD_GOVERNANCE.md#required-repository-settings).
 Only the complete analysis for the selected head supplies scanner evidence.
+
+## Announcement Publication And Dismissal Recovery
+
+Announcement publications use coordinated values in the existing settings
+tables; account dismissals remain tenant/user-owned preferences. The approved
+PostgreSQL migrator installs the required native storage contracts and the new
+import owner's fixed RLS policies. First creation under existing FORCE RLS must
+preserve that protection; later policy or function drift is a refusal, not an
+instruction to disable RLS or reinstall over unexplained changes.
+
+Republish legacy scalar announcements through the typed editor. Do not convert
+integer markers into editions, backfill hashes, delete legacy rows or edit
+stored publication JSON to manufacture an edition. A content change or explicit
+redisplay creates a new material edition. Visibility alone preserves it.
+Removing a tenant override resumes inheritance, while disabling it keeps that
+tenant source selected and hides the bar.
+
+After a source/marker conflict, read the current source and private self state
+before another deliberate action. An uncertain save must be reconciled by reads,
+not automatically replayed under new tenant headers. Generic preference reset
+cannot erase the specialized account marker; signing in never imports a browser
+marker. Configuration artifacts contain semantic changes, not reusable runtime
+editions, source epochs or private dismissal evidence.
+
+Targeted verification uses `AnnouncementPublicationTests` in Domain,
+`AnnouncementTransportMappingTests`, `AnnouncementSettingValueCodecTests`,
+`AnnouncementConfigurationProjectionTests` and `AnnouncementOriginalCompilationTests`
+in Application; `AnnouncementEditionAdmissionTests` and the announcement cases
+of `HumanSettingsMutationPreparationTests` exercise real HTTP/original owners.
+`AnnouncementNativeProtocolTests.cs` contains the dedicated PostgreSQL storage
+cases. Seven affected client suites include actual generated-client request
+serialization, retained bar behavior and cache/editor/privacy boundaries.
+Build only the affected project, slice with its native TUnit tree-node filter,
+and record actual counts. These checks do not replace the programme's final
+provider/architecture matrix or separately recorded actual-host accessibility.
 
 ## Complete release-impact metadata
 
@@ -495,13 +591,28 @@ and tests are deferred. Bootstrap now issues declared grants before removing
 fresh creator shortcuts; ordinary CREATEROLE grantor dependencies still require
 the queued native proof.
 
-`PostgresNativeQueueEnrollment` binds five distinct login identities from explicit
+`PostgresNativeQueueEnrollment` binds six distinct login identities from explicit
 database-purpose configuration: Migrator, Global, Runtime,
-EmailPolicyInstanceMutation and EmailPolicyTenantMutation. `BindUsername` loads
-names only; runtime enrollment does not require the migrator password. The new
-email-purpose environment aliases in `.env.example` use
+EmailPolicyInstanceMutation, EmailPolicyTenantMutation and TenantRetirement.
+`BindUsername` loads names only; runtime enrollment does not require the migrator
+password. The email-purpose environment aliases in `.env.example` use
 `DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_*` and
-`DATABASE_EMAIL_POLICY_TENANT_MUTATION_*`, with no reader credential fallback.
+`DATABASE_EMAIL_POLICY_TENANT_MUTATION_*`, and tenant retirement uses
+`DATABASE_TENANT_RETIREMENT_*`, with no reader or Global credential fallback.
+
+`TenantRetirementDbContextFactory` and `PostgresTenantRetirementPermissions` own
+the dedicated PostgreSQL human tenant-retirement authority. `PolicyMutationCommandScope`
+routes `DeleteTenantCommand` to `PolicyMutationPurpose.TenantRetirement` while
+preserving the caller's original ambient route (instance or exact tenant) rather
+than switching to the deletion target. Migration-owned installation grants exact
+column/table rights for the retirement inventory (root `Tenant`, `EventSeries`
+featured-image references, `StorageObject` concurrency fencing, and owned
+`EventDiscovery*` records) plus the role-bound `tenant_retirement_storage` RLS
+policy without widening `Runtime` or `Global` privileges or discovery traversal
+contracts. `PostgresTenantSessionInterceptor.ForTenantRetirement` verifies live
+identity, exact privileges, and RLS posture on connection open before binding
+`app.current_tenant_id`, and `TenantRepository` re-attests the bound owner
+before and after retirement mutations.
 
 The purpose roles and their privilege matrices remain source-defined. Installers
 must not construct a membership allowlist from `pg_auth_members` or adopt a new
@@ -1640,6 +1751,25 @@ env DOTNET_ENVIRONMENT=Development \
 ```
 
 Use `PostgreSql`, `Sqlite`, `SqlServer`, `MySql` or `MariaDb` for the provider.
+The SQL Server catalog owns a provider-scoped `SqlServerSnapshotGenerator`.
+It retains standard owned-type generation and explicitly preserves existing
+`NoAction` ownership metadata in snapshots and migration target models.
+Without that metadata, reconstructing an owned relationship can infer Cascade
+and produce another unrelated FK alteration at the next scaffold. Keep the
+catalog's design-time service reference with that target assembly; placing its
+implementation in the common startup assembly also activates startup discovery
+for other providers.
+
+`PreserveSqlServerOwnedDeletePolicies` is a generated model-metadata checkpoint,
+not a new physical delete policy. Existing committed SQL Server migrations
+already install the moderation evidence FK without database cascade. Its
+`Up` and `Down` are intentionally empty, so applying or reverting this checkpoint
+does not weaken that constraint, alter private birth-receipt cascading, or
+rewrite earlier migration history. Later migrations should contain only their
+own intended model changes. Always compile and stage the current catalog before
+scaffolding with `--no-build`, then inspect the generated operations and verify
+model agreement rather than hand-editing a snapshot or accepting recurring noise.
+
 MySQL/MariaDB must additionally specify the intended server version, for example
 `--Database:ServerVersion=8.4.0` for MySQL. The mode flag is command-line only;
 an environment variable cannot silently select it. The ordinary design-time
@@ -2813,49 +2943,36 @@ Operator sequence:
 
 ### Development Application Migration Rebaseline
 
-All development application-provider chains are rebaselined at PostgreSQL
-`20260906223112_Init`, SQLite `20260906223113_Init`, SQL Server
-`20260906223115_Init`, and the shared MySQL/MariaDB catalog
-`20260906223116_Init`. These generated initials contain both complete Unicode
-location search fields and relational ATProto transient authentication storage.
-Existing development application
-databases must be recreated; incremental upgrade from the former development
-chains is intentionally unsupported. Data Protection and retained
-privacy-erasure authority keep their independent histories and must not be
-reset with the application catalog. All migration and snapshot files are
-generated artifacts and must never be patched by hand.
+The November 30, 2026 development rebaseline generates one complete current-model
+initial for each primary catalog: PostgreSQL `20261130141158_Init`,
+SQLite `20261130142025_Init`, SQL Server `20261130142332_Init`,
+and shared MySQL/MariaDB `20261201103450_Init`, regenerated December 1 to
+preserve moderation character limits without overflowing the native row budget.
+These source heads replace
+the former application chains and their intermediate rollback destinations.
+Generation alone is not provider runtime acceptance.
 
-The email-optional integration retains these initials and adds one natively
-generated `EmailOptionalSelfHostingIntegration` tail to each application catalog.
-It replaces the seven unapplied feature stages for credential operations,
-administrator bootstrap, email controls, Local lifecycle operations, challenge
-quotas, guest status, and anonymous retention. The final model retains all of
-those effects alongside the upstream Unicode and relational ATProto baseline.
-The separate external Identity Init and three feature migrations are unchanged;
-Data Protection and privacy-authority catalogs are not consolidated.
+An old development application database requires an explicitly disposable
+rebuild. Do not rewrite history rows or preserve an incremental compatibility
+path. External Identity, Data Protection and retained privacy authority keep
+their independent histories. All migration and snapshot files remain generated
+artifacts; change the model or tooling and regenerate rather than editing them.
 
-The generated integration heads are PostgreSQL
-`20260908213348_EmailOptionalSelfHostingIntegration`, SQLite
-`20260908213357_EmailOptionalSelfHostingIntegration`, SQL Server
-`20260908213409_EmailOptionalSelfHostingIntegration`, and shared MySQL/MariaDB
-`20260908213419_EmailOptionalSelfHostingIntegration`.
+Dedicated provider projects expose native `IDesignTimeDbContextFactory` entrypoints
+that delegate to the central factory, so a completely empty migration catalog
+can generate its initial without application hosting. The native scaffolder
+requires Development or Testing and selects model-only configuration without
+connection authority. Clean and build each empty provider assembly in Release
+before generation; otherwise stale compiled snapshots can produce a differential
+migration. Build and generate one provider at a time.
 
-This approved development consolidation removes six intermediate rollback
-destinations. The generated Down boundary is the entire application feature back
-to its retained upstream Init, not selective credential/email/retention rollback.
-It is not a retained-data recovery strategy: it drops receipts, control metadata
-and deadlines, and restoring the old bootstrap provider constraint can fail when
-a Local bootstrap row remains. Use forward correction or a tested matching
-backup/binary recovery while preserving newer independent erasure facts.
-
-Do not rewrite history-table rows to make a database with retired Init or feature
-IDs appear current. Such development stores require an explicitly disposable
-rebuild or the matching recovery procedure. When applying the new tail to a
-retained database already at the supported Init, check for duplicate nonnull
-normalized Local emails before the unique-index transition; the migration does
-not select a winner or deduplicate identities. Existing policy revisions start
-at zero; absent guest/privacy deadlines remain null, with no capability or
-historical PII-window backfill.
+The initials contain the current location, authentication, federation,
+moderation and learning model. Native permission installation and lookup/runtime
+seeding remain owned by `ExploreDatabaseMigrator`; generating tables does not
+replace those operations. Verify migration plus seeding and a second application
+on fresh storage. Down returns the application catalog to empty and is destructive;
+it cannot reconstruct erased identity or other removed data. Preserve independent
+erasure facts and use a verified matching recovery point for retained data.
 
 Verify a provider change through the generated lifecycle before starting an
 application host:

@@ -105,7 +105,8 @@ public sealed class ModerationCaseAttributionSource
             || basis == ModerationResponsibilityBasis.EventSubmission && material.NativeKind != ModerationCaseTargetKind.EventVersion)
             throw new ArgumentException("Only participant investigation accepts assessment provenance; EventSubmission requires native EventVersion material.");
         var reference = material.Evidence(occurrence.Scope);
-        if (occurrence.Scope.Kind != ModerationScopeKind.Tenant
+        if (readGrant.CallerUserId is not { } qualifiedByHumanId
+            || occurrence.Scope.Kind != ModerationScopeKind.Tenant
             || occurrence.Scope.Coordinates.SolutionId != host.SolutionId
             || occurrence.Scope.Coordinates.InstanceId != host.InstanceId
             || occurrence.Target is null || occurrence.Subject is not null || occurrence.Id == caseId
@@ -145,7 +146,7 @@ public sealed class ModerationCaseAttributionSource
             Basis = basis,
             SubjectKind = subject.Kind,
             SubjectId = subject.Id,
-            QualifiedByHumanId = readGrant.CallerUserId,
+            QualifiedByHumanId = qualifiedByHumanId,
             QualifierRoleGrantId = qualifierRoleGrantId,
             QualifierPlatformGrant = qualifierPlatformGrant,
             ReadGrantId = readGrant.Id,

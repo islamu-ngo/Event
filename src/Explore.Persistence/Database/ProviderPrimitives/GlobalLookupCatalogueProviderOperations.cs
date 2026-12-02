@@ -9,13 +9,32 @@ namespace Explore.Persistence.Database.ProviderPrimitives;
 /// <summary>Materializes fixed global catalogue rows through ordinary EF scalar mappings and filters.</summary>
 internal static class GlobalLookupCatalogueProviderOperations
 {
-    internal static async Task<List<T>> ReadAsync<T>(ExploreDbContext context,
+    internal sealed class AuthorizedReadScope(ExploreDbContext context, Action requireOwner)
+    {
+        internal async Task<List<T>> ReadAsync<T>(CancellationToken cancellationToken) where T : class
+        {
+            PostgresLookupCatalogueReadPermissions.ValidateModel(context, typeof(T));
+            requireOwner();
+            var items = await context.Set<T>().AsNoTracking().ToListAsync(cancellationToken);
+            requireOwner();
+            return items;
+        }
+    }
+
+    internal static Task<List<T>> ReadAsync<T>(ExploreDbContext context,
         PostgresNativeQueueEnrollment? enrollment, CancellationToken cancellationToken) where T : class
     {
-        if (System.Transactions.Transaction.Current is not null
-            || context.BindTenantLease() is not null || context.IsTenantFilterBypassed)
-            throw new UnauthorizedAccessException("global_lookup_original_global_owner_required");
+        RequireInitialOwner(context);
         PostgresLookupCatalogueReadPermissions.ValidateModel(context, typeof(T));
+        return ReadBatchAsync(context, enrollment, (scope, token) => scope.ReadAsync<T>(token), cancellationToken);
+    }
+
+    internal static async Task<TResult> ReadBatchAsync<TResult>(ExploreDbContext context,
+        PostgresNativeQueueEnrollment? enrollment,
+        Func<AuthorizedReadScope, CancellationToken, Task<TResult>> read,
+        CancellationToken cancellationToken)
+    {
+        RequireInitialOwner(context);
         var connection = context.Database.GetDbConnection();
         if (context.Database.CurrentTransaction is null)
         {
@@ -24,7 +43,7 @@ internal static class GlobalLookupCatalogueProviderOperations
                 if (!ReferenceEquals(connection, context.Database.GetDbConnection()))
                     throw new UnauthorizedAccessException("global_lookup_connection_substitution");
                 await using var owned = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-                var result = await ReadAsync<T>(context, enrollment, cancellationToken);
+                var result = await ReadBatchAsync(context, enrollment, read, cancellationToken);
                 await owned.CommitAsync(cancellationToken);
                 return result;
             });
@@ -34,9 +53,9 @@ internal static class GlobalLookupCatalogueProviderOperations
         RequireOwner();
         await PostgresLookupCatalogueReadPermissions.RequireReadyAsync(context, enrollment, cancellationToken);
         RequireOwner();
-        var items = await context.Set<T>().AsNoTracking().ToListAsync(cancellationToken);
+        var resultValue = await read(new AuthorizedReadScope(context, RequireOwner), cancellationToken);
         RequireOwner();
-        return items;
+        return resultValue;
 
         void RequireOwner()
         {
@@ -49,5 +68,12 @@ internal static class GlobalLookupCatalogueProviderOperations
                 || transaction.IsolationLevel != IsolationLevel.Serializable)
                 throw new UnauthorizedAccessException("global_lookup_connection_or_transaction_substitution");
         }
+    }
+
+    private static void RequireInitialOwner(ExploreDbContext context)
+    {
+        if (System.Transactions.Transaction.Current is not null
+            || context.BindTenantLease() is not null || context.IsTenantFilterBypassed)
+            throw new UnauthorizedAccessException("global_lookup_original_global_owner_required");
     }
 }

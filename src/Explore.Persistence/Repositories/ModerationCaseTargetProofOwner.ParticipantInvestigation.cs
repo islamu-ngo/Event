@@ -16,7 +16,7 @@ public sealed partial class ModerationCaseTargetProofOwner
     /// exact primary context. Only subordinate native rows are acquired here. Original
     /// allegation authentication and separate investigator custody remain on that transaction.
     /// </summary>
-    internal async Task<ParticipantInvestigationFacts?> AcquireParticipantInvestigationAsync(
+    internal Task<ParticipantInvestigationFacts?> AcquireParticipantInvestigationAsync(
         ExploreDbContext primary, RecordModerationParticipantIncidentResponsibilitySource request,
         ModerationSourceAuthority authority, IDataProtectionProvider protection,
         DateTimeOffset qualifiedAt, CancellationToken token)
@@ -28,8 +28,20 @@ public sealed partial class ModerationCaseTargetProofOwner
             || !caller.IsAuthenticated || machine.IsMachineCaller
             || context.TenantFilterTenantId != authority.Tenant.Id || context.IsTenantFilterBypassed
             || context.ModerationTrustDomainId != authority.Binding.TrustDomainId)
-            return null;
+            return Task.FromResult<ParticipantInvestigationFacts?>(null);
 
+        return AcquireParticipantInvestigationFactsAsync(
+            new(request.OccurrenceCaseId, request.ExpectedCaseRevision, request.EvidenceCaseRevision,
+                request.ReadGrantId, request.EvidenceSourceId, request.EvidenceSourceVersion,
+                request.SubjectHumanId, request.SessionId, request.ExpectedSessionGeneration,
+                request.IncidentWindowFrom, request.IncidentWindowUntil, request.ValidUntil, request.PurgeAt),
+            authority, protection, qualifiedAt, token);
+    }
+
+    private async Task<ParticipantInvestigationFacts?> AcquireParticipantInvestigationFactsAsync(
+        ParticipantInvestigationCoordinates request, ModerationSourceAuthority authority,
+        IDataProtectionProvider protection, DateTimeOffset qualifiedAt, CancellationToken token)
+    {
         // The writer authority comes only from ModerationQualificationAuthority, which fences
         // these rows before host/tenant/epoch. Mirror its borrowed custody, never lock Humans late.
         var humans = authority.FencedHumans.ToArray();
@@ -64,17 +76,22 @@ public sealed partial class ModerationCaseTargetProofOwner
         if (!await FenceAsync<ModerationCaseReadGrant>(request.ReadGrantId, true, token)) return null;
         var grant = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == request.ReadGrantId, token);
-        if (grant is null || !humans.Contains(grant.CallerUserId) || !humans.Contains(grant.IssuerUserId)
-            || grant.CallerUserId != environment.CallerId || grant.CaseId != request.OccurrenceCaseId
+        if (grant is not
+            {
+                CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                IssuerUserId: { } grantIssuer, IssuerRoleGrantId: { } issuerRoleGrantId
+            }
+            || !humans.Contains(grantCaller) || !humans.Contains(grantIssuer)
+            || grantCaller != environment.CallerId || grant.CaseId != request.OccurrenceCaseId
             || grant.CaseRevision != request.ExpectedCaseRevision || grant.SourceId != request.EvidenceSourceId
             || grant.TenantId != environment.TenantId || grant.TrustDomainId != environment.TrustId
             || !grant.IsCurrentAt(now) || qualifiedAt < grant.IssuedAt || request.PurgeAt > grant.ExpiresAt
-            || request.SubjectHumanId == grant.CallerUserId || request.SubjectHumanId == grant.IssuerUserId
-            || !authority.Administrators.Contains(grant.CallerUserId)
-            || !authority.Administrators.Contains(grant.IssuerUserId)
+            || request.SubjectHumanId == grantCaller || request.SubjectHumanId == grantIssuer
+            || !authority.Administrators.Contains(grantCaller)
+            || !authority.Administrators.Contains(grantIssuer)
             || !await AccountAsync(request.SubjectHumanId, false, token))
             return null;
-        var assessor = await AdministratorAsync(environment, grant.CallerUserId, null, null, false, token);
+        var assessor = await AdministratorAsync(environment, grantCaller, null, null, false, token);
         if (assessor is null || !await FenceAsync<ModerationCaseTargetSource>(grant.SourceId, true, token)) return null;
         var material = await context.ModerationCaseTargetSources.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == grant.SourceId, token);
@@ -128,7 +145,7 @@ public sealed partial class ModerationCaseTargetProofOwner
             row.CaseId == occurrence.Id && row.SourceId == material.Id && row.SourceVersion == material.Version
             && row.MaterialFactId == material.MaterialFactId, token);
         if (original is null || !humans.Contains(original.ReporterUserId)
-            || original.ReporterUserId == grant.CallerUserId
+            || original.ReporterUserId == grantCaller
             || !await AccountAsync(original.ReporterUserId, false, token)
             || !await FenceAsync<ModerationCaseNarrative>(original.Id, true, token)
             || qualifiedAt < original.CapturedAt || request.PurgeAt > original.PurgeAt) return null;
@@ -157,14 +174,22 @@ public sealed partial class ModerationCaseTargetProofOwner
         return new(authority.Binding, occurrence, material, original, session, order, participant,
             SubjectReference.Create(ModerationSubjectKind.Human, request.SubjectHumanId, environment.Scope.Parent!),
             assessor.GrantId, policy, investigation.Value.Source, investigation.Value.Adoption, grant,
-            ParticipantInvestigationAuthorityDigest(native, assessor, relationship, grant, session, original, originalDigest));
+            ParticipantInvestigationAuthorityDigest(native, assessor, relationship, grant, issuerRoleGrantId,
+                session, original, originalDigest));
     }
 
     private static string ParticipantInvestigationAuthorityDigest(NativeTarget native, Administrator assessor,
-        Relationship relationship, ModerationCaseReadGrant grant, EventSession session,
+        Relationship relationship, ModerationCaseReadGrant grant, Guid issuerRoleGrantId, EventSession session,
         ModerationCaseNarrative original, string originalDigest) =>
         Digest(System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant(
-            $"{native.Fingerprint}|{assessor.Fingerprint}|{relationship.Fingerprint}|{grant.IssuedAt.UtcTicks}|{grant.IssuerRoleGrantId:N}|{grant.IssuerPlatformGrant}|{session.StartTime!.Value.UtcTicks}|{session.EndTime!.Value.UtcTicks}|{(int)session.EndTimeType}|{session.EventSessionStatusId}|{originalDigest}|{original.ReporterUserId:N}|{original.ReceiptId:N}|{original.PolicySourceId:N}|{original.AdoptionId:N}|{original.PolicyWriterGeneration}|{original.AdoptionWriterGeneration}|{original.CapturedAt.UtcTicks}|{original.QualificationEpochId:N}|{original.QualificationRevision}")));
+            $"{native.Fingerprint}|{assessor.Fingerprint}|{relationship.Fingerprint}|{grant.IssuedAt.UtcTicks}|{issuerRoleGrantId:N}|{grant.IssuerPlatformGrant}|{session.StartTime!.Value.UtcTicks}|{session.EndTime!.Value.UtcTicks}|{(int)session.EndTimeType}|{session.EventSessionStatusId}|{originalDigest}|{original.ReporterUserId:N}|{original.ReceiptId:N}|{original.PolicySourceId:N}|{original.AdoptionId:N}|{original.PolicyWriterGeneration}|{original.AdoptionWriterGeneration}|{original.CapturedAt.UtcTicks}|{original.QualificationEpochId:N}|{original.QualificationRevision}")));
+
+    private readonly record struct ParticipantInvestigationCoordinates(
+        Guid OccurrenceCaseId, long ExpectedCaseRevision, long EvidenceCaseRevision,
+        Guid ReadGrantId, Guid EvidenceSourceId, Guid EvidenceSourceVersion,
+        Guid SubjectHumanId, Guid SessionId, Guid ExpectedSessionGeneration,
+        DateTimeOffset IncidentWindowFrom, DateTimeOffset IncidentWindowUntil,
+        DateTimeOffset ValidUntil, DateTimeOffset PurgeAt);
 
     internal sealed record ParticipantInvestigationFacts(
         ModerationHostBinding Host, ModerationCase Occurrence, ModerationCaseTargetSource Material,

@@ -1,32 +1,26 @@
-using Explore.Persistence;
 using Explore.Persistence.Schema;
-using Event.Persistence.IntegrationTests.Database;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Event.Persistence.IntegrationTests;
 
 public sealed class LocalVisitorDowngradeTests
 {
+    private const string Receipts = "ie_visitor_enrollment_operations";
+    private const string Credentials = "ie_local_identity_credential_operation";
+
     [Test]
     [Arguments("receipt")]
     [Arguments("visitor")]
     [Arguments("unverified-administrator")]
     public async Task IncompatibleDataRefusesDowngradeBeforeAnyTableOrForeignKeyChange(string evidence)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
-        await connection.OpenAsync();
-        await ExecuteAsync(connection, """
-            CREATE TABLE ie_visitor_enrollment_operations (id TEXT NOT NULL PRIMARY KEY);
-            CREATE TABLE ie_local_identity_credential_operation (
-                id TEXT NOT NULL PRIMARY KEY, kind INTEGER NOT NULL,
-                initiating_application_user_id TEXT, verified_by_application_user_id TEXT,
-                verified_at TEXT, visitor_enrollment_operation_id TEXT);
-            """);
+        await using var context = CreateContext();
+        var connection = await CreateSourceAsync(context);
         string id = Guid.CreateVersion7().ToString();
         if (evidence == "receipt")
         {
@@ -47,21 +41,28 @@ public sealed class LocalVisitorDowngradeTests
             insert.Parameters.AddWithValue("$origin", evidence == "visitor" ? id : DBNull.Value);
             await insert.ExecuteNonQueryAsync();
         }
-        await using var context = CreateContext();
-        var (migration, previous) = ReadMigration(context);
+        // Exercise each destructive operation separately so a successful preflight for
+        // the other table cannot modify the witness before the failing preflight runs.
+        IReadOnlyList<MigrationOperation> operations = evidence == "receipt"
+            ? [new DropTableOperation { Name = Receipts }]
+            : RemoveCredentialProvenance();
         var commands = context.GetService<IMigrationsSqlGenerator>()
-            .Generate(migration.DownOperations, previous);
-        await Assert.ThrowsAsync<SqliteException>(async () =>
+            .Generate(operations, context.GetService<IDesignTimeModel>().Model);
+        var failure = await Assert.ThrowsAsync<SqliteException>(async () =>
         {
             foreach (var command in commands)
                 await ExecuteAsync(connection, command.CommandText);
         });
+        await Assert.That(failure!.Message.Contains("CHECK constraint failed", StringComparison.OrdinalIgnoreCase))
+            .IsTrue();
         await using var state = connection.CreateCommand();
         state.CommandText = """
             SELECT (SELECT count(*) FROM sqlite_master
                     WHERE type='table' AND name='ie_visitor_enrollment_operations')=1
                 AND (SELECT count(*) FROM sqlite_master
                     WHERE type='table' AND name='ie_local_identity_credential_operation')=1
+                AND (SELECT count(*) FROM pragma_table_info('ie_visitor_enrollment_operations'))=1
+                AND (SELECT count(*) FROM pragma_table_info('ie_local_identity_credential_operation'))=6
                 AND (SELECT foreign_keys FROM pragma_foreign_keys)=1
             """;
         await Assert.That(Convert.ToInt64(await state.ExecuteScalarAsync(),
@@ -69,20 +70,41 @@ public sealed class LocalVisitorDowngradeTests
         await using var retained = connection.CreateCommand();
         retained.CommandText = evidence == "receipt"
             ? "SELECT id FROM ie_visitor_enrollment_operations"
-            : "SELECT id FROM ie_local_identity_credential_operation WHERE initiating_application_user_id IS NULL AND verified_by_application_user_id IS NULL AND verified_at IS NULL";
+            : """
+                SELECT id FROM ie_local_identity_credential_operation
+                WHERE initiating_application_user_id IS NULL AND verified_by_application_user_id IS NULL AND verified_at IS NULL
+                    AND (($kind = 3 AND visitor_enrollment_operation_id = $id)
+                        OR ($kind = 1 AND visitor_enrollment_operation_id IS NULL))
+                    AND kind = $kind
+                """;
+        if (evidence != "receipt")
+        {
+            retained.Parameters.AddWithValue("$id", id);
+            retained.Parameters.AddWithValue("$kind", evidence == "visitor" ? 3 : 1);
+        }
         await Assert.That(await retained.ExecuteScalarAsync()).IsEqualTo(id);
     }
 
     [Test]
-    public async Task EmptyVisitorStateCanDowngradeWithoutAdministratorDefaults()
+    public async Task RemovingEmptyVisitorStateKeepsVerifiedAdministratorEvidenceWithoutDefaults()
     {
         await using var context = CreateContext();
-        await context.Database.OpenConnectionAsync();
-        var connection = (SqliteConnection)context.Database.GetDbConnection();
-        await ExecuteAsync(connection, context.Database.GenerateCreateScript());
-        var (migration, previous) = ReadMigration(context);
+        var connection = await CreateSourceAsync(context);
+        await using var administrator = connection.CreateCommand();
+        administrator.CommandText = """
+            INSERT INTO ie_local_identity_credential_operation
+                (id,kind,initiating_application_user_id,verified_by_application_user_id,verified_at)
+            VALUES ($id,1,$initiator,$verifier,$verified)
+            """;
+        administrator.Parameters.AddWithValue("$id", Guid.CreateVersion7());
+        administrator.Parameters.AddWithValue("$initiator", Guid.CreateVersion7());
+        administrator.Parameters.AddWithValue("$verifier", Guid.CreateVersion7());
+        administrator.Parameters.AddWithValue("$verified", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await administrator.ExecuteNonQueryAsync();
+
+        MigrationOperation[] operations = [.. RemoveCredentialProvenance(), new DropTableOperation { Name = Receipts }];
         foreach (var command in context.GetService<IMigrationsSqlGenerator>()
-                     .Generate(migration.DownOperations, previous))
+                     .Generate(operations, context.GetService<IDesignTimeModel>().Model))
             await ExecuteAsync(connection, command.CommandText);
         await using var state = connection.CreateCommand();
         state.CommandText = """
@@ -97,49 +119,102 @@ public sealed class LocalVisitorDowngradeTests
             """;
         await Assert.That(Convert.ToInt64(await state.ExecuteScalarAsync(),
             System.Globalization.CultureInfo.InvariantCulture)).IsEqualTo(1L);
+        administrator.CommandText = """
+            SELECT count(*) FROM ie_local_identity_credential_operation
+            WHERE id = $id AND kind = 1 AND initiating_application_user_id = $initiator
+                AND verified_by_application_user_id = $verifier AND verified_at = $verified
+            """;
+        await Assert.That(Convert.ToInt64(await administrator.ExecuteScalarAsync(),
+            System.Globalization.CultureInfo.InvariantCulture)).IsEqualTo(1L);
     }
 
     [Test]
     public async Task SqlGenerationRestoresItsOriginalOperationsAfterRemovingUnsafeDefaults()
     {
         await using var context = CreateContext();
-        var (migration, previous) = ReadMigration(context);
-        var operations = migration.DownOperations;
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var operations = RemoveCredentialProvenance();
         var original = operations.OfType<AlterColumnOperation>()
             .Select(operation => (operation, operation.DefaultValue, operation.DefaultValueSql)).ToArray();
         var generator = context.GetService<IMigrationsSqlGenerator>();
-        var first = generator.Generate(operations, previous).Select(command => command.CommandText).ToArray();
-        var second = generator.Generate(operations, previous).Select(command => command.CommandText).ToArray();
-        await Assert.That(second).IsEquivalentTo(first);
-        foreach (var (operation, value, sql) in original)
+        var first = generator.Generate(operations, model).Select(command => command.CommandText).ToArray();
+        await AssertOriginalDefaultsAsync();
+        var second = generator.Generate(operations, model).Select(command => command.CommandText).ToArray();
+        await Assert.That(second.SequenceEqual(first)).IsTrue();
+        await AssertOriginalDefaultsAsync();
+
+        async Task AssertOriginalDefaultsAsync()
         {
-            await Assert.That(operation.DefaultValue).IsEqualTo(value);
-            await Assert.That(operation.DefaultValueSql).IsEqualTo(sql);
+            foreach (var (operation, value, sql) in original)
+            {
+                await Assert.That(operation.DefaultValue).IsEqualTo(value);
+                await Assert.That(operation.DefaultValueSql).IsEqualTo(sql);
+            }
         }
     }
 
-    private static ExploreDbContext CreateContext()
+    private static MigrationOperation[] RemoveCredentialProvenance() =>
+    [
+        new DropColumnOperation { Table = Credentials, Name = "visitor_enrollment_operation_id" },
+        RequireEvidence("initiating_application_user_id", typeof(Guid), Guid.Empty),
+        RequireEvidence("verified_by_application_user_id", typeof(Guid), Guid.Empty),
+        RequireEvidence("verified_at", typeof(DateTime), defaultSql: "'0001-01-01 00:00:00'")
+    ];
+
+    private static AlterColumnOperation RequireEvidence(
+        string name, Type type, object? scaffoldingDefault = null, string? defaultSql = null) => new()
+        {
+            Table = Credentials,
+            Name = name,
+            ClrType = type,
+            ColumnType = "TEXT",
+            IsNullable = false,
+            DefaultValue = scaffoldingDefault,
+            DefaultValueSql = defaultSql,
+            OldColumn = new AddColumnOperation
+            {
+                Table = Credentials,
+                Name = name,
+                ClrType = type,
+                ColumnType = "TEXT",
+                IsNullable = true
+            }
+        };
+
+    private static async Task<SqliteConnection> CreateSourceAsync(DbContext context)
     {
-        using var provider = ExploreDbContextModelProviderTests.CreateContext("Sqlite");
-        var options = TestDbContextOptions.Create(
-            (DbContextOptions<ExploreDbContext>)provider.GetService<IDbContextOptions>());
-        options.UseSqlite("Data Source=:memory:", database =>
-            database.MigrationsAssembly("Explore.Persistence.Migrations.Sqlite"));
-        options.UseSnakeCaseNamingConvention();
-        options.ReplaceService<IMigrationsSqlGenerator, ConfigurableSqliteMigrationsSqlGenerator>();
-        return new(options.Options);
+        await context.Database.OpenConnectionAsync();
+        var connection = (SqliteConnection)context.Database.GetDbConnection();
+        await ExecuteAsync(connection, """
+            CREATE TABLE ie_visitor_enrollment_operations (id TEXT NOT NULL PRIMARY KEY);
+            CREATE TABLE ie_local_identity_credential_operation (
+                id TEXT NOT NULL PRIMARY KEY, kind INTEGER NOT NULL,
+                initiating_application_user_id TEXT, verified_by_application_user_id TEXT,
+                verified_at TEXT, visitor_enrollment_operation_id TEXT);
+            """);
+        return connection;
     }
 
-    private static (Migration Migration, Microsoft.EntityFrameworkCore.Metadata.IModel Previous) ReadMigration(
-        ExploreDbContext context)
+    private static RebuildContext CreateContext() =>
+        new(TestDbContextOptions.Create<RebuildContext>()
+            .UseSqlite("Data Source=:memory:;Foreign Keys=True")
+            .ReplaceService<IMigrationsSqlGenerator, ConfigurableSqliteMigrationsSqlGenerator>()
+            .Options);
+
+    // SQLite rebuilds this one table using EF target metadata. This is not a migration destination.
+    private sealed class RebuildContext(DbContextOptions<RebuildContext> options) : DbContext(options)
     {
-        var assembly = context.GetService<IMigrationsAssembly>();
-        var entries = assembly.Migrations.OrderBy(entry => entry.Key, StringComparer.Ordinal).ToArray();
-        int index = Array.FindIndex(entries, entry => entry.Key.EndsWith("_AddVisitorEnrollment", StringComparison.Ordinal));
-        if (index <= 0) throw new InvalidOperationException("The generated visitor migration and predecessor are required.");
-        var migration = assembly.CreateMigration(entries[index].Value, context.Database.ProviderName!);
-        var previous = assembly.CreateMigration(entries[index - 1].Value, context.Database.ProviderName!);
-        return (migration, context.GetService<IModelRuntimeInitializer>().Initialize(previous.TargetModel, designTime: true));
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            var credential = modelBuilder.SharedTypeEntity<Dictionary<string, object>>("Credential");
+            credential.ToTable(Credentials);
+            credential.IndexerProperty<Guid>("id").ValueGeneratedNever();
+            credential.HasKey("id");
+            credential.IndexerProperty<int>("kind");
+            credential.IndexerProperty<Guid>("initiating_application_user_id");
+            credential.IndexerProperty<Guid>("verified_by_application_user_id");
+            credential.IndexerProperty<DateTime>("verified_at");
+        }
     }
 
     private static async Task ExecuteAsync(SqliteConnection connection, string sql)

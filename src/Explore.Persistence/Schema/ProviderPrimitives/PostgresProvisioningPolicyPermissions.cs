@@ -185,7 +185,8 @@ public static class PostgresProvisioningPolicyPermissions
     {
         string owner = RoleOid(enrollment.MigratorLogin);
         string[] callers = [enrollment.GlobalLogin, enrollment.RuntimeLogin,
-            enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin];
+            enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
+            enrollment.TenantRetirementLogin];
         string callerNames = string.Join(',', callers.Select(Text));
         string expected = string.Join(',', new[] { enrollment.GlobalLogin, enrollment.EmailInstanceMutationLogin }
             .SelectMany(login => Properties.Select(property => (Login: login, Property: property, Privilege: "SELECT"))
@@ -220,7 +221,7 @@ public static class PostgresProvisioningPolicyPermissions
             SELECT EXISTS (
                 SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid=pg_catalog.to_regclass({Text(source.Table)})
                 AND c.relkind='r' AND c.relpersistence='p' AND c.relowner={owner}
-                AND (SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname IN ({Text(enrollment.MigratorLogin)},{callerNames}) AND rolcanlogin)=5
+                AND (SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname IN ({Text(enrollment.MigratorLogin)},{callerNames}) AND rolcanlogin)={callers.Length + 1}
                 AND (SELECT count(*) FROM pg_catalog.pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped)=6
                 AND {columnShape}
                 AND {checks}

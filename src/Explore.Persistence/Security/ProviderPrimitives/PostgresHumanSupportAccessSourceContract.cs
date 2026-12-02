@@ -12,6 +12,7 @@ public static partial class PostgresHumanSupportAccessSourceContract
     public const string MigratorRole = "event_human_support_source_migrator";
     public const string RuntimeRole = "event_human_support_source_runtime";
     public const string GlobalRole = "event_human_support_source_global";
+    public const string RetirementRole = "event_human_support_source_retirement";
     private const string Observe = "human_support_access_source_observe";
     private const string Acquire = "human_support_access_source_acquire";
     private const string Write = "human_support_access_source_write";
@@ -22,7 +23,7 @@ public static partial class PostgresHumanSupportAccessSourceContract
     private const string Signature = "uuid,integer,uuid,uuid,uuid";
     private const string Arguments = "p_actor uuid,p_purpose integer,p_tenant uuid,p_session uuid,p_resolved uuid";
     private const string Stamp = "human-support-access-source:v1:";
-    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole];
+    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole, RetirementRole];
 
     public static string ObserveFunctionSql(ExploreDbContext context) => Names(context).Name(Observe);
     public static string AcquireFunctionSql(ExploreDbContext context) => Names(context).Name(Acquire);
@@ -68,7 +69,8 @@ public static partial class PostgresHumanSupportAccessSourceContract
             {(acquire ? "OR pg_catalog.current_setting('transaction_isolation') <> 'serializable'" : "")}
             OR NULLIF(pg_catalog.current_setting('app.current_tenant_id',true),'')::uuid IS DISTINCT FROM p_tenant
             OR NOT COALESCE((p_purpose = 1 AND session_user = {Text(enrollment.RuntimeLogin)} AND p_tenant IS NOT NULL
-                OR p_purpose IN (2,3) AND session_user = {Text(enrollment.GlobalLogin)} AND p_tenant IS NULL),false)
+                OR p_purpose IN (2,3) AND session_user = {Text(enrollment.GlobalLogin)} AND p_tenant IS NULL
+                OR p_purpose = 4 AND session_user = {Text(enrollment.TenantRetirementLogin)}),false)
             OR p_actor IS NULL OR p_actor = '00000000-0000-0000-0000-000000000000'::uuid
             OR p_tenant = '00000000-0000-0000-0000-000000000000'::uuid
             OR p_session = '00000000-0000-0000-0000-000000000000'::uuid
@@ -140,14 +142,15 @@ public static partial class PostgresHumanSupportAccessSourceContract
         enrollment.Validate();
         var sql = Names(context);
         return new(sql.Schema, Roles,
-            [new(Observe, Signature, OwnerRole, [RuntimeRole, GlobalRole]),
-                new(Acquire, Signature, OwnerRole, [RuntimeRole, GlobalRole]), new(Write, "", OwnerRole, [OwnerRole])],
+            [new(Observe, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]),
+                new(Acquire, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]), new(Write, "", OwnerRole, [OwnerRole])],
             [.. HumanSupportAccessSourceSql.Sources.Select(source => new PostgresPrivilegeGuard.Relation(
                 context.Model.FindEntityType(source.Type)!.GetTableName()!, OwnerRole, [],
                 source.Columns.Select((property, index) => new PostgresPrivilegeGuard.Column(sql.ColumnName(source.Type, property),
                     index == 0 ? ["SELECT", "UPDATE"] : ["SELECT"])).ToArray())),
                 new(Anchor, OwnerRole, [], [new("id", ["SELECT"]), new("revision", ["SELECT", "UPDATE"])])],
             [new(OwnerRole, MigratorRole, false, true, false), new(MigratorRole, enrollment.MigratorLogin, false, true, false),
-                new(RuntimeRole, enrollment.RuntimeLogin, true, false, false), new(GlobalRole, enrollment.GlobalLogin, true, false, false)]);
+                new(RuntimeRole, enrollment.RuntimeLogin, true, false, false), new(GlobalRole, enrollment.GlobalLogin, true, false, false),
+                new(RetirementRole, enrollment.TenantRetirementLogin, true, false, false)]);
     }
 }

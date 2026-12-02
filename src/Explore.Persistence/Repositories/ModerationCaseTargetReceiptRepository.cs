@@ -57,13 +57,14 @@ public sealed class ModerationCaseTargetReceiptRepository(
         if (epoch is null || epoch.Revision < 1) return null;
 
         if (!await context.ModerationCaseTargetReceipts.AsNoTracking().AnyAsync(
-                row => row.Id == receiptId && row.CallerUserId == userId && row.TenantId == tenantId, cancellationToken))
+                row => row.Id == receiptId && !row.CallerErased && row.CallerUserId == userId
+                    && row.RelationshipSourceId != null && row.TenantId == tenantId, cancellationToken))
             return null;
         await RelationalEntityRowFence.AcquireGlobalAsync<ModerationCaseTargetReceipt>(
             context, receiptId, cancellationToken);
         var receipt = await context.ModerationCaseTargetReceipts.AsNoTracking()
-            .SingleOrDefaultAsync(row => row.Id == receiptId && row.CallerUserId == userId
-                && row.TenantId == tenantId, cancellationToken);
+            .SingleOrDefaultAsync(row => row.Id == receiptId && !row.CallerErased && row.CallerUserId == userId
+                && row.RelationshipSourceId != null && row.TenantId == tenantId, cancellationToken);
         if (receipt is null) return null;
         receipt.ValidatePersistedState();
         var now = clock.GetUtcNow();

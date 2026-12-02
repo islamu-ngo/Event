@@ -19,7 +19,7 @@ namespace Event.Persistence.IntegrationTests.Migrations;
 public sealed class EventDiscoveryTraversalLifecycleTests
 {
     [Test]
-    public async Task GeneratedTraversal_UpDownUp_BackfillsExistingLocalAndSuppressedRemoteSources()
+    public async Task FreshInitTraversalPreservesWriterKeysForLocalAndSuppressedRemoteSources()
     {
         string path = Path.Combine(Path.GetTempPath(), $"discovery-traversal-{Guid.CreateVersion7():N}.db");
         var options = TestDbContextOptions.Create<ExploreDbContext>();
@@ -29,28 +29,32 @@ public sealed class EventDiscoveryTraversalLifecycleTests
             Provider = PrimaryDatabaseProvider.Sqlite,
             Database = path
         });
-        var context = new ExploreDbContext(options.Options);
+        Guid tenantId = Guid.CreateVersion7();
+        var context = new ExploreDbContext(options.Options)
+        {
+            TenantContext = new FixedTenantContext(tenantId)
+        };
+        context.BindTenantLease();
         var connection = (SqliteConnection)context.Database.GetDbConnection();
 
         try
         {
             IMigrator migrator = context.GetService<IMigrator>();
             string[] migrations = context.Database.GetMigrations().ToArray();
-            string traversal = migrations.Single(id => id.EndsWith("_EventDiscoveryTraversal", StringComparison.Ordinal));
-            int traversalIndex = Array.IndexOf(migrations, traversal);
-            await Assert.That(traversalIndex).IsGreaterThan(0);
-            string predecessor = migrations[traversalIndex - 1];
-
-            await migrator.MigrateAsync(traversal);
+            string init = migrations.Single();
+            await Assert.That(init).EndsWith("_Init");
+            await migrator.MigrateAsync(init);
             await Assert.That(await context.Database.GetAppliedMigrationsAsync())
-                .IsEquivalentTo(migrations.Take(traversalIndex + 1), CollectionOrdering.Matching);
-            await AssertTraversalSchemaAsync(context, present: true);
-            await LookupTableSeeder.SeedAsync(context);
+                .IsEquivalentTo(migrations, CollectionOrdering.Matching);
+            await AssertTraversalSchemaAsync(context);
+            await using (var seeding = new ExploreDbContext(options.Options))
+            {
+                seeding.BindTenantLease();
+                await LookupTableSeeder.SeedAsync(seeding);
+            }
 
-            Guid tenantId = Guid.CreateVersion7();
             Guid userId = Guid.CreateVersion7();
             Guid actorId = Guid.CreateVersion7();
-            context.TenantContext = new FixedTenantContext(tenantId);
             context.AddRange(
                 new Tenant
                 {
@@ -103,7 +107,7 @@ public sealed class EventDiscoveryTraversalLifecycleTests
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
 
-            // Capture persisted IDs, titles and expected ranks before Down drops the columns.
+            // Scalar projections verify persisted keys without invoking title or ID setters.
             RankRow[] expectedLocal = await ReadLocalRanksAsync(context);
             RankRow[] expectedRemote = await ReadRemoteRanksAsync(context);
             await Assert.That(expectedLocal.Length).IsEqualTo(2);
@@ -118,28 +122,6 @@ public sealed class EventDiscoveryTraversalLifecycleTests
             Guid deletedEventId = expectedLocal.Single(row => row.Title == "\u00e9 ").Id;
             Guid tombstonedRecordId = expectedRemote.Single(row => row.Title == "z").Id;
 
-            await migrator.MigrateAsync(predecessor);
-            await Assert.That(await context.Database.GetAppliedMigrationsAsync())
-                .IsEquivalentTo(migrations.Take(traversalIndex), CollectionOrdering.Matching);
-            await AssertTraversalSchemaAsync(context, present: false);
-            await Assert.That(await context.Database.SqlQueryRaw<int>(
-                """SELECT COUNT(*) AS "Value" FROM ie_events""").SingleAsync()).IsEqualTo(2);
-            await Assert.That(await context.Database.SqlQueryRaw<int>(
-                """SELECT COUNT(*) AS "Value" FROM ie_atproto_event_projections""").SingleAsync()).IsEqualTo(2);
-
-            await migrator.MigrateAsync(traversal);
-            await Assert.That(await context.Database.GetAppliedMigrationsAsync())
-                .IsEquivalentTo(migrations.Take(traversalIndex + 1), CollectionOrdering.Matching);
-            await AssertTraversalSchemaAsync(context, present: true);
-            RankRow[] unfilledLocal = await ReadLocalRanksAsync(context);
-            RankRow[] unfilledRemote = await ReadRemoteRanksAsync(context);
-            await Assert.That(unfilledLocal.Length).IsEqualTo(expectedLocal.Length);
-            await Assert.That(unfilledRemote.Length).IsEqualTo(expectedRemote.Length);
-            await Assert.That(unfilledLocal.Concat(unfilledRemote)
-                .All(row => row.TitleKey == string.Empty && row.SourceKey == string.Empty)).IsTrue();
-
-            // Scalar projections never invoke Title/Name or ID setters, which could mask
-            // missing database backfill by computing correct keys during materialization.
             var configuration = new ConfigurationManager();
             await ExploreDatabaseMigrator.MigrateAsync(context, configuration);
             await Assert.That(await ReadLocalRanksAsync(context)).IsEquivalentTo(expectedLocal);
@@ -177,7 +159,7 @@ public sealed class EventDiscoveryTraversalLifecycleTests
                 row.DiscoveryTitleSortKey, row.DiscoverySourceSortKey))
             .ToArrayAsync();
 
-    private static async Task AssertTraversalSchemaAsync(ExploreDbContext context, bool present)
+    private static async Task AssertTraversalSchemaAsync(ExploreDbContext context)
     {
         int tableCount = await context.Database.SqlQueryRaw<int>(
             """
@@ -187,7 +169,7 @@ public sealed class EventDiscoveryTraversalLifecycleTests
                 'ie_event_discovery_snapshots',
                 'ie_event_discovery_snapshot_items')
             """).SingleAsync();
-        await Assert.That(tableCount).IsEqualTo(present ? 3 : 0);
+        await Assert.That(tableCount).IsEqualTo(3);
         int columnCount = await context.Database.SqlQueryRaw<int>(
             """
             SELECT (
@@ -198,7 +180,7 @@ public sealed class EventDiscoveryTraversalLifecycleTests
                  WHERE name IN ('discovery_title_sort_key', 'discovery_source_sort_key'))
             ) AS "Value"
             """).SingleAsync();
-        await Assert.That(columnCount).IsEqualTo(present ? 4 : 0);
+        await Assert.That(columnCount).IsEqualTo(4);
     }
 
     private sealed record RankRow(Guid Id, string Title, string TitleKey, string SourceKey);

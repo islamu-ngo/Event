@@ -46,6 +46,7 @@ public sealed class ConfigurationManifestInstanceAuthorityTests
         "organizations.self_registration_enabled",
         "organizations.tenant_can_omit_verification",
         "organizations.verification_required",
+        "public_experience.announcement_bar.publication",
         "public_experience.event_catalog_label",
         "public_experience.mode",
         "routing.default_public_home_page",

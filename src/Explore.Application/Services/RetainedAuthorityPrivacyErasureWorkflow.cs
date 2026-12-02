@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using Explore.Application.Configuration;
+using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Moderation;
 using Explore.Application.Contracts.Persistence;
-using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.PrivacyErasure;
 using Explore.Application.Contracts.Services;
 using Explore.Application.DTOs.PrivacyErasure;
@@ -203,11 +203,8 @@ public sealed class RetainedAuthorityPrivacyErasureWorkflow(
                     await applier.InvalidateRetainedIntentAsync(intent, cancellationToken);
                 }
 
-                bool covered = await stateRepository.HasCoverageAsync(
-                    intent.IntentId,
-                    _options.CurrentPolicyVersion,
-                    cancellationToken);
-                if (latest?.AuthoritySequence < intent.AuthoritySequence || latest is null || !covered)
+                // Covered replay still enters the protected applier: private learning
+                // and moderation actor copies must be disposed before its coverage return.
                 {
                     await using var eligibilityRevocation = await localEligibility.AcquireAsync(intent, cancellationToken);
                     await EnsureFenceForReplayAsync(intent, cancellationToken);

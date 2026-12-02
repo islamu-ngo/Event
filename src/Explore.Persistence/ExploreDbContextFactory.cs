@@ -22,24 +22,9 @@ public class ExploreDbContextFactory : IDesignTimeDbContextFactory<ExploreDbCont
             .Build();
         if (DesignTimeModelConfiguration.IsRequested(args, bootstrap))
         {
-            string? selected = bootstrap["Database:Provider"] ?? bootstrap["DATABASE_PROVIDER"];
-            if (!Enum.TryParse(selected, true, out PrimaryDatabaseProvider provider) || !Enum.IsDefined(provider))
-                throw new InvalidOperationException("Model-only scaffolding requires an explicit supported provider.");
-            string? serverVersion = bootstrap["Database:ServerVersion"] ?? bootstrap["DATABASE_SERVER_VERSION"];
-            var modelOptions = new PrimaryDatabaseConnectionOptions
-            {
-                Provider = provider,
-                Role = PrimaryDatabaseRole.Migrator,
-                ServerFlavor = provider switch
-                {
-                    PrimaryDatabaseProvider.MariaDb => PrimaryDatabaseServerFlavor.MariaDb,
-                    PrimaryDatabaseProvider.MySql => PrimaryDatabaseServerFlavor.MySql,
-                    _ => null
-                },
-                ServerVersion = serverVersion is null ? null : Version.Parse(serverVersion)
-            };
             var modelBuilder = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplicationModel(modelBuilder, modelOptions);
+            PrimaryDatabaseProviderComposition.ConfigureApplicationModel(
+                modelBuilder, DesignTimeModelConfiguration.ReadPrimary(bootstrap));
             return new ExploreDbContext(modelBuilder.Options);
         }
         return MigrationDatabaseAcquisition.CreateDesignTimeContext(

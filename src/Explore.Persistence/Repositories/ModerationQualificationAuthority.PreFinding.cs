@@ -98,10 +98,21 @@ internal sealed partial class ModerationQualificationAuthority
                 context, investigationId, attribution.HostBindingId, attribution.TenantId, token));
         var grant = await context.ModerationCaseReadGrants.AsNoTracking()
             .Where(row => row.Id == attribution.ReadGrantId)
-            .Select(row => new { row.CallerUserId, row.IssuerUserId }).SingleOrDefaultAsync(token);
-        if (grant is null) return null;
-        humans.Add(grant.CallerUserId);
-        humans.Add(grant.IssuerUserId);
+            .Select(row => new
+            {
+                row.CallerUserId,
+                row.IssuerUserId,
+                row.IssuerRoleGrantId,
+                row.CallerErased,
+                row.IssuerErased
+            }).SingleOrDefaultAsync(token);
+        if (grant is not
+            {
+                CallerErased: false, IssuerErased: false,
+                CallerUserId: { } caller, IssuerUserId: { } issuer, IssuerRoleGrantId: not null
+            }) return null;
+        humans.Add(caller);
+        humans.Add(issuer);
         EventAuthorityProviderOperations.AuthorityPlan? representativeAuthority = null;
         if (owner.Subject.Kind == ModerationSubjectKind.Content && originalRecipients.Length > 0)
             representativeAuthority = await EventAuthorityProviderOperations.ReadPlanAsync(context, tenantId,

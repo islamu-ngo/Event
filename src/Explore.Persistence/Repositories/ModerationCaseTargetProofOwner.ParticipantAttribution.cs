@@ -70,13 +70,18 @@ public sealed partial class ModerationCaseTargetProofOwner
             row.AssessorRoleGrantId, null, false, token);
         var grant = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(source => source.Id == row.ReadGrantId, token);
-        if (assessor is null || grant is null || grant.CallerUserId != row.AssessorHumanId
-            || grant.IssuerUserId != row.ReadIssuerHumanId || grant.Revision != row.ReadGrantRevision
+        if (assessor is null || grant is not
+            {
+                CallerErased: false, IssuerErased: false,
+                CallerUserId: { } grantCaller, IssuerUserId: { } grantIssuer, IssuerRoleGrantId: { } issuerRoleGrantId
+            }
+            || grantCaller != row.AssessorHumanId
+            || grantIssuer != row.ReadIssuerHumanId || grant.Revision != row.ReadGrantRevision
             || grant.CaseRevision != row.OccurrenceCaseRevision || grant.ExpiresAt != row.ReadGrantExpiresAt
             || grant.TrustDomainId != environment.TrustId || grant.TenantId != environment.TenantId
             || !grant.IsCurrentAt(now)) return null;
         var relationship = await RelationshipAsync(ModerationCaseRelationshipKind.CaseReadGrant, grant.Id,
-            material, native, environment with { CallerId = grant.CallerUserId }, occurrence.Id, acquire, now, token);
+            material, native, environment with { CallerId = grantCaller }, occurrence.Id, acquire, now, token);
         if (relationship is null || !await FenceAsync<EventSession>(row.SessionId, acquire, token)
             || !await FenceAsync<ModerationCaseNarrative>(row.OriginalNarrativeId, acquire, token))
             return null;
@@ -134,7 +139,7 @@ public sealed partial class ModerationCaseTargetProofOwner
             if (originalPlaintext is null) return null;
             originalCiphertext = original.ProtectedMaterial.ToArray();
             var authorityDigest = ParticipantInvestigationAuthorityDigest(native, assessor, relationship,
-                grant, session, original, Digest(originalCiphertext));
+                grant, issuerRoleGrantId, session, original, Digest(originalCiphertext));
             ciphertext = row.ProtectedAssessment.ToArray();
             plaintext = ModerationParticipantInvestigationAuthentication.Protector(
                 investigationProtection, row, authorityDigest).Unprotect(ciphertext);

@@ -218,14 +218,16 @@ public sealed class RegistrationFinalizationEffectPersistenceTests(PostgreSqlCon
         string connectionString = await fixture.CreateIsolatedDatabaseAsync("phase85_");
         string suffix = Guid.CreateVersion7().ToString("N");
         var enrollment = new PostgresNativeQueueEnrollment("postgres", $"final_global_{suffix}",
-            $"final_runtime_{suffix}", $"final_instance_{suffix}", $"final_tenant_{suffix}");
+            $"final_runtime_{suffix}", $"final_instance_{suffix}", $"final_tenant_{suffix}",
+            $"final_retirement_{suffix}");
         string globalPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         var purposeLogins = new Dictionary<PrimaryDatabaseRole, (string Username, string Password)>
         {
             [PrimaryDatabaseRole.Global] = (enrollment.GlobalLogin, globalPassword),
             [PrimaryDatabaseRole.Runtime] = (enrollment.RuntimeLogin, Convert.ToHexString(RandomNumberGenerator.GetBytes(24))),
             [PrimaryDatabaseRole.EmailPolicyInstanceMutation] = (enrollment.EmailInstanceMutationLogin, Convert.ToHexString(RandomNumberGenerator.GetBytes(24))),
-            [PrimaryDatabaseRole.EmailPolicyTenantMutation] = (enrollment.EmailTenantMutationLogin, Convert.ToHexString(RandomNumberGenerator.GetBytes(24)))
+            [PrimaryDatabaseRole.EmailPolicyTenantMutation] = (enrollment.EmailTenantMutationLogin, Convert.ToHexString(RandomNumberGenerator.GetBytes(24))),
+            [PrimaryDatabaseRole.TenantRetirement] = (enrollment.TenantRetirementLogin, Convert.ToHexString(RandomNumberGenerator.GetBytes(24)))
         };
         await PostgresTestRoleBootstrap.ProvisionAsync(connectionString, enrollment, purposeLogins);
         DbContextOptions<ExploreDbContext> options = TestDbContextOptions.Create<ExploreDbContext>()

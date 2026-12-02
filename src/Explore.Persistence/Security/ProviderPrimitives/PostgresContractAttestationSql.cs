@@ -141,7 +141,8 @@ internal static class PostgresContractAttestationSql
         if (new[]
         {
             enrollment.RuntimeLogin, enrollment.GlobalLogin, enrollment.MigratorLogin,
-            enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin
+            enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
+            enrollment.TenantRetirementLogin
         }.Any(roles.Contains))
             throw new InvalidOperationException(collisionError);
         var sql = new HumanPrincipalSourceSql(context);

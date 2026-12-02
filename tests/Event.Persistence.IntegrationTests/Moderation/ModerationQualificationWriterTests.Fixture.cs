@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Event.Persistence.IntegrationTests.Moderation;
@@ -31,6 +32,7 @@ public sealed partial class ModerationQualificationWriterTests
 
     internal sealed partial class SourceDatabase : IAsyncDisposable, ITenantContext
     {
+        private readonly MemoryCache _metadataCache = new(new MemoryCacheOptions());
         private readonly SqliteConnection _connection;
         private readonly DbContextOptions<ExploreDbContext> _options;
         public ModerationNoticePrivacyFixture Privacy { get; private set; } = null!;
@@ -38,7 +40,7 @@ public sealed partial class ModerationQualificationWriterTests
         private SourceDatabase(SqliteConnection connection)
         {
             _connection = connection;
-            var builder = TestDbContextOptions.Create<ExploreDbContext>();
+            var builder = TestDbContextOptions.Create<ExploreDbContext>().UseMemoryCache(_metadataCache);
             PrimaryDatabaseProviderComposition.ConfigureApplicationModel(builder, new Explore.Persistence.Database.PrimaryDatabaseConnectionOptions
             {
                 Role = Explore.Persistence.Database.PrimaryDatabaseRole.Runtime,
@@ -240,6 +242,7 @@ public sealed partial class ModerationQualificationWriterTests
 
         public async ValueTask DisposeAsync()
         {
+            _metadataCache.Dispose();
             await Privacy.DisposeAsync();
             await _connection.DisposeAsync();
         }

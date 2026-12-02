@@ -410,16 +410,25 @@ additional Runtime table/column reads as a workaround for failed validation.
 
 ### Application-owned storage development migrations
 
-The current development migration set uses `ApplicationOwnedProgrammeModel`
-for the application database and `ApplicationOwnedLocalIdentityEligibility`
-for the separate local-identity database. These generated migrations replace
-unapplied development drafts on a confirmed clean development target. Apply the
-matching release and provider artifacts through the migration service, including
-the application changes that route federation settings to their dedicated tables.
-They do not copy old generic federation settings or rewrite migration history.
+The November 30, 2026 development baseline replaces the primary application
+migration histories with one generated initial per catalog:
+PostgreSQL `20261130141158_Init`, SQLite `20261130142025_Init`,
+SQL Server `20261130142332_Init`, and shared MySQL/MariaDB
+`20261201103450_Init`, regenerated December 1 to correct oversized moderation
+rows while preserving their character limits and Unicode support.
+A successful generation is not evidence that the
+provider's runtime checks passed.
 
-Do not use their Down migrations as a data-preserving rollback: they remove new
-federation, policy and eligibility storage and typed evidence classification.
+Use an explicitly disposable application database and run the matching
+migration service twice: first to install and seed, then to verify repeat
+application. An older development application history has no incremental
+upgrade path to these initials. Do not stamp or relabel its history.
+Data Protection keys, retained privacy-erasure authority and external Identity
+keep their independent histories and storage; resetting the application does
+not authorize deleting them.
+
+The initial's Down removes the application schema; it cannot recover erased
+actors, learning progress, federation or policy evidence.
 For a deployment containing data you intend to retain, use the verified backup
 and recovery procedure above rather than relabeling history or resetting shared
 volumes. Application C# workflows remain responsible for authorization, canonical

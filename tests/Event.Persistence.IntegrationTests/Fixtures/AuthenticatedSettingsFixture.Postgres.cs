@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Explore.Application.Configuration;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence;
@@ -24,9 +25,32 @@ internal sealed partial class AuthenticatedSettingsFixture
         Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices = null,
         DeploymentMode deploymentMode = DeploymentMode.SingleTenant,
         bool createDefaultTenant = true)
+        => CreatePostgresAsync(createDatabase, postgres, interceptor, requestFailureObserver,
+            configure, configureServices, deploymentMode: deploymentMode, createDefaultTenant: createDefaultTenant);
+
+    /// <summary>
+    /// Selects external privacy authority storage without changing Local identity storage.
+    /// The caller owns installation and supplies only its enrolled authority Runtime configuration.
+    /// </summary>
+    internal static Task<AuthenticatedSettingsFixture> CreateWithExternalPrivacyAuthorityAsync(
+        Func<ExploreDbContext> createDatabase, PostgreSqlContainerFixture postgres,
+        Action<Dictionary<string, string?>> configureAuthority)
+        => CreatePostgresAsync(createDatabase, postgres, null, null, null, null,
+            configureAuthority);
+
+    private static Task<AuthenticatedSettingsFixture> CreatePostgresAsync(
+        Func<ExploreDbContext> createDatabase, PostgreSqlContainerFixture? postgres,
+        IInterceptor? interceptor, Action<SanitizedRequestFailure>? requestFailureObserver,
+        Action<Dictionary<string, string?>>? configure,
+        Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configureServices,
+        Action<Dictionary<string, string?>>? configureAuthority = null,
+        DeploymentMode deploymentMode = DeploymentMode.SingleTenant,
+        bool createDefaultTenant = true)
     {
         return CreateCoreAsync(createDatabase, interceptor, postgres is null ? null : ConfigureAsync,
-            requestFailureObserver, configure, configureServices, deploymentMode, createDefaultTenant);
+            requestFailureObserver, configure, configureServices,
+            configureAuthority is null ? PrivacyErasureAuthorityTopology.CoLocated
+                : PrivacyErasureAuthorityTopology.ExternalDatabase, deploymentMode, createDefaultTenant);
 
         async Task ConfigureAsync(ExploreDbContext seed, Dictionary<string, string?> configuration)
         {
@@ -68,6 +92,7 @@ internal sealed partial class AuthenticatedSettingsFixture
                 PrimaryDatabaseRole.Migrator, PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,
                 PrimaryDatabaseRole.LocalIdentityWriter,
                 PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+                PrimaryDatabaseRole.TenantRetirement,
                 PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
                 PrimaryDatabaseRole.PlatformKeyReport
             })
@@ -100,6 +125,7 @@ internal sealed partial class AuthenticatedSettingsFixture
             configuration["Database:InstanceKeyIssuance:Username"] = issuanceLogin;
             configuration["Database:InstanceKeyIssuance:Password"] = issuancePassword;
             configuration["Database:InstanceKeyIssuance:TlsMode"] = "Disabled";
+            configureAuthority?.Invoke(configuration);
         }
     }
 
@@ -141,6 +167,7 @@ internal sealed partial class AuthenticatedSettingsFixture
             await PostgresProvisioningPolicyPermissions.ApplyAsync(seed, postgres.NativeQueueEnrollment);
             await PostgresVisitorSettingsStorage.ApplyAsync(seed, postgres.NativeQueueEnrollment);
             await PostgresMixedSettingsContract.ApplyAsync(seed, postgres.NativeQueueEnrollment);
+            await PostgresTenantRetirementPermissions.ApplyAsync(seed, postgres.NativeQueueEnrollment);
             await LookupTableSeeder.SeedAsync(seed);
         }
         var fixture = await CreateAsync(() => postgres.CreateDbContextForSchema(schema), postgres);

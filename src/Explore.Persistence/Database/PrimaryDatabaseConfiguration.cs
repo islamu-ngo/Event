@@ -78,6 +78,7 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.EmailPolicyInstanceMutation => nameof(PrimaryDatabaseRole.EmailPolicyInstanceMutation),
             PrimaryDatabaseRole.EmailPolicyTenantMutation => nameof(PrimaryDatabaseRole.EmailPolicyTenantMutation),
             PrimaryDatabaseRole.LocalIdentityWriter => nameof(PrimaryDatabaseRole.LocalIdentityWriter),
+            PrimaryDatabaseRole.TenantRetirement => nameof(PrimaryDatabaseRole.TenantRetirement),
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, null)
         });
         var providerValue = ReadRequired(configuration, root, roleSection, "Provider", role);
@@ -528,6 +529,7 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.EmailPolicyInstanceMutation => "EMAIL_POLICY_INSTANCE_MUTATION",
             PrimaryDatabaseRole.EmailPolicyTenantMutation => "EMAIL_POLICY_TENANT_MUTATION",
             PrimaryDatabaseRole.LocalIdentityWriter => "LOCAL_IDENTITY_WRITER",
+            PrimaryDatabaseRole.TenantRetirement => "TENANT_RETIREMENT",
             _ => databaseRole.ToString().ToUpperInvariant()
         };
         return role[key] ?? configuration[$"DATABASE_{environmentRole}_{key.ToUpperInvariant()}"];

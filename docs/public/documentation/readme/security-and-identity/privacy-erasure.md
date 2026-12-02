@@ -62,6 +62,32 @@ installation procedure. No database schema migration is needed.
 
 ---
 
+## Moderation History After Account Erasure
+
+Local settlement clears the erased account's moderation intake caller,
+case-read caller and issuer, revoking administrator, and lifetime-policy
+author references. It also clears their associated role and relationship
+coordinates across original tenants, including archived tenants and former
+memberships. Other accounts' references remain intact.
+
+Acceptance and consumption history remains available for accounting. The
+first acceptance of an occurrence keeps its original charge time; repeated
+acceptances remain marked as duplicates. Erased history carries no
+replacement account identity and grants no permission to replay a request
+or read protected case material. A case-read grant becomes unusable when
+either its caller or issuer is erased. Policy lifetimes remain in force
+after author removal; later changes require a currently qualified author.
+
+Actor unlinking and the rest of local disposal commit together. An
+interruption rolls back that transaction while retaining the erasure intent,
+so replay can finish it. A missing or inconsistent original intake pair
+prevents settlement from reporting completion.
+
+When replay visits a retained intent, it checks this actor disposal even if
+local completion coverage already exists. Repeated replay preserves completion
+and cleanup-work counts. The replay cursor is unchanged; this repair does not
+run a historical scan of older or pruned intents.
+
 ## Verified Identity Addresses
 
 Sign-in synchronization reads the identity fields needed to correlate the
@@ -250,6 +276,21 @@ ordinary Runtime rights exclude counter deletion and changes to the retained
 store identity or recovery generation. It does not provide independent
 protection against compromise of that Runtime credential; choose a separate
 authority topology when that separation is required.
+
+## PostgreSQL External Authority Upgrade
+
+For `ExternalDatabase`, run the selected dedicated authority migration step
+before starting the application. The
+`20261201093928_RestoreExternalAuthorityRecoveryCoordinates` migration adds the
+recovery coordinates required by the current authority installer, preserving
+existing erasure facts and sequence history. Upgrading the primary or co-located
+database does not upgrade this separate authority store.
+
+Back up the authority before upgrading. Do not add columns manually, reset the
+authority database or widen its runtime permissions to work around an installation
+failure. The generated downgrade removes store identity and recovery coordinates;
+use the [Backup, Restore & Upgrade](../configuration-and-operations/backup-restore-upgrade.md)
+procedure instead of downgrading an adopted authority store.
 
 ## The Golden Rule of Disaster Recovery
 

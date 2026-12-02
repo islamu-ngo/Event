@@ -50,8 +50,9 @@ public static class ContainerResourceBounds
         ContainerServiceRole.Cerbos or ContainerServiceRole.Svix => 256,
         ContainerServiceRole.RabbitMq or ContainerServiceRole.Generic => 512,
         ContainerServiceRole.MySql or ContainerServiceRole.MariaDb => 768,
-        ContainerServiceRole.PostgreSql or ContainerServiceRole.PostGis or ContainerServiceRole.Keycloak => 1024,
+        ContainerServiceRole.Keycloak => 1024,
         ContainerServiceRole.SqlServer => 2048,
+        ContainerServiceRole.PostgreSql or ContainerServiceRole.PostGis => 4096,
         _ => 512,
     };
 

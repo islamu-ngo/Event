@@ -246,14 +246,19 @@ public sealed partial class ModerationCaseTargetProofOwner : IModerationCaseAttr
         context.ModerationTrustDomainId = host.TrustDomainId;
         var discovered = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == request.ReadGrantId, token);
-        if (discovered is null) return null;
+        if (discovered is not
+            {
+                CallerErased: false, IssuerErased: false,
+                CallerUserId: { } discoveredCaller, IssuerUserId: { } discoveredIssuer, IssuerRoleGrantId: not null
+            })
+            return null;
         var environment = provenance is null ? null : await AttributionEnvironmentAsync(provenance, acquire, token);
         if (provenance is not null && environment is null) return null;
         if (provenance is null && caller.UserId is null) return null;
         // Human/erasure writer rows precede host, grant, target and case locks. Discovery is
         // only an acquisition plan; all facts are reread after those native fences are held.
-        IEnumerable<Guid> humans = new[] { discovered.CallerUserId, discovered.IssuerUserId }
-            .Append(request.SubjectKind == ModerationSubjectKind.Human ? request.SubjectId : discovered.CallerUserId);
+        IEnumerable<Guid> humans = new[] { discoveredCaller, discoveredIssuer }
+            .Append(request.SubjectKind == ModerationSubjectKind.Human ? request.SubjectId : discoveredCaller);
         if (request.InvestigationSourceId is { } investigationId)
             humans = humans.Concat(await ModerationParticipantInvestigationHumanDiscovery.DiscoverAsync(
                 context, investigationId, host.Id, context.TenantFilterTenantId ?? Guid.Empty, token));
@@ -275,13 +280,18 @@ public sealed partial class ModerationCaseTargetProofOwner : IModerationCaseAttr
             || !await FenceAsync<ModerationCaseReadGrant>(discovered.Id, acquire, token)) return null;
         var grant = await context.ModerationCaseReadGrants.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == discovered.Id, token);
-        if (grant is null || grant.CallerUserId != discovered.CallerUserId || grant.IssuerUserId != discovered.IssuerUserId
+        if (grant is not
+            {
+                CallerErased: false, IssuerErased: false, CallerUserId: { } grantCaller,
+                IssuerUserId: { } grantIssuer, IssuerRoleGrantId: not null
+            }
+            || grantCaller != discoveredCaller || grantIssuer != discoveredIssuer
             || grant.CaseId != request.OccurrenceCaseId || grant.CaseRevision != request.ExpectedCaseRevision
             || !grant.IsCurrentAt(now) || request.ValidUntil > grant.ExpiresAt
             || request.SubjectKind == ModerationSubjectKind.Human
-                && (request.SubjectId == grant.CallerUserId || request.SubjectId == grant.IssuerUserId))
+                && (request.SubjectId == grantCaller || request.SubjectId == grantIssuer))
             return null;
-        var qualifier = await AdministratorAsync(environment, grant.CallerUserId, null,
+        var qualifier = await AdministratorAsync(environment, grantCaller, null,
             request.SubjectKind is ModerationSubjectKind.Organization or ModerationSubjectKind.Service ? true : null,
             provenance is null && acquire, token);
         if (qualifier is null || !await FenceAsync<ModerationCaseTargetSource>(grant.SourceId, acquire, token)) return null;
@@ -312,7 +322,7 @@ public sealed partial class ModerationCaseTargetProofOwner : IModerationCaseAttr
             return null;
         occurrence.ValidatePersistedState();
         var relationship = await RelationshipAsync(ModerationCaseRelationshipKind.CaseReadGrant, grant.Id,
-            material, native, environment with { CallerId = grant.CallerUserId }, occurrence.Id,
+            material, native, environment with { CallerId = grantCaller }, occurrence.Id,
             provenance is null && acquire, now, token);
         if (relationship is null) return null;
         ModerationParticipantIncidentResponsibilitySource? investigation = null;

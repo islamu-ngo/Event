@@ -7,6 +7,7 @@ using Explore.Persistence.Database;
 using Explore.Persistence.Schema;
 using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -20,11 +21,13 @@ internal sealed class DiscoveryMetadataEnrollmentPostgresFixture : IAsyncDisposa
 {
     private readonly PostgreSqlContainer _container;
     private readonly Dictionary<PrimaryDatabaseRole, (string Username, string Password)> _logins;
+    private readonly string _schema;
 
-    internal DiscoveryMetadataEnrollmentPostgresFixture(PrimaryDatabaseRole quotedRole)
+    internal DiscoveryMetadataEnrollmentPostgresFixture(PrimaryDatabaseRole quotedRole, string? schema = null)
     {
         if (quotedRole is not (PrimaryDatabaseRole.Runtime or PrimaryDatabaseRole.Global))
             throw new ArgumentOutOfRangeException(nameof(quotedRole));
+        _schema = schema ?? RelationalModelNamespace.DefaultSchema;
         _container = new PostgreSqlBuilder("postgres:18-alpine")
             .WithDatabase("discovery_metadata_enrollment")
             .WithUsername("postgres")
@@ -33,14 +36,16 @@ internal sealed class DiscoveryMetadataEnrollmentPostgresFixture : IAsyncDisposa
             .Build();
         string suffix = Guid.CreateVersion7().ToString("N")[..12];
         _logins = new[] { PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,
-            PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation }
+            PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+            PrimaryDatabaseRole.TenantRetirement }
             .ToDictionary(role => role, role => (
                 Username: role == quotedRole ? $"Meta$guard$'\\_{suffix}" : $"metadata_{(int)role}_{suffix}",
                 Password: Convert.ToHexString(RandomNumberGenerator.GetBytes(24))));
         Enrollment = new("postgres", _logins[PrimaryDatabaseRole.Global].Username,
             _logins[PrimaryDatabaseRole.Runtime].Username,
             _logins[PrimaryDatabaseRole.EmailPolicyInstanceMutation].Username,
-            _logins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username);
+            _logins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username,
+            _logins[PrimaryDatabaseRole.TenantRetirement].Username);
         Enrollment.Validate();
     }
 
@@ -64,8 +69,9 @@ internal sealed class DiscoveryMetadataEnrollmentPostgresFixture : IAsyncDisposa
             }
         }
 
+        await using (var modelMigration = CreateMigrator(forMigration: true))
+            await modelMigration.Database.MigrateAsync();
         await using var migration = CreateMigrator();
-        await migration.Database.MigrateAsync();
         await PostgresModelConstraintApplier.ApplyAsync(migration);
         await PostgresTenantRowLevelSecurityModel.ApplyAsync(migration);
 
@@ -95,10 +101,13 @@ internal sealed class DiscoveryMetadataEnrollmentPostgresFixture : IAsyncDisposa
         }
     }
 
-    internal ExploreDbContext CreateMigrator()
+    internal ExploreDbContext CreateMigrator(bool forMigration = false)
     {
         var builder = TestDbContextOptions.Create<ExploreDbContext>();
         PrimaryDatabaseProviderComposition.ConfigureApplication(builder, Options(PrimaryDatabaseRole.Migrator));
+        if (!forMigration)
+            ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(
+                new RelationalNamespaceOptionsExtension(_schema, _schema));
         var context = new ExploreDbContext(builder.Options);
         context.BindTenantLease();
         return context;
@@ -127,7 +136,7 @@ internal sealed class DiscoveryMetadataEnrollmentPostgresFixture : IAsyncDisposa
             Host = container.Host,
             Port = container.Port,
             Database = container.Database,
-            Schema = RelationalModelNamespace.DefaultSchema,
+            Schema = _schema,
             Username = role == PrimaryDatabaseRole.Migrator ? container.Username : _logins[role].Username,
             Password = role == PrimaryDatabaseRole.Migrator ? container.Password : _logins[role].Password,
             TlsMode = PrimaryDatabaseTlsMode.Disabled

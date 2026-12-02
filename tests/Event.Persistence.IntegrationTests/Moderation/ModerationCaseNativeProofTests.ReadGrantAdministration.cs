@@ -188,7 +188,9 @@ public sealed partial class ModerationCaseNativeProofTests
         }
         await Assert.That(revoke ? await repository.RevokeAsync(grantId, operationId, 1, default)
             : await repository.GrantAsync(new(original.Id, original.CaseId, original.CaseRevision,
-                original.SourceId, original.CallerUserId, original.ExpiresAt), default)).IsNull();
+                original.SourceId,
+                original.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its caller."),
+                original.ExpiresAt), default)).IsNull();
     }
 
     [Test]
@@ -201,7 +203,9 @@ public sealed partial class ModerationCaseNativeProofTests
         database.Clock.Now = original.ExpiresAt;
         var repository = ReadGrantRepository(context, database);
         var request = new ModerationCaseReadGrantRequest(original.Id, original.CaseId, original.CaseRevision,
-            original.SourceId, original.CallerUserId, original.ExpiresAt);
+            original.SourceId,
+            original.CallerUserId ?? throw new InvalidOperationException("The live fixture requires its caller."),
+            original.ExpiresAt);
         await Assert.That(await repository.GrantAsync(request, default)).IsNull();
         await Assert.That(await repository.GrantAsync(request with { ValidUntil = database.Clock.Now.AddSeconds(30) }, default)).IsNull();
         await Assert.That(await IssuanceCommitter(context, database, database.Caller).IssueReadReceiptAsync(grantId, default)).IsNull();

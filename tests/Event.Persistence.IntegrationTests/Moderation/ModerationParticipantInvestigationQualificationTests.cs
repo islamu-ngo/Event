@@ -146,35 +146,39 @@ public sealed partial class ModerationCaseNativeProofTests
         public static async Task<InvestigationFixture> CreateAsync()
         {
             var database = await NativeDatabase.CreateAsync(ModerationCaseTargetKind.ParticipantIncident);
+            var subject = Guid.CreateVersion7();
+            EventSession session;
+            await using (var setup = database.Context())
+            {
+                setup.Users.Add(new User
+                {
+                    Id = subject,
+                    Pii = new UserPii
+                    {
+                        UserId = subject,
+                        Email = $"{subject:N}@example.invalid",
+                        FirstName = "Alleged",
+                        LastName = "Subject"
+                    }
+                });
+                session = new EventSession(EventSessionStatusEnum.Draft)
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = database.TenantId,
+                    Tenant = null!,
+                    EventId = database.EventId,
+                    Event = null!,
+                    ConcurrencyStamp = Guid.NewGuid(),
+                    StartTime = database.Clock.Now.AddMinutes(-10),
+                    EndTime = database.Clock.Now
+                };
+                setup.EventSessions.Add(session);
+                await setup.SaveChangesAsync();
+            }
             var review = await PrepareAttributionReviewAsync(database);
             var privacy = await ModerationNoticePrivacyFixture.CreateAsync();
             var fixture = new InvestigationFixture(database, review, privacy);
             await using var context = database.Context();
-            var subject = Guid.CreateVersion7();
-            context.Users.Add(new User
-            {
-                Id = subject,
-                Pii = new UserPii
-                {
-                    UserId = subject,
-                    Email = $"{subject:N}@example.invalid",
-                    FirstName = "Alleged",
-                    LastName = "Subject"
-                }
-            });
-            var session = new EventSession(EventSessionStatusEnum.Draft)
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = database.TenantId,
-                Tenant = null!,
-                EventId = database.EventId,
-                Event = null!,
-                ConcurrencyStamp = Guid.NewGuid(),
-                StartTime = database.Clock.Now.AddMinutes(-10),
-                EndTime = database.Clock.Now
-            };
-            context.EventSessions.Add(session);
-            await context.SaveChangesAsync();
             var host = await context.ModerationHostBindings.SingleAsync();
             var scope = AuthorityScope.Tenant(AuthorityScope.Instance(AuthorityScope.Solution(
                 AuthorityScope.TrustDomain(host.TrustDomainId), host.SolutionId), host.InstanceId), database.TenantId);

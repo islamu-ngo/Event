@@ -67,7 +67,7 @@ public sealed class ModerationCaseIntakeRepository(
             // Installation ancestry selects a fail-closed query filter, never permission.
             context.ModerationTrustDomainId = installed.TrustDomainId;
             var receipt = await receipts.ReadForCurrentCallerAsync(request.ReceiptId, request.PresentedToken, token);
-            if (receipt is null) return null;
+            if (receipt is not { CallerErased: false, CallerUserId: not null, RelationshipSourceId: not null }) return null;
             var observedAt = clock.GetUtcNow();
             var proof = await targets.AcquireAsync(request, receipt, transaction!.TransactionId, observedAt, token);
             if (proof is null || !Matches(request, receipt, proof, observedAt) || !Current(transaction))
@@ -193,13 +193,14 @@ public sealed class ModerationCaseIntakeRepository(
         ModerationCaseTargetObservation proof, DateTimeOffset observedAt)
     {
         var now = clock.GetUtcNow();
-        return proof.TransactionId == context.Database.CurrentTransaction?.TransactionId
+        return receipt is { CallerErased: false, CallerUserId: { } callerId, RelationshipSourceId: { } relationshipId }
+        && proof.TransactionId == context.Database.CurrentTransaction?.TransactionId
         && proof.Purpose == request.Purpose && proof.CaseId == request.CaseId
         && proof.OperationId == request.OperationId && proof.ExpectedCaseRevision == request.ExpectedCaseRevision
-        && proof.ReceiptId == receipt.Id && proof.CallerUserId == receipt.CallerUserId
+        && proof.ReceiptId == receipt.Id && proof.CallerUserId == callerId
         && proof.HostBindingId == receipt.HostBindingId && proof.QualificationEpochId == receipt.QualificationEpochId
         && proof.QualificationRevision == receipt.QualificationRevision
-        && proof.RelationshipSourceId == receipt.RelationshipSourceId
+        && proof.RelationshipSourceId == relationshipId
         && proof.RelationshipGeneration == receipt.RelationshipGeneration && proof.Evidence == receipt.Evidence
         && proof.Scope.Kind == ModerationScopeKind.Tenant && proof.Scope.Id == receipt.TenantId
         && proof.Scope.Id == context.TenantFilterTenantId

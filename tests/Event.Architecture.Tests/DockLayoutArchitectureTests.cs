@@ -162,7 +162,8 @@ public class DockLayoutArchitectureTests
 
         var mainLayoutRazor = await File.ReadAllTextAsync(Path.Combine(
             BlazorClientRoot, "Layout", "MainLayout.razor"));
-        await Assert.That(mainLayoutRazor).Contains("<AppWorkspaceRail />")
+        await Assert.That(Regex.IsMatch(mainLayoutRazor, @"<AppWorkspaceRail(\s[^>]*)?/>", RegexOptions.CultureInvariant))
+            .IsTrue()
             .Because("MainLayout must render the rail as permanent chrome.");
         await Assert.That(mainLayoutRazor).Contains("main-layout-root--has-rail")
             .Because("MainLayout must flag the root for rail offset adjustments.");

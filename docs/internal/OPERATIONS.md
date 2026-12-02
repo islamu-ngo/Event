@@ -591,13 +591,28 @@ and tests are deferred. Bootstrap now issues declared grants before removing
 fresh creator shortcuts; ordinary CREATEROLE grantor dependencies still require
 the queued native proof.
 
-`PostgresNativeQueueEnrollment` binds five distinct login identities from explicit
+`PostgresNativeQueueEnrollment` binds six distinct login identities from explicit
 database-purpose configuration: Migrator, Global, Runtime,
-EmailPolicyInstanceMutation and EmailPolicyTenantMutation. `BindUsername` loads
-names only; runtime enrollment does not require the migrator password. The new
-email-purpose environment aliases in `.env.example` use
+EmailPolicyInstanceMutation, EmailPolicyTenantMutation and TenantRetirement.
+`BindUsername` loads names only; runtime enrollment does not require the migrator
+password. The email-purpose environment aliases in `.env.example` use
 `DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_*` and
-`DATABASE_EMAIL_POLICY_TENANT_MUTATION_*`, with no reader credential fallback.
+`DATABASE_EMAIL_POLICY_TENANT_MUTATION_*`, and tenant retirement uses
+`DATABASE_TENANT_RETIREMENT_*`, with no reader or Global credential fallback.
+
+`TenantRetirementDbContextFactory` and `PostgresTenantRetirementPermissions` own
+the dedicated PostgreSQL human tenant-retirement authority. `PolicyMutationCommandScope`
+routes `DeleteTenantCommand` to `PolicyMutationPurpose.TenantRetirement` while
+preserving the caller's original ambient route (instance or exact tenant) rather
+than switching to the deletion target. Migration-owned installation grants exact
+column/table rights for the retirement inventory (root `Tenant`, `EventSeries`
+featured-image references, `StorageObject` concurrency fencing, and owned
+`EventDiscovery*` records) plus the role-bound `tenant_retirement_storage` RLS
+policy without widening `Runtime` or `Global` privileges or discovery traversal
+contracts. `PostgresTenantSessionInterceptor.ForTenantRetirement` verifies live
+identity, exact privileges, and RLS posture on connection open before binding
+`app.current_tenant_id`, and `TenantRepository` re-attests the bound owner
+before and after retirement mutations.
 
 The purpose roles and their privilege matrices remain source-defined. Installers
 must not construct a membership allowlist from `pg_auth_members` or adopt a new

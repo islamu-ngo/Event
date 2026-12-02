@@ -26,8 +26,14 @@ internal static class EventDiscoverySnapshotProviderOperations
     internal static Task BootstrapReservationAsync(
         ExploreDbContext dbContext, Guid tenantId, CancellationToken cancellationToken)
     {
-        if (dbContext.Database.IsNpgsql())
+        if (dbContext.Database.IsNpgsql() && !dbContext.IsTenantRetirementOwner)
             return PostgresDiscoveryTraversalContract.FenceReservationAsync(dbContext, tenantId, cancellationToken);
+        if (dbContext.Database.IsNpgsql()
+            && (!dbContext.HumanCommitAttemptOwnsTransaction
+                || dbContext.Database.CurrentTransaction?.GetDbTransaction() is not { } tx
+                || tx.IsolationLevel != System.Data.IsolationLevel.Serializable
+                || dbContext.TenantFilterTenantId is { } selected && selected != tenantId))
+            throw new InvalidOperationException("Tenant retirement reservation requires the original serializable owner.");
         var entity = dbContext.Model.FindEntityType(typeof(EventDiscoverySnapshotReservation))!;
         string tableName = entity.GetTableName()!;
         var mapping = StoreObjectIdentifier.Table(tableName, entity.GetSchema());

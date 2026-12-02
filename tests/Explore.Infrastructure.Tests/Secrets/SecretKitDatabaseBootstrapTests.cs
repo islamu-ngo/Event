@@ -57,7 +57,8 @@ public sealed class SecretKitDatabaseBootstrapTests
             ["PlatformKeyReport"] = "PLATFORM_KEY_REPORT",
             ["EmailPolicyInstanceMutation"] = "EMAIL_POLICY_INSTANCE_MUTATION",
             ["EmailPolicyTenantMutation"] = "EMAIL_POLICY_TENANT_MUTATION",
-            ["LocalIdentityWriter"] = "LOCAL_IDENTITY_WRITER"
+            ["LocalIdentityWriter"] = "LOCAL_IDENTITY_WRITER",
+            ["TenantRetirement"] = "TENANT_RETIREMENT"
         };
         var usernames = roles.ToDictionary(pair => pair.Key, _ => Guid.NewGuid().ToString("N"));
         var values = new Dictionary<string, string?>

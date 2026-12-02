@@ -30,7 +30,8 @@ public enum PolicyMutationPurpose
     Standard,
     EmailDelivery,
     MixedSettings,
-    TenantCreation
+    TenantCreation,
+    TenantRetirement
 }
 
 /// <summary>Scope and purpose are sealed together before constructing any mutation dependencies.</summary>
@@ -49,6 +50,13 @@ public sealed record PolicyMutationScope(Guid? TenantId, PolicyMutationPurpose P
     public static PolicyMutationScope EmailInstance { get; } = new(null, PolicyMutationPurpose.EmailDelivery);
     public static PolicyMutationScope MixedSettingsInstance { get; } = new(null, PolicyMutationPurpose.MixedSettings);
     public static PolicyMutationScope TenantCreation { get; } = new(null, PolicyMutationPurpose.TenantCreation);
+
+    public static PolicyMutationScope TenantRetirement(Guid? originalTenantId)
+    {
+        if (originalTenantId == Guid.Empty)
+            throw new ArgumentOutOfRangeException(nameof(originalTenantId));
+        return new(originalTenantId, PolicyMutationPurpose.TenantRetirement);
+    }
 
     public static PolicyMutationScope MixedSettingsTenant(Guid tenantId)
     {

@@ -38,11 +38,15 @@ public class TenantRepository : GenericRepository<Tenant, Guid>, ITenantReposito
         }, CancellationToken.None);
     }
 
-    public Task AcquireHumanDeletionReservationAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    public async Task AcquireHumanDeletionReservationAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
         if (!_dbContext.HumanCommitAttemptOwnsTransaction || _dbContext.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Discovery retirement requires the original human deletion owner.");
-        return AcquireDeletionReservationAsync(tenantId, cancellationToken);
+        if (_dbContext.Database.IsNpgsql())
+            await PostgresTenantRetirementPermissions.RequireCurrentAsync(_dbContext, _enrollment, cancellationToken);
+        await AcquireDeletionReservationAsync(tenantId, cancellationToken);
+        if (_dbContext.Database.IsNpgsql())
+            await PostgresTenantRetirementPermissions.RequireCurrentAsync(_dbContext, _enrollment, cancellationToken);
     }
 
     public async Task<bool> DeleteHumanAsync(Guid tenantId, IPreparedHumanTenantMutation prepared,
@@ -51,10 +55,14 @@ public class TenantRepository : GenericRepository<Tenant, Guid>, ITenantReposito
         if (_humanPreparation is null)
             throw new InvalidOperationException("Human tenant deletion requires its selected preparation issuer.");
         await _humanPreparation.RequireOwnedAsync(prepared, tenantId, HumanTenantMutationKind.Delete, cancellationToken);
+        if (_dbContext.Database.IsNpgsql())
+            await PostgresTenantRetirementPermissions.RequireCurrentAsync(_dbContext, _enrollment, cancellationToken);
         var tenant = await _dbContext.Tenants.SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken);
         if (tenant is null)
             return false;
         await DeleteContentsAsync(tenant, cancellationToken);
+        if (_dbContext.Database.IsNpgsql())
+            await PostgresTenantRetirementPermissions.RequireCurrentAsync(_dbContext, _enrollment, cancellationToken);
         return true;
     }
 

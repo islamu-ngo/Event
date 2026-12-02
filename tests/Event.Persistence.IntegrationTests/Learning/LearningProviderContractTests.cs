@@ -312,14 +312,53 @@ public sealed class LearningProviderContractTests
         await using var database = await LearningProviderDatabase.CreateTenantDeletionAsync();
         await database.SeedLearningAsync(withChildren: true);
         await database.SeedLearningAsync(database.OtherTenantId, withChildren: true);
-        await using (var context = await database.OpenTenantDeletionAsync())
+        if (database.EnrolledPostgres is { } postgres)
         {
+            // Runtime must remain prohibited from direct root Tenant DELETE.
+            await using (var runtime = await new TenantExploreDbContextFactory(
+                postgres.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime)).CreateDbContextAsync(database.TenantId))
+            {
+                runtime.BindTenantLease();
+                var entity = runtime.Model.FindEntityType(typeof(Tenant))!;
+                var sql = runtime.GetService<ISqlGenerationHelper>();
+                string table = sql.DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
+                string idColumn = sql.DelimitIdentifier(entity.FindProperty(nameof(Tenant.Id))!
+                    .GetColumnName(StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema()))!);
+                var denied = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+                    runtime.Database.ExecuteSqlRawAsync($"DELETE FROM {table} WHERE {idColumn} = {{0}}", database.TenantId));
+                await Assert.That(denied!.SqlState).IsEqualTo("42501");
+            }
+            // Supported human retirement executes through the dedicated TenantRetirement owner.
+            await using var authentication = await AuthenticatedSettingsFixture.CreateAsync(
+                () => postgres.CreateTenantFilteredDbContext(),
+                postgres,
+                configure: AuthenticatedSettingsFixture.ConfigureTenantDeletionCerbos,
+                configureServices: services =>
+                    AuthenticatedSettingsFixture.RegisterAllowingTenantDeletionCerbos(services),
+                deploymentMode: DeploymentMode.MultiTenant,
+                createDefaultTenant: false);
+            bool deleted = await authentication.RunAuthenticatedRequestAsync(
+                ambientTenantId: null,
+                (services, _) => services
+                    .GetRequiredService<Explore.Application.Contracts.Operations.ICommandHandler<
+                        Explore.Application.Features.Tenants.Requests.Commands.DeleteTenantCommand, bool>>()
+                    .ExecuteAsync(new Explore.Application.Features.Tenants.Requests.Commands.DeleteTenantCommand
+                    {
+                        Id = database.TenantId
+                    }));
+            await Assert.That(deleted).IsTrue();
+        }
+        else
+        {
+            await using var context = database.Open(database.TenantId);
             Tenant tenant = await context.Tenants.SingleAsync(row => row.Id == database.TenantId);
             await using var sourceOwner = new HumanSecuritySourceGate(context);
             await using var source = await sourceOwner.AcquireAsync();
             await new TenantRepository(context).Delete(tenant);
         }
         await using var observer = database.OpenSystem();
+        await Assert.That(await observer.Tenants.AnyAsync(row => row.Id == database.TenantId)).IsFalse();
+        await Assert.That(await observer.Tenants.AnyAsync(row => row.Id == database.OtherTenantId)).IsTrue();
         await Assert.That(await observer.TenantLearningSpaces.Select(row => row.TenantId).ToArrayAsync())
             .IsEquivalentTo([database.OtherTenantId]);
         await Assert.That(await observer.UserLearningStates.Select(row => row.TenantId).ToArrayAsync())
@@ -1487,15 +1526,7 @@ internal sealed class LearningProviderDatabase : IAsyncDisposable
         return context;
     }
 
-    internal async Task<ExploreDbContext> OpenTenantDeletionAsync()
-    {
-        if (_enrolled is null)
-            return Open(TenantId);
-        var context = await new TenantExploreDbContextFactory(
-            _enrolled.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime)).CreateDbContextAsync(TenantId);
-        context.BindTenantLease();
-        return context;
-    }
+    internal PostgreSqlContainerFixture? EnrolledPostgres => _enrolled;
 
     internal ExploreDbContext OpenSystem()
     {

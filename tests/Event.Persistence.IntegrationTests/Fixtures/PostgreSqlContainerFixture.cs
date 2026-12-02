@@ -73,7 +73,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
             PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
             PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport,
-            PrimaryDatabaseRole.LocalIdentityWriter
+            PrimaryDatabaseRole.LocalIdentityWriter, PrimaryDatabaseRole.TenantRetirement
         }.ToList();
         if (distinctMigrator) purposes.Add(PrimaryDatabaseRole.Migrator);
         _nativeQueueLogins = purposes.ToDictionary(role => role, role => (
@@ -85,7 +85,8 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             _nativeQueueLogins[PrimaryDatabaseRole.Global].Username,
             _nativeQueueLogins[PrimaryDatabaseRole.Runtime].Username,
             _nativeQueueLogins[PrimaryDatabaseRole.EmailPolicyInstanceMutation].Username,
-            _nativeQueueLogins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username);
+            _nativeQueueLogins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username,
+            _nativeQueueLogins[PrimaryDatabaseRole.TenantRetirement].Username);
         _constructorReturnedAtUtc = DateTime.UtcNow;
     }
 
@@ -360,6 +361,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             await PostgresPrivacyReplayStoragePermissions.ApplyAsync(migratorContext, NativeQueueEnrollment);
             await PostgresExternalTenantEnrollmentPermissions.ApplyAsync(
                 migratorContext, NativeQueueEnrollment, _identityTopology);
+            await PostgresTenantRetirementPermissions.ApplyAsync(migratorContext, NativeQueueEnrollment);
         }
 
         RecordStage(AssuranceStage.ContractsReturned);

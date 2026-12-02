@@ -13,7 +13,8 @@ public enum PolicySourceSetPurpose
 {
     RuntimeTenant = 1,
     Global = 2,
-    ConfigurationImport = 3
+    ConfigurationImport = 3,
+    TenantRetirement = 4
 }
 
 /// <summary>
@@ -39,7 +40,7 @@ public sealed class PolicySourceSetFence : IPolicySourceSetFence
             ?? throw new UnauthorizedAccessException("The selected identity owner is required."));
         if (!_context.Database.IsRelational() || _context.Database.CurrentTransaction is not null
             || execution.Identity!.Database.CurrentTransaction is not null
-            || _context.IsConfigurationInstanceImportOwner)
+            || _context.IsConfigurationInstanceImportOwner || _context.IsTenantRetirementOwner)
             throw new InvalidOperationException("policy_source_set_requires_selected_owner");
         HumanSecuritySourceGate.RequireCurrent(_context);
         _tenant = _context.TenantFilterTenantId;
@@ -75,8 +76,10 @@ public sealed class PolicySourceSetFence : IPolicySourceSetFence
             || context.Database.CurrentTransaction is not null || context.IsTenantFilterBypassed)
             throw new InvalidOperationException("policy_source_set_requires_selected_owner");
         _tenant = context.BindTenantLease();
-        if ((purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
-            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner)
+        if (purpose != PolicySourceSetPurpose.TenantRetirement
+            && (purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
+            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner
+            || (purpose == PolicySourceSetPurpose.TenantRetirement) != context.IsTenantRetirementOwner)
             throw new InvalidOperationException("policy_source_set_purpose_mismatch");
         HumanSourceProviderOperations.RequireEnrollment(context, enrollment);
         _context = context;
@@ -110,6 +113,7 @@ public sealed class PolicySourceSetFence : IPolicySourceSetFence
         if (_context.ContextId != _contextLease || _context.IsTenantFilterBypassed
             || _context.TenantFilterTenantId != _tenant
             || (_purpose == PolicySourceSetPurpose.ConfigurationImport) != _context.IsConfigurationInstanceImportOwner
+            || (_purpose == PolicySourceSetPurpose.TenantRetirement) != _context.IsTenantRetirementOwner
             || !_connection.Matches(_context)
             || _connection.State != ConnectionState.Open
             || _context.Database.CurrentTransaction?.GetDbTransaction() is not { } transaction

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Explore.Application.Authentication;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
@@ -31,7 +32,9 @@ public sealed class HumanTenantMutationPreparation(
     Func<IPolicySourceSetFence> resolveExclusion,
     Func<IHumanActionCommitFinalizer> resolveFinalizer,
     Func<ISerializableAttemptOwner> resolveOwner,
-    Func<IEventDiscoveryEnrollmentGate> resolveEnrollmentGate) : IHumanTenantMutationPreparation
+    Func<IEventDiscoveryEnrollmentGate> resolveEnrollmentGate,
+    Func<IHumanSecuritySourceGate>? resolveHumanGate = null,
+    IHumanOriginalCredentialCustody? credentialCustody = null) : IHumanTenantMutationPreparation
 {
     public async Task<bool> ExecuteDeletionAsync(DeleteTenantCommand request, ITenantRepository repository,
         CancellationToken cancellationToken = default)
@@ -41,45 +44,67 @@ public sealed class HumanTenantMutationPreparation(
         var originalRequest = httpContext.HttpContext
             ?? throw new UnauthorizedAccessException("The original authenticated request is required.");
         var originalPrincipal = originalRequest.User;
+        Guid originalAmbientTenant = tenantContext.TenantId;
         for (int attempt = 1; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!ReferenceEquals(httpContext.HttpContext, originalRequest)
-                || !ReferenceEquals(originalRequest.User, originalPrincipal))
+                || !ReferenceEquals(originalRequest.User, originalPrincipal)
+                || tenantContext.TenantId != originalAmbientTenant)
                 throw new UnauthorizedAccessException("Tenant deletion cannot replace the original request on retry.");
             await humanScope.PrepareAsync(cancellationToken);
             var enrollmentGate = resolveEnrollmentGate();
-            await using var enrollmentLease = await enrollmentGate.AcquireAsync(cancellationToken);
-            var issued = (Prepared)await PrepareAsync(HumanTenantMutationKind.Delete, request.Id, cancellationToken);
-            enrollmentGate.RequireCurrent();
+            var humanGate = resolveHumanGate?.Invoke();
+            IAsyncDisposable? humanLease = null;
+            if (humanGate is not null && !humanGate.TryRequireCurrent())
+            {
+                if (enrollmentGate.TryRequireCurrent())
+                    throw new InvalidOperationException(
+                        "Tenant deletion cannot acquire Human behind retained Discovery custody.");
+                humanLease = await humanGate.AcquireAsync(cancellationToken);
+            }
             try
             {
-                return await resolveOwner().ExecuteAsync(async token =>
+                await using var enrollmentLease = await enrollmentGate.AcquireAsync(cancellationToken);
+                humanGate?.RequireCurrent();
+                var issued = (Prepared)await PrepareAsync(HumanTenantMutationKind.Delete, request.Id, cancellationToken);
+                humanGate?.RequireCurrent();
+                enrollmentGate.RequireCurrent();
+                try
                 {
-                    enrollmentGate.RequireCurrent();
-                    // Discovery capture/retention own this reservation before source locks.
-                    // This exact deletion seam keeps that order inside the original owner.
-                    await repository.AcquireHumanDeletionReservationAsync(request.Id, token);
-                    await issued.AcquireAsync(request.Id, HumanTenantMutationKind.Delete, token);
-                    issued.OwnerActive = true;
-                    try
+                    return await resolveOwner().ExecuteAsync(async token =>
                     {
-                        return await repository.DeleteHumanAsync(request.Id, issued, token);
-                    }
-                    catch (Exception exception) when (ContainsRollbackMarker(exception))
-                    {
-                        throw new InvalidOperationException(
-                            "Tenant deletion cannot issue a physical rollback acknowledgment.");
-                    }
-                    finally
-                    {
-                        issued.OwnerActive = false;
-                    }
-                }, cancellationToken);
+                        humanGate?.RequireCurrent();
+                        enrollmentGate.RequireCurrent();
+                        // Discovery capture/retention own this reservation before source locks.
+                        // This exact deletion seam keeps that order inside the original owner.
+                        await repository.AcquireHumanDeletionReservationAsync(request.Id, token);
+                        await issued.AcquireAsync(request.Id, HumanTenantMutationKind.Delete, token);
+                        issued.OwnerActive = true;
+                        try
+                        {
+                            return await repository.DeleteHumanAsync(request.Id, issued, token);
+                        }
+                        catch (Exception exception) when (ContainsRollbackMarker(exception))
+                        {
+                            throw new InvalidOperationException(
+                                "Tenant deletion cannot issue a physical rollback acknowledgment.");
+                        }
+                        finally
+                        {
+                            issued.OwnerActive = false;
+                        }
+                    }, cancellationToken);
+                }
+                catch (HumanMutationAttemptRolledBackException) when (attempt < 4)
+                {
+                    // Only the original owner's acknowledged rollback permits a new preparation.
+                }
             }
-            catch (HumanMutationAttemptRolledBackException) when (attempt < 4)
+            finally
             {
-                // Only the original owner's acknowledged rollback permits a new preparation.
+                if (humanLease is not null)
+                    await humanLease.DisposeAsync();
             }
         }
     }
@@ -152,13 +177,14 @@ public sealed class HumanTenantMutationPreparation(
 
         var principalSource = resolvePrincipal();
         var routeSource = resolveRoute();
+        var exclusionSource = resolveExclusion();
         var supportSource = await resolveSupport().CreateAsync(cancellationToken);
         var deployment = HumanAuthorizationRouteDeployment.Capture(authorizationOptions.Value, cerbosOptions.Value);
         Guid ambientTenant = tenantContext.TenantId;
         var principalFacts = await principalSource.ObserveAsync(cancellationToken);
         var routeFacts = await routeSource.ObserveAsync(cancellationToken);
         var supportFacts = await supportSource.ObserveAsync(cancellationToken);
-        if (routeFacts.SelectedTenantId is { } selected && selected != tenantId
+        if (routeFacts.SelectedTenantId is { } selected && (selected != tenantId || selected != ambientTenant)
             || routeFacts.SelectedTenantId is null && ambientTenant != Guid.Empty)
             throw new UnauthorizedAccessException("The original selected owner must match the Tenant action.");
         HumanPrincipalSourceValidation.RequireCurrent(subject, lifetime.LocalSession, principalFacts);
@@ -191,12 +217,13 @@ public sealed class HumanTenantMutationPreparation(
             if (!ReferenceEquals(httpContext.HttpContext, request) || !ReferenceEquals(request.User, principal)
                 || !ReferenceEquals(humanScope.Subject, subject) || tenantContext.TenantId != ambientTenant)
                 throw new UnauthorizedAccessException("The original Tenant request custody has changed.");
+            credentialCustody?.RequireOriginalCredential(lifetime);
         }
         RequireCustody();
         if (!lifetime.IsValidAt(clock.GetUtcNow()))
             throw new UnauthorizedAccessException("The original preparation custody has changed.");
         RequireSupport(supportFacts, clock.GetUtcNow(), check);
-        return new Prepared(this, humanScope, tenantContext, clock, resolveExclusion, resolveFinalizer,
+        return new Prepared(this, humanScope, tenantContext, clock, exclusionSource, resolveFinalizer,
             subject, lifetime, mutation, tenantId, ambientTenant, check,
             principalSource, routeSource, supportSource, supportFacts, deployment, route, serialized, localInputs,
             RequireCustody);
@@ -229,7 +256,7 @@ public sealed class HumanTenantMutationPreparation(
     private sealed class Prepared(
         HumanTenantMutationPreparation issuer,
         IHumanCommitScopePreparation humanScope, ITenantContext tenantContext, TimeProvider clock,
-        Func<IPolicySourceSetFence> resolveExclusion, Func<IHumanActionCommitFinalizer> resolveFinalizer,
+        IPolicySourceSetFence exclusionSource, Func<IHumanActionCommitFinalizer> resolveFinalizer,
         HumanCommitSubject subject, HumanAuthenticationLifetime lifetime,
         HumanTenantMutationKind mutation, Guid tenantId, Guid ambientTenant, AuthorizationRequest check,
         IHumanPrincipalSourceFence principalSource, IHumanAuthorizationRouteSource routeSource,
@@ -259,7 +286,7 @@ public sealed class HumanTenantMutationPreparation(
             if (target != tenantId || operation != mutation
                 || !ReferenceEquals(humanScope.Subject, subject) || tenantContext.TenantId != ambientTenant)
                 throw new UnauthorizedAccessException("The prepared action belongs to another original target or subject.");
-            var exclusion = await resolveExclusion().AcquireAsync(cancellationToken);
+            var exclusion = await exclusionSource.AcquireAsync(cancellationToken);
             var principal = await principalSource.AcquireAsync(exclusion, cancellationToken);
             var currentRoute = await routeSource.AcquireAsync(exclusion, cancellationToken);
             var support = await supportSource.AcquireAsync(exclusion, principal, cancellationToken: cancellationToken);
@@ -284,7 +311,7 @@ public sealed class HumanTenantMutationPreparation(
                 finalSupport = await support.ValidateAsync(token);
                 if (finalSupport.Forwarding != originalSupport.Forwarding)
                     throw new UnauthorizedAccessException("The original Tenant support selector has changed.");
-                Compare(finalPrincipal, finalRoute);
+                CompareFinal(principal.Facts, currentRoute.Facts, finalPrincipal, finalRoute);
             }, now =>
             {
                 requireCustody();
@@ -293,6 +320,75 @@ public sealed class HumanTenantMutationPreparation(
                 RequireSupport(finalSupport!, now, check);
                 RequireSupport(originalSupport, now, check);
             });
+        }
+
+        private void CompareFinal(HumanPrincipalSourceFacts acquiredPrincipal, HumanAuthorizationRouteFacts acquiredRoute,
+            HumanPrincipalSourceFacts finalPrincipal, HumanAuthorizationRouteFacts finalRoute)
+        {
+            if (mutation != HumanTenantMutationKind.Delete || finalPrincipal.Tenants.Any(row => row.Id == tenantId))
+            {
+                Compare(finalPrincipal, finalRoute);
+                return;
+            }
+            requireCustody();
+            HumanPrincipalSourceValidation.RequireCurrent(subject, lifetime.LocalSession, finalPrincipal);
+            bool routeMatches;
+            if (acquiredRoute.SelectedTenantId == tenantId)
+            {
+                var expectedRouteFacts = acquiredRoute with
+                {
+                    Settings = acquiredRoute.Settings
+                        .Select(setting => setting with { Tenant = null })
+                        .ToImmutableArray()
+                };
+                var expectedRoute = HumanAuthorizationRouteProjector.Project(expectedRouteFacts, deployment, false,
+                    lifetime.LocalSession is null || acquiredPrincipal.LocalSession is not null);
+                var projectedFinalRoute = HumanAuthorizationRouteProjector.Project(finalRoute, deployment, false,
+                    lifetime.LocalSession is null || finalPrincipal.LocalSession is not null);
+                routeMatches = finalRoute.SelectedTenantId == acquiredRoute.SelectedTenantId
+                    && (acquiredPrincipal.LocalSession is not null) == (finalPrincipal.LocalSession is not null)
+                    && expectedRoute.IsSemanticallyEquivalentTo(projectedFinalRoute)
+                    && finalRoute.Settings.All(setting => setting.Tenant is null)
+                    && acquiredRoute.Settings.Length == finalRoute.Settings.Length
+                    && acquiredRoute.Settings.Zip(finalRoute.Settings).All(pair =>
+                        pair.First.Key == pair.Second.Key && Equals(pair.First.System, pair.Second.System));
+            }
+            else
+            {
+                var projectedFinalRoute = HumanAuthorizationRouteProjector.Project(finalRoute, deployment, false,
+                    lifetime.LocalSession is null || finalPrincipal.LocalSession is not null);
+                routeMatches = finalRoute.SelectedTenantId == acquiredRoute.SelectedTenantId
+                    && route.IsSemanticallyEquivalentTo(projectedFinalRoute);
+            }
+            var expectedPrincipal = WithoutRetiredTenant(acquiredPrincipal, tenantId);
+            bool principalMatches = route.Provider == HumanAuthorizationRouteProvider.Local
+                ? FallbackAuthorizationService.PreparedTenantInputs(expectedPrincipal, check, ambientTenant)
+                    == FallbackAuthorizationService.PreparedTenantInputs(finalPrincipal, check, ambientTenant)
+                : CerbosPrincipalBuilder.CapturePrincipal(CerbosPrincipalBuilder.BuildPrincipalFromSources(expectedPrincipal))
+                    .Equals(CerbosPrincipalBuilder.CapturePrincipal(
+                        CerbosPrincipalBuilder.BuildPrincipalFromSources(finalPrincipal)));
+            if (!routeMatches || !principalMatches)
+                throw new UnauthorizedAccessException("The original selected-provider inputs have changed.");
+        }
+
+        private static HumanPrincipalSourceFacts WithoutRetiredTenant(
+            HumanPrincipalSourceFacts facts, Guid retiredTenantId)
+        {
+            var organizations = facts.Organizations.Where(row => row.TenantId != retiredTenantId).ToImmutableArray();
+            var groups = facts.Groups.Where(row => row.TenantId != retiredTenantId).ToImmutableArray();
+            bool retiredSelectedTenant = facts.SelectedTenantId == retiredTenantId;
+            return facts with
+            {
+                Tenants = facts.Tenants.Where(row => row.Id != retiredTenantId).ToImmutableArray(),
+                TenantMemberships = facts.TenantMemberships.Where(row => row.TenantId != retiredTenantId).ToImmutableArray(),
+                TenantGrants = facts.TenantGrants.Where(row => row.TenantId != retiredTenantId).ToImmutableArray(),
+                Organizations = organizations,
+                Groups = groups,
+                EventCreateOrganizations = retiredSelectedTenant ? ImmutableArray<Guid>.Empty : facts.EventCreateOrganizations,
+                EventCreateGroups = retiredSelectedTenant ? ImmutableArray<Guid>.Empty : facts.EventCreateGroups,
+                EventFinanceOrganizations = retiredSelectedTenant ? ImmutableArray<Guid>.Empty : facts.EventFinanceOrganizations,
+                EventFinanceGroups = retiredSelectedTenant ? ImmutableArray<Guid>.Empty : facts.EventFinanceGroups
+            };
         }
 
         private void Compare(HumanPrincipalSourceFacts principal, HumanAuthorizationRouteFacts routeFacts)

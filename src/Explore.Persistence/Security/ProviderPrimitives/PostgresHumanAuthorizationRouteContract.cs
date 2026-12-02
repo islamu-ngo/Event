@@ -17,12 +17,13 @@ public static class PostgresHumanAuthorizationRouteContract
     public const string MigratorRole = "event_human_route_source_migrator";
     public const string RuntimeRole = "event_human_route_source_runtime";
     public const string GlobalRole = "event_human_route_source_global";
+    public const string RetirementRole = "event_human_route_source_retirement";
     private const string Observe = "human_authorization_route_observe";
     private const string Acquire = "human_authorization_route_acquire";
     private const string Signature = "integer,uuid";
     internal const string ReadPolicy = "human_authorization_route_read";
     private const string Stamp = "human-authorization-route:v1:";
-    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole];
+    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole, RetirementRole];
 
     public static string ObserveFunctionSql(ExploreDbContext context) => new HumanAuthorizationRouteSql(context).Name(Observe);
     public static string AcquireFunctionSql(ExploreDbContext context) => new HumanAuthorizationRouteSql(context).Name(Acquire);
@@ -52,8 +53,8 @@ public static class PostgresHumanAuthorizationRouteContract
         enrollment.Validate();
         var sql = new HumanAuthorizationRouteSql(context);
         return new(sql.Schema, Roles,
-            [new(Observe, Signature, OwnerRole, [RuntimeRole, GlobalRole]),
-                new(Acquire, Signature, OwnerRole, [RuntimeRole, GlobalRole])],
+            [new(Observe, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]),
+                new(Acquire, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole])],
             HumanAuthorizationRouteSql.Sources.Select(source => new PostgresPrivilegeGuard.Relation(
                 context.Model.FindEntityType(source.Type)!.GetTableName()!, OwnerRole, [],
                 source.Columns.Select(property => new PostgresPrivilegeGuard.Column(
@@ -61,7 +62,8 @@ public static class PostgresHumanAuthorizationRouteContract
             [new(OwnerRole, MigratorRole, false, true, false),
                 new(MigratorRole, enrollment.MigratorLogin, false, true, false),
                 new(RuntimeRole, enrollment.RuntimeLogin, true, false, false),
-                new(GlobalRole, enrollment.GlobalLogin, true, false, false)]);
+                new(GlobalRole, enrollment.GlobalLogin, true, false, false),
+                new(RetirementRole, enrollment.TenantRetirementLogin, true, false, false)]);
     }
 
     private static string SourceGuard(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
@@ -191,7 +193,8 @@ public static class PostgresHumanAuthorizationRouteContract
                     {(acquire ? "OR pg_catalog.current_setting('transaction_isolation') <> 'serializable'" : "")}
                     OR NULLIF(pg_catalog.current_setting('app.current_tenant_id',true),'')::uuid IS DISTINCT FROM p_tenant
                     OR NOT COALESCE((p_purpose = 1 AND session_user = {Text(enrollment.RuntimeLogin)} AND p_tenant IS NOT NULL
-                        OR p_purpose IN (2,3) AND session_user = {Text(enrollment.GlobalLogin)} AND p_tenant IS NULL),false)
+                        OR p_purpose IN (2,3) AND session_user = {Text(enrollment.GlobalLogin)} AND p_tenant IS NULL
+                        OR p_purpose = 4 AND session_user = {Text(enrollment.TenantRetirementLogin)}),false)
                     OR p_tenant = '00000000-0000-0000-0000-000000000000'::uuid
                     OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r
                         WHERE (pg_catalog.pg_has_role(session_user,r.oid,'USAGE') OR pg_catalog.pg_has_role(session_user,r.oid,'SET'))
@@ -243,7 +246,7 @@ public static class PostgresHumanAuthorizationRouteContract
                 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog
                 AS $body${Body(context, enrollment, function.Item2)}$body$;
             REVOKE ALL ON FUNCTION {sql.Name(function.Item1)}({Signature}) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION {sql.Name(function.Item1)}({Signature}) TO {RuntimeRole},{GlobalRole};
+            GRANT EXECUTE ON FUNCTION {sql.Name(function.Item1)}({Signature}) TO {RuntimeRole},{GlobalRole},{RetirementRole};
             COMMENT ON FUNCTION {sql.Name(function.Item1)}({Signature}) IS {Text(Stamp + Hash(Body(context, enrollment, function.Item2)))};
             """));
         // Installation is idempotent only for an already exact contract; it never normalizes drift.

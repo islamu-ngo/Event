@@ -33,7 +33,7 @@ public sealed class HumanAuthorizationRouteSource : IHumanAuthorizationRouteSour
             throw new InvalidOperationException("human_route_requires_resolved_provider_account");
         if (!_context.Database.IsRelational() || _context.Database.CurrentTransaction is not null
             || identity.Database.CurrentTransaction is not null
-            || _context.IsConfigurationInstanceImportOwner)
+            || _context.IsConfigurationInstanceImportOwner || _context.IsTenantRetirementOwner)
             throw new InvalidOperationException("human_route_requires_selected_idle_owner");
         _tenant = _context.TenantFilterTenantId;
         _purpose = _tenant.HasValue ? PolicySourceSetPurpose.RuntimeTenant : PolicySourceSetPurpose.Global;
@@ -55,8 +55,10 @@ public sealed class HumanAuthorizationRouteSource : IHumanAuthorizationRouteSour
             || context.Database.CurrentTransaction is not null || context.IsTenantFilterBypassed)
             throw new InvalidOperationException("human_route_requires_selected_idle_owner");
         _tenant = context.BindTenantLease();
-        if ((purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
-            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner)
+        if (purpose != PolicySourceSetPurpose.TenantRetirement
+            && (purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
+            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner
+            || (purpose == PolicySourceSetPurpose.TenantRetirement) != context.IsTenantRetirementOwner)
             throw new InvalidOperationException("human_route_purpose_mismatch");
         HumanSourceProviderOperations.RequireEnrollment(context, enrollment);
         _context = context;
@@ -113,6 +115,7 @@ public sealed class HumanAuthorizationRouteSource : IHumanAuthorizationRouteSour
         if (_context.ContextId != _contextLease || _context.IsTenantFilterBypassed
             || _context.TenantFilterTenantId != _tenant
             || (_purpose == PolicySourceSetPurpose.ConfigurationImport) != _context.IsConfigurationInstanceImportOwner
+            || (_purpose == PolicySourceSetPurpose.TenantRetirement) != _context.IsTenantRetirementOwner
             || !_connection.Matches(_context))
             throw new InvalidOperationException("human_route_original_selection_changed");
     }

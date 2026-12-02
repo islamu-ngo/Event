@@ -36,14 +36,16 @@ internal sealed class DiscoveryMetadataEnrollmentPostgresFixture : IAsyncDisposa
             .Build();
         string suffix = Guid.CreateVersion7().ToString("N")[..12];
         _logins = new[] { PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,
-            PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation }
+            PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+            PrimaryDatabaseRole.TenantRetirement }
             .ToDictionary(role => role, role => (
                 Username: role == quotedRole ? $"Meta$guard$'\\_{suffix}" : $"metadata_{(int)role}_{suffix}",
                 Password: Convert.ToHexString(RandomNumberGenerator.GetBytes(24))));
         Enrollment = new("postgres", _logins[PrimaryDatabaseRole.Global].Username,
             _logins[PrimaryDatabaseRole.Runtime].Username,
             _logins[PrimaryDatabaseRole.EmailPolicyInstanceMutation].Username,
-            _logins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username);
+            _logins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username,
+            _logins[PrimaryDatabaseRole.TenantRetirement].Username);
         Enrollment.Validate();
     }
 

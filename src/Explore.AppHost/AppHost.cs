@@ -764,7 +764,7 @@ foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>()
                 "DATABASE_GLOBAL_USERNAME", "DATABASE_LOCAL_IDENTITY_WRITER_USERNAME", "DATABASE_INSTANCE_KEY_READ_USERNAME",
                 "DATABASE_INSTANCE_KEY_WRITE_USERNAME", "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME",
                 "DATABASE_PLATFORM_KEY_REPORT_USERNAME", "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME",
-                "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME", "DATABASE_MIGRATOR_USERNAME", "DATABASE_TLS_MODE",
+                "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME", "DATABASE_TENANT_RETIREMENT_USERNAME", "DATABASE_MIGRATOR_USERNAME", "DATABASE_TLS_MODE",
                 "AUTHENTICATION_PROVIDER", "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION",
                 "IDENTITYCORRELATION__TRUSTEDISSUERS__0", "ATPROTO_LOGIN_ENABLED",
                 "INSTANCE_BOOTSTRAP_ADMIN_PROVIDER", "INSTANCE_BOOTSTRAP_BINDING_GENERATION",
@@ -1838,7 +1838,8 @@ static IResourceBuilder<ProjectResource> WithApplicationDatabaseCapabilities(
     [
         PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
         PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport,
-        PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation
+        PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+        PrimaryDatabaseRole.TenantRetirement
     ];
     foreach (var role in roles)
         project = WithSelectedPrimaryDatabaseCredentials(

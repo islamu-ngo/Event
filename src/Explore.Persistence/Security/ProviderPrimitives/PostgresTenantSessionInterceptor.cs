@@ -16,6 +16,7 @@ public sealed class PostgresTenantSessionInterceptor : DbConnectionInterceptor, 
     private readonly bool _verifyRuntimeAuthority;
     private readonly string? _enrolledGlobalLogin;
     private readonly IdentityWriterProfile? _identityWriter;
+    private readonly PostgresNativeQueueEnrollment? _tenantRetirement;
 
     public PostgresTenantSessionInterceptor() { }
 
@@ -37,6 +38,12 @@ public sealed class PostgresTenantSessionInterceptor : DbConnectionInterceptor, 
         _identityWriter = identityWriter;
     }
 
+    private PostgresTenantSessionInterceptor(PostgresNativeQueueEnrollment tenantRetirement)
+    {
+        _verifyRuntimeAuthority = true;
+        _tenantRetirement = tenantRetirement;
+    }
+
     internal static PostgresTenantSessionInterceptor ForLocalIdentityWriter(PostgresLocalIdentityWriterEnrollment enrollment,
         IdentityDatabaseTopology topology, LocalIdentityWriterInventory.Store store)
     {
@@ -47,13 +54,24 @@ public sealed class PostgresTenantSessionInterceptor : DbConnectionInterceptor, 
         return new(new IdentityWriterProfile(enrollment, topology, store));
     }
 
+    internal static PostgresTenantSessionInterceptor ForTenantRetirement(PostgresNativeQueueEnrollment enrollment)
+    {
+        ArgumentNullException.ThrowIfNull(enrollment);
+        enrollment.Validate();
+        return new(enrollment);
+    }
+
     private DbCommand CreateReadinessCommand(DbConnection connection, DbContext context) =>
         _identityWriter is { } writer
             ? PostgresLocalIdentityWriterPermissions.CreateReadinessCommand(connection, context,
                 writer.Enrollment, writer.Topology, writer.Store)
-            : context is ExploreDbContext application
-                ? PostgresTenantRuntimeReadiness.CreateCommand(connection, application, _enrolledGlobalLogin)
-                : throw new InvalidOperationException("postgres_tenant_runtime_context_required");
+            : _tenantRetirement is { } retirement
+                ? context is ExploreDbContext retirementApplication
+                    ? PostgresTenantRetirementPermissions.CreateReadinessCommand(connection, retirementApplication, retirement)
+                    : throw new InvalidOperationException("postgres_tenant_runtime_context_required")
+                : context is ExploreDbContext application
+                    ? PostgresTenantRuntimeReadiness.CreateCommand(connection, application, _enrolledGlobalLogin)
+                    : throw new InvalidOperationException("postgres_tenant_runtime_context_required");
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {

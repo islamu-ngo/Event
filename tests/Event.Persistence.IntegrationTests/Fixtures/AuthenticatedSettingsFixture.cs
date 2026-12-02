@@ -6,6 +6,8 @@ using System.Net.Http.Json;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Cerbos.Api.V1.Effect;
+using Cerbos.Sdk;
 using Event.Testing.DataProtection;
 using Explore.Application.Configuration;
 using Explore.Application.Contracts.Identity;
@@ -22,6 +24,7 @@ using Explore.Domain.Enums;
 using Explore.Domain.Secrets;
 using Explore.Domain.Settings;
 using Explore.Infrastructure;
+using Explore.Infrastructure.Services;
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Identity;
@@ -31,6 +34,7 @@ using Explore.Persistence.Security;
 using Explore.Persistence.Schema;
 using Explore.Persistence.Seed;
 using Explore.ServiceDefaults.DataProtection;
+using Grpc.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
@@ -43,6 +47,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using NSubstitute;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
@@ -197,6 +202,8 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
             configure?.Invoke(configuration);
             foreach (var item in configuration.Where(pair =>
                 pair.Key == "Testing:UseRealDatabase"
+                || pair.Key == "Authorization:Provider"
+                || pair.Key.StartsWith("Cerbos:", StringComparison.Ordinal)
                 || pair.Key.StartsWith("PrivacyErasureAuthorityEmbedded:", StringComparison.Ordinal)))
                 fixture.SetEnvironment(item.Key.Replace(":", "__", StringComparison.Ordinal), item.Value);
             SanitizedRequestFailure? observedFailure = null;
@@ -497,6 +504,101 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
             }
         }
         finally { accessor.HttpContext = null; }
+    }
+
+    internal async Task<T> RunAuthenticatedRequestAsync<T>(Guid? ambientTenantId,
+        Func<IServiceProvider, HttpContext, Task<T>> operation, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (ambientTenantId is { } tenant)
+        {
+            await using var seed = createDatabase();
+            seed.BindTenantLease();
+            await using var humanGate = new HumanSecuritySourceGate(seed);
+            await using var humanLease = await humanGate.AcquireAsync(cancellationToken);
+            await using var discoveryGate = new EventDiscoveryEnrollmentGate(seed);
+            await using var discoveryLease = await discoveryGate.AcquireAsync(cancellationToken);
+            if (!await seed.TenantUsers.IgnoreQueryFilters().AnyAsync(row => row.TenantId == tenant && row.UserId == ActorId, cancellationToken))
+            {
+                var membership = new TenantUser
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant,
+                    Tenant = null!,
+                    UserId = ActorId,
+                    User = null!,
+                    StatusId = (int)TenantUserStatusEnum.Active,
+                    JoinedAt = DateTime.UtcNow
+                };
+                seed.TenantUsers.Add(membership);
+                seed.TenantUserRoleGrants.Add(new TenantUserRoleGrant
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant,
+                    Tenant = null!,
+                    TenantUserId = membership.Id,
+                    TenantUser = membership,
+                    RoleId = (int)RoleEnum.TenantAdmin,
+                    Role = null!,
+                    RoleScopeId = (int)RoleScopeEnum.Tenant,
+                    GrantedAt = DateTime.UtcNow
+                });
+                await seed.SaveChangesAsync(cancellationToken);
+            }
+        }
+        await using var request = host.Services.CreateAsyncScope();
+        var accessor = request.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        var context = new DefaultHttpContext { RequestServices = request.ServiceProvider };
+        accessor.HttpContext = context;
+        try
+        {
+            if (ambientTenantId is { } executionTenant)
+                request.ServiceProvider.GetRequiredService<ITenantContextAccessor>()
+                    .BindExecutionTenant(executionTenant);
+            context.Request.Headers.Authorization = "Bearer " + accessToken;
+            var authenticated = await context.AuthenticateAsync();
+            if (!authenticated.Succeeded)
+                throw new InvalidOperationException(
+                    $"The actual API rejected its Local access token ({authenticated.Failure?.GetType().Name ?? "no_principal"}).");
+            context.User = authenticated.Principal!;
+            return await operation(request.ServiceProvider, context);
+        }
+        finally { accessor.HttpContext = null; }
+    }
+
+    internal static void ConfigureTenantDeletionCerbos(Dictionary<string, string?> configuration)
+    {
+        configuration["Authorization:Provider"] = "cerbos";
+        configuration["Cerbos:GrpcEndpoint"] = "http://tenant-retirement-pdp.test:3593";
+    }
+
+    internal static List<Cerbos.Api.V1.Request.CheckResourcesRequest> RegisterAllowingTenantDeletionCerbos(
+        IServiceCollection services)
+    {
+        var recorded = new List<Cerbos.Api.V1.Request.CheckResourcesRequest>();
+        var client = Substitute.For<ICerbosClient>();
+        var factory = Substitute.For<ICerbosClientFactory>();
+        factory.GetOrCreate(Arg.Any<string>()).Returns(client);
+        client.CheckResourcesAsync(Arg.Any<Cerbos.Sdk.Builder.CheckResourcesRequest>(), Arg.Any<Metadata>())
+            .Returns(call =>
+            {
+                var sent = call.ArgAt<Cerbos.Sdk.Builder.CheckResourcesRequest>(0).ToCheckResourcesRequest().Clone();
+                recorded.Add(sent);
+                var response = new Cerbos.Api.V1.Response.CheckResourcesResponse { RequestId = sent.RequestId };
+                var entry = sent.Resources.Single();
+                var result = new Cerbos.Api.V1.Response.CheckResourcesResponse.Types.ResultEntry
+                {
+                    Resource = new() { Kind = entry.Resource.Kind, Id = entry.Resource.Id }
+                };
+                result.Actions.Add(entry.Actions.Single(), Effect.Allow);
+                response.Results.Add(result);
+                return new Cerbos.Sdk.Response.CheckResourcesResponse(response);
+            });
+        services.RemoveAll<ICerbosClient>();
+        services.RemoveAll<ICerbosClientFactory>();
+        services.AddSingleton(client);
+        services.AddSingleton(factory);
+        return recorded;
     }
 
     internal sealed class Session(IServiceProvider services, Guid actorId, Guid? tenantId)

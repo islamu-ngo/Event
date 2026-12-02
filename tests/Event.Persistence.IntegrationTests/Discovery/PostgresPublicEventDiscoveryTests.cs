@@ -122,7 +122,8 @@ public sealed class PostgresPublicEventDiscoveryTests(PostgreSqlContainerFixture
             ["Database:Global:Username"] = fixture.NativeQueueEnrollment.GlobalLogin,
             ["Database:Runtime:Username"] = fixture.NativeQueueEnrollment.RuntimeLogin,
             ["Database:EmailPolicyInstanceMutation:Username"] = fixture.NativeQueueEnrollment.EmailInstanceMutationLogin,
-            ["Database:EmailPolicyTenantMutation:Username"] = fixture.NativeQueueEnrollment.EmailTenantMutationLogin
+            ["Database:EmailPolicyTenantMutation:Username"] = fixture.NativeQueueEnrollment.EmailTenantMutationLogin,
+            ["Database:TenantRetirement:Username"] = fixture.NativeQueueEnrollment.TenantRetirementLogin
         }).Build()).BuildServiceProvider();
 
     [Test]

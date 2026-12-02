@@ -19,6 +19,7 @@ public partial class ExploreDbContext : DbContext
     internal bool IsPostgresRuntimeReady { get; set; }
     internal PostgresTenantCreationPermissions.SourceProgram? TenantCreationSources { get; set; }
     internal bool IsConfigurationInstanceImportOwner { get; private set; }
+    internal bool IsTenantRetirementOwner { get; private set; }
 
     /// <summary>Retains only validated immutable metadata for this context's exact initialized model.</summary>
     internal IReadOnlyList<TenantTableMetadata> GetTenantTableInventory()
@@ -34,9 +35,17 @@ public partial class ExploreDbContext : DbContext
 
     internal void BindConfigurationInstanceImportOwner()
     {
-        if (BindTenantLease() is not null || IsConfigurationInstanceImportOwner)
+        if (BindTenantLease() is not null || IsConfigurationInstanceImportOwner || IsTenantRetirementOwner)
             throw new InvalidOperationException("An instance import requires a fresh sealed global owner.");
         IsConfigurationInstanceImportOwner = true;
+    }
+
+    internal void BindTenantRetirementOwner()
+    {
+        if (IsConfigurationInstanceImportOwner || IsTenantRetirementOwner || Database.CurrentTransaction is not null)
+            throw new InvalidOperationException("Tenant retirement requires a fresh dedicated owner.");
+        BindTenantLease();
+        IsTenantRetirementOwner = true;
     }
 
     /// <summary>
@@ -128,6 +137,7 @@ public partial class ExploreDbContext : DbContext
         ResetNativeWebhookClaims();
         IsPostgresRuntimeReady = false;
         IsConfigurationInstanceImportOwner = false;
+        IsTenantRetirementOwner = false;
         _tenantLeaseBound = false;
         _tenantLeaseId = null;
         _tenantLeaseIdentity = null;

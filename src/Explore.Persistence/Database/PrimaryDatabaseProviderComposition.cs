@@ -156,6 +156,7 @@ public static class PrimaryDatabaseProviderComposition
                 && options.Role is PrimaryDatabaseRole.Runtime
                     or PrimaryDatabaseRole.EmailPolicyInstanceMutation
                     or PrimaryDatabaseRole.EmailPolicyTenantMutation
+                    or PrimaryDatabaseRole.TenantRetirement
                 && !string.IsNullOrWhiteSpace(options.Username)
                     ? options.Username : null));
 

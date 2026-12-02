@@ -134,14 +134,22 @@ public static class PersistenceServicesRegistration
             applicationRuntimeOptions = runtimeDatabaseOptions;
 
             var globalDatabaseOptions = PrimaryDatabaseConfiguration.BindGlobal(configuration);
-            if (runtimeDatabaseOptions.Provider == PrimaryDatabaseProvider.PostgreSql)
-                services.AddSingleton(PostgresNativeQueueEnrollment.Bind(configuration));
+            PostgresNativeQueueEnrollment? queueEnrollment = runtimeDatabaseOptions.Provider == PrimaryDatabaseProvider.PostgreSql
+                ? PostgresNativeQueueEnrollment.Bind(configuration)
+                : null;
+            if (queueEnrollment is not null)
+                services.AddSingleton(queueEnrollment);
             if (globalDatabaseOptions.Provider != PrimaryDatabaseProvider.Sqlite
                 && string.Equals(globalDatabaseOptions.Username, runtimeDatabaseOptions.Username, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("Global and Runtime database logins must remain separate.");
             }
             services.AddGlobalExploreDbContextFactory(globalDatabaseOptions);
+            services.AddSingleton(new TenantRetirementDbContextFactory(
+                runtimeDatabaseOptions,
+                globalDatabaseOptions,
+                PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.TenantRetirement),
+                queueEnrollment));
             services.AddSingleton(new InstanceApiKeyDbContextFactories(
                 runtimeDatabaseOptions, globalDatabaseOptions,
                 [
@@ -637,6 +645,8 @@ public static class PersistenceServicesRegistration
                 return new PolicySourceSetFence(selected);
             var purpose = context.IsConfigurationInstanceImportOwner
                 ? PolicySourceSetPurpose.ConfigurationImport
+                : context.IsTenantRetirementOwner || lease.PolicyPurpose == PolicyMutationPurpose.TenantRetirement
+                    ? PolicySourceSetPurpose.TenantRetirement
                 : lease.SelectedTenantId.HasValue ? PolicySourceSetPurpose.RuntimeTenant : PolicySourceSetPurpose.Global;
             return new PolicySourceSetFence(context, purpose, context.Database.IsNpgsql()
                 ? PostgresNativeQueueEnrollment.Bind(provider.GetRequiredService<IConfiguration>()) : null);
@@ -656,6 +666,8 @@ public static class PersistenceServicesRegistration
                 return new HumanPrincipalSourceFence(selected, subject, lifetime.LocalSession);
             var purpose = context.IsConfigurationInstanceImportOwner
                 ? PolicySourceSetPurpose.ConfigurationImport
+                : context.IsTenantRetirementOwner || lease.PolicyPurpose == PolicyMutationPurpose.TenantRetirement
+                    ? PolicySourceSetPurpose.TenantRetirement
                 : lease.SelectedTenantId.HasValue ? PolicySourceSetPurpose.RuntimeTenant : PolicySourceSetPurpose.Global;
             DbContext? identityContext = lifetime.LocalSession is null ? null
                 : identityTopology == IdentityDatabaseTopology.External
@@ -679,6 +691,8 @@ public static class PersistenceServicesRegistration
                 return new HumanAuthorizationRouteSource(selected, subject);
             var purpose = context.IsConfigurationInstanceImportOwner
                 ? PolicySourceSetPurpose.ConfigurationImport
+                : context.IsTenantRetirementOwner || lease.PolicyPurpose == PolicyMutationPurpose.TenantRetirement
+                    ? PolicySourceSetPurpose.TenantRetirement
                 : lease.SelectedTenantId.HasValue ? PolicySourceSetPurpose.RuntimeTenant : PolicySourceSetPurpose.Global;
             return new HumanAuthorizationRouteSource(context, subject, purpose,
                 context.Database.IsNpgsql()

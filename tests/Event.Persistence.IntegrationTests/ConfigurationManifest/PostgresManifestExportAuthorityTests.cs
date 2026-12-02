@@ -1260,6 +1260,7 @@ public sealed class PostgresManifestExportAuthorityTests(PostgreSqlContainerFixt
         {
             PrimaryDatabaseRole.Migrator,
             PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+            PrimaryDatabaseRole.TenantRetirement,
             PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
             PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport
         })

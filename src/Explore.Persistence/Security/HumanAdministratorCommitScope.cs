@@ -17,7 +17,8 @@ public enum HumanAdministratorCommitPurpose
     MixedSettingsInstance = 6,
     MixedSettingsTenant = 7,
     TenantCreation = 8,
-    ConfigurationManifestExport = 9
+    ConfigurationManifestExport = 9,
+    TenantRetirement = 10
 }
 
 /// <summary>
@@ -40,10 +41,12 @@ public sealed class HumanAdministratorCommitScope
             || context.Database.CurrentTransaction is not null || context.IsTenantFilterBypassed)
             throw new InvalidOperationException("human_administrator_scope_requires_selected_relational_owner");
         Guid? tenant = context.BindTenantLease();
-        if ((purpose is HumanAdministratorCommitPurpose.RuntimeTenant or HumanAdministratorCommitPurpose.EmailTenant
+        if (purpose != HumanAdministratorCommitPurpose.TenantRetirement
+            && (purpose is HumanAdministratorCommitPurpose.RuntimeTenant or HumanAdministratorCommitPurpose.EmailTenant
                 or HumanAdministratorCommitPurpose.MixedSettingsTenant)
                 != tenant.HasValue
-            || (purpose == HumanAdministratorCommitPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner)
+            || (purpose == HumanAdministratorCommitPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner
+            || (purpose == HumanAdministratorCommitPurpose.TenantRetirement) != context.IsTenantRetirementOwner)
             throw new InvalidOperationException("human_administrator_scope_purpose_mismatch");
         if (context.Database.IsNpgsql())
         {
@@ -71,6 +74,7 @@ public sealed class HumanAdministratorCommitScope
             || !_connection.Matches(context)
             || context.IsTenantFilterBypassed || context.TenantFilterTenantId != TenantId
             || (Purpose == HumanAdministratorCommitPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner
+            || (Purpose == HumanAdministratorCommitPurpose.TenantRetirement) != context.IsTenantRetirementOwner
             || context.Database.CurrentTransaction?.GetDbTransaction() is not { } transaction
             || transaction.IsolationLevel != IsolationLevel.Serializable
             || !_connection.Owns(transaction))

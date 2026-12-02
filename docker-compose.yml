@@ -108,6 +108,8 @@ x-database-runtime-env: &database-runtime-env
   Database__EmailPolicyInstanceMutation__Password: ${DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD:-}
   Database__EmailPolicyTenantMutation__Username: ${DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME:-}
   Database__EmailPolicyTenantMutation__Password: ${DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD:-}
+  Database__TenantRetirement__Username: ${DATABASE_TENANT_RETIREMENT_USERNAME:-}
+  Database__TenantRetirement__Password: ${DATABASE_TENANT_RETIREMENT_PASSWORD:-}
 
 x-database-migrator-env: &database-migrator-env
   Database__Migrator__Username: ${DATABASE_MIGRATOR_USERNAME:-}
@@ -117,6 +119,7 @@ x-database-migrator-env: &database-migrator-env
   Database__LocalIdentityWriter__Username: ${DATABASE_LOCAL_IDENTITY_WRITER_USERNAME:-}
   Database__EmailPolicyInstanceMutation__Username: ${DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME:-}
   Database__EmailPolicyTenantMutation__Username: ${DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME:-}
+  Database__TenantRetirement__Username: ${DATABASE_TENANT_RETIREMENT_USERNAME:-}
 
 x-privacy-erasure-authority-env: &privacy-erasure-authority-env
   PrivacyErasure__Authority__Topology: ${ERASURE_DATABASE_TOPOLOGY:-EmbeddedSqlite}

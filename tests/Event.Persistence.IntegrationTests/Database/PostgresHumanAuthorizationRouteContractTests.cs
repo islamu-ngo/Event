@@ -274,7 +274,8 @@ public sealed class PostgresHumanAuthorizationRouteContractTests(PostgreSqlConta
         {
             foreach (var role in new[]
             {
-                PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global, PrimaryDatabaseRole.EmailPolicyInstanceMutation
+                PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,
+                PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.TenantRetirement
             })
             {
                 var original = fixture.GetNativeQueueOptions(role);
@@ -303,7 +304,8 @@ public sealed class PostgresHumanAuthorizationRouteContractTests(PostgreSqlConta
                 GRANT USAGE ON SCHEMA {Sql.Quote(Sql.Schema)} TO
                     {Sql.Quote(fixture.NativeQueueEnrollment.RuntimeLogin)},
                     {Sql.Quote(fixture.NativeQueueEnrollment.GlobalLogin)},
-                    {Sql.Quote(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.EmailPolicyInstanceMutation).Username!)};
+                    {Sql.Quote(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.EmailPolicyInstanceMutation).Username!)},
+                    {Sql.Quote(fixture.NativeQueueEnrollment.TenantRetirementLogin)};
                 """);
         }
 

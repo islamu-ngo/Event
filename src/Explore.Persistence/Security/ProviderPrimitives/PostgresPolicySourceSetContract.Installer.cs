@@ -14,7 +14,7 @@ public static partial class PostgresPolicySourceSetContract
         enrollment.Validate();
         return new(Schema(context), Roles,
             [
-                new(Acquire, "integer,uuid", OwnerRole, [RuntimeRole, GlobalRole]),
+                new(Acquire, "integer,uuid", OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]),
                 new(Write, "", OwnerRole, [OwnerRole]),
                 new(SettingWrite, "", OwnerRole, [OwnerRole])
             ],
@@ -24,7 +24,8 @@ public static partial class PostgresPolicySourceSetContract
                 new(OwnerRole, MigratorRole, false, true, false),
                 new(MigratorRole, enrollment.MigratorLogin, false, true, false),
                 new(RuntimeRole, enrollment.RuntimeLogin, true, false, false),
-                new(GlobalRole, enrollment.GlobalLogin, true, false, false)
+                new(GlobalRole, enrollment.GlobalLogin, true, false, false),
+                new(RetirementRole, enrollment.TenantRetirementLogin, true, false, false)
             ]);
     }
 
@@ -152,7 +153,7 @@ public static partial class PostgresPolicySourceSetContract
             CREATE OR REPLACE FUNCTION {Name(context, function.Name)}({function.Arguments}) RETURNS {function.Result}
                 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $body${function.Body}$body$;
             REVOKE ALL ON FUNCTION {Name(context, function.Name)}({function.Signature}) FROM PUBLIC;
-            {(function.Name == Acquire ? $"GRANT EXECUTE ON FUNCTION {Name(context, Acquire)}(integer,uuid) TO {RuntimeRole}, {GlobalRole};" : "")}
+            {(function.Name == Acquire ? $"GRANT EXECUTE ON FUNCTION {Name(context, Acquire)}(integer,uuid) TO {RuntimeRole}, {GlobalRole}, {RetirementRole};" : "")}
             {(function.Name != Acquire ? $"GRANT EXECUTE ON FUNCTION {Name(context, function.Name)}() TO {context.GetService<ISqlGenerationHelper>().DelimitIdentifier(enrollment.MigratorLogin)};" : "")}
             COMMENT ON FUNCTION {Name(context, function.Name)}({function.Signature}) IS {Text(Stamp + Hash(function.Body))};
             """));

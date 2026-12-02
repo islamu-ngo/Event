@@ -92,6 +92,7 @@ internal sealed partial class AuthenticatedSettingsFixture
                 PrimaryDatabaseRole.Migrator, PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,
                 PrimaryDatabaseRole.LocalIdentityWriter,
                 PrimaryDatabaseRole.EmailPolicyInstanceMutation, PrimaryDatabaseRole.EmailPolicyTenantMutation,
+                PrimaryDatabaseRole.TenantRetirement,
                 PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
                 PrimaryDatabaseRole.PlatformKeyReport
             })
@@ -166,6 +167,7 @@ internal sealed partial class AuthenticatedSettingsFixture
             await PostgresProvisioningPolicyPermissions.ApplyAsync(seed, postgres.NativeQueueEnrollment);
             await PostgresVisitorSettingsStorage.ApplyAsync(seed, postgres.NativeQueueEnrollment);
             await PostgresMixedSettingsContract.ApplyAsync(seed, postgres.NativeQueueEnrollment);
+            await PostgresTenantRetirementPermissions.ApplyAsync(seed, postgres.NativeQueueEnrollment);
             await LookupTableSeeder.SeedAsync(seed);
         }
         var fixture = await CreateAsync(() => postgres.CreateDbContextForSchema(schema), postgres);

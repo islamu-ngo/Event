@@ -34,9 +34,11 @@ public sealed class HumanSupportAccessSourceFence : IHumanSupportAccessSourceFen
             || context.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null)
             throw new InvalidOperationException("human_support_requires_original_idle_owner");
         _tenant = context.BindTenantLease();
-        if ((purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
+        if (purpose != PolicySourceSetPurpose.TenantRetirement
+            && (purpose == PolicySourceSetPurpose.RuntimeTenant) != _tenant.HasValue
             || _tenant.HasValue && forwarding.ResolvedTenantId != _tenant
-            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner)
+            || (purpose == PolicySourceSetPurpose.ConfigurationImport) != context.IsConfigurationInstanceImportOwner
+            || (purpose == PolicySourceSetPurpose.TenantRetirement) != context.IsTenantRetirementOwner)
             throw new InvalidOperationException("human_support_purpose_mismatch");
         if (subject.AccountKey?.ProviderKind == AuthenticationProviderKind.Local
             && !ReferenceEquals(context, selectedIdentityContext))
@@ -90,7 +92,8 @@ public sealed class HumanSupportAccessSourceFence : IHumanSupportAccessSourceFen
         _context.ValidateTenantLease();
         if (_context.ContextId != _contextLease || _context.TenantFilterTenantId != _tenant
             || _context.IsTenantFilterBypassed || !_connection.Matches(_context)
-            || (_purpose == PolicySourceSetPurpose.ConfigurationImport) != _context.IsConfigurationInstanceImportOwner)
+            || (_purpose == PolicySourceSetPurpose.ConfigurationImport) != _context.IsConfigurationInstanceImportOwner
+            || (_purpose == PolicySourceSetPurpose.TenantRetirement) != _context.IsTenantRetirementOwner)
             throw new InvalidOperationException("human_support_original_selection_changed");
     }
 

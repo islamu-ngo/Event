@@ -99,10 +99,13 @@ internal sealed class ExploreDbContextExecutionLease
             || (_connection is not null && !_connection.Matches(context))
             || (_connection is not null && context.Database.CurrentTransaction?.GetDbTransaction() is { } transaction
                 && !_connection.Owns(transaction))
+            || (PolicyPurpose == PolicyMutationPurpose.TenantRetirement) != context.IsTenantRetirementOwner
             || (HumanScope is { } human && (human.TenantId != SelectedTenantId
                 || context.IsTenantFilterBypassed
                 || (human.Purpose == HumanAdministratorCommitPurpose.ConfigurationImport)
-                    != context.IsConfigurationInstanceImportOwner)))
+                    != context.IsConfigurationInstanceImportOwner
+                || (human.Purpose == HumanAdministratorCommitPurpose.TenantRetirement)
+                    != context.IsTenantRetirementOwner)))
             throw new InvalidOperationException("An operation must retain its original context, connection and tenant.");
     }
 }
@@ -255,6 +258,8 @@ internal sealed class PolicyMutationExecutionScopeFactory(
             currentLease.Bind(context, context.BindTenantLease());
         var purpose = context.IsConfigurationInstanceImportOwner
             ? HumanAdministratorCommitPurpose.ConfigurationImport
+            : currentLease.PolicyPurpose == PolicyMutationPurpose.TenantRetirement
+                ? HumanAdministratorCommitPurpose.TenantRetirement
             : currentLease.PolicyPurpose == PolicyMutationPurpose.TenantCreation
                 ? HumanAdministratorCommitPurpose.TenantCreation
             : currentLease.PolicyPurpose == PolicyMutationPurpose.MixedSettings
@@ -297,17 +302,22 @@ internal sealed class PolicyMutationExecutionScopeFactory(
         var originalRequest = provider.GetService<IHttpContextAccessor>()?.HttpContext;
         var originalPrincipal = originalRequest?.User;
         Guid? originalAmbientTenant = provider.GetService<ITenantContextAccessor>()?.TenantId;
+        if (selection.Purpose == PolicyMutationPurpose.TenantRetirement
+            && selection.TenantId != originalAmbientTenant)
+            throw new UnauthorizedAccessException("Tenant retirement cannot replace the original authorization route.");
         var subject = await ResolveSubjectAsync(provider, cancellationToken);
         var lifetime = subject is null ? null : await ResolveLifetimeAsync(provider, cancellationToken);
         if (selection.ManagedAnnouncement is { } managedAnnouncement
             && (selection.Purpose != PolicyMutationPurpose.MixedSettings || selection.TenantId != managedAnnouncement.TenantId
                 || managedAnnouncement.ActorUserId == Guid.Empty || subject?.PrincipalId != managedAnnouncement.ActorUserId))
             throw new UnauthorizedAccessException("Managed announcement selection cannot substitute its original actor or target.");
-        if (selection.Purpose == PolicyMutationPurpose.TenantCreation
+        if (selection.Purpose is PolicyMutationPurpose.TenantCreation or PolicyMutationPurpose.TenantRetirement
             && (subject is null || lifetime is null || originalRequest is null
                 || !ReferenceEquals(originalRequest, provider.GetService<IHttpContextAccessor>()?.HttpContext)
                 || !ReferenceEquals(originalPrincipal, originalRequest.User)))
-            throw new UnauthorizedAccessException("Tenant creation requires original human request and credential custody before selection.");
+            throw new UnauthorizedAccessException(selection.Purpose == PolicyMutationPurpose.TenantRetirement
+                ? "Tenant retirement requires original human request and credential custody before selection."
+                : "Tenant creation requires original human request and credential custody before selection.");
         if (selection.Purpose == PolicyMutationPurpose.MixedSettings
             && (subject is null || lifetime is null || selection.TenantId == Guid.Empty
                 || selection.TenantId.HasValue && selection.TenantId != originalAmbientTenant
@@ -322,7 +332,10 @@ internal sealed class PolicyMutationExecutionScopeFactory(
         bool captured = false;
         try
         {
-            context = selection.Purpose == PolicyMutationPurpose.MixedSettings
+            context = selection.Purpose == PolicyMutationPurpose.TenantRetirement
+                ? await provider.GetRequiredService<TenantRetirementDbContextFactory>()
+                    .CreateAsync(selection.TenantId, cancellationToken)
+                : selection.Purpose == PolicyMutationPurpose.MixedSettings
                 ? await (globalFactory as IMixedSettingsDbContextFactory
                     ?? throw new NotSupportedException("The selected Global factory has no mixed settings capability."))
                     .CreateMixedSettingsAsync(selection.TenantId, cancellationToken)
@@ -340,11 +353,13 @@ internal sealed class PolicyMutationExecutionScopeFactory(
                     || !ReferenceEquals(originalPrincipal, originalRequest?.User)
                     || originalAmbientTenant != parentTenant?.TenantId))
                 throw new UnauthorizedAccessException("The original mixed request changed during physical selection.");
-            if (selection.Purpose == PolicyMutationPurpose.TenantCreation
+            if (selection.Purpose is PolicyMutationPurpose.TenantCreation or PolicyMutationPurpose.TenantRetirement
                 && (!ReferenceEquals(originalRequest, provider.GetService<IHttpContextAccessor>()?.HttpContext)
                     || !ReferenceEquals(originalPrincipal, originalRequest?.User)
                     || originalAmbientTenant != parentTenant?.TenantId))
-                throw new UnauthorizedAccessException("The original tenant-creation request changed during physical selection.");
+                throw new UnauthorizedAccessException(selection.Purpose == PolicyMutationPurpose.TenantRetirement
+                    ? "The original tenant-retirement request changed during physical selection."
+                    : "The original tenant-creation request changed during physical selection.");
             if (tenantFacts is { } tenantId)
                 scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().BindExecutionTenant(tenantId);
             var lease = scope.ServiceProvider.GetRequiredService<ExploreDbContextExecutionLease>();
@@ -360,6 +375,7 @@ internal sealed class PolicyMutationExecutionScopeFactory(
                     PolicyMutationPurpose.MixedSettings => selection.TenantId.HasValue
                         ? HumanAdministratorCommitPurpose.MixedSettingsTenant : HumanAdministratorCommitPurpose.MixedSettingsInstance,
                     PolicyMutationPurpose.TenantCreation => HumanAdministratorCommitPurpose.TenantCreation,
+                    PolicyMutationPurpose.TenantRetirement => HumanAdministratorCommitPurpose.TenantRetirement,
                     _ => throw new ArgumentOutOfRangeException(nameof(selection))
                 };
                 lease.BindHuman(subject, purpose, context.Database.IsNpgsql()

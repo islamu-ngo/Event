@@ -55,6 +55,7 @@ internal static class PolicyMutationCommandScope
         || request == typeof(UpdateEventPolicyCommand)
         || request == typeof(EnsureManagedProviderClientProvisionedCommand)
         || request == typeof(CreateTenantCommand)
+        || request == typeof(DeleteTenantCommand)
         || request == typeof(SaveInstanceOnboardingProfileCommand)
         || request == typeof(CompleteInstanceOnboardingCommand)
         || request == typeof(CompleteLocalInstanceOnboardingCommand)
@@ -83,6 +84,14 @@ internal static class PolicyMutationCommandScope
                 || tenant == Guid.Empty)
                 throw new UnauthorizedAccessException("Learning requires the original authenticated tenant selection.");
             return ValueTask.FromResult<PolicyMutationScope?>(new(tenant));
+        }
+        if (request is DeleteTenantCommand retirement)
+        {
+            if (retirement.Id == Guid.Empty
+                || services.GetRequiredService<IMachinePrincipalAccessor>().IsMachineCaller)
+                throw new UnauthorizedAccessException("Tenant retirement requires an exact target and original human request.");
+            return ValueTask.FromResult<PolicyMutationScope?>(PolicyMutationScope.TenantRetirement(
+                services.GetService<ITenantContextAccessor>()?.TenantId));
         }
         if (request is CreateTenantCommand)
         {

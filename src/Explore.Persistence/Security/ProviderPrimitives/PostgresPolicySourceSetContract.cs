@@ -21,12 +21,13 @@ public static partial class PostgresPolicySourceSetContract
     public const string MigratorRole = "event_policy_source_set_migrator";
     public const string RuntimeRole = "event_policy_source_set_runtime";
     public const string GlobalRole = "event_policy_source_set_global";
+    public const string RetirementRole = "event_policy_source_set_retirement";
     private const string Sentinel = "policy_source_set";
     private const string Acquire = "policy_source_set_acquire";
     private const string Write = "policy_source_set_write";
     private const string SettingWrite = "policy_source_set_setting_write";
     private const string Stamp = "policy-source-set:v1:";
-    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole];
+    private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole, RetirementRole];
     private static readonly Type[] Sources = [typeof(RolePermission), typeof(SystemSetting), typeof(TenantSetting)];
 
     public static string AcquireFunctionSql(ExploreDbContext context) => Name(context, Acquire);
@@ -105,6 +106,7 @@ public static partial class PostgresPolicySourceSetContract
                 OR NOT COALESCE((
                     p_purpose = 1 AND session_user = {Text(enrollment.RuntimeLogin)} AND p_tenant IS NOT NULL
                     OR p_purpose IN (2,3) AND session_user = {Text(enrollment.GlobalLogin)} AND p_tenant IS NULL
+                    OR p_purpose = 4 AND session_user = {Text(enrollment.TenantRetirementLogin)}
                 ), false)
                 OR p_tenant = '00000000-0000-0000-0000-000000000000'::uuid
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r

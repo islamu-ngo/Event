@@ -721,7 +721,9 @@ public static class InfrastructureServicesRegistration
             () => provider.GetRequiredService<IPolicySourceSetFence>(),
             () => provider.GetRequiredService<IHumanActionCommitFinalizer>(),
             () => provider.GetRequiredService<Explore.Application.Contracts.Persistence.ISerializableAttemptOwner>(),
-            () => provider.GetRequiredService<IEventDiscoveryEnrollmentGate>()));
+            () => provider.GetRequiredService<IEventDiscoveryEnrollmentGate>(),
+            () => provider.GetRequiredService<IHumanSecuritySourceGate>(),
+            provider.GetRequiredService<Explore.Application.Contracts.Operations.IHumanOriginalCredentialCustody>()));
         services.AddScoped<IManagedTenantWorkerCreationPort, ManagedTenantWorkerCreationPort>();
         services.AddScoped<IHumanTenantCreationPort>(provider => new HumanTenantCreationPort(
             provider.GetRequiredService<Explore.Application.Contracts.Operations.IHumanCommitScopePreparation>(),

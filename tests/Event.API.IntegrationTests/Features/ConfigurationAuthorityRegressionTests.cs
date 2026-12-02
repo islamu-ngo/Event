@@ -25,13 +25,14 @@ public sealed class ConfigurationAuthorityRegressionTests
     [Arguments(true)]
     public async Task Api_InfisicalGlobalCredentialsCannotInheritLowerAuthority(bool present)
     {
-        foreach (string purpose in new[] { "Global", "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation" })
+        foreach (string purpose in new[] { "Global", "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement" })
         {
             string prefix = purpose switch
             {
                 "Global" => "DATABASE_GLOBAL_",
                 "EmailPolicyInstanceMutation" => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_",
-                _ => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_"
+                "EmailPolicyTenantMutation" => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_",
+                _ => "DATABASE_TENANT_RETIREMENT_"
             };
             string canonical = $"Database:{purpose}:";
             string username = Guid.CreateVersion7().ToString("N");

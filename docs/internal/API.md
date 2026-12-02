@@ -627,13 +627,13 @@ Immutable portal custody records retain provider evidence only. Production facto
 registration, provider-service release checks and final parent admission are
 separate consumers and remain required.
 
-PostgresNativeQueueEnrollment binds Migrator, Global, Runtime and the existing
-EmailPolicyInstanceMutation/EmailPolicyTenantMutation login authorities together.
-All five must be distinct PostgreSQL identifiers within the unchanged 63-byte,
-trim/control-character boundary. The email role configuration already exists;
-enrollment now carries its original identities into source-owned native contracts
-instead of rediscovering role authority from current ACLs. No new secret source or
-database role configuration key is introduced by this enrollment expansion.
+PostgresNativeQueueEnrollment binds Migrator, Global, Runtime,
+EmailPolicyInstanceMutation, EmailPolicyTenantMutation, and TenantRetirement
+login authorities together. All six must be distinct PostgreSQL identifiers
+within the unchanged 63-byte, trim/control-character boundary. Enrollment carries
+these declared identities into source-owned native contracts and retirement
+storage-permission attestation instead of rediscovering role authority from
+current ACLs.
 
 HumanEventAssignmentSourceFence captures the original actor, tenant and bounded
 event set, acquires after the actual policy-source-set lease, and revalidates

@@ -228,6 +228,21 @@ actor; changes to existing actors retain their normal classification checks.
 The writer can read the generated profile concurrency revision, but cannot read
 the private birth date or its collection receipt.
 
+Human tenant deletion selects a dedicated `DATABASE_TENANT_RETIREMENT_USERNAME/PASSWORD`
+purpose (`Database:TenantRetirement`) before executing the C# retirement workflow.
+Provision a distinct database login and password for this role rather than reusing
+Runtime, Global, email-policy mutation, or Migrator credentials. On PostgreSQL,
+the migration service enrolls `DATABASE_TENANT_RETIREMENT_USERNAME` (without
+requiring its password) and grants fixed column/table privileges for the tenant
+retirement inventory (root `Tenant`, `EventSeries` featured-image references,
+`StorageObject` concurrency fencing, and owned `EventDiscovery*` tables) plus
+role-bound row-level security; Runtime and Global do not receive root tenant
+deletion privileges. As with any fixed application-purpose database account,
+theft of the retirement credential itself could exercise those fixed retirement
+storage grants outside C# workflow rules, so restrict delivery of
+`DATABASE_TENANT_RETIREMENT_PASSWORD` strictly to the API or combined host and
+never to the migration service or BFF.
+
 Configured administrator completion uses its existing Global enrollment owner
 to read only user existence and personal actor binding/state. It does not load
 private user or actor profiles. This fits the existing permission profile and
@@ -1401,6 +1416,8 @@ Defaults below are declared metadata, never values read from a deployment or sec
 | `DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME` | database | public | None | required | process |
 | `DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD` | database | sensitive | None | required | process |
+| `DATABASE_TENANT_RETIREMENT_USERNAME` | database | public | None | required | process |
+| `DATABASE_TENANT_RETIREMENT_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_MIGRATOR_USERNAME` | database | public | None | required | process |
 | `DATABASE_MIGRATOR_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TLS_MODE` | database | public | Prefer | defaulted | process |

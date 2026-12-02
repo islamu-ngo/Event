@@ -150,6 +150,7 @@ public sealed class PostgresTenantRuntimeActivationTests(PostgreSqlContainerFixt
             {
                 PrimaryDatabaseRole.EmailPolicyInstanceMutation,
                 PrimaryDatabaseRole.EmailPolicyTenantMutation,
+                PrimaryDatabaseRole.TenantRetirement,
                 PrimaryDatabaseRole.InstanceKeyRead,
                 PrimaryDatabaseRole.InstanceKeyWrite,
                 PrimaryDatabaseRole.InstanceKeyIssuance,

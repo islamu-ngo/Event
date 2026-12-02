@@ -606,7 +606,8 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
         {
             if (_tenantParents.Contains(tenantId))
                 continue;
-            if ((RelationalProviderClassifier.Classify(context.Database) == RelationalProvider.PostgreSql) && context.TenantFilterTenantId != tenantId)
+            if ((RelationalProviderClassifier.Classify(context.Database) == RelationalProvider.PostgreSql)
+                && !context.IsTenantRetirementOwner && context.TenantFilterTenantId != tenantId)
             {
                 if (context.IsConfigurationInstanceImportOwner)
                     await PostgresConfigurationImportTenantIdentityContract.FenceTenantsAsync(

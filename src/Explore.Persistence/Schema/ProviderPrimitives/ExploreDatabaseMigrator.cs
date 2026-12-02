@@ -349,6 +349,8 @@ public static class ExploreDatabaseMigrator
                 executionDatabase, queueEnrollment, cancellationToken);
             await PostgresTenantCreationPermissions.ApplyAsync(executionDatabase, queueEnrollment,
                 IdentityDatabaseConfiguration.GetTopology(configuration), cancellationToken);
+            await PostgresTenantRetirementPermissions.ApplyAsync(
+                executionDatabase, queueEnrollment, cancellationToken);
             await PostgresProvisioningPolicyPermissions.ApplyAsync(
                 executionDatabase, queueEnrollment, cancellationToken);
             await PostgresManagedTenantWorkerCreationPermissions.ApplyAsync(executionDatabase, queueEnrollment,

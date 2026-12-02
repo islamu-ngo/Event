@@ -3982,3 +3982,67 @@ removal in the native regression set.
 
 **Promotion Consideration**:
 - [x] Stays in journal; the composed storage contract is documented in CONTEXTUAL_LEARNING.md.
+
+[2026-12-02 Europe/Brussels] — Separate TenantRetirement credential from ambient authorization route
+
+**Context**: Implementing physical human tenant deletion on least-privilege PostgreSQL for EVENT-6891 (`b0648487d4`), where ordinary `Runtime` logins are forbidden from deleting `tenants` or protected discovery rows and extending `Global` would broaden instance-wide blast radius.
+
+**Symptom / Observation**: Enrolled PostgreSQL tenant deletion initially failed with `42501 permission denied event_discovery_snapshot_reservations` on `Runtime`. During adversarial Tier 1 review of the new `TenantRetirement` purpose, two custody flaws surfaced: `HumanTenantMutationPreparation.PrepareAsync` did not verify `selected == ambientTenant` and `ExecuteDeletionAsync` did not pin `ambientTenant` across rollback retries, while `CompareFinal` projected `expectedRoute` using `finalPrincipal.LocalSession` instead of `acquiredPrincipal.LocalSession`.
+
+**Root Cause**: Conflating the destructive target (`DeleteTenantCommand.Id`), the caller's original ambient authorization route (instance or exact tenant), and the database storage credential allows either privilege broadening on `Runtime`/`Global` or subtle session/scope drift across retries and commit-time reconciliation.
+
+**Resolution**: Added `PrimaryDatabaseRole.TenantRetirement = 11`, `TenantRetirementDbContextFactory`, `PostgresTenantRetirementPermissions`, `PostgresTenantSessionInterceptor.ForTenantRetirement`, and a sixth required login in `PostgresNativeQueueEnrollment`, plus purpose `4` (`PolicySourceSetPurpose.TenantRetirement`) across all four native human/policy source contracts. Pinned `ambientTenant` and `acquiredPrincipal.LocalSession` in `HumanTenantMutationPreparation` (`b0648487d4`). Verified locally on PostgreSQL (`TenantRetirementNativeTests` 9/9 + 2/2 post-MAD, `PhysicalTenantDeletionCascadesLearningOnlyWithinThatTenant` 1/1, `PostgresNativeEnrollmentTests` 19/19, `HumanTenantRetirementCustodyInvariantTests` 5/5).
+
+**Why This Matters for Future Work**: Any destructive cross-table retirement workflow on PostgreSQL must keep three coordinates distinct: the dedicated storage credential, the caller's original ambient authorization route (never switched to target B on an instance-origin delete), and the exact destructive target ID pinned across retries.
+
+**References**:
+- `src/Explore.Persistence/Database/TenantRetirementDbContextFactory.cs`
+- `src/Explore.Persistence/Schema/ProviderPrimitives/PostgresTenantRetirementPermissions.cs`
+- `src/Explore.Infrastructure/Services/HumanTenantMutationPreparation.cs`
+- `docs/internal/adr/ADR-contextual-learning-orchestration.md`
+- PR85 / commit `b0648487d4` / EVENT-6891
+
+**Promotion Consideration**:
+- [x] Promoted to ADR (`docs/internal/adr/ADR-contextual-learning-orchestration.md`).
+
+[2026-12-02 Europe/Brussels] — Materialize PostgreSQL catalogue predicates and batch LookupDataCache reads
+
+**Context**: Diagnosing severe latency and Npgsql read timeouts in `OpenAPI Contract Guard` and `SetupLiveAuthoritySecurityTests` on PR85 (`EVENT-6891`).
+
+**Symptom / Observation**: Optional PostgreSQL catalogue readiness queries repeated large multi-table subqueries inside `Base(false) AND (Fresh OR Base(true))` branches, causing multi-copy SQL AST expansion, while `LookupDataCache.LoadSnapshotAsync` opened 17 independent `Serializable` transactions and executed 17 full `PostgresLookupCatalogueReadPermissions.RequireReadyAsync` attestations per refresh (697 calls in `SetupLiveAuthoritySecurityTests`).
+
+**Root Cause**: Repeating optional-catalogue readiness predicates inline multiplied planner/parsing work per query, and reading each lookup table via an individual repository round-trip repeated full PostgreSQL catalog attestation 17 times per snapshot load.
+
+**Resolution**: Materialized repeated catalogue predicates via `MATERIALIZED` CTEs, Boolean-factored `Base(false) AND (Fresh OR CompleteRequirements)` across all five optional catalogues, and split `PostgresLookupCatalogueReadPermissions.ApplyAsync` into sequential commands inside one atomic transaction with exception-safe savepoint rollback (`785ffb183c`). Added `GlobalLookupCatalogueProviderOperations.ReadBatchAsync` so `LookupDataCache` reads all 17 lookup tables inside a single serializable readiness scope (`5704df90e3`). Verified: `OpenAPI Contract Guard` dropped from 11m 10s to 8m 12s on CI; `SetupLiveAuthoritySecurityTests` passed 41/41 with `lookup-cache-ready` at 481 ms.
+
+**Why This Matters for Future Work**: Compose optional PostgreSQL capability predicates with `MATERIALIZED` CTEs and factored requirements rather than duplicating whole subqueries in `OR` branches, and batch multi-table snapshot reads inside one readiness scope whenever a single consistent point-in-time snapshot is required.
+
+**References**:
+- `src/Explore.Persistence/Schema/ProviderPrimitives/PostgresLookupCatalogueReadPermissions.cs`
+- `src/Explore.Persistence/Database/ProviderPrimitives/GlobalLookupCatalogueProviderOperations.cs`
+- `src/Explore.Persistence/Caching/LookupDataCache.cs`
+- `docs/internal/adr/ADR-contextual-learning-orchestration.md`
+- PR85 / commits `785ffb183c`, `5704df90e3` / EVENT-6891
+
+**Promotion Consideration**:
+- [x] Stays in journal; cross-referenced in `ADR-contextual-learning-orchestration.md`.
+
+[2026-12-02 Europe/Brussels] — Reuse fixture-owned MemoryCache when EF service-provider caching is disabled
+
+**Context**: Investigating remote CI `Focused Grant Settlement` 5-minute step timeout (`exit 124`) on PR85 (`EVENT-6891`).
+
+**Symptom / Observation**: `ModerationCaseNativeProofTests/ReadGrantSettlement*` (8 SQLite tests) took 2m 57.8s locally and exceeded the 5-minute CI runner timeout.
+
+**Root Cause**: `TestDbContextOptions.Create<ExploreDbContext>()` disables EF Core service-provider caching (`EnableServiceProviderCaching(false)`) for test isolation. Without an explicit fixture-owned `IMemoryCache`, every `database.Context()` invocation rebuilt EF Core's ~220-entity `ExploreDbContext` model from scratch (~14 times per test).
+
+**Resolution**: Bound a fixture-owned `MemoryCache` via `.UseMemoryCache(_metadataCache)` (disposed in `DisposeAsync()`) in `ModerationCaseNativeProofTests.NativeDatabase` and `ModerationQualificationWriterTests.SourceDatabase` (`45fb06468c`), matching `PostgreSqlContainerFixture` and `LocalIdentitySqliteTemplate`. Local `Ordinary Grant Settlement` dropped from 2m 57.8s to 47.0s (8/8 passed) and remote CI `Focused Grant Settlement` passed in 13m 10s.
+
+**Why This Matters for Future Work**: Any test harness that calls `TestDbContextOptions.Create<ExploreDbContext>()` repeatedly per test should bind and dispose a fixture-owned `MemoryCache` via `UseMemoryCache(...)` to retain test isolation without paying repeated full-model construction cost.
+
+**References**:
+- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationCaseNativeProofTests.cs`
+- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs`
+- PR85 / commit `45fb06468c` / EVENT-6891
+
+**Promotion Consideration**:
+- [ ] Candidate for `docs/internal/TESTING.md` (SQLite harness performance convention).

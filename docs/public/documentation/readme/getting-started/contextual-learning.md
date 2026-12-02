@@ -365,48 +365,30 @@ not be automatically repeated as a new action. Source stamps detect stale input;
 they grant no access. Observed AI availability is not a guarantee that a provider
 credential remains valid or that a later AI request will succeed.
 
-This backend adds learning-owned schema through the normal generated provider
-migrations. It adds no tour package, configuration flag, secret, external
-provider account or compatibility route. All four semantic migration cohorts
-were regenerated and checked against the current model. The original SQL Server
-metadata defect was corrected separately; the semantic cohort no longer carries
-that unrelated foreign-key change. These checks are not proof of deployment.
-Current development acceptance uses freshly created development stores with no
-retained data; upgrading an older retained development store is not an accepted
-rollout path and is not evidence for this increment. No shared or production
-database has been upgraded or reset. Require the normal deployment migration
-procedure and selected-provider acceptance before rollout; never hand-edit
-generated migrations or reset a shared database.
-For PostgreSQL, run the existing declared-purpose migration composition as well:
-it installs Runtime tenant-scoped learning rights and the existing protected
-Global purpose's limited learner-root erasure rights. Do not grant broad child
-table access or production administrator authority to make a learning request
-succeed.
+This feature adds learning-owned schema through the normal generated provider
+migrations and pins `GuideFlow` (`1.0.1`) strictly as a presentational tour
+renderer; Event retains all progress, policy, and authorization ownership.
+All four primary migration cohorts (`SQLite`, `PostgreSQL`, `MySQL`/`MariaDB`,
+and `SQL Server`) were regenerated and exercised locally against freshly created
+disposable stores. Current development acceptance does not cover upgrading an
+older retained pre-release development database in place. Require the normal
+deployment migration procedure and selected-provider acceptance before rollout;
+never hand-edit generated migrations or reset a shared database.
+For PostgreSQL, run the declared-purpose migration composition as well: it
+installs `Runtime` tenant-scoped learning rights, `Global` learner-root erasure
+rights, and the dedicated `TenantRetirement` role required for physical human
+tenant deletion without widening `Runtime` or `Global` privileges.
 
-API exposure and generated-client rollout remain gated on real private
-authorization, concurrency, erasure and provider verification. The later UI
-rollout also requires actual keyboard, focus, screen-reader, RTL and
-representative-comprehension evidence. Do not describe backend tests as proof
-that the complete onboarding experience is ready.
-
-Current verification is SQLite only. The SQLite learning acceptance passes
-22 of 22 checks: 9 provider-contract, 7 semantic-persistence, 4 erasure and both
-learning migrations. PostgreSQL, SQL Server, MySQL and MariaDB verification is
-deferred to the project's server-provider assurance backlog; this increment
-makes no certification for any server provider or deployment. Earlier PostgreSQL
-receipts and earlier server-provider schema or permission failures are historical
-records kept in that backlog, not current results or current SQLite blockers.
-
-The learning hub, authored practice, permanent Help, tenant guidance settings and
-announcement dismissal described above are part of this workstream. Final tour
-renderer admission, hosted acceptance, real assistive-technology use, actual
-browser zoom and representative-user comprehension remain open release gates;
-component tests and browser accessibility snapshots don't close them.
-Targeted checks cover original-user source retention, rejection after a
-concurrent guidance insertion, and live routine drift detection after a warmed
-read. API/client regeneration and compilation also passed. These results do not
-certify every authority topology or deployment. Require the complete migration
-and privacy gates for the selected provider before rollout.
+The learning hub, authored practice, permanent Help, tenant guidance settings,
+contextual tours, and edition-backed announcement dismissal are implemented and
+covered by automated unit, architecture, component, API, and four-provider
+persistence checks, together with local hosted Shell and Help browser captures.
+Remaining live hosted browser verification (additional tour contexts on the
+current layout, actual 400% browser zoom, fresh RTL pass, and live
+announcement/tour coexistence), screen-reader testing, and representative-user
+comprehension acceptance are explicitly tracked as follow-up work rather than
+claimed complete here. Require the complete migration and privacy gates for your
+selected provider before production rollout.
 
 See [Privacy Erasure](../security-and-identity/privacy-erasure.md) and
 [Authorization](../security-and-identity/authorization.md) for the existing

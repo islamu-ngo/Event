@@ -76,6 +76,7 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 - [CUSTOM_PROPERTIES.md](CUSTOM_PROPERTIES.md) - Layer 3 custom-property governance, projections, templates, purge, export/moderation boundaries.
 - [PAYMENTS.md](PAYMENTS.md) - provider-neutral payment architecture, OrganizerDirect, and checkout flows.
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) - CSS layers, tokens, wrapper components.
+- [CONTEXTUAL_LEARNING.md](CONTEXTUAL_LEARNING.md) - private authored learning, contextual tours, permanent Help, guidance policy, and announcement editions.
 
 ## Governance And Rules
 - [GOVERNANCE.md](GOVERNANCE.md) - design and code governance.
@@ -190,3 +191,4 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 - [adr/ADR-011-local-mcp-stdio-diagnostic-host.md](adr/ADR-011-local-mcp-stdio-diagnostic-host.md) - local-only stdio diagnostic-host decision and deferral.
 - [adr/ADR-021-keycloak-authentication-standard.md](adr/ADR-021-keycloak-authentication-standard.md) - standardizing platform authentication on Keycloak and authorization on Cerbos.
 - [adr/ADR-026-domain-owned-lifecycle-and-contextual-completeness.md](adr/ADR-026-domain-owned-lifecycle-and-contextual-completeness.md) - technology-neutral lifecycle ownership, contextual completeness, nullable persistence, and layered validation.
+- [adr/ADR-contextual-learning-orchestration.md](adr/ADR-contextual-learning-orchestration.md) - contextual learning orchestration, renderer-only GuideFlow boundary, announcement editions, moderation actor erasure unlinking, and dedicated `TenantRetirement` purpose.

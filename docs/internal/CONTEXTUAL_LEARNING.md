@@ -1,17 +1,11 @@
 # Private Learning State And Authored Practice
 
 > **Audience:** Developers and operators
-> **Status:** Private backend, authored practice and scoped Help/settings integration; SQLite verified, server-provider assurance deferred; renderer admission and hosted/assistive/audience assurance remain open
-> **Contract Updated:** 2026-11-22; historical verification receipts retained below
+> **Status:** Implemented across backend, Blazor UI, GuideFlow 1.0.1 tour host, announcement editions, four-provider migrations, moderation actor erasure unlinking, and dedicated PostgreSQL `TenantRetirement`; remaining live hosted QA, 400% zoom, fresh RTL, screen-reader, and human comprehension follow-ups are explicitly deferred in local `dev/backlog/`
+> **Contract Updated:** 2026-12-02; architectural decisions graduated to [ADR: Contextual Learning Orchestration](adr/ADR-contextual-learning-orchestration.md)
 
-Current verification is SQLite only on freshly created development stores:
-learning acceptance passes 22/22 (provider contract 9, semantic persistence 7,
-erasure 4, migrations 2). PostgreSQL, SQL Server, MySQL and MariaDB runs are
-deferred to `dev/backlog/contextual-tenant-onboarding-server-provider-assurance.md`;
-no server-provider or deployment certification is claimed. Retained development
-store upgrades are not current acceptance. Provider receipts below that predate
-this decision are historical.
-> **Source Anchors:** `src/Explore.Domain/Learning/`, `ILearningRepository`, `ILearningPrivacyErasureStore`, `PrivacyErasureApplier`
+Four-provider storage and migration verification (SQLite, PostgreSQL, MySQL, MariaDB, and SQL Server) plus dedicated PostgreSQL `TenantRetirement` contract tests and full `Event.Architecture.Tests` (705/705) have been exercised locally on freshly created disposable stores. Retained pre-release development store upgrades are not an accepted rollout path. Remaining live hosted browser QA beyond Shell/Help (including `NormalAi`, actual 400% browser zoom, fresh RTL, and live announcement/tour coexistence), screen-reader testing, and human comprehension acceptance remain explicitly deferred follow-ups in local `dev/backlog/` rather than claimed complete here.
+> **Source Anchors:** `src/Explore.Domain/Learning/`, `ILearningRepository`, `ILearningPrivacyErasureStore`, `PrivacyErasureApplier`, `TenantRetirementDbContextFactory`, `docs/internal/adr/ADR-contextual-learning-orchestration.md`
 
 ## Delivery Boundary
 

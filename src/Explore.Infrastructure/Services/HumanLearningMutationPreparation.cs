@@ -149,7 +149,7 @@ public sealed class HumanLearningMutationPreparation(
                     var owned = await repository.GetPracticeAsync(tenantId, userId, practiceId, cancellationToken);
                     if (owned is not null && (owned.ContextKey != contextKey
                         || owned.RecipeKey != practice.RecipeKey || owned.RecipeVersion != practice.MaterialVersion))
-                        throw new InvalidOperationException("The practice does not match its original context and recipe.");
+                        throw new NotFoundException("Learning practice", practiceId);
                     if (owned is null)
                     {
                         var owner = await repository.GetStateAsync(

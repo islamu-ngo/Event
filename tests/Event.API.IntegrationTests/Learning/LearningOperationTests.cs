@@ -151,6 +151,53 @@ public sealed class LearningOperationTests(LearningHttpFixture fixture)
     }
 
     [Test]
+    public async Task ExistingPracticeIdWithMismatchedRecipeOrContextReturnsNotFoundWithoutMutatingState()
+    {
+        using LearningHttpMember member = await fixture.CreateMemberAsync();
+        var context = await Context(member.Client);
+        var start = new LearningApplyPracticeActionRequest
+        {
+            ExpectedScopeStamp = context.ScopeStamp,
+            ExpectedRevision = context.LearnerRevision,
+            ExpectedPracticeRevision = 0,
+            IntentId = Guid.CreateVersion7(),
+            ContextKey = "self",
+            RecipeKey = "event-details",
+            MaterialVersion = 1,
+            Action = WireAction.Start
+        };
+        var started = await Apply(member.Client, start);
+
+        using var wrongRecipe = await member.Client.PostAsJsonAsync("/api/learning/practice/actions", start with
+        {
+            IntentId = Guid.CreateVersion7(),
+            PracticeId = started.Practice!.Id,
+            ExpectedRevision = started.LearnerRevision,
+            ExpectedPracticeRevision = started.Practice.Revision,
+            RecipeKey = "ticket-capacity",
+            Action = WireAction.Confirm
+        });
+        await Assert.That(wrongRecipe.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+
+        using var wrongContext = await member.Client.PostAsJsonAsync("/api/learning/practice/actions", start with
+        {
+            IntentId = Guid.CreateVersion7(),
+            PracticeId = started.Practice.Id,
+            ExpectedRevision = started.LearnerRevision,
+            ExpectedPracticeRevision = started.Practice.Revision,
+            ContextKey = $"actor:{Guid.CreateVersion7():D}",
+            Action = WireAction.Clear
+        });
+        await Assert.That(wrongContext.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+
+        var retained = await Context(member.Client);
+        await Assert.That(retained.LearnerRevision).IsEqualTo(started.LearnerRevision);
+        await Assert.That(retained.OwnedPractices.Single().Id).IsEqualTo(started.Practice.Id);
+        await Assert.That(retained.OwnedPractices.Single().RecipeKey).IsEqualTo("event-details");
+        await Assert.That(retained.OwnedPractices.Single().ContextKey).IsEqualTo("self");
+    }
+
+    [Test]
     public async Task OneTourClaimAndItsTerminalRetryPreserveTheOriginalOutcome()
     {
         using LearningHttpMember member = await fixture.CreateMemberAsync();

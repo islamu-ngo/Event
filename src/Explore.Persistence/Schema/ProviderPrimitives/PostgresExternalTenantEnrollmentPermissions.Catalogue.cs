@@ -19,7 +19,25 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
 
     /// <summary>A leaf catalogue proof: no executable guard or composed permission owner is called here.</summary>
     internal static string OptionalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
-        $"(({Catalogue(context, enrollment, complete: false)}) AND (({Absent(context, enrollment)}) OR ({Catalogue(context, enrollment, complete: true)})))";
+        $"(({Catalogue(context, enrollment, complete: false)}) AND (({Absent(context, enrollment)}) OR ({CompleteRequirements(context, enrollment)})))";
+
+    private static string CompleteRequirements(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
+    {
+        var sources = Sources(context);
+        string requiredGrants = string.Join(',', sources.SelectMany(source => source.Own
+            .Select(grant => $"({Text(source.Table)},{Text(grant.Column)},{Text(grant.Privilege)})")));
+        string schemas = string.Join(" AND ", sources.Select(source => source.Schema).Distinct(StringComparer.Ordinal)
+            .Select(schema => $"pg_catalog.has_schema_privilege({Role(enrollment.RuntimeLogin)},pg_catalog.to_regnamespace({Text(schema)}),'USAGE')"));
+        return $"""
+            (NOT EXISTS (SELECT 1 FROM (VALUES {requiredGrants}) required(relation,column_name,privilege)
+                WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    WHERE a.attrelid=pg_catalog.to_regclass(required.relation) AND a.attname=required.column_name
+                        AND acl.grantee={Role(enrollment.RuntimeLogin)} AND acl.grantor={Role(enrollment.MigratorLogin)}
+                        AND acl.privilege_type=required.privilege AND NOT acl.is_grantable))
+                AND ({schemas}))
+            """;
+    }
 
     /// <summary>Shares a leaf inside one SQL expression, never an observed result across statements or role changes.</summary>
     internal static string ComposeCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,

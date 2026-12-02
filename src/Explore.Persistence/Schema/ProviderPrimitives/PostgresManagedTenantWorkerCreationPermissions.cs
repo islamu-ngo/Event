@@ -153,25 +153,29 @@ public static class PostgresManagedTenantWorkerCreationPermissions
 
     /// <summary>The leaf never invokes another permission owner's composed admission predicate.</summary>
     internal static string OptionalGlobalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
-        string? workerCataloguePredicate = null)
+        string? workerCataloguePredicate = null, string? setupCompletionCataloguePredicate = null)
     {
         enrollment.Validate();
         var sources = Sources(context);
-        return ComposeCataloguePredicate(context, enrollment, workerCataloguePredicate, reference =>
-            $"(({PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)}) AND (({AbsentPredicate(context, sources, enrollment)}) OR ({reference})))");
+        return PostgresSetupLiveStoragePermissions.ComposeOptionalGlobalCompletionCataloguePredicate(
+            context, enrollment, setupCompletionCataloguePredicate, setupReference =>
+                ComposeCataloguePredicate(context, enrollment, workerCataloguePredicate,
+                    reference => $"(({setupReference}) AND (({AbsentPredicate(context, sources, enrollment)}) OR ({reference})))",
+                    setupReference));
     }
 
     internal static string CompleteGlobalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
-        string? workerCataloguePredicate = null) =>
-        workerCataloguePredicate ?? CataloguePredicate(context, Sources(context), enrollment, true);
+        string? workerCataloguePredicate = null, string? setupCompletionCataloguePredicate = null) =>
+        workerCataloguePredicate ?? CataloguePredicate(context, Sources(context), enrollment, true, setupCompletionCataloguePredicate);
 
     internal static string ComposeCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
-        string? workerCataloguePredicate, Func<string, string> predicate)
+        string? workerCataloguePredicate, Func<string, string> predicate,
+        string? setupCompletionCataloguePredicate = null)
     {
         if (workerCataloguePredicate is not null) return predicate(workerCataloguePredicate);
         return $"""
             COALESCE((WITH managed_worker_catalogue AS MATERIALIZED (
-                SELECT ({CompleteGlobalCataloguePredicate(context, enrollment)}) AS ready)
+                SELECT ({CompleteGlobalCataloguePredicate(context, enrollment, setupCompletionCataloguePredicate: setupCompletionCataloguePredicate)}) AS ready)
             SELECT ({predicate("(SELECT ready FROM managed_worker_catalogue)")})),false)
             """;
     }
@@ -256,7 +260,7 @@ public static class PostgresManagedTenantWorkerCreationPermissions
     }
 
     private static string CataloguePredicate(ExploreDbContext context, Source[] sources,
-        PostgresNativeQueueEnrollment enrollment, bool complete)
+        PostgresNativeQueueEnrollment enrollment, bool complete, string? setupCompletionCataloguePredicate = null)
     {
         string login = Text(enrollment.GlobalLogin), owner = Text(enrollment.MigratorLogin);
         var requiredGrants = sources.SelectMany(source => source.Allowed
@@ -306,7 +310,7 @@ public static class PostgresManagedTenantWorkerCreationPermissions
                                         AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl WHERE acl.grantee=r.oid AND acl.grantor=t.relowner AND acl.privilege_type=permission.privilege AND NOT acl.is_grantable)
                                         AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl WHERE acl.grantee=0 AND acl.privilege_type=permission.privilege))))))
                 AND ({string.Join(" AND ", sources.Select(source => SourcePredicate(context, source, enrollment, complete)))})
-                AND ({PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)})
+                AND ({setupCompletionCataloguePredicate ?? PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)})
                 {required})
             """;
     }

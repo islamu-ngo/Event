@@ -69,6 +69,19 @@ public static class PostgresLearningPermissions
             """;
     }
 
+    /// <summary>Shares the guidance leaf inside one SQL expression without caching across statements or role changes.</summary>
+    internal static string ComposeGuidanceCataloguePredicate(ExploreDbContext context,
+        PostgresNativeQueueEnrollment enrollment, string? guidanceCatalogueReference, Func<string, string> predicate)
+    {
+        if (guidanceCatalogueReference is not null)
+            return predicate(guidanceCatalogueReference);
+        return $"""
+            COALESCE((WITH learning_guidance_catalogue AS MATERIALIZED (
+                SELECT ({OptionalGuidanceRuntimeCataloguePredicate(context, enrollment)}) AS ready)
+            SELECT ({predicate("(SELECT ready FROM learning_guidance_catalogue)")})),false)
+            """;
+    }
+
     /// <summary>
     /// Accepts only wholly absent or complete guidance storage. This leaf checks Runtime
     /// alone and never calls tenant creation or another composed catalog predicate.

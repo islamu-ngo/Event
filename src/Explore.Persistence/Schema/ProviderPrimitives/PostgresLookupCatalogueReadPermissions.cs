@@ -92,13 +92,14 @@ public static class PostgresLookupCatalogueReadPermissions
         string runtime = Text(enrollment.RuntimeLogin);
         string complete = PermissionPredicate(context, enrollment, sources, requireComplete: true);
         string allowed = PermissionPredicate(context, enrollment, sources, requireComplete: false);
+        string completeColumns = CompleteColumnsPredicate(sources, runtime);
         string values = SourceValues(sources);
         string grants = string.Join("\n", sources.Select(source => $"""
             GRANT USAGE ON SCHEMA {names.DelimitIdentifier(source.Schema)} TO {names.DelimitIdentifier(enrollment.RuntimeLogin)};
             GRANT SELECT ({string.Join(",", source.Columns.Select(names.DelimitIdentifier))})
                 ON TABLE {source.Table} TO {names.DelimitIdentifier(enrollment.RuntimeLogin)};
             """));
-        string sql = $"""
+        string identityAndLegacySql = $"""
             DO $lookup_permissions$ BEGIN
                 IF session_user <> {Text(enrollment.MigratorLogin)} OR current_user <> session_user
                     OR pg_catalog.current_setting('role') NOT IN ('none', session_user::text) THEN
@@ -107,23 +108,77 @@ public static class PostgresLookupCatalogueReadPermissions
                 IF NOT ({NoLegacyArtifacts(context)}) THEN
                     RAISE EXCEPTION 'global_lookup_requires_fresh_development_database' USING ERRCODE = '55000';
                 END IF;
-                IF NOT ({allowed}) OR (EXISTS (SELECT 1 FROM ({values}) source(table_name, allowed_columns)
-                    WHERE pg_catalog.has_any_column_privilege({runtime}, source.table_name, 'SELECT'))
-                    AND NOT ({complete})) THEN
+            END $lookup_permissions$;
+            """;
+        string allowedSql = $"""
+            DO $lookup_permissions$ BEGIN
+                IF NOT ({allowed}) THEN
                     RAISE EXCEPTION 'global_lookup_read_permissions_drift' USING ERRCODE = '55000';
                 END IF;
             END $lookup_permissions$;
-            {grants}
+            """;
+        string partialInstallationSql = $"""
+            DO $lookup_permissions$ BEGIN
+                IF EXISTS (SELECT 1 FROM ({values}) source(table_name, allowed_columns)
+                    WHERE pg_catalog.has_any_column_privilege({runtime}, source.table_name, 'SELECT'))
+                    AND NOT ({completeColumns}) THEN
+                    RAISE EXCEPTION 'global_lookup_read_permissions_drift' USING ERRCODE = '55000';
+                END IF;
+            END $lookup_permissions$;
+            """;
+        string completeSql = $"""
             DO $lookup_permissions$ BEGIN
                 IF NOT ({complete}) THEN
                     RAISE EXCEPTION 'global_lookup_read_permissions_drift' USING ERRCODE = '55000';
                 END IF;
             END $lookup_permissions$;
             """;
-        await using var transaction = context.Database.CurrentTransaction is null
+        await using var owned = context.Database.CurrentTransaction is null
             ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
-        await context.Database.ExecuteSqlRawAsync(sql, cancellationToken);
-        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        var transaction = context.Database.CurrentTransaction!;
+        string? savepoint = owned is null ? "lookup_permissions_" + Guid.CreateVersion7().ToString("N") : null;
+        if (savepoint is not null)
+            await transaction.CreateSavepointAsync(savepoint, cancellationToken);
+        Exception? failure = null;
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync(identityAndLegacySql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(allowedSql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(partialInstallationSql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(grants, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(completeSql, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+            if (savepoint is not null)
+            {
+                try
+                {
+                    await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                }
+                catch (Exception rollbackFailure)
+                {
+                    exception.Data["LookupCataloguePermissions.SavepointRollbackFailure"] = rollbackFailure;
+                }
+            }
+            throw;
+        }
+        finally
+        {
+            if (savepoint is not null)
+            {
+                try
+                {
+                    await transaction.ReleaseSavepointAsync(savepoint, CancellationToken.None);
+                }
+                catch (Exception releaseFailure) when (failure is not null)
+                {
+                    failure.Data["LookupCataloguePermissions.SavepointReleaseFailure"] = releaseFailure;
+                }
+            }
+        }
+        if (owned is not null) await owned.CommitAsync(cancellationToken);
     }
 
     internal static async Task RequireReadyAsync(ExploreDbContext context, PostgresNativeQueueEnrollment? enrollment,
@@ -176,16 +231,7 @@ public static class PostgresLookupCatalogueReadPermissions
         string creatorColumns = creatorReads.Length == 0 ? "false" : string.Join(" OR ", creatorReads);
         string creatorProof = creatorReads.Length == 0 ? "true"
             : PostgresTenantCreationPermissions.OptionalGlobalCataloguePredicate(context, enrollment, externalCatalogueReference);
-        string complete = requireComplete ? $"""
-            AND NOT EXISTS (SELECT 1 FROM ({values}) source(table_name, allowed_columns)
-                CROSS JOIN LATERAL unnest(source.allowed_columns) expected(name)
-                WHERE NOT pg_catalog.has_column_privilege({runtime}, source.table_name, expected.name, 'SELECT')
-                    OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                        CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
-                        WHERE a.attrelid = pg_catalog.to_regclass(source.table_name) AND a.attname = expected.name
-                            AND acl.grantee = pg_catalog.to_regrole({runtime})::oid
-                            AND acl.privilege_type = 'SELECT' AND NOT acl.is_grantable))
-            """ : "";
+        string complete = requireComplete ? $"AND ({CompleteColumnsPredicate(sources, runtime)})" : "";
         return $"""
             (WITH external_enrollment_catalogue AS MATERIALIZED
                 (SELECT ({PostgresExternalTenantEnrollmentPermissions.OptionalCataloguePredicate(context, enrollment)}) AS ready)
@@ -250,6 +296,18 @@ public static class PostgresLookupCatalogueReadPermissions
             ))
             """;
     }
+
+    private static string CompleteColumnsPredicate((string Schema, string Table, string[] Columns)[] sources,
+        string runtime) => $"""
+        NOT EXISTS (SELECT 1 FROM ({SourceValues(sources)}) source(table_name, allowed_columns)
+            CROSS JOIN LATERAL unnest(source.allowed_columns) expected(name)
+            WHERE NOT pg_catalog.has_column_privilege({runtime}, source.table_name, expected.name, 'SELECT')
+                OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    WHERE a.attrelid = pg_catalog.to_regclass(source.table_name) AND a.attname = expected.name
+                        AND acl.grantee = pg_catalog.to_regrole({runtime})::oid
+                        AND acl.privilege_type = 'SELECT' AND NOT acl.is_grantable))
+        """;
 
     private static string NoLegacyArtifacts(ExploreDbContext context)
     {

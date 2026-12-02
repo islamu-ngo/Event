@@ -70,7 +70,7 @@ public static class PostgresTenantCreationPermissions
         {
             if (await ScalarAsync(context, $"SELECT session_user={Text(enrollment.MigratorLogin)} AND current_user=session_user AND pg_catalog.current_setting('role') IN ('none',session_user::text)", cancellationToken) is not true)
                 throw new UnauthorizedAccessException("tenant_creation_installer_wrong_identity");
-            if (await ScalarAsync(context, $"SELECT ({ManifestPredicate(context, sources, enrollment, false)}) AND (({fresh}) OR ({complete})) AND ({ExecutableSourcePredicate(context, sources, mechanics.Writers)})", cancellationToken) is not true)
+            if (await ScalarAsync(context, $"SELECT ({OptionalGlobalCataloguePredicate(context, enrollment)}) AND ({ExecutableSourcePredicate(context, sources, mechanics.Writers)})", cancellationToken) is not true)
                 throw new InvalidOperationException(Drift);
             await ExecuteAsync(context, ExecutableAssertions(context, mechanics), cancellationToken);
             if (await ScalarAsync(context, "SELECT " + fresh, cancellationToken) is true)
@@ -251,15 +251,21 @@ public static class PostgresTenantCreationPermissions
 
     /// <summary>Recognizes only an absent or complete fixed addition; no caller identity or executable protocol is inferred.</summary>
     internal static string OptionalGlobalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
-        string? externalCataloguePredicate = null, string? workerCataloguePredicate = null)
+        string? externalCataloguePredicate = null, string? workerCataloguePredicate = null,
+        string? setupCompletionCataloguePredicate = null, string? guidanceCataloguePredicate = null)
     {
         enrollment.Validate();
         var sources = Sources(context);
         return PostgresExternalTenantEnrollmentPermissions.ComposeCataloguePredicate(context, enrollment,
             externalCataloguePredicate, reference =>
-                PostgresManagedTenantWorkerCreationPermissions.ComposeCataloguePredicate(context, enrollment,
-                    workerCataloguePredicate, workerReference =>
-                        $"(({ManifestPredicate(context, sources, enrollment, false, reference, workerReference)}) AND (({FreshPredicate(context, sources, enrollment, workerReference)}) OR ({ManifestPredicate(context, sources, enrollment, true, reference, workerReference)})))"));
+                PostgresSetupLiveStoragePermissions.ComposeOptionalGlobalCompletionCataloguePredicate(context, enrollment,
+                    setupCompletionCataloguePredicate, setupReference =>
+                        PostgresLearningPermissions.ComposeGuidanceCataloguePredicate(context, enrollment,
+                            guidanceCataloguePredicate, guidanceReference =>
+                                PostgresManagedTenantWorkerCreationPermissions.ComposeCataloguePredicate(context, enrollment,
+                                    workerCataloguePredicate, workerReference =>
+                                        $"(({ManifestPredicate(context, sources, enrollment, false, reference, workerReference, setupReference, guidanceReference)}) AND (({SourceFreshPredicate(context, sources, enrollment.GlobalLogin)} AND NOT ({KeyFenceDirectPredicate(context, enrollment)})) OR ({CompleteRequirementsPredicate(context, sources, enrollment)})))",
+                                    setupReference))));
     }
 
     /// <summary>Exact policy recognition for the readiness query's p/c/n aliases; never a new grant.</summary>
@@ -289,8 +295,20 @@ public static class PostgresTenantCreationPermissions
         return (context.GetService<ISqlGenerationHelper>().DelimitIdentifier(name, schema), column);
     }
 
+    private static string KeyFenceDirectPredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
+    {
+        var (table, column) = KeyFence(context);
+        return $"""
+            EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                WHERE a.attrelid=pg_catalog.to_regclass({Text(table)}) AND a.attname={Text(column)}
+                    AND acl.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={Text(enrollment.GlobalLogin)})
+                    AND acl.grantor=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={Text(enrollment.MigratorLogin)})
+                    AND acl.privilege_type='UPDATE' AND NOT acl.is_grantable)
+            """;
+    }
+
     private static string KeyFencePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment, bool? granted,
-        string? workerCataloguePredicate = null)
+        string? workerCataloguePredicate = null, string? setupCompletionCataloguePredicate = null)
     {
         var (table, column) = KeyFence(context);
         string global = Text(enrollment.GlobalLogin);
@@ -299,13 +317,7 @@ public static class PostgresTenantCreationPermissions
         PostgresManagedTenantWorkerCreationPermissions.TryGetGlobalColumns(
             context, typeof(User), out _, out _, out var workerUpdates);
         string workerAllowed = "ARRAY[" + string.Join(',', workerUpdates.Select(Text)) + "]::text[]";
-        string direct = $"""
-            EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
-                WHERE a.attrelid=pg_catalog.to_regclass({Text(table)}) AND a.attname={Text(column)}
-                    AND acl.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={global})
-                    AND acl.grantor=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={Text(enrollment.MigratorLogin)})
-                    AND acl.privilege_type='UPDATE' AND NOT acl.is_grantable)
-            """;
+        string direct = KeyFenceDirectPredicate(context, enrollment);
         string presence = granted switch { true => " AND " + direct, false => $" AND NOT ({direct})", null => "" };
         return PostgresManagedTenantWorkerCreationPermissions.ComposeCataloguePredicate(
             context, enrollment, workerCataloguePredicate, workerReference => $"""
@@ -321,21 +333,51 @@ public static class PostgresTenantCreationPermissions
             AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
                 WHERE a.attrelid=pg_catalog.to_regclass({Text(table)}) AND acl.grantee=0 AND acl.privilege_type='UPDATE')
             {presence})
-            """);
+            """, setupCompletionCataloguePredicate);
+    }
+
+    private static string CompleteRequirementsPredicate(ExploreDbContext context, Source[] sources,
+        PostgresNativeQueueEnrollment enrollment)
+    {
+        string global = Text(enrollment.GlobalLogin), migrator = Text(enrollment.MigratorLogin);
+        string requiredGlobalGrants = string.Join(',', sources.SelectMany(source =>
+            source.Read.Select(property => (property, Privilege: "SELECT"))
+                .Concat(source.Insert.Select(property => (property, Privilege: "INSERT")))
+                .Select(grant => $"({Text(source.Table)},{Text(source.Columns[grant.property].Name)},{Text(grant.Privilege)})")));
+        string sourceComplete = string.Join(" AND ", sources.Select(source =>
+            string.Join(" AND ", Policies(source).Select(policy =>
+                    $"EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE {PolicyPredicate(source, enrollment.GlobalLogin, policy)})")
+                .Append($"pg_catalog.has_schema_privilege({global},{Text(source.Schema)},'USAGE')"))));
+        return $"""
+            (NOT EXISTS (SELECT 1 FROM (VALUES {requiredGlobalGrants}) e(relation,column_name,privilege) WHERE NOT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                WHERE a.attrelid=pg_catalog.to_regclass(e.relation) AND a.attname=e.column_name
+                    AND acl.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={global})
+                    AND acl.grantor=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={migrator})
+                    AND acl.privilege_type=e.privilege AND NOT acl.is_grantable))
+                AND ({sourceComplete})
+                AND ({KeyFenceDirectPredicate(context, enrollment)}))
+            """;
     }
 
     private static string ManifestPredicate(ExploreDbContext context, Source[] sources,
         PostgresNativeQueueEnrollment enrollment, bool complete, string? externalCataloguePredicate = null,
-        string? workerCataloguePredicate = null) =>
+        string? workerCataloguePredicate = null, string? setupCompletionCataloguePredicate = null,
+        string? guidanceCataloguePredicate = null) =>
         PostgresExternalTenantEnrollmentPermissions.ComposeCataloguePredicate(context, enrollment,
             externalCataloguePredicate, reference =>
-                PostgresManagedTenantWorkerCreationPermissions.ComposeCataloguePredicate(
-                    context, enrollment, workerCataloguePredicate, workerReference =>
-                        $"(({SourceManifestPredicate(context, sources, enrollment, complete, reference, workerReference)}) AND ({KeyFencePredicate(context, enrollment, complete ? true : null, workerReference)}))"));
+                PostgresSetupLiveStoragePermissions.ComposeOptionalGlobalCompletionCataloguePredicate(context, enrollment,
+                    setupCompletionCataloguePredicate, setupReference =>
+                        PostgresLearningPermissions.ComposeGuidanceCataloguePredicate(context, enrollment,
+                            guidanceCataloguePredicate, guidanceReference =>
+                                PostgresManagedTenantWorkerCreationPermissions.ComposeCataloguePredicate(
+                                    context, enrollment, workerCataloguePredicate, workerReference =>
+                                        $"(({SourceManifestPredicate(context, sources, enrollment, complete, reference, workerReference, setupReference, guidanceReference)}) AND ({KeyFencePredicate(context, enrollment, complete ? true : null, workerReference, setupReference)}))",
+                                    setupReference))));
 
     private static string SourceManifestPredicate(ExploreDbContext context, Source[] sources,
         PostgresNativeQueueEnrollment enrollment, bool complete, string? externalCataloguePredicate,
-        string? workerCataloguePredicate)
+        string? workerCataloguePredicate, string? setupCompletionCataloguePredicate, string? guidanceCataloguePredicate)
     {
         string global = Text(enrollment.GlobalLogin), runtime = Text(enrollment.RuntimeLogin);
         var globalGrants = sources.SelectMany(source =>
@@ -441,12 +483,12 @@ public static class PostgresTenantCreationPermissions
                                         AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl WHERE acl.grantee=r.oid
                                             AND acl.grantor=t.relowner AND acl.privilege_type=permission.privilege AND NOT acl.is_grantable)
                                         AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl WHERE acl.grantee=0 AND acl.privilege_type=permission.privilege))))))
-                AND ({sourceProofs}) AND ({PostgresManagedTenantWorkerCreationPermissions.OptionalGlobalCataloguePredicate(context, enrollment, workerCataloguePredicate)})
+                AND ({sourceProofs}) AND ({PostgresManagedTenantWorkerCreationPermissions.OptionalGlobalCataloguePredicate(context, enrollment, workerCataloguePredicate, setupCompletionCataloguePredicate)})
                 AND ({PostgresAdministrativeAuthorityReadPermissions.OptionalGlobalCataloguePredicate(context, enrollment)})
                 AND ({PostgresTenantMembershipMutationPermissions.OptionalCataloguePredicate(context, enrollment, externalCataloguePredicate)})
                 AND ({externalCataloguePredicate ?? PostgresExternalTenantEnrollmentPermissions.OptionalCataloguePredicate(context, enrollment)})
-                AND ({PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)})
-                AND ({PostgresLearningPermissions.OptionalGuidanceRuntimeCataloguePredicate(context, enrollment)}) {required})
+                AND ({setupCompletionCataloguePredicate ?? PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)})
+                AND ({guidanceCataloguePredicate ?? PostgresLearningPermissions.OptionalGuidanceRuntimeCataloguePredicate(context, enrollment)}) {required})
             """;
     }
 

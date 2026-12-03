@@ -24,6 +24,8 @@ public class AuthRedirectPagesTests : IDisposable
         _ctx.Services.AddSingleton(Substitute.For<IBffClient>());
         ConfigureAuthProviderClient(new
         {
+            credentialAuthority = "keycloak",
+            atprotoEnabled = false,
             providers = new[]
             {
                 new { name = "Keycloak", displayName = "Keycloak", type = "button", recommended = true }
@@ -90,6 +92,8 @@ public class AuthRedirectPagesTests : IDisposable
         // Arrange
         ConfigureAuthProviderClient(new
         {
+            credentialAuthority = "keycloak",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Keycloak", displayName = "Keycloak", type = "button", recommended = true },
@@ -107,11 +111,9 @@ public class AuthRedirectPagesTests : IDisposable
         // Assert
         await Assert.That(nav.Uri).EndsWith("/login?returnUrl=%2Fevents");
         await Assert.That(cut.Markup).Contains("Continue with Keycloak");
-        await Assert.That(cut.Markup).Contains("Continue with Google");
+        await Assert.That(cut.Markup).DoesNotContain("Continue with Google");
         await Assert.That(cut.Markup).Contains("Continue with ATProto");
         await Assert.That(cut.Markup.IndexOf("Continue with Keycloak", StringComparison.Ordinal))
-            .IsLessThan(cut.Markup.IndexOf("Continue with Google", StringComparison.Ordinal));
-        await Assert.That(cut.Markup.IndexOf("Continue with Google", StringComparison.Ordinal))
             .IsLessThan(cut.Markup.IndexOf("Continue with ATProto", StringComparison.Ordinal));
     }
 
@@ -120,7 +122,8 @@ public class AuthRedirectPagesTests : IDisposable
     {
         ConfigureAuthProviderClient(new
         {
-            primaryProvider = "keycloak",
+            credentialAuthority = "keycloak",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Keycloak", displayName = "Keycloak", type = "button", recommended = true },
@@ -161,7 +164,8 @@ public class AuthRedirectPagesTests : IDisposable
     {
         ConfigureAuthProviderClient(new
         {
-            primaryProvider = "local",
+            credentialAuthority = "local",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Local", displayName = "Local Identity", type = "credentials", recommended = true },
@@ -184,23 +188,25 @@ public class AuthRedirectPagesTests : IDisposable
         // Arrange
         ConfigureAuthProviderClient(new
         {
+            credentialAuthority = "keycloak",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Keycloak", displayName = "Keycloak", type = "button", recommended = true },
-                new { name = "Google", displayName = "Google", type = "button", recommended = false }
+                new { name = "Atproto", displayName = "AT Protocol", type = "handle_input", recommended = false }
             }
         });
 
         var nav = _ctx.Services.GetRequiredService<BunitNavigationManager>();
-        nav.NavigateTo("/login?provider=google&returnUrl=%2Fsetup");
+        nav.NavigateTo("/login?provider=keycloak&returnUrl=%2Fsetup");
 
         // Act
         var cut = _ctx.Render<LoginRedirect>();
 
         // Assert
-        await WaitForNavigationAsync(nav, uri => IsChallengeNavigation(uri, "google", "/setup"));
+        await WaitForNavigationAsync(nav, uri => IsChallengeNavigation(uri, "keycloak", "/setup"));
 
-        await AssertChallengeNavigationAsync(nav.Uri, "google", "/setup");
+        await AssertChallengeNavigationAsync(nav.Uri, "keycloak", "/setup");
     }
 
     [Test]
@@ -256,6 +262,8 @@ public class AuthRedirectPagesTests : IDisposable
         // Arrange
         ConfigureAuthProviderClient(new
         {
+            credentialAuthority = "keycloak",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Atproto", displayName = "AT Protocol", type = "handle_input", recommended = false }
@@ -281,6 +289,8 @@ public class AuthRedirectPagesTests : IDisposable
         // Arrange
         ConfigureAuthProviderClient(new
         {
+            credentialAuthority = "keycloak",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Atproto", displayName = "AT Protocol", type = "handle_input", recommended = false }
@@ -304,8 +314,8 @@ public class AuthRedirectPagesTests : IDisposable
     {
         ConfigureAuthProviderClient(new
         {
-            primaryProvider = "atproto",
-            atprotoLoginEnabled = true,
+            credentialAuthority = "none",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new
@@ -338,6 +348,8 @@ public class AuthRedirectPagesTests : IDisposable
         // Arrange
         ConfigureAuthProviderClient(new
         {
+            credentialAuthority = "keycloak",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Keycloak", displayName = "Keycloak", type = "button", recommended = true },
@@ -499,6 +511,8 @@ public class AuthRedirectPagesTests : IDisposable
     {
         ConfigureAuthProviderClient(new
         {
+            credentialAuthority = "keycloak",
+            atprotoEnabled = true,
             providers = new[]
             {
                 new { name = "Atproto", displayName = "AT Protocol", type = "handle_input", recommended = false }

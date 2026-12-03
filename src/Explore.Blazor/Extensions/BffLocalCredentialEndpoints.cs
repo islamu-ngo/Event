@@ -141,27 +141,8 @@ public static class BffLocalCredentialEndpoints
         }
 
         var config = context.RequestServices.GetRequiredService<IConfiguration>();
-        var configured = (config["Authentication:Provider"] ?? config["AUTHENTICATION_PROVIDER"])
-            ?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrEmpty(configured))
-        {
-            return configured == "local" ? LocalCredentialAdmission.Allowed : LocalCredentialAdmission.Denied;
-        }
-
-        try
-        {
-            var client = context.RequestServices.GetRequiredService<IInstanceOnboardingClient>();
-            var configuration = await client.GetInstanceOnboardingAuthProviderConfigurationAsync(
-                cancellationToken: cancellationToken);
-            return configuration?.PrimaryProviderId == 4
-                ? LocalCredentialAdmission.Allowed
-                : LocalCredentialAdmission.Denied;
-        }
-        catch (Exception exception) when (exception is ApiException or HttpRequestException
-            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return LocalCredentialAdmission.Unavailable;
-        }
+        return Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions.BindFrom(config).AllowsSignIn("local")
+            ? LocalCredentialAdmission.Allowed : LocalCredentialAdmission.Denied;
     }
 
     internal static async Task ClearLocalSessionAsync(HttpContext context)

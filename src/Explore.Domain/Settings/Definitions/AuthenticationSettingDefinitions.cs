@@ -9,10 +9,10 @@ public static class AuthenticationSettingDefinitions
     // The native provider service still resolves deployment ownership before stored settings.
     public static readonly SettingDefinition PrimaryProviderId = new(
         Key: GovernanceSettingKeys.Authentication.PrimaryProviderId,
-        ValueType: SettingValueType.Integer,
-        DefaultValue: "4",
+        ValueType: SettingValueType.String,
+        DefaultValue: "\"local\"",
         Category: "Authentication",
-        Description: "Normalized lookup identifier for the active primary authentication provider",
+        Description: "Credential authority for Local or Keycloak sign-in",
         MinScope: SettingScope.Instance,
         MaxScope: SettingScope.Instance);
 

@@ -1,5 +1,5 @@
 using FluentValidation;
-using Explore.Domain.Enums;
+using Explore.Domain.Constants;
 
 namespace Explore.Application.DTOs.Onboarding.Validators;
 
@@ -8,19 +8,18 @@ public class AuthProviderConfigurationDtoValidator : AbstractValidator<AuthProvi
     public AuthProviderConfigurationDtoValidator(
         AuthProviderConfigurationDto? authoritativeCurrentConfiguration = null)
     {
-        RuleFor(x => x.PrimaryProviderId)
-            .Must(BeSupportedPrimaryProvider)
-            .WithMessage("Primary authentication provider must be Local Identity, Keycloak, or AT Protocol.");
+        RuleFor(x => x.CredentialAuthority)
+            .Must(AuthenticationCredentialAuthorities.IsSupported)
+            .WithMessage("Credential authority must be local, keycloak, or none.");
 
-        When(x => x.PrimaryProviderId == (int)AuthenticationProviderKind.Atproto, () =>
+        When(x => x.CredentialAuthority == AuthenticationCredentialAuthorities.None, () =>
         {
-            RuleFor(x => x.AtprotoLoginEnabled)
+            RuleFor(x => x.AtprotoEnabled)
                 .Equal(true)
-                .WithMessage("AT Protocol login must be enabled when AT Protocol is the primary provider.");
-
+                .WithMessage("AT Protocol must be enabled when there is no credential authority.");
         });
 
-        When(x => x.PrimaryProviderId == (int)AuthenticationProviderKind.Keycloak, () =>
+        When(x => x.CredentialAuthority == AuthenticationCredentialAuthorities.Keycloak, () =>
         {
             RuleFor(x => x.KeycloakAuthority)
                 .NotEmpty()
@@ -36,7 +35,7 @@ public class AuthProviderConfigurationDtoValidator : AbstractValidator<AuthProvi
                 .WithMessage("The selected deployment authority must have a configured Keycloak credential for the requested client.");
         });
 
-        When(x => x.AtprotoLoginEnabled, () =>
+        When(x => x.AtprotoEnabled, () =>
         {
             RuleFor(x => x.AtprotoPublicUrl)
                 .NotEmpty()
@@ -49,11 +48,6 @@ public class AuthProviderConfigurationDtoValidator : AbstractValidator<AuthProvi
         });
 
     }
-
-    private static bool BeSupportedPrimaryProvider(int providerId) =>
-        providerId is (int)AuthenticationProviderKind.Local
-            or (int)AuthenticationProviderKind.Keycloak
-            or (int)AuthenticationProviderKind.Atproto;
 
     private static bool CanReuseConfiguredKeycloakSecret(
         AuthProviderConfigurationDto? current,

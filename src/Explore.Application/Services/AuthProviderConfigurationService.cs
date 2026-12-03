@@ -44,41 +44,22 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
         string Stored(string key) => settings.GetValueOrDefault(key)?.Value
             ?? SettingRegistry.Get(key)?.DefaultValue ?? "null";
         string Text(string key) => DeserializeString(Stored(key), string.Empty);
-        string Configured(params string[] keys) => keys.Select(key => configuration[key])
-            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim() ?? string.Empty;
         PublicOnboardingPolicy Onboarding(string key) =>
             Enum.TryParse(Text(key), out PublicOnboardingPolicy policy) && Enum.IsDefined(policy)
                 ? policy : PublicOnboardingPolicy.Unknown;
 
-        string deploymentProvider = Configured("Authentication:Provider", "AUTHENTICATION_PROVIDER");
-        AuthenticationProviderKind primary;
-        if (!string.IsNullOrWhiteSpace(deploymentProvider))
-        {
-            primary = deploymentProvider.ParseAuthenticationProviderKind();
-        }
-        else
-        {
-            string stored = Stored(GovernanceSettingKeys.Authentication.PrimaryProviderId);
-            if (string.IsNullOrWhiteSpace(stored) || stored is "null" or "\"\"")
-            {
-                primary = AuthenticationProviderKind.Local;
-            }
-            else
-            {
-                int id = JsonSerializer.Deserialize<int>(stored);
-                primary = id > 0 ? RequireSupportedPrimaryProvider(id) : AuthenticationProviderKind.Local;
-            }
-        }
-        bool atprotoEnabled = primary == AuthenticationProviderKind.Atproto
-            || DeserializeBoolean(Stored(GovernanceSettingKeys.Authentication.AtprotoLoginEnabled), false);
-        var keycloak = ProjectKeycloakConfiguration(primary,
+        string authority = ResolveCredentialAuthority(
+            settings.GetValueOrDefault(GovernanceSettingKeys.Authentication.PrimaryProviderId), configuration);
+        bool atprotoEnabled = ResolveAtprotoEnabled(configuration,
+            Stored(GovernanceSettingKeys.Authentication.AtprotoLoginEnabled));
+        var keycloak = ProjectKeycloakConfiguration(authority,
             settings.GetValueOrDefault(GovernanceSettingKeys.Authentication.KeycloakAuthority),
             settings.GetValueOrDefault(GovernanceSettingKeys.Authentication.KeycloakClientId), configuration);
-        bool atprotoUsable = Uri.TryCreate(Text(GovernanceSettingKeys.Authentication.AtprotoPublicUrl), UriKind.Absolute, out var atprotoUrl)
+        bool atprotoUsable = Uri.TryCreate(ResolveAtprotoPublicUrl(configuration, Text(GovernanceSettingKeys.Authentication.AtprotoPublicUrl)), UriKind.Absolute, out var atprotoUrl)
             && atprotoUrl.Scheme == Uri.UriSchemeHttps;
         return [
-            new(AuthenticationProviderKind.Local, primary == AuthenticationProviderKind.Local, true, PublicOnboardingPolicy.Denied),
-            new(AuthenticationProviderKind.Keycloak, primary == AuthenticationProviderKind.Keycloak, keycloak.Enabled,
+            new(AuthenticationProviderKind.Local, authority == AuthenticationCredentialAuthorities.Local, true, PublicOnboardingPolicy.Denied),
+            new(AuthenticationProviderKind.Keycloak, authority == AuthenticationCredentialAuthorities.Keycloak, keycloak.Enabled,
                 Onboarding(GovernanceSettingKeys.Authentication.KeycloakPublicOnboardingPolicy),
                 Text(GovernanceSettingKeys.Authentication.KeycloakPublicSignupUrl)),
             new(AuthenticationProviderKind.Atproto, atprotoEnabled, atprotoUsable, PublicOnboardingPolicy.Allowed)
@@ -96,9 +77,9 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
     public static string? ProjectKeycloakJwtAuthority(
         IReadOnlyDictionary<string, SystemSetting> settings, IConfiguration configuration)
     {
-        var primary = ResolvePrimaryProvider(
+        var authority = ResolveCredentialAuthority(
             settings.GetValueOrDefault(GovernanceSettingKeys.Authentication.PrimaryProviderId), configuration);
-        var keycloak = ProjectKeycloakConfiguration(primary,
+        var keycloak = ProjectKeycloakConfiguration(authority,
             settings.GetValueOrDefault(GovernanceSettingKeys.Authentication.KeycloakAuthority),
             settings.GetValueOrDefault(GovernanceSettingKeys.Authentication.KeycloakClientId), configuration);
         return keycloak.Enabled ? keycloak.Authority : null;
@@ -112,17 +93,17 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
         Task<SystemSetting?> Read(string key) => original is null
             ? _systemSettingRepository.GetByKey(key) : Task.FromResult(original.System[key]?.ToEntity());
         var configuration = deployment ?? _configuration;
-        var primaryProviderSetting = await Read(
+        var authoritySetting = await Read(
             GovernanceSettingKeys.Authentication.PrimaryProviderId);
-        AuthenticationProviderKind primaryProvider = requirements?.OriginalPrimary
-            ?? ResolvePrimaryProvider(primaryProviderSetting, configuration);
-        var keycloak = ProjectKeycloakConfiguration(primaryProvider,
+        string authority = requirements?.OriginalCredentialAuthority
+            ?? ResolveCredentialAuthority(authoritySetting, configuration);
+        var keycloak = ProjectKeycloakConfiguration(authority,
             await Read(GovernanceSettingKeys.Authentication.KeycloakAuthority),
             await Read(GovernanceSettingKeys.Authentication.KeycloakClientId), configuration);
         if (connection.Status == KeycloakConnectionStatus.Resolved)
         {
             keycloak = (
-                primaryProvider == AuthenticationProviderKind.Keycloak,
+                authority == AuthenticationCredentialAuthorities.Keycloak,
                 connection.Authority!.AbsoluteUri.TrimEnd('/'),
                 connection.ClientId!,
                 true);
@@ -132,11 +113,9 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
         var googleSsoEnabled = await Read(GovernanceSettingKeys.Authentication.GoogleSsoEnabled);
         return new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)primaryProvider,
-            PrimaryProviderCode = primaryProvider.ToAuthenticationProviderCode(),
-            PrimaryProviderName = GetProviderDisplayName(primaryProvider),
-            LockPrimaryProvider = IsPrimaryProviderDeploymentManaged(configuration)
-                                  || primaryProviderSetting?.IsLocked == true,
+            CredentialAuthority = authority,
+            LockCredentialAuthority = IsCredentialAuthorityDeploymentManaged(configuration)
+                                      || authoritySetting?.IsLocked == true,
             KeycloakAuthority = keycloak.Authority,
             KeycloakClientId = keycloak.ClientId,
             KeycloakDetectedFromEnvironment = keycloak.DetectedFromEnvironment,
@@ -148,13 +127,13 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
                 deploymentManagedDescription: "Keycloak client credentials are deployment-owned. Event never stores or rotates an existing client secret.")
                 with
             { ResolutionStatus = connection.Status.ToString() },
-            AtprotoLoginEnabled = primaryProvider == AuthenticationProviderKind.Atproto
-                                  || DeserializeBoolean(atprotoLoginEnabled?.Value, false),
-            AtprotoPublicUrl = DeserializeString(atprotoPublicUrl?.Value, string.Empty),
+            AtprotoEnabled = ResolveAtprotoEnabled(configuration, atprotoLoginEnabled?.Value),
+            AtprotoPublicUrl = ResolveAtprotoPublicUrl(configuration, DeserializeString(atprotoPublicUrl?.Value, string.Empty)),
             UnsupportedProviderMessage = DeserializeBoolean(googleSsoEnabled?.Value, false)
                 ? "Direct Google authentication is unsupported. Configure Google through Keycloak. Existing Google bindings are retained and are not linked by email."
                 : null,
-            LockAtprotoLoginEnabled = atprotoLoginEnabled?.IsLocked == true,
+            LockAtprotoEnabled = IsAtprotoEnabledDeploymentManaged(configuration)
+                                 || atprotoLoginEnabled?.IsLocked == true,
             KeycloakPublicOnboardingPolicy = ReadOnboardingPolicy((await Read(GovernanceSettingKeys.Authentication.KeycloakPublicOnboardingPolicy))?.Value),
             KeycloakPublicSignupUrl = DeserializeString((await Read(GovernanceSettingKeys.Authentication.KeycloakPublicSignupUrl))?.Value, string.Empty),
         };
@@ -206,9 +185,9 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
     public ProviderAuthenticationMaterialRequirements DescribeMaterialRequirements(ProviderConfigurationState original,
         AuthProviderConfigurationWriteDto requested, IConfiguration deployment)
     {
-        var primary = ResolvePrimaryProvider(original.System[GovernanceSettingKeys.Authentication.PrimaryProviderId]?.ToEntity(), deployment);
-        return new(primary,
-            primary == AuthenticationProviderKind.Keycloak || requested.PrimaryProviderId == (int)AuthenticationProviderKind.Keycloak);
+        var authority = ResolveCredentialAuthority(original.System[GovernanceSettingKeys.Authentication.PrimaryProviderId]?.ToEntity(), deployment);
+        return new(authority, authority == AuthenticationCredentialAuthorities.Keycloak
+                              || requested.CredentialAuthority == AuthenticationCredentialAuthorities.Keycloak);
     }
 
     private async Task<IReadOnlyList<SystemSetting>> CompileConfigurationAsync(
@@ -233,20 +212,14 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
             });
             return Task.CompletedTask;
         }
-        // Validation of the retained proposed projection precedes every write. Keeping
-        // the supplied value here lets the actual handler retain its typed validation result.
-        AuthenticationProviderKind primaryProvider = (AuthenticationProviderKind)configuration.PrimaryProviderId;
-        bool atprotoLoginEnabled =
-            primaryProvider == AuthenticationProviderKind.Atproto
-            || configuration.AtprotoLoginEnabled;
         await UpsertSettingAsync(
             GovernanceSettingKeys.Authentication.PrimaryProviderId,
-            JsonSerializer.Serialize((int)primaryProvider),
-            SettingValueType.Integer,
-            configuration.LockPrimaryProvider,
+            JsonSerializer.Serialize(configuration.CredentialAuthority),
+            SettingValueType.String,
+            configuration.LockCredentialAuthority,
             "Authentication",
             1,
-            "Normalized lookup identifier for the active primary authentication provider",
+            "Credential authority for Local or Keycloak sign-in",
             cancellationToken);
 
         if (!IsKeycloakAuthorityDeploymentManaged(deployment))
@@ -277,9 +250,9 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
 
         await UpsertSettingAsync(
             GovernanceSettingKeys.Authentication.AtprotoLoginEnabled,
-            JsonSerializer.Serialize(atprotoLoginEnabled),
+            JsonSerializer.Serialize(configuration.AtprotoEnabled),
             SettingValueType.Boolean,
-            configuration.LockAtprotoLoginEnabled,
+            configuration.LockAtprotoEnabled,
             "Authentication",
             5,
             "Whether ATProto DID-based authentication is enabled",
@@ -306,28 +279,26 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
 
     public async Task<bool> IsConfiguredAsync()
     {
-        var primaryProviderSetting = await _systemSettingRepository.GetByKey(
+        var authoritySetting = await _systemSettingRepository.GetByKey(
             GovernanceSettingKeys.Authentication.PrimaryProviderId);
-        AuthenticationProviderKind primaryProvider = ResolvePrimaryProvider(primaryProviderSetting, _configuration);
-        var keycloak = await ResolveKeycloakConfigurationAsync(primaryProvider);
+        string authority = ResolveCredentialAuthority(authoritySetting, _configuration);
+        var keycloak = await ResolveKeycloakConfigurationAsync(authority);
         var atprotoEnabled = await _systemSettingRepository.GetByKey(GovernanceSettingKeys.Authentication.AtprotoLoginEnabled);
 
-        return primaryProvider is AuthenticationProviderKind.Local
-                   or AuthenticationProviderKind.Atproto
-               || keycloak.Enabled
-               || DeserializeBoolean(atprotoEnabled?.Value, false);
+        return authority == AuthenticationCredentialAuthorities.Local || keycloak.Enabled
+               || ResolveAtprotoEnabled(_configuration, atprotoEnabled?.Value);
     }
 
     private async Task<(bool Enabled, string Authority, string ClientId, bool DetectedFromEnvironment)>
-        ResolveKeycloakConfigurationAsync(AuthenticationProviderKind primaryProvider)
+        ResolveKeycloakConfigurationAsync(string authority)
     {
         var authoritySetting = await _systemSettingRepository.GetByKey(GovernanceSettingKeys.Authentication.KeycloakAuthority);
         var clientIdSetting = await _systemSettingRepository.GetByKey(GovernanceSettingKeys.Authentication.KeycloakClientId);
-        return ProjectKeycloakConfiguration(primaryProvider, authoritySetting, clientIdSetting, _configuration);
+        return ProjectKeycloakConfiguration(authority, authoritySetting, clientIdSetting, _configuration);
     }
 
     private static (bool Enabled, string Authority, string ClientId, bool DetectedFromEnvironment)
-        ProjectKeycloakConfiguration(AuthenticationProviderKind primaryProvider, SystemSetting? authoritySetting,
+        ProjectKeycloakConfiguration(string authority, SystemSetting? authoritySetting,
             SystemSetting? clientIdSetting, IConfiguration configuration)
     {
         var storedAuthority = DeserializeString(authoritySetting?.Value, string.Empty);
@@ -359,7 +330,7 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
                     : storedClientId;
             var effectiveUsable = !string.IsNullOrWhiteSpace(effectiveAuthority)
                                   && !string.IsNullOrWhiteSpace(effectiveClientId);
-            var enabled = primaryProvider == AuthenticationProviderKind.Keycloak
+            var enabled = authority == AuthenticationCredentialAuthorities.Keycloak
                           && effectiveUsable;
             var usesDeploymentMetadata = authorityDeploymentManaged
                                          || clientIdDeploymentManaged
@@ -372,7 +343,7 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
         if (storedUsable)
         {
             return (
-                primaryProvider == AuthenticationProviderKind.Keycloak,
+                authority == AuthenticationCredentialAuthorities.Keycloak,
                 storedAuthority,
                 storedClientId,
                 false);
@@ -380,70 +351,76 @@ public class AuthProviderConfigurationService : IAuthProviderConfigurationServic
 
         return deploymentUsable
             ? (
-                primaryProvider == AuthenticationProviderKind.Keycloak,
+                authority == AuthenticationCredentialAuthorities.Keycloak,
                 deploymentAuthority,
                 deploymentClientId,
                 true)
             : (false, storedAuthority, storedClientId, false);
     }
 
-    private static AuthenticationProviderKind ResolvePrimaryProvider(SystemSetting? storedSetting, IConfiguration configuration)
+    private static string ResolveCredentialAuthority(SystemSetting? storedSetting, IConfiguration configuration)
     {
-        string? deploymentProvider = new[] { "Authentication:Provider", "AUTHENTICATION_PROVIDER" }
-            .Select(key => configuration[key]).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
-        if (!string.IsNullOrWhiteSpace(deploymentProvider))
+        if (ReadDeploymentAuthority(configuration) is { } authority)
         {
-            return RequireSupportedPrimaryProvider(
-                (int)deploymentProvider.ParseAuthenticationProviderKind());
+            return AuthenticationCredentialAuthorities.IsSupported(authority)
+                ? authority : throw new InvalidOperationException("The deployment credential authority is invalid.");
         }
 
-        if (string.IsNullOrWhiteSpace(storedSetting?.Value) || storedSetting.Value is "null" or "\"\"")
+        if (storedSetting is null)
         {
-            return AuthenticationProviderKind.Local;
+            return AuthenticationCredentialAuthorities.Local;
         }
 
         try
         {
-            int providerId = JsonSerializer.Deserialize<int>(storedSetting.Value);
-            return providerId > 0
-                ? RequireSupportedPrimaryProvider(providerId)
-                : AuthenticationProviderKind.Local;
+            var stored = JsonSerializer.Deserialize<string>(storedSetting.Value);
+            return AuthenticationCredentialAuthorities.IsSupported(stored)
+                ? stored! : throw new InvalidOperationException("The stored credential authority is invalid.");
         }
         catch (JsonException exception)
         {
             throw new InvalidOperationException(
-                "The persisted primary authentication provider is invalid.",
+                "The stored credential authority is invalid.",
                 exception);
         }
     }
 
-    private static AuthenticationProviderKind RequireSupportedPrimaryProvider(int providerId)
+    internal static bool IsCredentialAuthorityDeploymentManaged(IConfiguration configuration) =>
+        ReadDeploymentAuthority(configuration) is not null
+        || IsDeploymentManaged(configuration, GovernanceSettingKeys.Authentication.PrimaryProviderId)
+        || IsDeploymentManaged(configuration, "Authentication:CredentialAuthority");
+
+    internal static bool IsAtprotoEnabledDeploymentManaged(IConfiguration configuration) =>
+        ReadDeploymentAtprotoEnabled(configuration) is not null
+        || IsDeploymentManaged(configuration, GovernanceSettingKeys.Authentication.AtprotoLoginEnabled)
+        || IsDeploymentManaged(configuration, "Authentication:Atproto:Enabled");
+
+    private static string? ReadDeploymentAuthority(IConfiguration configuration) =>
+        (configuration["Authentication:CredentialAuthority"] ?? configuration["AUTHENTICATION_CREDENTIAL_AUTHORITY"])
+        ?.Trim().ToLowerInvariant();
+
+    private static string? ReadDeploymentAtprotoEnabled(IConfiguration configuration) =>
+        configuration["Authentication:Atproto:Enabled"] ?? configuration["AUTHENTICATION_ATPROTO_ENABLED"];
+
+    private static string ResolveAtprotoPublicUrl(IConfiguration configuration, string storedUrl)
     {
-        AuthenticationProviderKind provider = (AuthenticationProviderKind)providerId;
-        return provider is AuthenticationProviderKind.Local
-            or AuthenticationProviderKind.Keycloak
-            or AuthenticationProviderKind.Atproto
-            ? provider
-            : throw new InvalidOperationException(
-                "Primary authentication provider must be Local Identity, Keycloak, or AT Protocol.");
+        var hostUrl = new[] { "Atproto:PublicUrl", "ATPROTO_PUBLIC_URL", "PUBLIC_BASE_URL", "PublicBaseUrl" }
+            .Select(key => configuration[key])
+            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
+        return !string.IsNullOrWhiteSpace(storedUrl) && ReadDeploymentAtprotoEnabled(configuration) is null
+            ? storedUrl
+            : hostUrl ?? storedUrl;
     }
 
-    private bool IsPrimaryProviderDeploymentManaged(IConfiguration? deployment = null)
+    internal static bool ResolveAtprotoEnabled(IConfiguration configuration, string? storedEnabled)
     {
-        var configuration = deployment ?? _configuration;
-        return new[] { "Authentication:Provider", "AUTHENTICATION_PROVIDER" }.Any(key => !string.IsNullOrWhiteSpace(configuration[key]))
-               || IsDeploymentManaged(configuration, GovernanceSettingKeys.Authentication.PrimaryProviderId)
-               || IsDeploymentManaged(configuration, "Authentication:Provider");
-    }
+        string? declared = ReadDeploymentAtprotoEnabled(configuration);
+        if (declared is not null)
+            return bool.TryParse(declared, out bool enabled)
+                ? enabled : throw new InvalidOperationException("The deployment AT Protocol setting is invalid.");
 
-    private static string GetProviderDisplayName(AuthenticationProviderKind provider) =>
-        provider switch
-        {
-            AuthenticationProviderKind.Local => "Local Identity",
-            AuthenticationProviderKind.Keycloak => "Keycloak",
-            AuthenticationProviderKind.Atproto => "AT Protocol",
-            _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null),
-        };
+        return DeserializeBoolean(storedEnabled, false);
+    }
 
     private bool IsKeycloakAuthorityDeploymentManaged(IConfiguration? deployment = null)
     {

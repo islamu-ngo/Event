@@ -4,14 +4,18 @@ description: Configure Local Identity, Keycloak, or passwordless AT Protocol aut
 
 # Authentication Providers
 
-ISLAMU Event supports three primary authentication authorities:
+ISLAMU Event configures new sign-ins with two independent settings:
 
-- **Local Identity** - embedded ASP.NET Core Identity with platform-issued JWTs.
-- **Keycloak** - an external OpenID Connect authority.
-- **AT Protocol** - passwordless sign-in authorized against each user's personal data server.
+- **Credential authority:** select Local Identity (embedded ASP.NET Core Identity
+  with platform-issued JWTs), Keycloak (external OpenID Connect), or None.
+- **AT Protocol sign-in:** enable passwordless sign-in through users' personal data
+  servers independently. If you select None, AT Protocol must be enabled.
 
-Exactly one provider is primary for new sign-ins. AT Protocol can also remain an
-optional login method while Local Identity or Keycloak is primary.
+The instance and setup settings APIs use `credentialAuthority` (`local`,
+`keycloak`, or `none`) and the Boolean `atprotoEnabled`. Replace references to
+the retired setting keys with `auth.credential_authority` and
+`auth.atproto_enabled`. `/auth/providers` returns those axes along with the
+sign-in methods that are actually ready.
 
 Setup keeps the selected provider's ready, action-required, unavailable, failed
 and restart-required states visible. Opening advanced configuration does not
@@ -130,20 +134,33 @@ If a response or commit outcome is uncertain, read current configuration before
 another write instead of assuming rollback or retrying automatically. Begin a new
 observation when a change is still needed; an attempted observation cannot replay.
 
-## Supported Provider States
+## Supported Deployment Sign-In Modes
 
-| Primary provider | AT Protocol login | Result |
+| Credential authority | AT Protocol sign-in | Result |
 |---|---:|---|
 | `local` | `false` | Local Identity only |
 | `local` | `true` | Local Identity plus AT Protocol |
 | `keycloak` | `false` | Keycloak only |
 | `keycloak` | `true` | Keycloak plus AT Protocol |
-| `atproto` | `true` | AT Protocol only |
+| `none` | `true` | AT Protocol only |
 
-`AUTHENTICATION_PROVIDER=atproto` requires
-`ATPROTO_LOGIN_ENABLED=true`. The application rejects the contradictory
-`false` combination. Direct Google authentication is unsupported in every mode;
-use Keycloak's identity broker for Google sign-in.
+For direct API and Blazor startup, use `AUTHENTICATION_CREDENTIAL_AUTHORITY`
+(default `local`) and `AUTHENTICATION_ATPROTO_ENABLED` (default `false`).
+Replace the old AT Protocol-only declaration with `none` plus `true`; both
+hosts refuse to start with `none` plus `false` or a bootstrap administrator
+whose sign-in provider is disabled. `KEYCLOAK_CLIENT_ID` identifies the
+confidential browser client and must differ from the resource audience
+`KEYCLOAK__AUDIENCE` for a Keycloak deployment.
+
+Set `ATPROTO_PUBLIC_URL` if the canonical AT Protocol URL differs from
+`PUBLIC_BASE_URL`. A single ES256 signing key without `status` is active. For
+rotation, explicitly mark exactly one key `active` and every overlapping key
+`retired`. Do not reuse the signing JWKS format for the session-encryption
+key ring.
+
+These are startup inputs. Runtime provider settings and orchestration are
+separate migration steps. Direct Google authentication is unsupported; use
+Keycloak's identity broker for Google sign-in.
 
 ## Development-only agent browser profile
 

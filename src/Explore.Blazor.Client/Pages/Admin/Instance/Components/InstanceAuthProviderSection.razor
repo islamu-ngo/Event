@@ -22,12 +22,12 @@
                 <div>
                     <MudText Typo="Typo.h6" Style="font-weight: 700;">Authentication Providers</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Choose Local Identity, Keycloak, or passwordless AT Protocol as the primary sign-in authority.
+                        Choose Local Identity, Keycloak, or None as the credential authority. AT Protocol sign-in is configured separately.
                     </MudText>
                 </div>
 
                 <MudAlert Severity="Severity.Info" Dense="true">
-                    Supported-provider sessions remain valid when the primary provider changes. Create and verify administrator credentials with the target provider before saving a switch.
+                    Existing sessions remain valid when the credential authority changes. Verify an administrator sign-in method before saving.
                 </MudAlert>
 
                 @if (!string.IsNullOrWhiteSpace(Model.UnsupportedProviderMessage))
@@ -35,18 +35,18 @@
                     <p role="status" data-testid="unsupported-auth-provider">@Model.UnsupportedProviderMessage</p>
                 }
 
-                <MudRadioGroup T="int"
-                               Value="CurrentPrimaryProviderId"
-                               ValueChanged="SelectPrimaryProviderAsync"
-                               aria-label="Primary authentication provider">
+                <MudRadioGroup T="string"
+                               Value="@Model.CredentialAuthority"
+                               ValueChanged="SelectCredentialAuthorityAsync"
+                               aria-label="Credential authority">
                     <MudPaper Outlined="true" Class="pa-4 mb-3">
                         <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="2">
                             <div>
-                                <MudRadio T="int"
-                                          Value="LocalIdentityProviderId"
+                                <MudRadio T="string"
+                                          Value="@AuthenticationTopology.Local"
                                           Color="Color.Primary"
                                           Dense="true"
-                                          Disabled="@(Model.LockPrimaryProvider == true)"
+                                          Disabled="@(Model.LockCredentialAuthority == true)"
                                           data-testid="primary-provider-local">
                                     Local Identity
                                 </MudRadio>
@@ -61,19 +61,19 @@
                     <MudPaper Outlined="true" Class="pa-4 mb-3">
                         <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="2">
                             <div>
-                                <MudRadio T="int"
-                                          Value="AtprotoProviderId"
+                                <MudRadio T="string"
+                                          Value="@AuthenticationTopology.None"
                                           Color="Color.Primary"
                                           Dense="true"
-                                          Disabled="@(Model.LockPrimaryProvider == true)"
-                                          data-testid="primary-provider-atproto">
-                                    AT Protocol
+                                          Disabled="@(Model.LockCredentialAuthority == true)"
+                                          data-testid="credential-authority-none">
+                                    None
                                 </MudRadio>
                                 <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ms-8">
-                                    Passwordless decentralized sign-in through each user's personal data server.
+                                    Do not use Local Identity or Keycloak. Enable AT Protocol to keep a sign-in method.
                                 </MudText>
                             </div>
-                            @ProviderStatusChip(IsAtprotoPrimary)
+                            @ProviderStatusChip(Model.CredentialAuthority == AuthenticationTopology.None)
                         </MudStack>
                     </MudPaper>
 
@@ -81,11 +81,11 @@
                     <MudStack Spacing="2">
                         <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="2">
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                                <MudRadio T="int"
-                                          Value="KeycloakProviderId"
+                                <MudRadio T="string"
+                                          Value="@AuthenticationTopology.Keycloak"
                                           Color="Color.Primary"
                                           Dense="true"
-                                          Disabled="@(Model.LockPrimaryProvider == true)"
+                                          Disabled="@(Model.LockCredentialAuthority == true)"
                                           data-testid="primary-provider-keycloak">
                                     Keycloak
                                 </MudRadio>
@@ -101,7 +101,7 @@
                         </MudStack>
 
                         <MudTextField Variant="Variant.Outlined" T="string" Label="Authority URL" @bind-Value="Model.KeycloakAuthority"
-                                      HelperText="Configure and verify the target realm before switching the primary provider." />
+                                      HelperText="Configure and verify the target realm before switching to Keycloak." />
                         <MudTextField Variant="Variant.Outlined" T="string" Label="Client ID" @bind-Value="Model.KeycloakClientId" />
                         <MudAlert Severity="Severity.Info" Dense="true">
                             The Keycloak client secret is deployment-managed. Rotate it in Keycloak and the selected secret authority, restart affected replicas, then inspect and sign in again.
@@ -146,8 +146,8 @@
 
                         @if (!IsSingleTenant)
                         {
-                            <MudSwitch T="bool" Value="@(Model.LockPrimaryProvider == true)" ValueChanged="@(value => Model.LockPrimaryProvider = value)" Color="Color.Warning">
-                                Lock primary provider for tenants
+                            <MudSwitch T="bool" Value="@(Model.LockCredentialAuthority == true)" ValueChanged="@(value => Model.LockCredentialAuthority = value)" Color="Color.Warning">
+                                Lock credential authority for tenants
                             </MudSwitch>
                         }
                     </MudStack>
@@ -162,39 +162,32 @@
                                 <MudTooltip Text="Users authenticate with linked AT Protocol identities through the server-side OAuth flow.">
                                     <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
                                 </MudTooltip>
-                                @ProviderStatusChip(Model.AtprotoLoginEnabled == true)
+                                @ProviderStatusChip(Model.AtprotoEnabled == true)
                             </MudStack>
-                            @if (IsAtprotoPrimary)
-                            {
-                                <MudSwitch T="bool"
-                                           Value="true"
-                                           Disabled="true"
-                                           Color="Color.Primary"
-                                           data-testid="atproto-login-toggle">
-                                    Required for AT Protocol primary mode
-                                </MudSwitch>
-                            }
-                            else
-                            {
-                                @AuthenticationProviderButton("AT Protocol Login", Model.AtprotoLoginEnabled == true, () => SetAuthenticationProviderAsync("AT Protocol Login", v => Model.AtprotoLoginEnabled = v, Model.AtprotoLoginEnabled == true))
-                            }
+                            <MudSwitch T="bool"
+                                       Value="@(Model.AtprotoEnabled == true)"
+                                       ValueChanged="SetAtprotoEnabledAsync"
+                                       Disabled="@(Model.LockAtprotoEnabled == true)"
+                                       Color="Color.Primary"
+                                       aria-describedby="@(HasSignInMethod ? null : "admin-authentication-topology-error")"
+                                       data-testid="atproto-login-toggle">
+                                Enable AT Protocol Login
+                            </MudSwitch>
                         </MudStack>
 
-                        @if (IsAtprotoPrimary)
+                        @if (!HasSignInMethod)
                         {
-                            <MudAlert Severity="Severity.Info" Dense="true">
-                                AT Protocol is the sole primary authority. Its login axis cannot be disabled.
-                            </MudAlert>
+                            <p id="admin-authentication-topology-error" role="status" data-testid="authentication-topology-error">@AuthenticationTopology.SignInRequired</p>
                         }
 
-                        @if (Model.AtprotoLoginEnabled == true)
+                        @if (Model.AtprotoEnabled == true)
                         {
                             <MudTextField Variant="Variant.Outlined" T="string" Label="Public URL" @bind-Value="Model.AtprotoPublicUrl" HelperText="Used to serve ATProto OAuth client metadata." />
                         }
 
                         @if (!IsSingleTenant)
                         {
-                            <MudSwitch T="bool" Value="@(Model.LockAtprotoLoginEnabled == true)" ValueChanged="@(value => Model.LockAtprotoLoginEnabled = value)" Color="Color.Warning">
+                            <MudSwitch T="bool" Value="@(Model.LockAtprotoEnabled == true)" ValueChanged="@(value => Model.LockAtprotoEnabled = value)" Color="Color.Warning">
                                 Lock AT Protocol setting for tenants
                             </MudSwitch>
                         }
@@ -377,9 +370,6 @@
 @code {
     private const string LocalProvider = "local";
     private const string CerbosProvider = "cerbos";
-    private const int KeycloakProviderId = 1;
-    private const int AtprotoProviderId = 2;
-    private const int LocalIdentityProviderId = 4;
     private const PublicOnboardingPolicy PublicOnboardingUnknown = PublicOnboardingPolicy.Unknown;
     private const PublicOnboardingPolicy PublicOnboardingAllowed = PublicOnboardingPolicy.Allowed;
     private const PublicOnboardingPolicy PublicOnboardingDenied = PublicOnboardingPolicy.Denied;
@@ -395,6 +385,9 @@
 
     [Parameter]
     public IInstanceOnboardingService? OnboardingService { get; set; }
+
+    [Parameter]
+    public EventCallback AuthenticationTopologyChanged { get; set; }
 
     private bool _isSyncing;
     private string? _cerbosUsername;
@@ -422,21 +415,13 @@
         _cerbosPassword = null;
     }
 
-    private int CurrentPrimaryProviderId =>
-        Model.PrimaryProviderId is KeycloakProviderId
-            or AtprotoProviderId
-            or LocalIdentityProviderId
-            ? Model.PrimaryProviderId.Value
-            : LocalIdentityProviderId;
-
     private bool IsLocalIdentityPrimary =>
-        CurrentPrimaryProviderId == LocalIdentityProviderId;
+        Model.CredentialAuthority == AuthenticationTopology.Local;
 
     private bool IsKeycloakPrimary =>
-        CurrentPrimaryProviderId == KeycloakProviderId;
+        Model.CredentialAuthority == AuthenticationTopology.Keycloak;
 
-    private bool IsAtprotoPrimary =>
-        CurrentPrimaryProviderId == AtprotoProviderId;
+    private bool HasSignInMethod => AuthenticationTopology.AllowsSignIn(Model);
 
     private static RenderFragment PublicSignupUrlWarning(string? url) => builder =>
     {
@@ -461,40 +446,23 @@
         Color="@(enabled ? Color.Success : Color.Default)"
         Variant="Variant.Outlined">@(enabled ? "Enabled" : "Disabled")</MudChip>;
 
-    private RenderFragment AuthenticationProviderButton(string providerName, bool enabled, Func<Task> onClick) => @<MudButton Variant="@(enabled ? Variant.Outlined : Variant.Filled)"
-        Color="@(enabled ? Color.Error : Color.Primary)"
-        OnClick="CreateAuthenticationClick(onClick)">@(enabled ? $"Disable {providerName}" : $"Enable {providerName}")</MudButton>;
-
-    private EventCallback<MouseEventArgs> CreateAuthenticationClick(Func<Task> onClick) =>
-        EventCallback.Factory.Create<MouseEventArgs>(this, onClick);
-
-    private async Task SetAuthenticationProviderAsync(string providerName, Action<bool> setEnabled, bool currentlyEnabled)
+    private async Task SetAtprotoEnabledAsync(bool enabled)
     {
-        var action = currentlyEnabled ? "Disable" : "Enable";
-        var confirmed = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
-        {
-            Title = $"{action} {providerName}",
-            Message = currentlyEnabled
-                ? $"Disable {providerName} for new sign-ins? Existing sessions are not immediately signed out."
-                : $"Enable {providerName} for sign-ins after these settings are saved?",
-            YesText = action,
-            CancelText = "Cancel"
-        }, DialogOptionsFactory.Confirmation());
+        if (Model.LockAtprotoEnabled == true)
+            return;
 
-        if (confirmed == true)
-        {
-            setEnabled(!currentlyEnabled);
-        }
+        Model.AtprotoEnabled = enabled;
+        await AuthenticationTopologyChanged.InvokeAsync();
     }
 
-    private async Task SelectPrimaryProviderAsync(int providerId)
+    private async Task SelectCredentialAuthorityAsync(string authority)
     {
-        if (providerId == CurrentPrimaryProviderId)
+        if (Model.LockCredentialAuthority == true || authority == Model.CredentialAuthority)
         {
             return;
         }
 
-        if (providerId == KeycloakProviderId
+        if (authority == AuthenticationTopology.Keycloak
             && (string.IsNullOrWhiteSpace(Model.KeycloakAuthority)
                 || string.IsNullOrWhiteSpace(Model.KeycloakClientId)
                 || Model.KeycloakClientSecretOwnership?.Configured != true))
@@ -508,50 +476,25 @@
             return;
         }
 
-        if (providerId == AtprotoProviderId
-            && (!Uri.TryCreate(
-                    Model.AtprotoPublicUrl,
-                    UriKind.Absolute,
-                    out Uri? atprotoPublicUrl)
-                || atprotoPublicUrl.Scheme is not (
-                    "http" or "https")))
+        string targetName = authority switch
         {
-            await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
-            {
-                Title = "Prepare AT Protocol first",
-                Message = "Enter a valid public URL before switching to AT Protocol.",
-                YesText = "OK"
-            }, DialogOptionsFactory.Confirmation());
-            return;
-        }
-
-        string targetName = providerId switch
-        {
-            LocalIdentityProviderId => "Local Identity",
-            KeycloakProviderId => "Keycloak",
-            AtprotoProviderId => "AT Protocol",
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(providerId),
-                providerId,
-                null)
+            AuthenticationTopology.Local => "Local Identity",
+            AuthenticationTopology.Keycloak => "Keycloak",
+            AuthenticationTopology.None => "None",
+            _ => throw new ArgumentOutOfRangeException(nameof(authority), authority, null)
         };
-        string targetRequirement = providerId switch
+        string targetRequirement = authority switch
         {
-            LocalIdentityProviderId =>
+            AuthenticationTopology.Local =>
                 "A verified Local Identity administrator account must already exist. The server rejects this change if the target account cannot sign in.",
-            KeycloakProviderId =>
+            AuthenticationTopology.Keycloak =>
                 "The target Keycloak realm and administrator account must already be usable. The server rejects this change if target credentials are unavailable.",
-            AtprotoProviderId =>
-                "Your administrator account must already have an exact AT Protocol identity binding. The server rejects the switch if that authority is unavailable.",
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(providerId),
-                providerId,
-                null)
+            _ => "Keep AT Protocol sign-in enabled and verify that it is linked to your administrator account before saving."
         };
         bool? confirmed = await DialogService.ShowMessageBoxAsync(
             new MessageBoxOptions
             {
-                Title = $"Switch primary provider to {targetName}",
+                Title = $"Switch credential authority to {targetName}",
                 Message = $"{targetRequirement} Existing sessions continue until their normal expiry.",
                 YesText = $"Switch to {targetName}",
                 CancelText = "Cancel"
@@ -562,22 +505,8 @@
             return;
         }
 
-        Model.PrimaryProviderId = providerId;
-        Model.PrimaryProviderCode = providerId switch
-        {
-            LocalIdentityProviderId => "LOCAL",
-            KeycloakProviderId => "KEYCLOAK",
-            AtprotoProviderId => "ATPROTO",
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(providerId),
-                providerId,
-                null)
-        };
-        Model.PrimaryProviderName = targetName;
-        if (providerId == AtprotoProviderId)
-        {
-            Model.AtprotoLoginEnabled = true;
-        }
+        Model.CredentialAuthority = authority;
+        await AuthenticationTopologyChanged.InvokeAsync();
     }
 
     private bool IsAuthorizationProviderSelected(string provider) =>

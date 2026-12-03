@@ -4,6 +4,7 @@ using Explore.Application.Configuration;
 using Explore.Domain.Constants;
 using Explore.Domain.Secrets;
 using Explore.Persistence.Database;
+using Explore.ServiceDefaults.Configuration;
 
 public static class ConfigurationExtensions
 {
@@ -55,7 +56,7 @@ public static class ConfigurationExtensions
     ///   /runtime/api/authentication/keycloak: KEYCLOAK_ENDPOINT, KEYCLOAK_REALM
     ///   /runtime/api/authorization/cerbos: CERBOS_GRPC_ENDPOINT, CERBOS_HTTP_ENDPOINT, CERBOS_USE_POLICY_SCOPE
     ///   /api|/mcp: MCP_ENABLED, MCP_ENDPOINT_PATH, MCP_STATELESS, MCP_ENABLE_LEGACY_SSE
-    ///   /ai:       AI_ENDPOINT, AI_MODEL_ID, AI_API_KEY, AI_PROVIDER
+    ///   /ai:       AI_ENDPOINT, AI_MODEL_ID, AI_PROVIDER
     ///   /storage:  STORAGE_S3_ENDPOINT, STORAGE_S3_BUCKET_NAME, STORAGE_S3_ACCESS_KEY_ID, etc.
     ///   /smtp:     MAIL_SMTP_HOST, MAIL_SMTP_PORT, MAIL_SMTP_USERNAME, MAIL_SMTP_PASSWORD, etc.
     ///   /api:      VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
@@ -69,8 +70,7 @@ public static class ConfigurationExtensions
         var rawKeycloakClientId = ReadFirst(
             config,
             "Keycloak:ClientId",
-            "KEYCLOAK_CLIENT_ID",
-            "KEYCLOAK_BLAZOR_CLIENT_ID");
+            "KEYCLOAK_CLIENT_ID");
 
         string? keycloakAuthority = null;
         if (!string.IsNullOrEmpty(explicitAuthority))
@@ -113,9 +113,6 @@ public static class ConfigurationExtensions
                 "CERBOS_PLAINTEXT_MODE",
                 "CERBOS__PLAINTEXT_MODE"));
         var authorizationProvider = ReadFirst(config, "Authorization:Provider", "AUTHORIZATION_PROVIDER")?.Trim();
-        var authenticationProvider = ReadFirst(config, "Authentication:Provider", "AUTHENTICATION_PROVIDER")?.Trim();
-        var atprotoLoginEnabled = NormalizeBoolean(
-            ReadFirst(config, "Authentication:AtprotoLoginEnabled", "ATPROTO_LOGIN_ENABLED"));
         var deploymentMode = NormalizeDeploymentMode(config["DEPLOYMENT_MODE"]);
         var managedControlPlaneEnabled = NormalizeBoolean(ReadFirst(
             config,
@@ -337,7 +334,7 @@ public static class ConfigurationExtensions
         TrySet(mappedConfig, config, "Keycloak:MetadataAddress", metadataAddress);
         TrySet(mappedConfig, config, "Keycloak:ClientId", keycloakClientId);
         TrySet(mappedConfig, config, "Keycloak:Audience",
-            runtimeConfiguration["Keycloak:Audience"] ?? "islamu-event-api");
+            AuthenticationDeploymentOptions.GetKeycloakAudience(runtimeConfiguration));
         var permittedClients = config.GetSection("Keycloak:PermittedClients").GetChildren().ToArray();
         if (permittedClients.Length != 0)
         {
@@ -441,10 +438,8 @@ public static class ConfigurationExtensions
         TrySet(mappedConfig, config, "Cerbos:PlaintextMode", cerbosPlaintextMode);
         TrySet(mappedConfig, config, "Authorization:Provider", authorizationProvider);
 
-        // Authentication provider selection is a two-axis contract: one primary provider plus
-        // an independent ATProto login toggle. Explicit structured values retain precedence.
-        TrySet(mappedConfig, config, "Authentication:Provider", authenticationProvider);
-        TrySet(mappedConfig, config, "Authentication:AtprotoLoginEnabled", atprotoLoginEnabled);
+        TrySet(mappedConfig, runtimeConfiguration, "Atproto:PublicUrl",
+            AuthenticationDeploymentOptions.GetAtprotoPublicUrl(runtimeConfiguration));
         mappedConfig["Authentication:Local:JwtKey"] =
             config["Authentication:Local:JwtKey"] ?? config["AUTHENTICATION_LOCAL_JWT_KEY"];
         TrySet(mappedConfig, config, "Authentication:Local:LockoutThreshold",

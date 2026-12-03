@@ -184,8 +184,8 @@ public sealed class VisitorAccessDiscoveryHttpTests
             {
                 Configuration = OptionalUpdate<AuthProviderConfigurationWriteDto>.Set(new()
                 {
-                    PrimaryProviderId = (int)AuthenticationProviderKind.Local,
-                    AtprotoLoginEnabled = false,
+                    CredentialAuthority = "local",
+                    AtprotoEnabled = false,
                     AtprotoPublicUrl = "https://events.example.test"
                 })
             }, Token),
@@ -277,7 +277,7 @@ public sealed class VisitorAccessDiscoveryHttpTests
         await Assert.That(login.StatusCode).IsEqualTo(HttpStatusCode.OK);
         using var session = await JsonDocument.ParseAsync(await login.Content.ReadAsStreamAsync(Token), cancellationToken: Token);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.RootElement.GetProperty("token").GetString());
-        await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.PrimaryProviderId, (int)AuthenticationProviderKind.Keycloak);
+        await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.PrimaryProviderId, "keycloak");
         await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.KeycloakAuthority, string.Empty);
         await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.KeycloakClientId, string.Empty);
         factory.Services.GetRequiredService<IConfiguration>()["Authentication:Provider"] = "keycloak";

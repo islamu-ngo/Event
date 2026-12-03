@@ -184846,18 +184846,11 @@ namespace Explore.Blazor.Client.Clients
         [System.Text.Json.Serialization.JsonPropertyName("visitorAccess")]
         public VisitorAccessCapabilityDto? VisitorAccess { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("primaryProviderId")]
-        [System.ComponentModel.DataAnnotations.RegularExpression(@"^-?(?:0|[1-9]\d*)$")]
-        public int? PrimaryProviderId { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("credentialAuthority")]
+        public string? CredentialAuthority { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("primaryProviderCode")]
-        public string? PrimaryProviderCode { get; set; } = default!;
-
-        [System.Text.Json.Serialization.JsonPropertyName("primaryProviderName")]
-        public string? PrimaryProviderName { get; set; } = default!;
-
-        [System.Text.Json.Serialization.JsonPropertyName("lockPrimaryProvider")]
-        public bool? LockPrimaryProvider { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("lockCredentialAuthority")]
+        public bool? LockCredentialAuthority { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("keycloakAuthority")]
         public string? KeycloakAuthority { get; set; } = default!;
@@ -184871,8 +184864,8 @@ namespace Explore.Blazor.Client.Clients
         [System.Text.Json.Serialization.JsonPropertyName("keycloakClientSecretOwnership")]
         public SecretOwnershipDto? KeycloakClientSecretOwnership { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("atprotoLoginEnabled")]
-        public bool? AtprotoLoginEnabled { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("atprotoEnabled")]
+        public bool? AtprotoEnabled { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("atprotoPublicUrl")]
         public string? AtprotoPublicUrl { get; set; } = default!;
@@ -184887,8 +184880,8 @@ namespace Explore.Blazor.Client.Clients
         [System.Text.Json.Serialization.JsonPropertyName("keycloakPublicSignupUrl")]
         public string? KeycloakPublicSignupUrl { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("lockAtprotoLoginEnabled")]
-        public bool? LockAtprotoLoginEnabled { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("lockAtprotoEnabled")]
+        public bool? LockAtprotoEnabled { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -184905,12 +184898,11 @@ namespace Explore.Blazor.Client.Clients
     public partial class AuthProviderConfigurationWriteDto
     {
 
-        [System.Text.Json.Serialization.JsonPropertyName("primaryProviderId")]
-        [System.ComponentModel.DataAnnotations.RegularExpression(@"^-?(?:0|[1-9]\d*)$")]
-        public int? PrimaryProviderId { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("credentialAuthority")]
+        public string? CredentialAuthority { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("lockPrimaryProvider")]
-        public bool? LockPrimaryProvider { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("lockCredentialAuthority")]
+        public bool? LockCredentialAuthority { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("keycloakAuthority")]
         public string? KeycloakAuthority { get; set; } = default!;
@@ -184918,14 +184910,14 @@ namespace Explore.Blazor.Client.Clients
         [System.Text.Json.Serialization.JsonPropertyName("keycloakClientId")]
         public string? KeycloakClientId { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("atprotoLoginEnabled")]
-        public bool? AtprotoLoginEnabled { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("atprotoEnabled")]
+        public bool? AtprotoEnabled { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("atprotoPublicUrl")]
         public string? AtprotoPublicUrl { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("lockAtprotoLoginEnabled")]
-        public bool? LockAtprotoLoginEnabled { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("lockAtprotoEnabled")]
+        public bool? LockAtprotoEnabled { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("keycloakPublicOnboardingPolicy")]
         [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PublicOnboardingPolicy>))]
@@ -204215,18 +204207,11 @@ namespace Explore.Blazor.Client.Clients
         [System.Text.Json.Serialization.JsonPropertyName("visitorAccess")]
         public VisitorAccessCapabilityDto? VisitorAccess { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("primaryProviderId")]
-        [System.ComponentModel.DataAnnotations.RegularExpression(@"^-?(?:0|[1-9]\d*)$")]
-        public int? PrimaryProviderId { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("credentialAuthority")]
+        public string? CredentialAuthority { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("primaryProviderCode")]
-        public string? PrimaryProviderCode { get; set; } = default!;
-
-        [System.Text.Json.Serialization.JsonPropertyName("primaryProviderName")]
-        public string? PrimaryProviderName { get; set; } = default!;
-
-        [System.Text.Json.Serialization.JsonPropertyName("lockPrimaryProvider")]
-        public bool? LockPrimaryProvider { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("lockCredentialAuthority")]
+        public bool? LockCredentialAuthority { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("keycloakAuthority")]
         public string? KeycloakAuthority { get; set; } = default!;
@@ -204240,8 +204225,8 @@ namespace Explore.Blazor.Client.Clients
         [System.Text.Json.Serialization.JsonPropertyName("keycloakClientSecretOwnership")]
         public KeycloakClientSecretOwnership? KeycloakClientSecretOwnership { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("atprotoLoginEnabled")]
-        public bool? AtprotoLoginEnabled { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("atprotoEnabled")]
+        public bool? AtprotoEnabled { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("atprotoPublicUrl")]
         public string? AtprotoPublicUrl { get; set; } = default!;
@@ -204256,8 +204241,8 @@ namespace Explore.Blazor.Client.Clients
         [System.Text.Json.Serialization.JsonPropertyName("keycloakPublicSignupUrl")]
         public string? KeycloakPublicSignupUrl { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("lockAtprotoLoginEnabled")]
-        public bool? LockAtprotoLoginEnabled { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("lockAtprotoEnabled")]
+        public bool? LockAtprotoEnabled { get; set; } = default!;
 
         /// <summary>
         /// HAL hypermedia links

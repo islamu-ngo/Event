@@ -19,6 +19,7 @@ using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Management;
 using Explore.Domain.Constants;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -42,7 +43,7 @@ public static class AuthenticationExtensions
         // by DynamicJwtBearerPostConfigureOptions from env + DB (IAuthProviderConfigurationService).
         // Handlers call IJwtAuthorityRefreshNotifier.ReloadAsync() after onboarding/save-config
         // to hot-swap Keycloak metadata without restarting the API.
-        string audience = configuration["Keycloak:Audience"] ?? "islamu-event-api";
+        string audience = AuthenticationDeploymentOptions.GetKeycloakAudience(configuration);
         string[] permittedClients = configuration.GetSection("Keycloak:PermittedClients").Get<string[]>() ?? [];
         if (string.IsNullOrWhiteSpace(audience)
             || permittedClients.Any(string.IsNullOrWhiteSpace)
@@ -65,12 +66,7 @@ public static class AuthenticationExtensions
                            && options.SessionLifetime <= TimeSpan.FromHours(1),
                 "ATProto session lifetime must be between one minute and one hour.")
             .ValidateOnStart();
-        services.AddOptions<AuthenticationProviderDeploymentOptions>()
-            .Bind(configuration.GetSection(AuthenticationProviderDeploymentOptions.SectionName))
-            .Validate(
-                AuthenticationProviderDeploymentOptions.IsValid,
-                "Authentication:Provider must be blank, 'local', 'keycloak', or 'atproto'.")
-            .ValidateOnStart();
+        services.AddAuthenticationDeploymentOptions();
         services.AddOptions<LocalIdentityOptions>()
             .Bind(configuration.GetSection(LocalIdentityOptions.SectionName))
             .Validate(

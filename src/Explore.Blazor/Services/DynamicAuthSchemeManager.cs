@@ -28,8 +28,7 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
     /// </summary>
     private readonly HashSet<string> _registeredSchemes = [];
 
-    private readonly string? _deploymentPrimaryProvider;
-    private string _activePrimaryProvider;
+    private readonly Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions _deployment;
 
     public DynamicAuthSchemeManager(
         IAuthenticationSchemeProvider schemeProvider,
@@ -49,9 +48,7 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
         _oidcOptionsFactory = oidcOptionsFactory;
         _logger = logger;
         _acquisitionReceipts = acquisitionReceipts;
-        _deploymentPrimaryProvider = ResolveDeploymentPrimaryProvider(
-            configuration["Authentication:Provider"] ?? configuration["AUTHENTICATION_PROVIDER"]);
-        _activePrimaryProvider = _deploymentPrimaryProvider ?? "local";
+        _deployment = Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions.BindFrom(configuration);
     }
 
     public async Task InitializeAsync()
@@ -70,11 +67,6 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
             if (!string.IsNullOrEmpty(envAuthority)
                 && !string.IsNullOrEmpty(envClientId))
             {
-                if (_deploymentPrimaryProvider is null)
-                {
-                    _activePrimaryProvider = "keycloak";
-                }
-
                 if (!string.IsNullOrWhiteSpace(envClientSecret))
                 {
                     _logger.LogInformation(
@@ -86,16 +78,9 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
                 }
             }
 
-            if (string.Equals(
-                    _activePrimaryProvider,
-                    "atproto",
-                    StringComparison.Ordinal)
-                || _configuration.GetValue<bool>(
-                    "Authentication:AtprotoLoginEnabled"))
+            if (_deployment.AllowsSignIn("atproto"))
             {
-                RegisterAtprotoScheme(
-                    _configuration["Atproto:PublicUrl"]
-                    ?? string.Empty);
+                RegisterAtprotoScheme();
             }
 
             // API configuration carries provider metadata only. Credentials belong to this
@@ -158,7 +143,7 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
     }
 
     public string GetActivePrimaryProvider() =>
-        Volatile.Read(ref _activePrimaryProvider);
+        _deployment.CredentialAuthority == "none" ? "atproto" : _deployment.CredentialAuthority;
 
     private List<string> SnapshotRegisteredSchemes()
     {
@@ -187,18 +172,6 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
 
     private void ApplyConfiguration(AuthProviderConfigurationDto config)
     {
-        if (_deploymentPrimaryProvider is null)
-        {
-            _activePrimaryProvider = config.PrimaryProviderId switch
-            {
-                1 => "keycloak",
-                2 => "atproto",
-                4 or null => "local",
-                _ => throw new InvalidOperationException(
-                    "The API returned an unsupported primary authentication provider.")
-            };
-        }
-
         // Keep configured Keycloak validation/refresh metadata registered even when Local
         // becomes the primary provider. Provider discovery gates new login challenges.
         if (!string.IsNullOrEmpty(config.KeycloakAuthority)
@@ -225,34 +198,6 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
         {
             RemoveScheme(AuthSchemeNames.Keycloak);
         }
-        // ATProto: register handler if enabled (no OIDC — custom handler)
-        if (config.AtprotoLoginEnabled == true
-            || string.Equals(
-                _activePrimaryProvider,
-                "atproto",
-                StringComparison.Ordinal))
-        {
-            if (!_registeredSchemes.Contains(AuthSchemeNames.Atproto))
-            {
-                RegisterAtprotoScheme(config.AtprotoPublicUrl ?? string.Empty);
-            }
-        }
-        else if (config.AtprotoLoginEnabled != true && _registeredSchemes.Contains(AuthSchemeNames.Atproto))
-        {
-            RemoveScheme(AuthSchemeNames.Atproto);
-        }
-    }
-
-    private static string? ResolveDeploymentPrimaryProvider(string? configured)
-    {
-        string? provider = configured?.Trim().ToLowerInvariant();
-        return provider switch
-        {
-            null or "" => null,
-            "local" or "keycloak" or "atproto" => provider,
-            _ => throw new InvalidOperationException(
-                "Authentication:Provider must be blank, 'local', 'keycloak', or 'atproto'.")
-        };
     }
 
     private void RegisterKeycloakScheme(
@@ -314,7 +259,7 @@ public class DynamicAuthSchemeManager : IDynamicAuthSchemeManager, IDisposable
             _configuration.GetValue<bool?>("Keycloak:RequireHttpsMetadata")));
     }
 
-    private void RegisterAtprotoScheme(string publicUrl)
+    private void RegisterAtprotoScheme()
     {
         var scheme = new AuthenticationScheme(
             AuthSchemeNames.Atproto,

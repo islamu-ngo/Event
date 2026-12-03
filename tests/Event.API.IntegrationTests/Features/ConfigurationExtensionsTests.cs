@@ -314,8 +314,8 @@ public sealed class ConfigurationExtensionsTests
     {
         var mapped = await BuildConfiguration(new Dictionary<string, string?>
         {
-            ["AUTHENTICATION_PROVIDER"] = "local",
-            ["ATPROTO_LOGIN_ENABLED"] = "true",
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "local",
+            ["AUTHENTICATION_ATPROTO_ENABLED"] = "true",
             ["AUTHENTICATION_LOCAL_JWT_KEY"] = "deployment-secret",
             ["AUTHENTICATION_LOCAL_LOCKOUT_THRESHOLD"] = "7",
             ["AUTHENTICATION_LOCAL_LOCKOUT_DURATION_MINUTES"] = "20",
@@ -326,14 +326,15 @@ public sealed class ConfigurationExtensionsTests
         });
         var configured = await BuildConfiguration(new Dictionary<string, string?>
         {
-            ["AUTHENTICATION_PROVIDER"] = "local",
-            ["ATPROTO_LOGIN_ENABLED"] = "true",
-            ["Authentication:Provider"] = "keycloak",
-            ["Authentication:AtprotoLoginEnabled"] = "false",
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "local",
+            ["AUTHENTICATION_ATPROTO_ENABLED"] = "true",
+            ["Authentication:CredentialAuthority"] = "keycloak",
+            ["Authentication:Atproto:Enabled"] = "false",
         });
 
-        await Assert.That(mapped["Authentication:Provider"]).IsEqualTo("local");
-        await Assert.That(mapped["Authentication:AtprotoLoginEnabled"]).IsEqualTo("true");
+        var flatOptions = Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions.BindFrom(mapped);
+        await Assert.That(flatOptions.AllowsSignIn("local")).IsTrue();
+        await Assert.That(flatOptions.AllowsSignIn("atproto")).IsTrue();
         await Assert.That(mapped["Authentication:Local:JwtKey"]).IsEqualTo("deployment-secret");
         await Assert.That(mapped["Authentication:Local:LockoutThreshold"]).IsEqualTo("7");
         await Assert.That(mapped["Authentication:Local:LockoutDurationMinutes"]).IsEqualTo("20");
@@ -341,8 +342,23 @@ public sealed class ConfigurationExtensionsTests
         await Assert.That(mapped["IdentityDatabase:Provider"]).IsEqualTo("PostgreSql");
         await Assert.That(mapped["IdentityDatabase:Host"]).IsEqualTo("identity-db");
         await Assert.That(mapped["IdentityDatabase:Runtime:Password"]).IsEqualTo("runtime-secret");
-        await Assert.That(configured["Authentication:Provider"]).IsEqualTo("keycloak");
-        await Assert.That(configured["Authentication:AtprotoLoginEnabled"]).IsEqualTo("false");
+        var structuredOptions = Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions.BindFrom(configured);
+        await Assert.That(structuredOptions.AllowsSignIn("keycloak")).IsTrue();
+        await Assert.That(structuredOptions.AllowsSignIn("atproto")).IsFalse();
+    }
+
+    [Test]
+    [Arguments("https://atproto.example.test", "https://atproto.example.test")]
+    [Arguments(null, "https://event.example.test")]
+    public async Task PreparedApi_BindsDedicatedAtprotoPublicUrlOrPublicBaseFallback(string? url, string expected)
+    {
+        var mapped = await BuildConfiguration(new Dictionary<string, string?>
+        {
+            ["ATPROTO_PUBLIC_URL"] = url,
+            ["PUBLIC_BASE_URL"] = "https://event.example.test"
+        });
+
+        await Assert.That(mapped["Atproto:PublicUrl"]).IsEqualTo(expected);
     }
 
     [Test]

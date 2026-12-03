@@ -1,0 +1,31 @@
+Change-Id: CHG-01MA2N5A008A4B9C2D3E5F6G7T
+Title: "Independent authentication controls in setup and administration"
+Type: feat
+Scope: access
+Summary: "Operators choose the credential authority and enable AT Protocol in separate controls."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: not-applicable
+    Detail: The screens consume the existing two-axis settings API without changing the contract.
+  Security:
+    Reference: docs/internal/API_CHANGELOG.md
+    Disposition: documented
+    Detail: The screens refuse to submit None with AT Protocol disabled. Server-side validation remains authoritative.
+  Migration:
+    Reference: docs/internal/API_CHANGELOG.md
+    Disposition: not-applicable
+    Detail: No storage change.
+  Configuration:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: Selecting None does not enable AT Protocol; operators set the switch explicitly.
+  OpenAPI:
+    Reference: schemas/openapi_islamu-event.json
+    Disposition: not-applicable
+    Detail: No route or schema change.
+  Operator:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: Setup and instance administration explain how to restore a sign-in method before saving.

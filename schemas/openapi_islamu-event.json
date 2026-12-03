@@ -145205,21 +145205,10 @@
               }
             ]
           },
-          "primaryProviderId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "primaryProviderCode": {
+          "credentialAuthority": {
             "type": "string"
           },
-          "primaryProviderName": {
-            "type": "string"
-          },
-          "lockPrimaryProvider": {
+          "lockCredentialAuthority": {
             "type": "boolean"
           },
           "keycloakAuthority": {
@@ -145234,7 +145223,7 @@
           "keycloakClientSecretOwnership": {
             "$ref": "#/components/schemas/SecretOwnershipDto"
           },
-          "atprotoLoginEnabled": {
+          "atprotoEnabled": {
             "type": "boolean"
           },
           "atprotoPublicUrl": {
@@ -145252,7 +145241,7 @@
           "keycloakPublicSignupUrl": {
             "type": "string"
           },
-          "lockAtprotoLoginEnabled": {
+          "lockAtprotoEnabled": {
             "type": "boolean"
           }
         }
@@ -145260,15 +145249,10 @@
       "AuthProviderConfigurationWriteDto": {
         "type": "object",
         "properties": {
-          "primaryProviderId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+          "credentialAuthority": {
+            "type": "string"
           },
-          "lockPrimaryProvider": {
+          "lockCredentialAuthority": {
             "type": "boolean"
           },
           "keycloakAuthority": {
@@ -145277,13 +145261,13 @@
           "keycloakClientId": {
             "type": "string"
           },
-          "atprotoLoginEnabled": {
+          "atprotoEnabled": {
             "type": "boolean"
           },
           "atprotoPublicUrl": {
             "type": "string"
           },
-          "lockAtprotoLoginEnabled": {
+          "lockAtprotoEnabled": {
             "type": "boolean"
           },
           "keycloakPublicOnboardingPolicy": {
@@ -168647,21 +168631,10 @@
               }
             ]
           },
-          "primaryProviderId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "primaryProviderCode": {
+          "credentialAuthority": {
             "type": "string"
           },
-          "primaryProviderName": {
-            "type": "string"
-          },
-          "lockPrimaryProvider": {
+          "lockCredentialAuthority": {
             "type": "boolean"
           },
           "keycloakAuthority": {
@@ -168705,7 +168678,7 @@
               }
             }
           },
-          "atprotoLoginEnabled": {
+          "atprotoEnabled": {
             "type": "boolean"
           },
           "atprotoPublicUrl": {
@@ -168723,7 +168696,7 @@
           "keycloakPublicSignupUrl": {
             "type": "string"
           },
-          "lockAtprotoLoginEnabled": {
+          "lockAtprotoEnabled": {
             "type": "boolean"
           },
           "_links": {

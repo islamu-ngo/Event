@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -14,11 +15,9 @@ public sealed class OidcDiscoveryHealthCheck(
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
-        if (string.Equals(
-            configuration["Authentication:Provider"] ?? configuration["AUTHENTICATION_PROVIDER"],
-            "local", StringComparison.OrdinalIgnoreCase))
+        if (AuthenticationDeploymentOptions.BindFrom(configuration).CredentialAuthority != "keycloak")
         {
-            return HealthCheckResult.Healthy("Local authentication does not require OIDC discovery.");
+            return HealthCheckResult.Healthy("The configured credential authority does not require OIDC discovery.");
         }
 
         var metadataAddress = ResolveMetadataAddress(configuration);

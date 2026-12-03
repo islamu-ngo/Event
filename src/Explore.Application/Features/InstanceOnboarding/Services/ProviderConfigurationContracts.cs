@@ -45,7 +45,7 @@ public interface IProviderConfigurationSetupSource : IProviderConfigurationMutat
     Task<IAsyncDisposable> AcquireCoordinationAsync(IUnitOfWork originalOwner, CancellationToken token);
 }
 
-public sealed record ProviderAuthenticationMaterialRequirements(AuthenticationProviderKind OriginalPrimary,
+public sealed record ProviderAuthenticationMaterialRequirements(string OriginalCredentialAuthority,
     bool KeycloakRelevant);
 
 /// <summary>Public connection coordinates and resolution status carry no credential values.</summary>

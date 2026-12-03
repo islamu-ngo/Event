@@ -28,9 +28,18 @@ public sealed class VisitorAccessBffDiscoveryTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(response.Headers.CacheControl?.NoStore).IsEqualTo(true);
         await Assert.That(response.Headers.CacheControl?.Private).IsEqualTo(true);
+        using var wire = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+        JsonElement fields = wire.RootElement;
+        await Assert.That(fields.TryGetProperty("credentialAuthority", out JsonElement authority) &&
+            authority.GetString() == "local").IsTrue();
+        await Assert.That(fields.TryGetProperty("atprotoEnabled", out JsonElement atproto) &&
+            atproto.ValueKind == JsonValueKind.False).IsTrue();
+        await Assert.That(fields.TryGetProperty("primaryProvider", out _)).IsFalse();
+        await Assert.That(fields.TryGetProperty("atprotoLoginEnabled", out _)).IsFalse();
         var body = await response.Content.ReadFromJsonAsync<BffAuthProvidersResponse>(cancellationToken: Token);
         await Assert.That(body).IsNotNull();
-        await Assert.That(body!.PrimaryProvider).IsEqualTo("local");
+        await Assert.That(body!.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(body.AtprotoEnabled).IsFalse();
         await Assert.That(body.Providers.Single().Name).IsEqualTo("local");
         await Assert.That(body.VisitorAccess).IsNotNull();
         await Assert.That(body.VisitorAccess!.Mode?.ToString()).IsEqualTo(mode);

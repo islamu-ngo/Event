@@ -6,6 +6,7 @@ using Explore.Application.DTOs.InstanceAdmin;
 using Explore.Application.DTOs.Onboarding;
 using Explore.Application.Features.InstanceAdmin.Requests.Queries;
 using Explore.Domain;
+using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Application.Contracts.Operations;
 using Microsoft.Extensions.Configuration;
@@ -254,19 +255,19 @@ public sealed class GetInstanceOverviewQueryHandler(
     {
         var providers = new List<string>();
 
-        if (configuration.PrimaryProviderId == (int)AuthenticationProviderKind.Local)
+        if (configuration.CredentialAuthority == AuthenticationCredentialAuthorities.Local)
         {
             providers.Add(nameof(AuthenticationProviderKind.Local));
         }
 
-        if (configuration.PrimaryProviderId == (int)AuthenticationProviderKind.Keycloak
+        if (configuration.CredentialAuthority == AuthenticationCredentialAuthorities.Keycloak
             && !string.IsNullOrWhiteSpace(configuration.KeycloakAuthority)
             && !string.IsNullOrWhiteSpace(configuration.KeycloakClientId))
         {
             providers.Add("Keycloak");
         }
 
-        if (configuration.AtprotoLoginEnabled)
+        if (configuration.AtprotoEnabled)
         {
             providers.Add("ATProto");
         }

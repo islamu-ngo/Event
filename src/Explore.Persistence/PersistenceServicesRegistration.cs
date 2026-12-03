@@ -1,5 +1,6 @@
 using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Application.Configuration;
+using Explore.ServiceDefaults.Configuration;
 using Explore.Application.Contracts.Admissions;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Identity;
@@ -199,8 +200,7 @@ public static class PersistenceServicesRegistration
         LocalIdentityOptions localIdentityOptions =
             configuration.GetSection(LocalIdentityOptions.SectionName).Get<LocalIdentityOptions>()
             ?? new LocalIdentityOptions();
-        string? primaryProvider = configuration.GetSection(AuthenticationProviderDeploymentOptions.SectionName)
-            .Get<AuthenticationProviderDeploymentOptions>()?.GetProvider();
+        bool localCredentialsEnabled = AuthenticationDeploymentOptions.BindFrom(configuration).AllowsSignIn("local");
         IdentityBuilder identityBuilder = services.AddIdentityCore<LocalIdentityUser>(options =>
             {
                 options.User.RequireUniqueEmail = false;
@@ -218,7 +218,7 @@ public static class PersistenceServicesRegistration
             .AddRoles<LocalIdentityRole>()
             .AddUserValidator<OptionalEmailLocalIdentityUserValidator>();
         services.AddLocalPasswordPolicy(localIdentityOptions,
-            required: primaryProvider is null or AuthenticationProviderDeploymentOptions.LocalProvider);
+            required: localCredentialsEnabled);
 
         IdentityDatabaseTopology identityTopology = IdentityDatabaseConfiguration.GetTopology(configuration);
         services.TryAddScoped<LocalIdentityExecutionLease>();

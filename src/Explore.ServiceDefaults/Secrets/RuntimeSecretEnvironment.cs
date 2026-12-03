@@ -113,7 +113,7 @@ public static class RuntimeSecretEnvironment
         if (consumer is SecretConsumerRole.Bff or SecretConsumerRole.Combined)
         {
             foreach (string name in new[] { "KEYCLOAK_ENDPOINT", "KEYCLOAK_REALM", "KEYCLOAK_CLIENT_ID",
-                "KEYCLOAK_BLAZOR_CLIENT_ID", "API_ENDPOINT", "AUTHENTICATION_PROVIDER",
+                "API_ENDPOINT", "AUTHENTICATION_CREDENTIAL_AUTHORITY", "AUTHENTICATION_ATPROTO_ENABLED",
                 "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION" })
                 if (provider == SecretAuthorityKind.Environment && operatorInputs[name] is { } value
                     && (!target.TryGetValue(name, out object? existing) || existing is string { Length: 0 }))

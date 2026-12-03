@@ -276,9 +276,8 @@ public sealed partial class LocalBootstrapConvergenceTests
         var enrollment = new EventDiscoveryEnrollmentGate(context);
         var setup = scope.ServiceProvider.GetRequiredService<ISetupSecretProvider>();
         var deployment = scope.ServiceProvider.GetRequiredService<IDeploymentModeProvider>();
-        var dispatcher = new RuntimeAuthenticationProviderDispatcher(settings,
-            scope.ServiceProvider.GetRequiredService<IMemoryCache>(),
-            Options.Create(new AuthenticationProviderDeploymentOptions()));
+        var dispatcher = new RuntimeAuthenticationProviderDispatcher(
+            Options.Create(new Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions()));
         var authority = new TrustedSetupSettingsAuthority(new HttpContextAccessor(), [],
             setup, receipts,
             dispatcher, [provider], TimeProvider.System);

@@ -774,9 +774,8 @@ public class InstanceOnboardingControllerTests
 
         var config = await getResponse.Content.ReadFromJsonAsync<AuthProviderConfigurationDto>(TestJsonOptions.Default);
         await Assert.That(config).IsNotNull();
-        await Assert.That(config!.PrimaryProviderId)
-            .IsEqualTo((int)AuthenticationProviderKind.Local);
-        await Assert.That(config.AtprotoLoginEnabled).IsTrue();
+        await Assert.That(config!.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(config.AtprotoEnabled).IsTrue();
     }
 
     [Test]
@@ -872,15 +871,15 @@ public class InstanceOnboardingControllerTests
                     HasValue = true,
                     Value = new
                     {
-                        PrimaryProviderId = (int)AuthenticationProviderKind.Local,
+                        CredentialAuthority = "local",
                         KeycloakAuthority = string.Empty,
                         KeycloakClientId = string.Empty,
-                        AtprotoLoginEnabled = false,
+                        AtprotoEnabled = false,
                         AtprotoPublicUrl = string.Empty,
                         GoogleSsoEnabled = true,
                         GoogleClientId = "custody-test-client",
                         GoogleClientSecret = canary,
-                        LockAtprotoLoginEnabled = false,
+                        LockAtprotoEnabled = false,
                         LockGoogleSsoEnabled = false
                     }
                 }
@@ -930,7 +929,7 @@ public class InstanceOnboardingControllerTests
                 HasValue = true,
                 Value = new
                 {
-                    PrimaryProviderId = (int)AuthenticationProviderKind.Local,
+                    CredentialAuthority = "local",
                     GoogleSsoEnabled = true,
                     GoogleClientId = "custody-observation-client",
                     GoogleClientSecret = canary
@@ -1505,8 +1504,7 @@ public class InstanceOnboardingControllerTests
         string clientId)
     {
         await Assert.That(configuration).IsNotNull();
-        await Assert.That(configuration!.PrimaryProviderId)
-            .IsEqualTo((int)AuthenticationProviderKind.Keycloak);
+        await Assert.That(configuration!.CredentialAuthority).IsEqualTo("keycloak");
         await Assert.That(configuration.KeycloakDetectedFromEnvironment).IsTrue();
         await Assert.That(configuration.KeycloakAuthority).IsEqualTo(authority);
         await Assert.That(configuration.KeycloakClientId).IsEqualTo(clientId);
@@ -1519,9 +1517,9 @@ public class InstanceOnboardingControllerTests
         {
             KeycloakAuthority = string.Empty,
             KeycloakClientId = string.Empty,
-            AtprotoLoginEnabled = true,
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test",
-            LockAtprotoLoginEnabled = false
+            LockAtprotoEnabled = false
         };
     }
 
@@ -1532,12 +1530,12 @@ public class InstanceOnboardingControllerTests
         {
             Configuration = OptionalUpdate<AuthProviderConfigurationWriteDto>.Set(new AuthProviderConfigurationWriteDto
             {
-                PrimaryProviderId = configuration.PrimaryProviderId,
+                CredentialAuthority = configuration.CredentialAuthority,
                 KeycloakAuthority = configuration.KeycloakAuthority,
                 KeycloakClientId = configuration.KeycloakClientId,
-                AtprotoLoginEnabled = configuration.AtprotoLoginEnabled,
+                AtprotoEnabled = configuration.AtprotoEnabled,
                 AtprotoPublicUrl = configuration.AtprotoPublicUrl,
-                LockAtprotoLoginEnabled = configuration.LockAtprotoLoginEnabled
+                LockAtprotoEnabled = configuration.LockAtprotoEnabled
             })
         };
     }

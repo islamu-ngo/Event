@@ -147,6 +147,15 @@ public static partial class PostgresProviderConfigurationContract
                     key is not (GovernanceSettingKeys.Authentication.KeycloakAuthority or GovernanceSettingKeys.Authentication.KeycloakClientId)).Select(Text))}]::text[]) k
                     WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(p_effects) e WHERE e->>'Key' = k))
             THEN RAISE EXCEPTION 'provider_configuration_group' USING ERRCODE = '42501'; END IF;
+            IF EXISTS (
+                SELECT 1 FROM pg_catalog.jsonb_array_elements(p_effects) e
+                WHERE e->>'Key' = {Text(GovernanceSettingKeys.Authentication.PrimaryProviderId)}
+                  AND e->>'Value' = '"none"'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM pg_catalog.jsonb_array_elements(p_effects) e
+                WHERE e->>'Key' = {Text(GovernanceSettingKeys.Authentication.AtprotoLoginEnabled)}
+                  AND e->>'Value' = 'true'
+            ) THEN RAISE EXCEPTION 'provider_configuration_group' USING ERRCODE = '42501'; END IF;
             """;
         string authorizationGroup = $"""
             IF pg_catalog.jsonb_array_length(p_effects) > 3 OR pg_catalog.jsonb_array_length(p_effects) > 0
@@ -195,7 +204,7 @@ public static partial class PostgresProviderConfigurationContract
                         OR spec.type = {(int)SettingValueType.Boolean} AND effect->>'Value' NOT IN ('true','false')
                         OR spec.type = {(int)SettingValueType.String} AND pg_catalog.jsonb_typeof((effect->>'Value')::jsonb) IS DISTINCT FROM 'string'
                         OR effect->>'Key' = {Text(GovernanceSettingKeys.Authentication.PrimaryProviderId)}
-                            AND effect->>'Value' NOT IN ('{(int)AuthenticationProviderKind.Local}','{(int)AuthenticationProviderKind.Keycloak}','{(int)AuthenticationProviderKind.Atproto}')
+                            AND effect->>'Value' NOT IN ('"local"','"keycloak"','"none"')
                     THEN RAISE EXCEPTION 'provider_configuration_fixed_effect' USING ERRCODE = '42501'; END IF;
                     IF old = 'null'::jsonb THEN
                         IF effect->>'Id' !~ {Text(uuid7)}

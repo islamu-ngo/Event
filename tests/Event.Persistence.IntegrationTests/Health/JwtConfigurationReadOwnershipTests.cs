@@ -89,7 +89,7 @@ public sealed class JwtConfigurationReadOwnershipTests(PostgreSqlContainerFixtur
         {
             await migration.SystemSettings.Where(row => keys.Contains(row.SettingKey)).ExecuteDeleteAsync();
             migration.SystemSettings.AddRange(
-                Setting(keys[0], JsonSerializer.Serialize((int)AuthenticationProviderKind.Keycloak), SettingValueType.Integer),
+                Setting(keys[0], JsonSerializer.Serialize("keycloak"), SettingValueType.String),
                 Setting(keys[1], JsonSerializer.Serialize(authority), SettingValueType.String),
                 Setting(keys[2], JsonSerializer.Serialize("jwt-reader-" + keyId), SettingValueType.String));
             await migration.SaveChangesAsync();

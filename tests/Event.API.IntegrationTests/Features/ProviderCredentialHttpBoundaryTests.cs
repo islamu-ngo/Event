@@ -660,9 +660,7 @@ public sealed class ProviderCredentialHttpBoundaryTests
     {
         private readonly AuthProviderConfigurationDto _configuration = new()
         {
-            PrimaryProviderId =
-                (int)AuthenticationProviderKind.Keycloak,
-            PrimaryProviderCode = "keycloak",
+            CredentialAuthority = "keycloak",
             KeycloakAuthority =
                 ExternalApiPhase0WebApplicationFactory.TestIssuer,
             KeycloakClientId = "boundary-bff",

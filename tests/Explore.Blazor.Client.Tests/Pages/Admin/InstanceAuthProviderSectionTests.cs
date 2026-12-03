@@ -35,23 +35,23 @@ public sealed class InstanceAuthProviderSectionTests : IDisposable
     }
 
     [Test]
-    [Arguments(4)]
-    [Arguments(1)]
-    public async Task CallableProviderControlsNeverOfferDirectGoogle(int primary)
+    [Arguments("local")]
+    [Arguments("keycloak")]
+    public async Task CallableProviderControlsNeverOfferDirectGoogle(string authority)
     {
         var model = LocalModel();
-        model.PrimaryProviderId = primary;
+        model.CredentialAuthority = authority;
 
         var cut = Render(model);
 
         await Assert.That(cut.FindAll("[data-testid=google-public-onboarding-policy]")).Count().IsEqualTo(0);
         await Assert.That(cut.FindAll("[data-testid=primary-provider-local]")).Count().IsEqualTo(1);
         await Assert.That(cut.FindAll("[data-testid=primary-provider-keycloak]")).Count().IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid=primary-provider-atproto]")).Count().IsEqualTo(1);
+        await Assert.That(cut.FindAll("[data-testid=credential-authority-none]")).Count().IsEqualTo(1);
     }
 
     [Test]
-    public async Task LocalPrimaryRendersExclusiveSelectorAndIndependentAtprotoControl()
+    public async Task LocalAuthorityRendersExclusiveSelectorAndIndependentAtprotoControl()
     {
         AuthProviderConfigurationDto model = LocalModel();
 
@@ -61,19 +61,20 @@ public sealed class InstanceAuthProviderSectionTests : IDisposable
             .Count().IsEqualTo(1);
         await Assert.That(cut.FindAll("[data-testid=primary-provider-keycloak]"))
             .Count().IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid=primary-provider-atproto]"))
+        await Assert.That(cut.FindAll("[data-testid=credential-authority-none]"))
             .Count().IsEqualTo(1);
         await Assert.That(cut.Markup).Contains("Local Identity");
-        await Assert.That(cut.Markup).Contains("AT Protocol Login");
-        await Assert.That(cut.Markup).Contains("Disable AT Protocol Login");
-        await Assert.That(model.PrimaryProviderId).IsEqualTo(4);
+        var toggle = FindAtprotoToggle(cut);
+        await Assert.That(toggle.HasAttribute("disabled")).IsFalse();
+        await Assert.That(toggle.HasAttribute("checked")).IsTrue();
+        await Assert.That(cut.FindComponent<MudRadioGroup<string>>().Instance.Value).IsEqualTo("local");
     }
 
     [Test]
-    public async Task KeycloakPrimaryUsesSharedOperatorPanel()
+    public async Task KeycloakAuthorityUsesSharedOperatorPanel()
     {
         AuthProviderConfigurationDto model = LocalModel();
-        model.PrimaryProviderId = 1;
+        model.CredentialAuthority = "keycloak";
         model.KeycloakAuthority =
             "https://identity.example.test/realms/operators";
         model.KeycloakClientId = "event-bff";
@@ -140,7 +141,7 @@ public sealed class InstanceAuthProviderSectionTests : IDisposable
         await cut.Find("[data-testid=primary-provider-keycloak]")
             .ClickAsync(new MouseEventArgs());
 
-        await Assert.That(model.PrimaryProviderId).IsEqualTo(4);
+        await Assert.That(model.CredentialAuthority).IsEqualTo("local");
         await _dialogs.Received(1).ShowMessageBoxAsync(
             Arg.Is<MessageBoxOptions>(options =>
                 options.Title == "Prepare Keycloak first"),
@@ -148,7 +149,7 @@ public sealed class InstanceAuthProviderSectionTests : IDisposable
     }
 
     [Test]
-    public async Task PreparedKeycloakSwitchRequiresConfirmationAndUpdatesPrimaryIdentity()
+    public async Task PreparedKeycloakSwitchRequiresConfirmationAndPreservesAtproto()
     {
         AuthProviderConfigurationDto model = LocalModel();
         model.KeycloakAuthority = "https://identity.example.test/realms/event";
@@ -163,80 +164,78 @@ public sealed class InstanceAuthProviderSectionTests : IDisposable
         await cut.Find("[data-testid=primary-provider-keycloak]")
             .ClickAsync(new MouseEventArgs());
 
-        await Assert.That(model.PrimaryProviderId).IsEqualTo(1);
-        await Assert.That(model.PrimaryProviderCode).IsEqualTo("KEYCLOAK");
-        await Assert.That(model.PrimaryProviderName).IsEqualTo("Keycloak");
-        await Assert.That(model.AtprotoLoginEnabled).IsTrue();
+        await Assert.That(model.CredentialAuthority).IsEqualTo("keycloak");
+        await Assert.That(model.AtprotoEnabled).IsTrue();
+        await _dialogs.Received(1).ShowMessageBoxAsync(
+            Arg.Is<MessageBoxOptions>(options => options.CancelText != null),
+            Arg.Any<DialogOptions>());
     }
 
     [Test]
-    public async Task AtprotoPrimaryLocksItsRequiredAxisAndSuppressesGoogle()
+    public async Task NoneAuthorityLeavesAtprotoSwitchInteractive()
     {
         var model = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 2,
-            PrimaryProviderCode = "ATPROTO",
-            PrimaryProviderName = "AT Protocol",
-            AtprotoLoginEnabled = true,
+            CredentialAuthority = "none",
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test"
         };
 
         var cut = Render(model);
 
-        await Assert.That(cut.FindComponent<MudRadioGroup<int>>()
-                .Instance.Value)
-            .IsEqualTo(2);
-        MudSwitch<bool> requiredAtprotoToggle = cut
-            .FindComponents<MudSwitch<bool>>()
-            .Select(component => component.Instance)
-            .Single(component => component.Disabled && component.Value);
-        await Assert.That(requiredAtprotoToggle.Disabled).IsTrue();
-        await Assert.That(cut.Markup).Contains(
-            "AT Protocol is the sole primary authority");
-        await Assert.That(cut.Markup).DoesNotContain("Google Client ID");
+        var toggle = FindAtprotoToggle(cut);
+        await Assert.That(toggle.HasAttribute("disabled")).IsFalse();
+        await toggle.ChangeAsync(new ChangeEventArgs { Value = false });
+
+        await Assert.That(model.AtprotoEnabled).IsFalse();
+        await Assert.That(model.CredentialAuthority).IsEqualTo("none");
     }
 
     [Test]
-    public async Task ConfirmedAtprotoSwitchSetsSoleProviderState()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ConfirmedNoneSelectionPreservesAtprotoSetting(bool atprotoEnabled)
     {
         AuthProviderConfigurationDto model = LocalModel();
+        model.AtprotoEnabled = atprotoEnabled;
         _dialogs.ShowMessageBoxAsync(
                 Arg.Any<MessageBoxOptions>(),
                 Arg.Any<DialogOptions>())
             .Returns(true);
         var cut = Render(model);
 
-        await cut.Find("[data-testid=primary-provider-atproto]")
+        await cut.Find("[data-testid=credential-authority-none]")
             .ClickAsync(new MouseEventArgs());
 
-        await Assert.That(model.PrimaryProviderId).IsEqualTo(2);
-        await Assert.That(model.PrimaryProviderCode).IsEqualTo("ATPROTO");
-        await Assert.That(model.PrimaryProviderName)
-            .IsEqualTo("AT Protocol");
-        await Assert.That(model.AtprotoLoginEnabled).IsTrue();
+        await Assert.That(model.AtprotoEnabled).IsEqualTo(atprotoEnabled);
+        await Assert.That(model.CredentialAuthority).IsEqualTo("none");
         await Assert.That(cut.FindAll("[data-testid=google-public-onboarding-policy]")).Count().IsEqualTo(0);
     }
 
     [Test]
-    public async Task AtprotoCannotBeSelectedWithoutPublicUrl()
+    public async Task DecliningNoneSelectionPreservesBothAuthenticationAxes()
     {
         AuthProviderConfigurationDto model = LocalModel();
-        model.AtprotoPublicUrl = string.Empty;
+        model.AtprotoEnabled = false;
         _dialogs.ShowMessageBoxAsync(
                 Arg.Any<MessageBoxOptions>(),
                 Arg.Any<DialogOptions>())
-            .Returns(true);
+            .Returns(false);
         var cut = Render(model);
 
-        await cut.Find("[data-testid=primary-provider-atproto]")
+        await cut.Find("[data-testid=credential-authority-none]")
             .ClickAsync(new MouseEventArgs());
 
-        await Assert.That(model.PrimaryProviderId).IsEqualTo(4);
+        await Assert.That(model.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(model.AtprotoEnabled).IsFalse();
         await _dialogs.Received(1).ShowMessageBoxAsync(
             Arg.Is<MessageBoxOptions>(options =>
-                options.Title == "Prepare AT Protocol first"),
+                options.CancelText != null),
             Arg.Any<DialogOptions>());
     }
+
+    private static AngleSharp.Dom.IElement FindAtprotoToggle(IRenderedComponent<InstanceAuthProviderSection> cut) =>
+        cut.Find("[data-testid=atproto-login-toggle] input[type=checkbox], input[type=checkbox][data-testid=atproto-login-toggle]");
 
     private IRenderedComponent<InstanceAuthProviderSection> Render(
         AuthProviderConfigurationDto model) =>
@@ -253,10 +252,8 @@ public sealed class InstanceAuthProviderSectionTests : IDisposable
 
     private static AuthProviderConfigurationDto LocalModel() => new()
     {
-        PrimaryProviderId = 4,
-        PrimaryProviderCode = "LOCAL",
-        PrimaryProviderName = "Local Identity",
-        AtprotoLoginEnabled = true,
+        CredentialAuthority = "local",
+        AtprotoEnabled = true,
         AtprotoPublicUrl = "https://events.example.test"
     };
 }

@@ -4,7 +4,7 @@ using Explore.Application.DTOs.Instance;
 using Explore.Application.DTOs.Onboarding;
 using Explore.Application.Features.InstanceOnboarding.Queries;
 using Explore.Application.Features.InstanceOnboarding.Requests.Queries;
-using Explore.Domain.Enums;
+using Explore.Domain.Constants;
 using Microsoft.Extensions.Logging;
 
 namespace Explore.Application.Features.InstanceOnboarding.Handlers.Queries;
@@ -62,13 +62,11 @@ public sealed class GetInstanceOnboardingJourneyQueryHandler(
         if (bootstrap is null || authentication is null || authorization is null || profile is null || preflight is null)
             return new();
 
-        var authProvider = (AuthenticationProviderKind)authentication.PrimaryProviderId;
-        var providerName = authProvider.ToString();
-        if (!IsConsistent(bootstrap, authentication, authorization, preflight, authProvider))
+        if (!IsConsistent(bootstrap, authentication, authorization, preflight))
             return new() { ReasonCode = "source_contradiction" };
 
-        var auth = Readiness(providerName, AuthenticationState(authentication, authProvider),
-            authentication.LockPrimaryProvider, "manage-authentication");
+        var (state, deploymentManaged) = AuthenticationState(authentication);
+        var auth = Readiness(authentication.CredentialAuthority, state, deploymentManaged, "manage-authentication");
         var authz = Readiness(authorization.Provider, AuthorizationState(authorization),
             authorization.AuthorizationProviderManagedByDeployment, "manage-authorization");
         var projectedPreflight = preflight with
@@ -115,16 +113,21 @@ public sealed class GetInstanceOnboardingJourneyQueryHandler(
 
     private static bool IsConsistent(InstanceOnboardingStatusDto bootstrap,
         AuthProviderConfigurationDto authentication, AuthorizationProviderConfigurationDto authorization,
-        OnboardingPreflightDto preflight, AuthenticationProviderKind provider)
+        OnboardingPreflightDto preflight)
     {
-        var providerName = provider.ToString();
         return bootstrap.State is "InteractivePending" or "ConfiguredAdministratorPending" or "Completed"
             && bootstrap.IsCompleted == (bootstrap.State == "Completed")
             && bootstrap.SelectedDeploymentMode is "SingleTenant" or "MultiTenant"
             && bootstrap.SelectedDeploymentMode == preflight.DeploymentMode
-            && Enum.IsDefined(provider)
-            && string.Equals(providerName, authentication.PrimaryProviderCode, StringComparison.OrdinalIgnoreCase)
-            && (bootstrap.IsCompleted || bootstrap.Provider == providerName)
+            && AuthenticationCredentialAuthorities.IsSupported(authentication.CredentialAuthority)
+            && (bootstrap.State != "ConfiguredAdministratorPending"
+                || bootstrap.Provider switch
+                {
+                    "Local" => authentication.CredentialAuthority == AuthenticationCredentialAuthorities.Local,
+                    "Keycloak" => authentication.CredentialAuthority == AuthenticationCredentialAuthorities.Keycloak,
+                    "Atproto" => authentication.AtprotoEnabled,
+                    _ => false
+                })
             && IsAuthorizationConsistent(authorization);
     }
 
@@ -137,19 +140,23 @@ public sealed class GetInstanceOnboardingJourneyQueryHandler(
                     && authorization.AuthorizationProviderConfigured == (state == "ready"));
     }
 
-    private static string AuthenticationState(AuthProviderConfigurationDto authentication, AuthenticationProviderKind provider)
+    private static (string State, bool DeploymentManaged) AuthenticationState(AuthProviderConfigurationDto authentication)
     {
-        var ready = provider switch
+        bool ready = authentication.CredentialAuthority switch
         {
-            AuthenticationProviderKind.Local => true,
-            AuthenticationProviderKind.Keycloak => !string.IsNullOrWhiteSpace(authentication.KeycloakAuthority)
+            AuthenticationCredentialAuthorities.Local => true,
+            AuthenticationCredentialAuthorities.Keycloak => !string.IsNullOrWhiteSpace(authentication.KeycloakAuthority)
                 && !string.IsNullOrWhiteSpace(authentication.KeycloakClientId),
-            AuthenticationProviderKind.Atproto => authentication.AtprotoLoginEnabled
-                && !string.IsNullOrWhiteSpace(authentication.AtprotoPublicUrl),
+            AuthenticationCredentialAuthorities.None => authentication.AtprotoEnabled,
             _ => false
         };
-        if (ready) return Ready;
-        return ConfigurationRequiredState(authentication.LockPrimaryProvider);
+        if (authentication.AtprotoEnabled)
+            ready &= !string.IsNullOrWhiteSpace(authentication.AtprotoPublicUrl);
+        bool deploymentManaged = authentication.CredentialAuthority == AuthenticationCredentialAuthorities.None
+            || (authentication.AtprotoEnabled && string.IsNullOrWhiteSpace(authentication.AtprotoPublicUrl))
+            ? authentication.LockAtprotoEnabled
+            : authentication.LockCredentialAuthority;
+        return (ready ? Ready : ConfigurationRequiredState(deploymentManaged), deploymentManaged);
     }
 
     private static string AuthorizationState(AuthorizationProviderConfigurationDto authorization)

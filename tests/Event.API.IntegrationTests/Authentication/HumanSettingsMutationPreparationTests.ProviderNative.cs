@@ -274,7 +274,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             Patch = new()
             {
                 Configuration = OptionalUpdate<AuthProviderConfigurationWriteDto>.Set(new()
-                { PrimaryProviderId = (int)AuthenticationProviderKind.Local, KeycloakPublicSignupUrl = "https://provider-native-after.example.test/signup" })
+                { CredentialAuthority = "local", KeycloakPublicSignupUrl = "https://provider-native-after.example.test/signup" })
             }
         }, default);
         await Assert.That(original.Source is IProviderConfigurationSetupSource).IsTrue();
@@ -430,7 +430,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         Patch = new()
         {
             Configuration = OptionalUpdate<AuthProviderConfigurationWriteDto>.Set(new()
-            { PrimaryProviderId = (int)AuthenticationProviderKind.Local, KeycloakPublicSignupUrl = "https://provider-native-after.example.test/signup" })
+            { CredentialAuthority = "local", KeycloakPublicSignupUrl = "https://provider-native-after.example.test/signup" })
         }
     };
 

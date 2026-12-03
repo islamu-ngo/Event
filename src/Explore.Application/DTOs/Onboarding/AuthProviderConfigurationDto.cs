@@ -1,4 +1,5 @@
 using Explore.Application.DTOs.Secrets;
+using Explore.Domain.Constants;
 
 namespace Explore.Application.DTOs.Onboarding;
 
@@ -7,12 +8,8 @@ public sealed record AuthProviderConfigurationDto
     // Populated only by public read presentation, never used as mutation authority.
     public Explore.Application.DTOs.PublicExperience.VisitorAccessCapabilityDto? VisitorAccess { get; init; }
 
-    // Primary authentication provider (Local Identity, Keycloak, or AT Protocol)
-    public int PrimaryProviderId { get; init; } =
-        (int)global::Explore.Domain.Enums.AuthenticationProviderKind.Local;
-    public string PrimaryProviderCode { get; init; } = "local";
-    public string PrimaryProviderName { get; init; } = "Local Identity";
-    public bool LockPrimaryProvider { get; init; }
+    public string CredentialAuthority { get; init; } = AuthenticationCredentialAuthorities.Local;
+    public bool LockCredentialAuthority { get; init; }
 
     // Keycloak
     public string KeycloakAuthority { get; init; } = string.Empty;
@@ -21,7 +18,7 @@ public sealed record AuthProviderConfigurationDto
     public SecretOwnershipDto KeycloakClientSecretOwnership { get; init; } = new();
 
     // ATProto Login
-    public bool AtprotoLoginEnabled { get; init; }
+    public bool AtprotoEnabled { get; init; }
     public string AtprotoPublicUrl { get; init; } = string.Empty;
 
     public string? UnsupportedProviderMessage { get; init; }
@@ -30,5 +27,5 @@ public sealed record AuthProviderConfigurationDto
     public string KeycloakPublicSignupUrl { get; init; } = string.Empty;
 
     // Lock flags (for multi-tenant override control)
-    public bool LockAtprotoLoginEnabled { get; init; }
+    public bool LockAtprotoEnabled { get; init; }
 }

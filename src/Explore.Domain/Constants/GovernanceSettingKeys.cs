@@ -252,12 +252,12 @@ public static class GovernanceSettingKeys
 
     public static class Authentication
     {
-        public const string PrimaryProviderId = "auth.primary_provider_id";
+        public const string PrimaryProviderId = "auth.credential_authority";
         public const string KeycloakAuthority = "auth.keycloak_authority";
         public const string KeycloakClientId = "auth.keycloak_client_id";
         public const string KeycloakPublicOnboardingPolicy = "auth.keycloak_public_onboarding_policy";
         public const string KeycloakPublicSignupUrl = "auth.keycloak_public_signup_url";
-        public const string AtprotoLoginEnabled = "auth.atproto_login_enabled";
+        public const string AtprotoLoginEnabled = "auth.atproto_enabled";
         public const string AtprotoPublicUrl = "auth.atproto_public_url";
         public const string GoogleSsoEnabled = "auth.google_sso_enabled";
         public const string GoogleClientId = "auth.google_client_id";

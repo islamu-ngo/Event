@@ -179,6 +179,7 @@ else
                         {
                             <InstanceAuthProviderSection Model="_authProviderModel"
                                                          AuthorizationModel="_authorizationProviderModel"
+                                                         AuthenticationTopologyChanged="StateHasChanged"
                                                          OnboardingService="InstanceOnboardingService"
                                                          IsSingleTenant="IsSingleTenantMode" />
                         }
@@ -438,7 +439,12 @@ else
     private bool IsSingleTenantMode => string.Equals(_deploymentMode, "SingleTenant", StringComparison.OrdinalIgnoreCase)
                                        || string.IsNullOrWhiteSpace(_deploymentMode);
 
-    private bool CanSaveCurrentSection => _currentSection != "storage" || _storageModel.HasLink("edit");
+    private bool CanSaveCurrentSection => _currentSection switch
+    {
+        "auth-providers" => AuthenticationTopology.AllowsSignIn(_authProviderModel),
+        "storage" => _storageModel.HasLink("edit"),
+        _ => true
+    };
 
     private static bool IsSettingsSection(string section) =>
         section is "auth-providers" or "storage" or "smtp" or "announcement-bar" or "public-experience"
@@ -724,6 +730,9 @@ else
 
     private async Task SaveAsync(bool forceAnnouncementBarRedisplay)
     {
+        if (_submitState.IsSubmitting || !CanSaveCurrentSection)
+            return;
+
         if (_currentSection == "public-experience" && IsSingleTenantMode)
         {
             await SavePublicExperienceAsync();

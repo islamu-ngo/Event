@@ -136,7 +136,7 @@
                                 <p><a href="/auth/local-account-recovery?mode=verify-email">Send a verification email</a></p>
                             }
                         }
-                        else if (!IsAtprotoPrimary || !IsAtproto(provider))
+                         else if (!IsAtprotoOnly || !IsAtproto(provider))
                         {
                             <MudButton Elevation="0" Variant="@(provider.Recommended ? Variant.Filled : Variant.Outlined)"
                                        Color="@(provider.Recommended ? Color.Primary : Color.Default)"
@@ -150,7 +150,7 @@
                         }
 
                         @if (IsAtproto(provider)
-                            && (IsAtprotoPrimary
+                             && (IsAtprotoOnly
                                 || string.Equals(_expandedProviderName, provider.Name, StringComparison.OrdinalIgnoreCase)))
                         {
                             <EditForm Model="@this" OnValidSubmit="StartAtprotoChallenge" class="login-page__handle-panel">
@@ -226,7 +226,7 @@
     private bool _isSubmittingLocal;
     private bool _disposed;
     private int _localRequestGeneration;
-    private string _primaryProvider = string.Empty;
+    private bool _isAtprotoOnly;
     private IJSObjectReference? _bffModule;
     private readonly LocalCredentialsInput _localCredentials = new();
     private List<BffAuthProviderItem> _providers = [];
@@ -269,16 +269,13 @@
                 .Where(provider => !string.IsNullOrEmpty(MapProviderNameToQueryValue(provider.Name))).ToList();
             _lifecycleLinks = response.Content?._links;
             _visitorAccess = response.Content?.VisitorAccess;
-            _primaryProvider = response.Content?.PrimaryProvider
-                .Trim()
-                .ToLowerInvariant() ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(_primaryProvider)
-                && string.IsNullOrEmpty(MapProviderNameToQueryValue(_primaryProvider)))
+            if (response.Content is not { CredentialAuthority: "local" or "keycloak" or "none" } configuration)
             {
                 _errorMessage = UnsupportedProviderMessage;
                 _isLoading = false;
                 return;
             }
+            _isAtprotoOnly = configuration is { CredentialAuthority: "none", AtprotoEnabled: true };
 
             if (providers.Count == 0)
             {
@@ -294,7 +291,7 @@
 
             var hintedAtproto = _providers.FirstOrDefault(IsAtproto);
             if (hintedAtproto is not null
-                && (IsAtprotoPrimary
+                && (IsAtprotoOnly
                     || string.Equals(_forcedProviderQuery, "atproto", StringComparison.Ordinal)
                     || !string.IsNullOrWhiteSpace(_atprotoHandle)))
             {
@@ -509,7 +506,7 @@
         }
     }
 
-    private string LoginSubtitle => IsAtprotoPrimary
+    private string LoginSubtitle => IsAtprotoOnly
             ? "Sign in without a local password by authorizing your AT Protocol account."
         : _providers.Count > 1
             ? "Use your local account or choose another available provider."
@@ -537,11 +534,7 @@
             "local",
             StringComparison.OrdinalIgnoreCase);
 
-    private bool IsAtprotoPrimary =>
-        string.Equals(
-            _primaryProvider,
-            "atproto",
-            StringComparison.Ordinal);
+    private bool IsAtprotoOnly => _isAtprotoOnly;
 
     private static int GetProviderSortOrder(BffAuthProviderItem provider)
     {

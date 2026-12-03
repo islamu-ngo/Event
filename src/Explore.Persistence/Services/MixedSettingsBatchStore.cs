@@ -405,7 +405,9 @@ public sealed partial class MixedSettingsBatchStore(
     private static ImmutableDictionary<string, string?> CaptureDeployment(IConfiguration configuration)
     {
         var values = ImmutableDictionary.CreateBuilder<string, string?>(StringComparer.Ordinal);
-        foreach (string key in new[] { "Authentication:Provider", "AUTHENTICATION_PROVIDER", "Keycloak:Authority", "Keycloak:ClientId" })
+        foreach (string key in new[] { "Authentication:CredentialAuthority", "AUTHENTICATION_CREDENTIAL_AUTHORITY",
+                      "Authentication:Atproto:Enabled", "AUTHENTICATION_ATPROTO_ENABLED", "Keycloak:Authority", "Keycloak:ClientId",
+                      "Atproto:PublicUrl", "ATPROTO_PUBLIC_URL", "PUBLIC_BASE_URL", "PublicBaseUrl" })
             values.Add(key, configuration[key]);
         foreach (var child in configuration.GetSection("Secrets:Ownership:DeploymentManagedKeys").GetChildren())
             values.Add(child.Path, child.Value);

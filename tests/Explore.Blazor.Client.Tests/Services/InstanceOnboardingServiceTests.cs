@@ -10,7 +10,6 @@ namespace Explore.Blazor.Client.Tests.Services;
 
 public class InstanceOnboardingServiceTests
 {
-    private const int KeycloakProviderId = 1;
 
     private Func<HttpRequestMessage, Task<HttpResponseMessage>> _bffHandler = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
     private Func<HttpRequestMessage, Task<HttpResponseMessage>> _authHandler = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -380,7 +379,7 @@ public class InstanceOnboardingServiceTests
         Uri? requestUri = null;
         var expected = new HalResourceOfAuthProviderConfigurationDto
         {
-            PrimaryProviderId = KeycloakProviderId,
+            CredentialAuthority = "keycloak",
             KeycloakAuthority = "https://keycloak.example.com/auth/realms/ISLAMU",
             KeycloakClientId = "islamu-event-blazor",
             KeycloakClientSecretOwnership = new() { Configured = true, Editable = false },
@@ -399,6 +398,7 @@ public class InstanceOnboardingServiceTests
         // Assert
         await Assert.That(requestUri).IsNotNull();
         await Assert.That(requestUri!.AbsolutePath).IsEqualTo("/api/instanceonboarding/auth-provider-configuration");
+        await Assert.That(result.CredentialAuthority).IsEqualTo("keycloak");
         await Assert.That(result.KeycloakDetectedFromEnvironment).IsTrue();
         await Assert.That(result.KeycloakClientSecretOwnership?.Configured).IsTrue();
         await Assert.That(result.KeycloakClientSecretOwnership?.Editable).IsFalse();
@@ -413,7 +413,7 @@ public class InstanceOnboardingServiceTests
         Uri? requestUri = null;
         var expected = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = KeycloakProviderId,
+            CredentialAuthority = "keycloak",
             KeycloakAuthority = "https://keycloak.example.com/realms/ISLAMU",
             KeycloakClientId = "islamu-event-blazor"
         };
@@ -429,11 +429,12 @@ public class InstanceOnboardingServiceTests
         // Assert
         await Assert.That(requestUri).IsNotNull();
         await Assert.That(requestUri!.AbsolutePath).IsEqualTo("/api/instance/settings/auth-provider");
+        await Assert.That(result.CredentialAuthority).IsEqualTo("keycloak");
         await Assert.That(result.KeycloakClientId).IsEqualTo("islamu-event-blazor");
     }
 
     [Test]
-    public async Task UpdateAuthProviderConfigurationAsAdminAsync_SendsPrimaryAndAtprotoAxes()
+    public async Task UpdateAuthProviderConfigurationAsAdminAsync_SendsIndependentAuthenticationAxesAndLocks()
     {
         string? requestBody = null;
         _bffHandler = async request =>
@@ -451,9 +452,10 @@ public class InstanceOnboardingServiceTests
         var result = await _service.UpdateAuthProviderConfigurationAsAdminAsync(
             new AuthProviderConfigurationDto
             {
-                PrimaryProviderId = 4,
-                LockPrimaryProvider = true,
-                AtprotoLoginEnabled = true,
+                CredentialAuthority = "none",
+                LockCredentialAuthority = true,
+                AtprotoEnabled = true,
+                LockAtprotoEnabled = false,
                 AtprotoPublicUrl = "https://events.example.test",
                 KeycloakPublicOnboardingPolicy = PublicOnboardingPolicy.Allowed,
                 KeycloakPublicSignupUrl = "https://identity.example.test/realms/events/registrations",
@@ -465,12 +467,14 @@ public class InstanceOnboardingServiceTests
             .GetProperty("value");
 
         await Assert.That(result.Success).IsTrue();
-        await Assert.That(configuration.GetProperty("primaryProviderId").GetInt32())
-            .IsEqualTo(4);
-        await Assert.That(configuration.GetProperty("lockPrimaryProvider").GetBoolean())
+        await Assert.That(configuration.GetProperty("credentialAuthority").GetString())
+            .IsEqualTo("none");
+        await Assert.That(configuration.GetProperty("lockCredentialAuthority").GetBoolean())
             .IsTrue();
-        await Assert.That(configuration.GetProperty("atprotoLoginEnabled").GetBoolean())
+        await Assert.That(configuration.GetProperty("atprotoEnabled").GetBoolean())
             .IsTrue();
+        await Assert.That(configuration.GetProperty("lockAtprotoEnabled").GetBoolean())
+            .IsFalse();
         await Assert.That(configuration.GetProperty("keycloakPublicOnboardingPolicy").GetString())
             .IsEqualTo("Allowed");
         await Assert.That(configuration.GetProperty("keycloakPublicSignupUrl").GetString())

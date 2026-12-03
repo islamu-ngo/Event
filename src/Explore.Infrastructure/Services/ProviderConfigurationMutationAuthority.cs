@@ -173,7 +173,9 @@ public sealed class ProviderConfigurationMutationAuthority(IServiceProvider serv
         public object OriginalCommand { get; }
         public IConfiguration Deployment { get; }
 
-        private static bool IsDeclaration(string key) => key is "AUTHENTICATION_PROVIDER" or "AUTHORIZATION_PROVIDER"
+        private static bool IsDeclaration(string key) => key is "AUTHENTICATION_CREDENTIAL_AUTHORITY"
+            or "AUTHENTICATION_ATPROTO_ENABLED" or "AUTHORIZATION_PROVIDER"
+            or "Atproto:PublicUrl" or "ATPROTO_PUBLIC_URL" or "PUBLIC_BASE_URL"
             or "PublicBaseUrl" or "App:PublicBaseUrl" or "Application:PublicBaseUrl"
             || key.StartsWith("Authentication:", StringComparison.OrdinalIgnoreCase)
             || key.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase)

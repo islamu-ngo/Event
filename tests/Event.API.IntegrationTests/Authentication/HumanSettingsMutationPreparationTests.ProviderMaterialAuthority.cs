@@ -49,7 +49,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             var service = request.Services.GetRequiredService<IAuthProviderConfigurationService>();
             var before = await service.ReadConfigurationAsync();
             await using var original = await service.ObserveConfigurationAsync(NativeProviderCommand(fixture), default);
-            await Assert.That(original.AuthenticationProposed.PrimaryProviderId).IsEqualTo((int)AuthenticationProviderKind.Local);
+            await Assert.That(original.AuthenticationProposed.CredentialAuthority).IsEqualTo("local");
             await Assert.That(original.AuthenticationProposed.KeycloakPublicSignupUrl).IsEqualTo("https://provider-native-after.example.test/signup");
             await Assert.That(original.OriginalOwner is EfCoreUnitOfWork).IsTrue();
             DbConnection connection = observer.Context!.Database.GetDbConnection();
@@ -163,7 +163,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 {
                     Configuration = OptionalUpdate<AuthProviderConfigurationWriteDto>.Set(new()
                     {
-                        PrimaryProviderId = (int)AuthenticationProviderKind.Keycloak,
+                        CredentialAuthority = "keycloak",
                         KeycloakAuthority = $"https://issuer-{Guid.CreateVersion7():N}.example.test/realms/native",
                         KeycloakClientId = Guid.CreateVersion7().ToString("N")
                     })

@@ -32,8 +32,8 @@ from Infisical. Retired accepted-audience arrays are not projected by AppHost.
 [Configurator](https://github.com/ISLAMU/Configurator) receives declarative
 Event-owned data-only definitions compiled by its standalone CLI, not Event
 configuration handlers or semantic apply authority. The stable family GUID is
-`a4bcfaa6-9979-43e5-b1f5-00d552618cdf`; a deployed Configurator origin can serve
-`/launch/a4bcfaa6-9979-43e5-b1f5-00d552618cdf` for public choices only.
+`f79259e8-af23-49b0-8d8d-6e371cc96080`; a deployed Configurator origin can serve
+`/launch/f79259e8-af23-49b0-8d8d-6e371cc96080` for public choices only.
 This contract introduces no Event URL key or runtime launch feature.
 
 Maintainers install Configurator's portable `configurator-integrate` skill,
@@ -84,7 +84,7 @@ the primary database's mutable secret bindings. The environment catalogue owns
 `PRIVACY_ERASURE_IDENTITY_FENCE_KEY` and `PRIVACY_ERASURE_IDENTITY_FENCE_KEY_ID`;
 the public reference documents provisioning. Authority readiness and external
 enrollment fail closed without the matching retained key commitment. See
-[the privacy authority contract](PRIVACY_ERASURE.md#retained-external-identity-fence)
+[the reserved recognition configuration](PRIVACY_ERASURE.md#reserved-moderation-recognition-configuration)
 for encoding, retention and restore behavior.
 
 ## Guided Setup Configuration Boundary
@@ -767,7 +767,7 @@ The three application composition roots (`Explore.API`, `Explore.Blazor`, and `E
 
 ### Keycloak onboarding metadata
 
-The API maps public `KEYCLOAK_CLIENT_ID` and `KEYCLOAK_BLAZOR_CLIENT_ID` metadata to `Keycloak:ClientId`. It does not map BFF confidential credentials into `Keycloak:ClientSecret`; the BFF owns that acquisition. `Keycloak:Audience` identifies the API resource and is never derived from a browser or permitted-client identifier.
+The API maps public `KEYCLOAK_CLIENT_ID` metadata to `Keycloak:ClientId`. It does not map BFF confidential credentials into `Keycloak:ClientSecret`; the BFF owns that acquisition. `Keycloak:Audience` identifies the API resource and is never derived from a browser or permitted-client identifier.
 
 The deployment tuple is the only runtime authority. Endpoint, realm, BFF client
 ID, optional API audience and BFF client secret must resolve together from the
@@ -1137,7 +1137,7 @@ retained authority rows there because the primary database is its sole sink.
 | `PrivacyErasure:RetentionCleanupBatchSize` | `100` | Bounds one credential-cleanup pass; valid range `1..1000`, matching the authority-maintenance request ceiling. |
 | `PrivacyErasureAuthorityEmbedded:Path` | `/app/data/privacy_erasure_authority.db` | Absolute local authority file used only by `EmbeddedSqlite`; URI and network paths are rejected. |
 | `PrivacyErasureAuthorityEmbedded:WriterReplicaCount` | `1` | Must be exactly `1`; startup rejects multi-writer embedded deployments. |
-| `PrivacyErasureAuthorityEmbedded:BusyTimeoutSeconds` | `30` | SQLite busy timeout; valid range `1..300`. |
+| `PrivacyErasureAuthorityEmbedded:BusyTimeoutSeconds` | `30` | Embedded SQLite busy timeout, in whole seconds; valid range `1..300`. The Event-owned Configurator definition validates the same range for its process and Compose outputs. |
 | `Database:Erasure:Provider` / `PrivacyErasureAuthorityDatabase:Provider` | none | Must be `PostgreSql` for `ExternalDatabase`. Other providers fail validation. |
 | `Database:Erasure:Host`, `Port`, `Database`, `TlsMode`, `TrustServerCertificate` | none | Structured external authority endpoint and TLS policy under `/database/erasure`. |
 | `Database:Erasure:Runtime:Username`, `Password` | none | API-only function-execution credential for `ExternalDatabase`; its username must differ from the migrator username. |
@@ -1381,6 +1381,35 @@ ATProto/PDS account lifecycle email follows the same account-authority rule, but
 Do not add a global `emails.provider = PDS` switch. PDS SMTP is account-authority transport, not a product email provider for `EmailDispatchOutbox` or `IEmailService`. If a future ISLAMU-operated PDS cell uses shared SMTP or local Mailpit, that only configures the PDS cell's account-email delivery path; it does not transfer product notification ownership away from ISLAMU Event.
 
 AT Protocol account email access is private account-hosting data. Product email flows must not assume a verified email claim is available from ATProto login. When `email` or `email_verified` is unavailable or unverified, use a separately verified app-level notification email or in-app notifications instead of reusing PDS credential email semantics.
+
+### Authentication deployment admission
+
+`Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions` binds
+ordinary host configuration. The structured `Authentication:CredentialAuthority`
+and `Authentication:Atproto:Enabled` keys take precedence over
+`AUTHENTICATION_CREDENTIAL_AUTHORITY` and `AUTHENTICATION_ATPROTO_ENABLED`.
+Both API and Blazor register the same startup validator. Local credential
+admission and the OIDC discovery health check consult the credential axis;
+AT Protocol startup registration consults the independent toggle. The API's
+`MultiAuth` token routing is unchanged.
+
+The API and BFF share `KEYCLOAK_CLIENT_ID` as the confidential client identifier,
+not the API resource audience (`KEYCLOAK__AUDIENCE`). Both map
+`ATPROTO_PUBLIC_URL`, with `PUBLIC_BASE_URL` as fallback when no dedicated
+structured or flat URL is configured. Split AppHost forwards both flat inputs
+to the BFF as well as the API, so both processes select the same address.
+
+`Explore.Atproto.Transport.AtprotoSigningKeySet` is the shared ES256 private
+signing JWKS admission boundary. It validates complete rings before publishing
+keys, defaults an omitted single-key status to active, and requires explicit
+status and exactly one active key during overlap. The BFF and infrastructure
+keep their existing key selection and public projection responsibilities. The
+separate session-encryption ring is unchanged.
+
+Runtime provider projections and settings mutations apply the deployment
+authority independently of startup validation. AppHost and Compose forward
+these settings to the relevant processes; enabling a provider does not
+authorize signup on an unpublished tenant.
 
 ### AT Protocol OAuth Configuration
 

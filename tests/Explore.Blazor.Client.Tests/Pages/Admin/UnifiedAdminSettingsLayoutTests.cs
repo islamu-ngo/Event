@@ -386,9 +386,7 @@ public sealed class UnifiedAdminSettingsLayoutTests : IDisposable
         _instanceOnboardingService.GetAuthProviderConfigurationAsAdminAsync()
             .Returns(new AuthProviderConfigurationDto
             {
-                PrimaryProviderId = 1,
-                PrimaryProviderCode = "KEYCLOAK",
-                PrimaryProviderName = "Keycloak",
+                CredentialAuthority = "keycloak",
                 KeycloakDetectedFromEnvironment = true,
                 KeycloakAuthority = "https://identity.example.test/realms/event",
                 KeycloakClientId = "event-bff"
@@ -575,7 +573,12 @@ public sealed class UnifiedAdminSettingsLayoutTests : IDisposable
     public async Task UnifiedAdminSettingsLayout_DeploymentManagedAuthorization_KeepsAuthenticationSaveAvailable()
     {
         _instanceOnboardingService.GetAuthProviderConfigurationAsAdminAsync()
-            .Returns(new AuthProviderConfigurationDto { PrimaryProviderId = 1, AtprotoLoginEnabled = true });
+            .Returns(new AuthProviderConfigurationDto
+            {
+                CredentialAuthority = "local",
+                AtprotoEnabled = true,
+                AtprotoPublicUrl = "https://events.example.test"
+            });
         _instanceOnboardingService.GetAuthorizationProviderConfigurationAsAdminAsync()
             .Returns(new AuthorizationProviderConfigurationDto
             {
@@ -604,6 +607,29 @@ public sealed class UnifiedAdminSettingsLayoutTests : IDisposable
         await _instanceOnboardingService.DidNotReceive()
             .UpdateAuthorizationProviderConfigurationAsAdminAsync(Arg.Any<AuthorizationProviderConfigurationDto>());
         await _instanceOnboardingService.Received(1).RefreshAuthSchemesAsync();
+    }
+
+    [Test]
+    public async Task UnifiedAdminSettingsLayout_NoneWithAtprotoDisabledShowsGuidanceAndCannotSave()
+    {
+        _instanceOnboardingService.GetAuthProviderConfigurationAsAdminAsync()
+            .Returns(new AuthProviderConfigurationDto
+            {
+                CredentialAuthority = "none",
+                AtprotoEnabled = false,
+                AtprotoPublicUrl = "https://events.example.test"
+            });
+        var cut = RenderAuthProvidersSection();
+        var save = cut.FindAll("button")
+            .Single(button => button.TextContent.Trim() == "Save Settings");
+
+        if (!save.HasAttribute("disabled"))
+            await save.ClickAsync(new MouseEventArgs());
+
+        await _instanceOnboardingService.DidNotReceive()
+            .UpdateAuthProviderConfigurationAsAdminAsync(Arg.Any<AuthProviderConfigurationDto>());
+        await Assert.That(cut.FindAll("[data-testid=authentication-topology-error]")
+            .Any(error => !string.IsNullOrWhiteSpace(error.TextContent))).IsTrue();
     }
 
     [Test]

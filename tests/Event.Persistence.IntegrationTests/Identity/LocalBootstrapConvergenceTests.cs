@@ -240,11 +240,12 @@ public sealed partial class LocalBootstrapConvergenceTests
             primary = new SystemSetting
             {
                 SettingKey = GovernanceSettingKeys.Authentication.PrimaryProviderId,
-                Value = JsonSerializer.Serialize((int)AuthenticationProviderKind.Keycloak)
+                Value = JsonSerializer.Serialize("keycloak"),
+                ValueType = SettingValueType.String
             };
             application.SystemSettings.Add(primary);
         }
-        primary.Value = JsonSerializer.Serialize((int)AuthenticationProviderKind.Keycloak);
+        primary.Value = JsonSerializer.Serialize("keycloak");
         await application.SaveChangesAsync(fixture.Token);
         if (configured)
         {
@@ -441,13 +442,12 @@ public sealed partial class LocalBootstrapConvergenceTests
             var tenants = new TenantRepository(application);
             var documents = new TenantSettingsDocumentRepository(application);
             var logins = new UserExternalLoginRepository(application);
-            var cache = scope.ServiceProvider.GetRequiredService<IMemoryCache>();
             var setup = scope.ServiceProvider.GetRequiredService<ISetupSecretProvider>();
             var deployment = scope.ServiceProvider.GetRequiredService<IDeploymentModeProvider>();
             var mutationLock = new RelationalSettingMutationLock(application, unitOfWork);
             var systemSettings = SystemSettingRepository.CreateReadOnly(application, mutationLock);
             var dispatcher = new RuntimeAuthenticationProviderDispatcher(
-                systemSettings, cache, Options.Create(new AuthenticationProviderDeploymentOptions()));
+                Options.Create(new Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions()));
             var trustedAuthority = new Explore.Infrastructure.Services.TrustedSetupSettingsAuthority(
                 new Microsoft.AspNetCore.Http.HttpContextAccessor(), [], setup,
                 receipts, dispatcher,

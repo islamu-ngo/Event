@@ -1,4 +1,5 @@
 using Explore.Application.Configuration;
+using Explore.ServiceDefaults.Configuration;
 using Explore.Persistence.Database;
 using Explore.Persistence.Identity;
 using Explore.Persistence.Privacy.ErasureAuthority;
@@ -22,7 +23,7 @@ public static class ExploreDatabaseMigrator
             configuration["ISLAMU_ASPIRE_MODE"] ?? "",
             configuration["Hosting:Topology"] ?? "",
             configuration["IdentityDatabase:Topology"] ?? configuration["IDENTITY_DATABASE_TOPOLOGY"] ?? "colocated",
-            configuration["Authentication:Provider"] ?? configuration["AUTHENTICATION_PROVIDER"] ?? "",
+            AuthenticationDeploymentOptions.BindFrom(configuration).CredentialAuthority,
             configuration["Authorization:Provider"] ?? configuration["AUTHORIZATION_PROVIDER"] ?? "",
             configuration["Database:Provider"] ?? configuration["DATABASE_PROVIDER"] ?? "",
             configuration["Database:Database"] ?? configuration["DATABASE_NAME"] ?? "",

@@ -10,8 +10,8 @@ namespace Event.Domain.UnitTests.Settings;
 public sealed class VisitorAccessSettingDefinitionTests
 {
     [Test]
-    [Arguments(GovernanceSettingKeys.Authentication.PrimaryProviderId, SettingValueType.Integer, "4")]
-    [Arguments(GovernanceSettingKeys.Authentication.AtprotoLoginEnabled, SettingValueType.Boolean, "false")]
+    [Arguments("auth.credential_authority", SettingValueType.String, "\"local\"")]
+    [Arguments("auth.atproto_enabled", SettingValueType.Boolean, "false")]
     [Arguments(GovernanceSettingKeys.Authentication.AtprotoPublicUrl, SettingValueType.String, "\"\"")]
     [Arguments(GovernanceSettingKeys.Authentication.KeycloakAuthority, SettingValueType.String, "\"\"")]
     [Arguments(GovernanceSettingKeys.Authentication.KeycloakClientId, SettingValueType.String, "\"\"")]

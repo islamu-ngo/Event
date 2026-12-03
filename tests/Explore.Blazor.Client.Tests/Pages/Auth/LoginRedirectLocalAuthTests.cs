@@ -169,8 +169,8 @@ public sealed class LoginRedirectLocalAuthTests
             {
                 Content = JsonContent.Create(new
                 {
-                    primaryProvider = name,
-                    atprotoLoginEnabled = false,
+                    credentialAuthority = name,
+                    atprotoEnabled = false,
                     providers = new[]
                     {
                         new

@@ -284,12 +284,7 @@ public sealed class GetOnboardingPreflightQueryHandler(
     private async Task<bool> IsKeycloakPrimaryProviderAsync()
     {
         var value = await GetSettingValueAsync(GovernanceSettingKeys.Authentication.PrimaryProviderId);
-        return int.TryParse(
-                   value,
-                   System.Globalization.NumberStyles.Integer,
-                   System.Globalization.CultureInfo.InvariantCulture,
-                   out var providerId)
-               && providerId == (int)AuthenticationProviderKind.Keycloak;
+        return string.Equals(value, "keycloak", StringComparison.Ordinal);
     }
 
     private async Task<string?> GetSettingValueAsync(string key)

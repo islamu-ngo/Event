@@ -19,8 +19,8 @@ public interface IBffAuthApi
 
 public sealed class BffAuthProvidersResponse
 {
-    public string PrimaryProvider { get; set; } = string.Empty;
-    public bool AtprotoLoginEnabled { get; set; }
+    public string CredentialAuthority { get; set; } = string.Empty;
+    public bool AtprotoEnabled { get; set; }
     public List<BffAuthProviderItem> Providers { get; set; } = [];
     public Explore.Blazor.Client.Clients.VisitorAccessCapabilityDto? VisitorAccess { get; set; }
     public Dictionary<string, Explore.Blazor.Client.Clients.HalLink>? _links { get; set; }

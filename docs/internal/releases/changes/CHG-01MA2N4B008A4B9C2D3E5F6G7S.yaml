@@ -1,0 +1,31 @@
+Change-Id: CHG-01MA2N4B008A4B9C2D3E5F6G7S
+Title: "Two-axis authentication settings and contracts"
+Type: feat
+Scope: access
+Summary: "Instances store and exchange the credential authority and AT Protocol enablement as independent values."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/internal/API_CHANGELOG.md
+    Disposition: documented
+    Detail: Authentication settings and provider discovery replace the old primary provider fields with credentialAuthority and atprotoEnabled.
+  Security:
+    Reference: docs/internal/API_CHANGELOG.md
+    Disposition: documented
+    Detail: No credential authority requires AT Protocol sign-in, and an administrator must retain an exact binding to an enabled sign-in method.
+  Migration:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: Use auth.credential_authority and auth.atproto_enabled in the pre-release settings contract. The retired stored keys are not read.
+  Configuration:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: The credential authority takes local, keycloak, or none; AT Protocol has its own Boolean toggle.
+  OpenAPI:
+    Reference: schemas/openapi_islamu-event.json
+    Disposition: documented
+    Detail: Regenerate clients for the breaking settings DTO changes; routes are unchanged.
+  Operator:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: Turning off Local or Keycloak does not turn on AT Protocol. Check your own account binding before changing sign-in methods.

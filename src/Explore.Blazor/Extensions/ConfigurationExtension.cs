@@ -1,6 +1,7 @@
 using Explore.Blazor.Configuration;
 using Explore.Blazor.Services.Auth;
 using Explore.ServiceDefaults.Secrets;
+using Explore.ServiceDefaults.Configuration;
 
 namespace Explore.Blazor.Extensions;
 
@@ -79,8 +80,6 @@ public static class ConfigurationExtensions
         var rawRealm = config["KEYCLOAK_REALM"];
         var rawClientSecret = config["KEYCLOAK_BLAZOR_CLIENT_SECRET"];
         var rawApiUrl = ordinary["API_ENDPOINT"];
-        var rawAuthProvider = ordinary["AUTHENTICATION_PROVIDER"]
-            ?? ordinary["Authentication:Provider"];
         var rawAtprotoOAuthClientPrivateJwks = config["ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS"];
         var hasAspireApiReference =
             !string.IsNullOrWhiteSpace(GetAspireApiReference(ordinary, "http"))
@@ -125,9 +124,8 @@ public static class ConfigurationExtensions
             mappedConfig["ExploreApi:BaseUrl"] = rawApiUrl;
         }
 
-        if (!string.IsNullOrWhiteSpace(rawAuthProvider)
-            && string.IsNullOrEmpty(ordinary["Authentication:Provider"]))
-            mappedConfig["Authentication:Provider"] = rawAuthProvider;
+        if (AuthenticationDeploymentOptions.GetAtprotoPublicUrl(ordinary) is { } publicUrl)
+            mappedConfig["Atproto:PublicUrl"] = publicUrl;
 
         configBuilder.AddInMemoryCollection(mappedConfig);
         if (rawClientSecret is not null)

@@ -131,7 +131,7 @@ public sealed class LocalVisitorRegistrationTests
         response.IsSuccessStatusCode.Returns(healthy);
         response.Content.Returns(new BffAuthProvidersResponse
         {
-            PrimaryProvider = "local",
+            CredentialAuthority = "local",
             _links = allowed ? new Dictionary<string, HalLink> { ["local-register"] = new() } : []
         });
         var api = Substitute.For<IBffAuthApi>();

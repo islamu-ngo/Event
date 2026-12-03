@@ -162,9 +162,8 @@ public sealed partial class LocalBootstrapConvergenceTests
             setup = new ObservedSetupSecret(scope.ServiceProvider.GetRequiredService<ISetupSecretProvider>(), events);
             deployment = new ObservedDeployment(scope.ServiceProvider.GetRequiredService<IDeploymentModeProvider>(), events);
             metadata = new ObservedMetadata(events);
-            dispatcher = new RuntimeAuthenticationProviderDispatcher(Settings,
-                scope.ServiceProvider.GetRequiredService<IMemoryCache>(),
-                Options.Create(new AuthenticationProviderDeploymentOptions()));
+            dispatcher = new RuntimeAuthenticationProviderDispatcher(
+                Options.Create(new Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions()));
             Generation = new InstanceOnboardingGenerationReader(Settings, deployment, BootstrapReader, Configuration);
             observation.Events = events;
         }

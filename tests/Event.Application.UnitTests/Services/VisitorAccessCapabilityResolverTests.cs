@@ -15,6 +15,61 @@ namespace Event.Application.UnitTests.Services;
 public sealed class VisitorAccessCapabilityResolverTests
 {
     [Test]
+    [Arguments("none", "true", false, true)]
+    [Arguments("local", "false", true, false)]
+    [Arguments("keycloak", "true", false, true)]
+    public async Task DeploymentAxesControlDetachedProviderProjection(
+        string authority, string atproto, bool localEnabled, bool atprotoEnabled)
+    {
+        var stored = new Dictionary<string, SystemSetting>(StringComparer.Ordinal)
+        {
+            [GovernanceSettingKeys.Authentication.AtprotoLoginEnabled] = new()
+            {
+                SettingKey = GovernanceSettingKeys.Authentication.AtprotoLoginEnabled,
+                Value = "true"
+            }
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = authority,
+                ["AUTHENTICATION_ATPROTO_ENABLED"] = atproto
+            }).Build();
+
+        var providers = AuthProviderConfigurationService.ProjectVisitorProviders(stored, configuration);
+
+        await Assert.That(providers.Single(p => p.Provider == AuthenticationProviderKind.Local).Enabled)
+            .IsEqualTo(localEnabled);
+        await Assert.That(providers.Single(p => p.Provider == AuthenticationProviderKind.Atproto).Enabled)
+            .IsEqualTo(atprotoEnabled);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task NoneCredentialAuthorityNeverAdvertisesLocalAndKeepsAtprotoIndependent(bool atprotoEnabled)
+    {
+        var stored = new Dictionary<string, SystemSetting>(StringComparer.Ordinal)
+        {
+            ["auth.credential_authority"] = new() { SettingKey = "auth.credential_authority", Value = "\"none\"" },
+            ["auth.atproto_enabled"] = new() { SettingKey = "auth.atproto_enabled", Value = atprotoEnabled ? "true" : "false" },
+            [GovernanceSettingKeys.Authentication.AtprotoPublicUrl] = new()
+            {
+                SettingKey = GovernanceSettingKeys.Authentication.AtprotoPublicUrl,
+                Value = "\"https://events.example.test\""
+            }
+        };
+        var providers = AuthProviderConfigurationService.ProjectVisitorProviders(
+            stored, new ConfigurationBuilder().Build());
+        var capability = VisitorAccessCapabilityResolver.EvaluateProposedState(new(
+            VisitorAccessMode.FullRegistrationAndAuth, providers, userRegistrationEnabled: true));
+
+        await Assert.That(capability.AllowsExistingAccountLogin).IsEqualTo(atprotoEnabled);
+        await Assert.That(capability.SignupDestinations.Any(item => item.Provider == AuthenticationProviderKind.Local))
+            .IsFalse();
+    }
+
+    [Test]
     [Arguments(AuthenticationProviderKind.Local, VisitorAccessMode.FullRegistrationAndAuth)]
     [Arguments(AuthenticationProviderKind.Keycloak, VisitorAccessMode.FullRegistrationAndAuth)]
     [Arguments(AuthenticationProviderKind.Atproto, VisitorAccessMode.FullRegistrationAndAuth)]
@@ -47,7 +102,7 @@ public sealed class VisitorAccessCapabilityResolverTests
                 SystemSetting[] rows =
                 [
                     new() { SettingKey = GovernanceSettingKeys.Authentication.PrimaryProviderId,
-                        Value = JsonSerializer.Serialize((int)AuthenticationProviderKind.Keycloak) },
+                        Value = JsonSerializer.Serialize("keycloak") },
                     new() { SettingKey = GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
                         Value = "\"FullRegistrationAndAuth\"" },
                     new() { SettingKey = GovernanceSettingKeys.Authentication.AtprotoLoginEnabled,

@@ -10,6 +10,24 @@ namespace Explore.Blazor.IntegrationTests.Extensions;
 public sealed class BlazorConfigurationExtensionsTests
 {
     [Test]
+    [Arguments("https://atproto.example.test", "https://atproto.example.test")]
+    [Arguments(null, "https://event.example.test")]
+    public async Task PreparedBff_BindsDedicatedAtprotoPublicUrlOrPublicBaseFallback(
+        string? atprotoUrl, string expected)
+    {
+        await using var host = new BffSecretPreparationTestHost();
+        host.Builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ATPROTO_PUBLIC_URL"] = atprotoUrl,
+            ["PUBLIC_BASE_URL"] = "https://event.example.test"
+        });
+
+        await host.PrepareLocalAsync();
+
+        await Assert.That(host.Builder.Configuration["Atproto:PublicUrl"]).IsEqualTo(expected);
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task PreparedBff_PreservesExplicitOrdinaryMetadataTransportPolicy(bool requireHttps)
@@ -64,33 +82,35 @@ public sealed class BlazorConfigurationExtensionsTests
     }
 
     [Test]
-    public async Task PreparedBff_PreservesExplicitOrdinaryApiEndpointAndAuthenticationProvider()
+    public async Task PreparedBff_PreservesExplicitOrdinaryApiEndpointAndCredentialAuthority()
     {
         await using var host = new BffSecretPreparationTestHost();
         host.Builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["API_ENDPOINT"] = "https://ignored.example.test",
             ["ExploreApi:BaseUrl"] = "https://api.example.test",
-            ["AUTHENTICATION_PROVIDER"] = "Keycloak",
-            ["Authentication:Provider"] = "Google"
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "keycloak",
+            ["Authentication:CredentialAuthority"] = "local"
         });
         await host.PrepareLocalAsync();
 
         await Assert.That(host.Builder.Configuration["ExploreApi:BaseUrl"]).IsEqualTo("https://api.example.test");
-        await Assert.That(host.Builder.Configuration["Authentication:Provider"]).IsEqualTo("Google");
+        await Assert.That(Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions
+            .BindFrom(host.Builder.Configuration).CredentialAuthority).IsEqualTo("local");
     }
 
     [Test]
-    public async Task PreparedBff_MapsOrdinaryAuthenticationProviderWhenStructuredSettingIsAbsent()
+    public async Task PreparedBff_BindsFlatCredentialAuthorityWhenStructuredSettingIsAbsent()
     {
         await using var host = new BffSecretPreparationTestHost();
         host.Builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["AUTHENTICATION_PROVIDER"] = "Google"
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "keycloak"
         });
         await host.PrepareLocalAsync();
 
-        await Assert.That(host.Builder.Configuration["Authentication:Provider"]).IsEqualTo("Google");
+        await Assert.That(Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions
+            .BindFrom(host.Builder.Configuration).CredentialAuthority).IsEqualTo("keycloak");
     }
 
     [Test]
@@ -121,19 +141,24 @@ public sealed class BlazorConfigurationExtensionsTests
         host.Builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["API_ENDPOINT"] = "https://api.example.test",
-            ["AUTHENTICATION_PROVIDER"] = "Google"
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "local",
+            ["AUTHENTICATION_ATPROTO_ENABLED"] = "false"
         });
         await host.PrepareLocalAsync(new()
         {
             ["API_ENDPOINT"] = "https://unselected.example.test",
-            ["AUTHENTICATION_PROVIDER"] = "Keycloak",
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "keycloak",
+            ["AUTHENTICATION_ATPROTO_ENABLED"] = "true",
             ["Database:Runtime:Password"] = Guid.NewGuid().ToString("N"),
             ["JWT_SIGNING_KEY"] = Guid.NewGuid().ToString("N"),
             ["SecretProvider:Provider"] = "Infisical"
         });
 
         await Assert.That(host.Builder.Configuration["ExploreApi:BaseUrl"]).IsEqualTo("https://api.example.test");
-        await Assert.That(host.Builder.Configuration["Authentication:Provider"]).IsEqualTo("Google");
+        var deployment = Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions
+            .BindFrom(host.Builder.Configuration);
+        await Assert.That(deployment.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(deployment.AllowsSignIn("atproto")).IsFalse();
         await Assert.That(host.Builder.Configuration["SecretProvider:Provider"]).IsEqualTo("Environment");
         await Assert.That(host.Builder.Configuration["Database:Runtime:Password"]).IsNull();
         await Assert.That(host.Builder.Configuration["JWT_SIGNING_KEY"]).IsNull();

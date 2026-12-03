@@ -10,6 +10,7 @@ using Explore.Application.DTOs.Onboarding.Validators;
 using Explore.Application.Exceptions;
 using Explore.Application.Features.InstanceOnboarding.Requests.Commands;
 using Explore.Application.Notifications;
+using Explore.Application.Services;
 using Explore.Domain;
 using Explore.Domain.Settings;
 using FluentValidation;
@@ -133,18 +134,16 @@ public sealed class ProviderConfigurationMutation : IAsyncDisposable
         current = JsonSerializer.Serialize(original);
         proposed = JsonSerializer.Serialize(new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = patch.PrimaryProviderId,
-            PrimaryProviderCode = "",
-            PrimaryProviderName = "",
-            LockPrimaryProvider = patch.LockPrimaryProvider,
+            CredentialAuthority = patch.CredentialAuthority,
+            LockCredentialAuthority = patch.LockCredentialAuthority,
             KeycloakAuthority = patch.KeycloakAuthority,
             KeycloakClientId = patch.KeycloakClientId,
             KeycloakDetectedFromEnvironment = original.KeycloakDetectedFromEnvironment,
             KeycloakClientSecretOwnership = original.KeycloakClientSecretOwnership,
             UnsupportedProviderMessage = original.UnsupportedProviderMessage,
-            AtprotoLoginEnabled = patch.AtprotoLoginEnabled,
+            AtprotoEnabled = patch.AtprotoEnabled,
             AtprotoPublicUrl = patch.AtprotoPublicUrl,
-            LockAtprotoLoginEnabled = patch.LockAtprotoLoginEnabled,
+            LockAtprotoEnabled = patch.LockAtprotoEnabled,
             KeycloakPublicOnboardingPolicy = patch.KeycloakPublicOnboardingPolicy,
             KeycloakPublicSignupUrl = patch.KeycloakPublicSignupUrl
         });
@@ -222,7 +221,14 @@ public sealed class ProviderConfigurationMutation : IAsyncDisposable
         if (!compiled) throw new UnauthorizedAccessException("The original provider projection has not been compiled.");
         if (!IsAuthentication) return preflight ?? throw new UnauthorizedAccessException();
         var projection = AuthenticationProposed;
-        var validation = await new AuthProviderConfigurationDtoValidator(AuthenticationCurrent).ValidateAsync(projection, token);
+        var currentConfiguration = AuthenticationCurrent;
+        var validation = await new AuthProviderConfigurationDtoValidator(currentConfiguration).ValidateAsync(projection, token);
+        if (AuthProviderConfigurationService.IsCredentialAuthorityDeploymentManaged(Source.Deployment)
+            && projection.CredentialAuthority != currentConfiguration.CredentialAuthority)
+            validation.Errors.Add(new("CredentialAuthority", "Credential authority is managed by deployment configuration."));
+        if (AuthProviderConfigurationService.IsAtprotoEnabledDeploymentManaged(Source.Deployment)
+            && projection.AtprotoEnabled != currentConfiguration.AtprotoEnabled)
+            validation.Errors.Add(new("AtprotoEnabled", "AT Protocol enablement is managed by deployment configuration."));
         if (!validation.IsValid || IsSetup) return validation;
         if (!Before.HasOriginalUser(Actor!.Value))
             return new([new ValidationFailure("User", "Current user could not be resolved.")]);

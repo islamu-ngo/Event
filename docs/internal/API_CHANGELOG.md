@@ -3,6 +3,24 @@ Source: API routes and generated OpenAPI contracts.
 
 # API Changelog
 
+## 2026-12-02
+
+- **Breaking: instance and onboarding authentication settings.**
+  `/api/instance/settings/auth-provider` and
+  `/api/instanceonboarding/auth-provider-configuration` use `credentialAuthority`
+  (`local`, `keycloak`, or `none`) and the independent Boolean `atprotoEnabled`
+  on settings reads and writes. The lock flags are `lockCredentialAuthority`
+  and `lockAtprotoEnabled`. Numeric provider IDs and the old provider display
+  fields are no longer part of these contracts. `none` requires AT Protocol to
+  be enabled; changing one axis does not change the other.
+
+- **Breaking: BFF authentication provider discovery.** `GET /auth/providers`
+  now returns `credentialAuthority` (`local`, `keycloak`, or `none`) and the
+  independent Boolean `atprotoEnabled`. The retired `primaryProvider` and
+  `atprotoLoginEnabled` fields are not emitted. The axes describe configuration;
+  use `providers` to discover the ready sign-in methods, and `visitorAccess` for
+  public account creation and participation policy.
+
 ## 2026-11-22
 
 - **Instance-only configuration export and optional tenant declarations.**

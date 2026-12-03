@@ -155,7 +155,7 @@ public sealed class KeycloakConnectionResolver(
         string realmValue = realm.Value!.Trim();
         string clientIdValue = clientId.Value!.Trim();
         string secretValue = clientSecret.Value!;
-        string? apiClientId = _configuration?["Keycloak:Audience"]?.Trim();
+        string? apiClientId = (_configuration?["Keycloak:Audience"] ?? _configuration?["KEYCLOAK__AUDIENCE"])?.Trim();
         string? publicOriginValue =
             _configuration?["PublicBaseUrl"]
             ?? _configuration?["App:PublicBaseUrl"]

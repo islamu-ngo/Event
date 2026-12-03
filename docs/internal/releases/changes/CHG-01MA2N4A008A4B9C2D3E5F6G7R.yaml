@@ -1,0 +1,31 @@
+Change-Id: CHG-01MA2N4A008A4B9C2D3E5F6G7R
+Title: "Independent authentication deployment axes"
+Type: feat
+Scope: access
+Summary: "API and Blazor validate the deployment credential authority and AT Protocol sign-in independently."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: Direct hosts use AUTHENTICATION_CREDENTIAL_AUTHORITY and AUTHENTICATION_ATPROTO_ENABLED instead of AUTHENTICATION_PROVIDER and ATPROTO_LOGIN_ENABLED. Use KEYCLOAK_CLIENT_ID instead of KEYCLOAK_BLAZOR_CLIENT_ID.
+  Security:
+    Reference: docs/internal/CONFIGURATION.md
+    Disposition: documented
+    Detail: Both startup owners refuse invalid deployment combinations without configuration values in the diagnostics. Both AT Protocol signing-key consumers enforce the same Event-owned rotation rules.
+  Migration:
+    Reference: docs/internal/CONFIGURATION.md
+    Disposition: not-applicable
+    Detail: This change does not change the persisted provider or OpenAPI contract.
+  Configuration:
+    Reference: docs/internal/CONFIGURATION.md
+    Disposition: documented
+    Detail: AT Protocol has an independent enablement toggle and accepts ATPROTO_PUBLIC_URL or the PUBLIC_BASE_URL fallback.
+  OpenAPI:
+    Reference: schemas/openapi_islamu-event.json
+    Disposition: not-applicable
+    Detail: No route or wire schema change.
+  Operator:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: For AT Protocol-only deployment choose no credential authority and enable AT Protocol sign-in. A key set with multiple keys needs explicit roles and exactly one active key.

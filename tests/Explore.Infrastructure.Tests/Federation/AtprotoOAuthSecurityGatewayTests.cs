@@ -131,8 +131,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
             claimAdministratorHandler,
             externalLogins,
             Substitute.For<IInstanceBootstrapStateReader>(),
-            Substitute.For<IAuthenticationProviderDispatcher>(),
-            Substitute.For<IAuthProviderConfigurationService>(),
+            settingsReader,
             new AtprotoJitAccountProvisioningOperation(
                 users,
                 actors,

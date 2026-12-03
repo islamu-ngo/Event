@@ -803,13 +803,13 @@ public sealed class InstanceOnboardingService(
             HasValue = true,
             Value = new AuthProviderConfigurationWriteDto
             {
-                PrimaryProviderId = config.PrimaryProviderId,
-                LockPrimaryProvider = config.LockPrimaryProvider,
+                CredentialAuthority = config.CredentialAuthority,
+                LockCredentialAuthority = config.LockCredentialAuthority,
                 KeycloakAuthority = config.KeycloakAuthority,
                 KeycloakClientId = config.KeycloakClientId,
-                AtprotoLoginEnabled = config.AtprotoLoginEnabled,
+                AtprotoEnabled = config.AtprotoEnabled,
                 AtprotoPublicUrl = config.AtprotoPublicUrl,
-                LockAtprotoLoginEnabled = config.LockAtprotoLoginEnabled,
+                LockAtprotoEnabled = config.LockAtprotoEnabled,
                 KeycloakPublicOnboardingPolicy = config.KeycloakPublicOnboardingPolicy,
                 KeycloakPublicSignupUrl = config.KeycloakPublicSignupUrl
             }

@@ -308,8 +308,9 @@ internal sealed class OnboardingCompletionScenario
         var authentication = Substitute.For<IAuthProviderConfigurationService>();
         authentication.ReadConfigurationAsync().Returns(new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)providerKind,
-            PrimaryProviderCode = providerKind.ToString().ToLowerInvariant(),
+            CredentialAuthority = providerKind == AuthenticationProviderKind.Atproto ? "none" : providerKind.ToString().ToLowerInvariant(),
+            AtprotoEnabled = providerKind == AuthenticationProviderKind.Atproto,
+            AtprotoPublicUrl = "https://events.example.test",
             KeycloakAuthority = "https://identity.example.test",
             KeycloakClientId = "event"
         });

@@ -8,6 +8,7 @@ using Explore.Blazor.Client.Clients;
 using Explore.Blazor.Models;
 using Explore.Blazor.Services;
 using Explore.Blazor.Services.Auth;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -1028,9 +1029,10 @@ public static class BffAuthEndpoints
             var keycloakFromEnv = !string.IsNullOrEmpty(config["Keycloak:Authority"]);
 
             var providers = new List<object>();
-            string primaryProvider = schemeManager.GetActivePrimaryProvider();
-            bool atprotoLoginEnabled = primaryProvider == "atproto";
-            if (primaryProvider == "local")
+            var deployment = ctx.RequestServices.GetRequiredService<IOptions<AuthenticationDeploymentOptions>>().Value;
+            string credentialAuthority = deployment.CredentialAuthority;
+            bool atprotoEnabled = deployment.AtprotoEnabled is true;
+            if (credentialAuthority == "local")
             {
                 providers.Add(new
                 {
@@ -1048,14 +1050,8 @@ public static class BffAuthEndpoints
                     continue;
                 }
 
-                if (primaryProvider == "atproto"
-                    && scheme != AuthSchemeNames.Atproto)
-                {
-                    continue;
-                }
-
-                if (scheme == AuthSchemeNames.Keycloak
-                    && primaryProvider != "keycloak")
+                if ((scheme == AuthSchemeNames.Keycloak && credentialAuthority != "keycloak")
+                    || (scheme == AuthSchemeNames.Atproto && !atprotoEnabled))
                 {
                     continue;
                 }
@@ -1094,12 +1090,11 @@ public static class BffAuthEndpoints
                         AuthSchemeNames.Atproto => "handle_input",
                         _ => "button"
                     },
-                    recommended = primaryProvider == "atproto"
+                    recommended = credentialAuthority == "none"
                         ? scheme == AuthSchemeNames.Atproto
                         : scheme == AuthSchemeNames.Keycloak
                           && keycloakFromEnv
                 });
-                atprotoLoginEnabled |= scheme == AuthSchemeNames.Atproto;
             }
 
             logger.LogInformation(
@@ -1124,8 +1119,8 @@ public static class BffAuthEndpoints
             ctx.Response.ContentType = "application/json";
             await ctx.Response.WriteAsJsonAsync(new
             {
-                primaryProvider,
-                atprotoLoginEnabled,
+                credentialAuthority,
+                atprotoEnabled,
                 providers,
                 visitorAccess,
                 _links = lifecycleLinks

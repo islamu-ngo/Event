@@ -30,7 +30,7 @@
     <div class="auth-provider-configuration" dir="auto" @oninput="MarkDirty" @onchange="MarkDirty">
         <div class="auth-provider-configuration__intro">
             <MudText Typo="Typo.body1">
-                Choose the primary authentication provider for this instance.
+                 Choose a credential authority and whether to enable AT Protocol sign-in.
             </MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
                 @NextStepsText
@@ -97,18 +97,18 @@
                         <MudText Id="primary-authentication-provider-heading"
                                  Typo="Typo.h5"
                                  HtmlTag="h2">
-                            Primary provider
+                            Credential authority
                         </MudText>
                         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                            Choose Local Identity, Keycloak, or a passwordless AT Protocol deployment. Local Identity is the standalone default.
+                            Choose Local Identity, Keycloak, or None. AT Protocol sign-in is configured separately.
                         </MudText>
-                        <MudRadioGroup T="int"
-                                       Value="CurrentPrimaryProviderId"
-                                       ValueChanged="OnPrimaryProviderChanged"
-                                       Disabled="_submitState.IsSubmitting"
-                                       aria-label="Primary authentication provider">
-                            <MudRadio T="int"
-                                      Value="LocalIdentityProviderId"
+                        <MudRadioGroup T="string"
+                                       Value="@_model.CredentialAuthority"
+                                       ValueChanged="OnCredentialAuthorityChanged"
+                                       Disabled="@(_submitState.IsSubmitting || _model.LockCredentialAuthority == true)"
+                                       aria-label="Credential authority">
+                            <MudRadio T="string"
+                                      Value="@AuthenticationTopology.Local"
                                       Color="Color.Primary"
                                       Dense="true"
                                       data-testid="onboarding-primary-local">
@@ -117,18 +117,18 @@
                             <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ms-8 mb-2">
                                 Built-in ASP.NET Core Identity. No external identity service is required.
                             </MudText>
-                            <MudRadio T="int"
-                                      Value="AtprotoProviderId"
+                            <MudRadio T="string"
+                                      Value="@AuthenticationTopology.None"
                                       Color="Color.Primary"
                                       Dense="true"
-                                      data-testid="onboarding-primary-atproto">
-                                AT Protocol
+                                      data-testid="onboarding-authority-none">
+                                None
                             </MudRadio>
                             <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ms-8 mb-2">
-                                Passwordless decentralized sign-in through the user's personal data server.
+                                Do not use Local Identity or Keycloak. Enable AT Protocol to keep a sign-in method.
                             </MudText>
-                            <MudRadio T="int"
-                                      Value="KeycloakProviderId"
+                            <MudRadio T="string"
+                                      Value="@AuthenticationTopology.Keycloak"
                                       Color="Color.Primary"
                                       Dense="true"
                                       data-testid="onboarding-primary-keycloak">
@@ -242,20 +242,16 @@
                         <div class="auth-provider-configuration__provider-content">
                             <MudStack Spacing="2">
                                 <MudSwitch T="bool?"
-                                           @bind-Value="_model.AtprotoLoginEnabled"
+                                           Value="_model.AtprotoEnabled"
+                                           ValueChanged="SetAtprotoEnabled"
                                            Color="Color.Primary"
-                                           Disabled="IsAtprotoPrimary">
+                                           Disabled="@(_submitState.IsSubmitting || _model.LockAtprotoEnabled == true)"
+                                           aria-describedby="@(HasSignInMethod ? null : "onboarding-authentication-topology-error")"
+                                           data-testid="atproto-login-toggle">
                                     Enable AT Protocol Login
                                 </MudSwitch>
 
-                                @if (IsAtprotoPrimary)
-                                {
-                                    <MudAlert Severity="Severity.Info" Dense="true">
-                                        AT Protocol is the sole primary authority, so password and other federated login providers are disabled.
-                                    </MudAlert>
-                                }
-
-                                @if (_model.AtprotoLoginEnabled == true)
+                                @if (_model.AtprotoEnabled == true)
                                 {
                                     <MudTextField Variant="Variant.Outlined" T="string"
                                                   Label="Public URL (Required)"
@@ -278,13 +274,18 @@
 
                 </div>
 
+                @if (!HasSignInMethod)
+                {
+                    <p id="onboarding-authentication-topology-error" role="status" data-testid="authentication-topology-error">@AuthenticationTopology.SignInRequired</p>
+                }
+
                 @* ── Actions ── *@
             }
         }
 </div>
     </ChildContent>
     <SummaryContent>
-        <p>Choose Local Identity, Keycloak, or passwordless AT Protocol as the primary provider. Google sign-in is available through Keycloak's identity broker.</p>
+        <p>AT Protocol can be used on its own or with Local Identity or Keycloak. Google sign-in is available through Keycloak's identity broker.</p>
     </SummaryContent>
     <HelpContent>
         <p>Provider secrets are sent only to the server and are cleared from the form after one-time bootstrap requests.</p>
@@ -314,7 +315,7 @@
                     }
                     else
                     {
-                        @(CurrentPrimaryProviderId == LocalIdentityProviderId ? "Save & Continue Setup" : "Save & Continue to Login")
+                        @(_model.CredentialAuthority == AuthenticationTopology.Local ? "Save & Continue Setup" : "Save & Continue to Login")
                     }
                 </AppButton>
             </div>
@@ -343,9 +344,6 @@
 }
 
 @code {
-    private const int KeycloakProviderId = 1;
-    private const int AtprotoProviderId = 2;
-    private const int LocalIdentityProviderId = 4;
     private const PublicOnboardingPolicy PublicOnboardingUnknown = PublicOnboardingPolicy.Unknown;
     private const PublicOnboardingPolicy PublicOnboardingAllowed = PublicOnboardingPolicy.Allowed;
     private const PublicOnboardingPolicy PublicOnboardingDenied = PublicOnboardingPolicy.Denied;
@@ -360,17 +358,10 @@
     private bool _showDiscardConfirmation;
     private bool _focusDiscardConfirmation;
     private bool _skipAuthorizationProviderStep;
-    private int CurrentPrimaryProviderId =>
-        _model.PrimaryProviderId is KeycloakProviderId
-            or AtprotoProviderId
-            or LocalIdentityProviderId
-            ? _model.PrimaryProviderId.Value
-            : LocalIdentityProviderId;
-
     private bool IsKeycloakPrimary =>
-        CurrentPrimaryProviderId == KeycloakProviderId;
-    private bool IsAtprotoPrimary =>
-        CurrentPrimaryProviderId == AtprotoProviderId;
+        _model.CredentialAuthority == AuthenticationTopology.Keycloak;
+
+    private bool HasSignInMethod => AuthenticationTopology.AllowsSignIn(_model);
 
     private bool HasKeycloakCredentials =>
         _model.KeycloakDetectedFromEnvironment == true ||
@@ -381,9 +372,9 @@
         !string.IsNullOrWhiteSpace(_model.AtprotoPublicUrl);
 
     private bool CanSave =>
-        !_submitState.IsSubmitting &&
+        !_submitState.IsSubmitting && HasSignInMethod &&
         (!IsKeycloakPrimary || HasKeycloakCredentials) &&
-        (_model.AtprotoLoginEnabled != true || HasAtprotoCredentials) &&
+        (_model.AtprotoEnabled != true || HasAtprotoCredentials) &&
         HasValidPublicSignupConfiguration(_model.KeycloakPublicOnboardingPolicy, _model.KeycloakPublicSignupUrl);
 
     private IReadOnlyList<OnboardingWorkspace.StepDescriptor> WorkspaceSteps
@@ -457,13 +448,6 @@
         }
 
         _model = await InstanceOnboardingService.GetAuthProviderConfigurationAsync();
-        if (_model.PrimaryProviderId is not (
-                KeycloakProviderId
-                or AtprotoProviderId
-                or LocalIdentityProviderId))
-        {
-            SetPrimaryProvider(LocalIdentityProviderId);
-        }
         _skipAuthorizationProviderStep = await InstanceOnboardingService.ShouldSkipAuthorizationProviderStepAsync();
 
         // Pre-fill the ATProto public URL from the current browser request if not already set
@@ -499,22 +483,30 @@
         _focusAdvancedConfiguration = true;
     }
 
-    private void OnPrimaryProviderChanged(int providerId)
+    private void OnCredentialAuthorityChanged(string authority)
     {
-        if (providerId is not (
-                KeycloakProviderId
-                or AtprotoProviderId
-                or LocalIdentityProviderId))
-        {
+        if (_model.LockCredentialAuthority == true || authority is not
+            (AuthenticationTopology.Local or AuthenticationTopology.Keycloak or AuthenticationTopology.None))
             return;
-        }
 
         _isDirty = true;
-        SetPrimaryProvider(providerId);
+        _model.CredentialAuthority = authority;
+    }
+
+    private void SetAtprotoEnabled(bool? enabled)
+    {
+        if (_model.LockAtprotoEnabled == true)
+            return;
+
+        _isDirty = true;
+        _model.AtprotoEnabled = enabled == true;
     }
 
     private async Task SaveAndContinueAsync()
     {
+        if (!CanSave)
+            return;
+
         _submitState.Start();
         _errorMessage = null;
         _successMessage = null;
@@ -577,34 +569,10 @@
         string returnPath = skipAuthorizationProvider
             ? "/onboarding/instance"
             : "/onboarding/authz-provider";
-        string destination = CurrentPrimaryProviderId switch
-        {
-            AtprotoProviderId =>
-                $"/login?provider=atproto&returnUrl={Uri.EscapeDataString(returnPath)}",
-            LocalIdentityProviderId => returnPath,
-            _ => returnPath
-        };
+        string destination = _model.CredentialAuthority == AuthenticationTopology.None
+            ? $"/login?provider=atproto&returnUrl={Uri.EscapeDataString(returnPath)}"
+            : returnPath;
         Navigation.NavigateTo(destination, forceLoad: true);
-    }
-
-    private void SetPrimaryProvider(int providerId)
-    {
-        _model.PrimaryProviderId = providerId;
-        (_model.PrimaryProviderCode, _model.PrimaryProviderName) =
-            providerId switch
-            {
-                LocalIdentityProviderId => ("LOCAL", "Local Identity"),
-                KeycloakProviderId => ("KEYCLOAK", "Keycloak"),
-                AtprotoProviderId => ("ATPROTO", "AT Protocol"),
-                _ => throw new ArgumentOutOfRangeException(
-                    nameof(providerId),
-                    providerId,
-                    null)
-            };
-        if (providerId == AtprotoProviderId)
-        {
-            _model.AtprotoLoginEnabled = true;
-        }
     }
 
     private void MarkDirty(ChangeEventArgs _) => _isDirty = true;

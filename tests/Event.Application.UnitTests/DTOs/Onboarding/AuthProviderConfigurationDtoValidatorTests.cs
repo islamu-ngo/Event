@@ -2,19 +2,45 @@ using System.Text.Json;
 using Explore.Application.DTOs.Instance;
 using Explore.Application.DTOs.Onboarding;
 using Explore.Application.DTOs.Onboarding.Validators;
-using Explore.Domain.Enums;
 
 namespace Event.Application.UnitTests.DTOs.Onboarding;
 
 public class AuthProviderConfigurationDtoValidatorTests
 {
     [Test]
+    [Arguments("local", false, true)]
+    [Arguments("local", true, true)]
+    [Arguments("none", true, true)]
+    [Arguments("none", false, false)]
+    [Arguments("atproto", true, false)]
+    public async Task OrthogonalWireSettingsValidateWithoutALegacyPrimaryProvider(
+        string authority, bool atprotoEnabled, bool expectedValid)
+    {
+        string payload = JsonSerializer.Serialize(new
+        {
+            CredentialAuthority = authority,
+            AtprotoEnabled = atprotoEnabled,
+            AtprotoPublicUrl = "https://events.example.test"
+        }, JsonSerializerOptions.Web);
+
+        var write = JsonSerializer.Deserialize<AuthProviderConfigurationWriteDto>(payload, JsonSerializerOptions.Web);
+        await Assert.That(write).IsNotNull();
+        var projected = JsonSerializer.Deserialize<AuthProviderConfigurationDto>(
+            JsonSerializer.Serialize(write, JsonSerializerOptions.Web), JsonSerializerOptions.Web);
+        await Assert.That(projected).IsNotNull();
+        var result = await new AuthProviderConfigurationDtoValidator().ValidateAsync(projected!);
+        await Assert.That(result.IsValid).IsEqualTo(expectedValid);
+    }
+
+    [Test]
     [Arguments("googleSsoEnabled", "true")]
     [Arguments("googleClientId", "\"retired-client\"")]
     [Arguments("lockGoogleSsoEnabled", "true")]
     [Arguments("googlePublicOnboardingPolicy", "1")]
     [Arguments("googlePublicSignupUrl", "\"https://identity.example.test/signup\"")]
-    public async Task RetiredGoogleFieldsCannotEnterTheProviderWriteContract(string field, string value)
+    [Arguments("primaryProviderId", "4")]
+    [Arguments("atprotoLoginEnabled", "true")]
+    public async Task RetiredFieldsCannotEnterTheProviderWriteContract(string field, string value)
     {
         string payload = $"{{\"{field}\":{value}}}";
 
@@ -28,22 +54,24 @@ public class AuthProviderConfigurationDtoValidatorTests
         using var metadata = JsonDocument.Parse(
             JsonSerializer.Serialize(new AuthProviderConfigurationDto(), JsonSerializerOptions.Web));
         string[] retiredFields = ["googleSsoEnabled", "googleClientId", "googleClientSecretOwnership",
-            "lockGoogleSsoEnabled", "googlePublicOnboardingPolicy", "googlePublicSignupUrl"];
+            "lockGoogleSsoEnabled", "googlePublicOnboardingPolicy", "googlePublicSignupUrl",
+            "primaryProviderId", "primaryProviderCode", "primaryProviderName", "atprotoLoginEnabled"];
 
         foreach (string field in retiredFields)
             await Assert.That(metadata.RootElement.TryGetProperty(field, out _)).IsFalse();
     }
 
     [Test]
-    [Arguments(AuthenticationProviderKind.Local)]
-    [Arguments(AuthenticationProviderKind.Keycloak)]
-    [Arguments(AuthenticationProviderKind.Atproto)]
+    [Arguments("local", false)]
+    [Arguments("keycloak", false)]
+    [Arguments("none", true)]
     public async Task RetiredGoogleInputCannotBeRevivedByCredentialOwnershipMetadata(
-        AuthenticationProviderKind primary)
+        string authority, bool atprotoEnabled)
     {
         string payload = JsonSerializer.Serialize(new
         {
-            PrimaryProviderId = (int)primary,
+            CredentialAuthority = authority,
+            AtprotoEnabled = atprotoEnabled,
             GoogleSsoEnabled = true,
             GoogleClientSecretOwnership = new { Configured = true }
         }, JsonSerializerOptions.Web);
@@ -99,13 +127,11 @@ public class AuthProviderConfigurationDtoValidatorTests
     }
 
     [Test]
-    public async Task Validate_LocalPrimaryProviderWithoutKeycloakMetadata_IsValid()
+    public async Task Validate_LocalAuthorityWithoutKeycloakMetadata_IsValid()
     {
         var configuration = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Local,
-            PrimaryProviderCode = "local",
-            PrimaryProviderName = "Local Identity"
+            CredentialAuthority = "local"
         };
 
         var result = await new AuthProviderConfigurationDtoValidator()
@@ -115,14 +141,12 @@ public class AuthProviderConfigurationDtoValidatorTests
     }
 
     [Test]
-    public async Task Validate_AtprotoPrimaryWithEnabledAxisAndPublicUrl_IsValid()
+    public async Task Validate_NoAuthorityWithAtprotoEnabledAndPublicUrl_IsValid()
     {
         var configuration = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Atproto,
-            PrimaryProviderCode = "atproto",
-            PrimaryProviderName = "AT Protocol",
-            AtprotoLoginEnabled = true,
+            CredentialAuthority = "none",
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test"
         };
 
@@ -133,14 +157,12 @@ public class AuthProviderConfigurationDtoValidatorTests
     }
 
     [Test]
-    public async Task Validate_AtprotoPrimaryWithDisabledAxis_IsInvalid()
+    public async Task Validate_NoAuthorityWithAtprotoDisabled_IsInvalid()
     {
         var configuration = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Atproto,
-            PrimaryProviderCode = "atproto",
-            PrimaryProviderName = "AT Protocol",
-            AtprotoLoginEnabled = false,
+            CredentialAuthority = "none",
+            AtprotoEnabled = false,
             AtprotoPublicUrl = "https://events.example.test"
         };
 
@@ -149,17 +171,15 @@ public class AuthProviderConfigurationDtoValidatorTests
 
         await Assert.That(result.IsValid).IsFalse();
         await Assert.That(result.Errors.Any(error =>
-            error.PropertyName == nameof(AuthProviderConfigurationDto.AtprotoLoginEnabled))).IsTrue();
+            error.PropertyName == nameof(AuthProviderConfigurationDto.AtprotoEnabled))).IsTrue();
     }
 
     [Test]
-    public async Task Validate_UnsupportedDirectGooglePrimary_IsInvalid()
+    public async Task Validate_UnsupportedDirectGoogleAuthority_IsInvalid()
     {
         var configuration = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Google,
-            PrimaryProviderCode = "google",
-            PrimaryProviderName = "Google"
+            CredentialAuthority = "google"
         };
 
         var result = await new AuthProviderConfigurationDtoValidator()
@@ -167,18 +187,16 @@ public class AuthProviderConfigurationDtoValidatorTests
 
         await Assert.That(result.IsValid).IsFalse();
         await Assert.That(result.Errors.Any(error =>
-            error.PropertyName == nameof(AuthProviderConfigurationDto.PrimaryProviderId))).IsTrue();
+            error.PropertyName == nameof(AuthProviderConfigurationDto.CredentialAuthority))).IsTrue();
     }
 
     [Test]
-    public async Task Validate_AtprotoCanCoexistWithLocalPrimaryProvider()
+    public async Task Validate_AtprotoCanCoexistWithLocalAuthority()
     {
         var configuration = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Local,
-            PrimaryProviderCode = "local",
-            PrimaryProviderName = "Local Identity",
-            AtprotoLoginEnabled = true,
+            CredentialAuthority = "local",
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test"
         };
 
@@ -192,9 +210,7 @@ public class AuthProviderConfigurationDtoValidatorTests
     {
         return new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Keycloak,
-            PrimaryProviderCode = "keycloak",
-            PrimaryProviderName = "Keycloak",
+            CredentialAuthority = "keycloak",
             KeycloakAuthority = "https://id.example.test/realms/event",
             KeycloakClientId = "islamu-event-blazor"
         };

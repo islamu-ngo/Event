@@ -150,7 +150,7 @@ public sealed partial class LocalIdentityWriterPermissionsNativeTests
     {
         var values = new Dictionary<string, string?>
         {
-            ["Authentication:Provider"] = AuthenticationProviderDeploymentOptions.KeycloakProvider,
+            ["Authentication:CredentialAuthority"] = "keycloak",
             ["IdentityDatabase:Topology"] = topology == IdentityDatabaseTopology.Colocated ? "colocated" : "external",
             ["PrivacyErasure:Authority:Topology"] = "CoLocated"
         };

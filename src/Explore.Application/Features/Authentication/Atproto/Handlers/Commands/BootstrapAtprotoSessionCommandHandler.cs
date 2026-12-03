@@ -3,7 +3,6 @@ using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Authentication;
-using Explore.Application.DTOs.Onboarding;
 using Explore.Application.Features.Authentication.Atproto.Models;
 using Explore.Application.Features.Authentication.Atproto.Requests.Commands;
 using Explore.Application.Features.Authentication.Atproto.Services;
@@ -11,6 +10,7 @@ using Explore.Application.Features.Authentication.Atproto.Validators;
 using Explore.Application.Features.InstanceOnboarding.Requests.Commands;
 using Explore.Application.Services;
 using Explore.Domain;
+using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Responses;
@@ -24,8 +24,7 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
     ICommandHandler<ClaimConfiguredInstanceAdministratorCommand, BaseCommandResponse<Guid>> claimAdministratorHandler,
     IUserExternalLoginRepository externalLoginRepository,
     IInstanceBootstrapStateReader bootstrapReader,
-    IAuthenticationProviderDispatcher authenticationProviderDispatcher,
-    IAuthProviderConfigurationService authProviderConfiguration,
+    IInstanceTenantSettingsReader instanceSettings,
     AtprotoJitAccountProvisioningOperation jitAccountProvisioning,
     AtprotoSubjectOnboardingOperation onboardingOperation,
     IUnitOfWork unitOfWork,
@@ -96,16 +95,11 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         ParticipationAttempt attempt,
         CancellationToken cancellationToken)
     {
-        AuthenticationProviderKind primaryProvider =
-            await authenticationProviderDispatcher
-                .GetActivePrimaryProviderAsync(cancellationToken)
-                .ConfigureAwait(false);
-        AuthProviderConfigurationDto providerConfiguration =
-            await authProviderConfiguration
-                .ReadConfigurationAsync()
-                .ConfigureAwait(false);
-        if (primaryProvider != AuthenticationProviderKind.Atproto
-            && !providerConfiguration.AtprotoLoginEnabled)
+        const string enabledKey = GovernanceSettingKeys.Authentication.AtprotoLoginEnabled;
+        var (instance, _) = await instanceSettings.ReadAsync(null, [enabledKey], cancellationToken)
+            .ConfigureAwait(false);
+        string? storedEnabled = instance.SingleOrDefault(setting => setting.SettingKey == enabledKey)?.Value;
+        if (!AuthProviderConfigurationService.ResolveAtprotoEnabled(configuration, storedEnabled))
         {
             return AtprotoSessionBootstrapResult.Failed(
                 "provider_inactive");

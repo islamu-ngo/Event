@@ -6,6 +6,7 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Domain.Secrets;
+using Explore.Domain.Settings.Definitions;
 using Explore.Application.Features.InstanceOnboarding.Services;
 using Explore.Persistence;
 using Explore.Persistence.Database;
@@ -42,31 +43,42 @@ public sealed class ProviderConfigurationNativeContractTests(PostgreSqlContainer
     {
         await InstallAsync();
         await using var migration = Open(PrimaryDatabaseRole.Migrator);
+        migration.BindTenantLease();
         const string key = GovernanceSettingKeys.Authentication.GoogleClientId;
         await migration.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
-        if (change != "insert")
+        Guid originalId = Guid.CreateVersion7();
+        Guid replacementId = Guid.CreateVersion7();
+        try
         {
-            migration.SystemSettings.Add(new() { SettingKey = key, Value = "\"\"" });
-            await migration.SaveChangesAsync();
-            migration.ChangeTracker.Clear();
+            if (change != "insert")
+            {
+                migration.SystemSettings.Add(new() { Id = originalId, SettingKey = key, Value = "\"\"" });
+                await migration.SaveChangesAsync();
+                migration.ChangeTracker.Clear();
+            }
+            await using var caller = Open(PrimaryDatabaseRole.Global);
+            await caller.Database.OpenConnectionAsync();
+            await using var transaction = await caller.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var before = await PostgresProviderConfigurationContract.ReadAsync(caller, fixture.NativeQueueEnrollment, null, default);
+            if (change == "metadata")
+                await migration.SystemSettings.Where(row => row.Id == originalId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(row => row.Description, "changed original metadata"));
+            else
+            {
+                await migration.SystemSettings.Where(row => row.Id == originalId).ExecuteDeleteAsync();
+                migration.SystemSettings.Add(new() { Id = replacementId, SettingKey = key, Value = "\"\"" });
+                await migration.SaveChangesAsync();
+            }
+            var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+                PostgresProviderConfigurationContract.AcquireAsync(caller, fixture.NativeQueueEnrollment, null, before, default));
+            await Assert.That(failure!.SqlState).IsEqualTo(PostgresErrorCodes.SerializationFailure);
+            await transaction.RollbackAsync();
         }
-        await using var caller = Open(PrimaryDatabaseRole.Global);
-        await caller.Database.OpenConnectionAsync();
-        await using var transaction = await caller.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var before = await PostgresProviderConfigurationContract.ReadAsync(caller, fixture.NativeQueueEnrollment, null, default);
-        if (change == "metadata")
-            await migration.SystemSettings.Where(row => row.SettingKey == key)
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.Description, "changed original metadata"));
-        else
+        finally
         {
-            await migration.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
-            migration.SystemSettings.Add(new() { SettingKey = key, Value = "\"\"" });
-            await migration.SaveChangesAsync();
+            await migration.SystemSettings.Where(row => row.Id == originalId || row.Id == replacementId)
+                .ExecuteDeleteAsync();
         }
-        var failure = await Assert.ThrowsAsync<PostgresException>(() =>
-            PostgresProviderConfigurationContract.AcquireAsync(caller, fixture.NativeQueueEnrollment, null, before, default));
-        await Assert.That(failure!.SqlState).IsEqualTo(PostgresErrorCodes.SerializationFailure);
-        await transaction.RollbackAsync();
     }
 
     [Test]
@@ -199,6 +211,49 @@ public sealed class ProviderConfigurationNativeContractTests(PostgreSqlContainer
             await transaction.RollbackAsync();
         }
         await Assert.That(before.Same(await PostgresProviderConfigurationContract.ReadAsync(caller, fixture.NativeQueueEnrollment, Actor, default))).IsTrue();
+    }
+
+    [Test]
+    public async Task NativeAuthenticationWriterPersistsBothAxesWithoutCreatingAProviderIdRow()
+    {
+        await InstallAsync();
+        await using var caller = Open(PrimaryDatabaseRole.Global);
+        await caller.Database.OpenConnectionAsync();
+        var before = await PostgresProviderConfigurationContract.ReadAsync(
+            caller, fixture.NativeQueueEnrollment, Actor, default);
+        const string authority = "auth.credential_authority";
+        const string atproto = "auth.atproto_enabled";
+        (string Key, string Value, SettingValueType Type, bool Locked, string Description)[] selected =
+        [
+            (authority, "\"none\"", SettingValueType.String, false, "Credential authority for Local or Keycloak sign-in"),
+            (atproto, "true", SettingValueType.Boolean, false, AuthenticationSettingDefinitions.AtprotoLoginEnabled.Description!),
+            (GovernanceSettingKeys.Authentication.AtprotoPublicUrl, "\"https://events.example.test\"",
+                SettingValueType.String, true, AuthenticationSettingDefinitions.AtprotoPublicUrl.Description!),
+            (GovernanceSettingKeys.Authentication.KeycloakPublicOnboardingPolicy, "\"Unknown\"",
+                SettingValueType.String, true, AuthenticationSettingDefinitions.KeycloakPublicOnboardingPolicy.Description!),
+            (GovernanceSettingKeys.Authentication.KeycloakPublicSignupUrl, "\"\"",
+                SettingValueType.String, true, AuthenticationSettingDefinitions.KeycloakPublicSignupUrl.Description!)
+        ];
+        var rows = selected.Select(item =>
+        {
+            var original = before.System.GetValueOrDefault(item.Key);
+            return original is null
+                ? new ProviderConfigurationRow(item.Key, Guid.CreateVersion7(), item.Value, item.Type, item.Locked,
+                    null, item.Description, "Authentication", 0, NativeInstant, Actor, NativeInstant, Actor)
+                : original with { Value = item.Value, IsLocked = item.Locked, UpdatedAt = NativeInstant, UpdatedBy = Actor };
+        }).ToArray();
+        await using var transaction = await caller.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+        await caller.Database.ExecuteSqlRawAsync(
+            $"SELECT {PostgresProviderConfigurationContract.FunctionSql(caller, "authentication_human")}({{0}},CAST({{1}} AS jsonb),CAST({{2}} AS jsonb),{{3}})",
+            Actor, before.NativeImage!, JsonSerializer.Serialize(rows), NativeInstant);
+
+        var after = await PostgresProviderConfigurationContract.ReadAsync(
+            caller, fixture.NativeQueueEnrollment, Actor, default);
+        await Assert.That(after.System[authority]?.Value).IsEqualTo("\"none\"");
+        await Assert.That(after.System[atproto]?.Value).IsEqualTo("true");
+        await Assert.That(after.System.ContainsKey("auth.primary_provider_id")).IsFalse();
+        await transaction.RollbackAsync();
     }
 
     [Test]

@@ -1,6 +1,7 @@
 using Explore.Application.DTOs.Analytics;
 using Explore.Application.DTOs.Storage;
 using Explore.Application.Models.Common;
+using Explore.Domain.Constants;
 using Explore.Domain.Enums.Analytics;
 
 namespace Explore.Application.DTOs.Instance;
@@ -96,14 +97,13 @@ public sealed record PatchAuthProviderConfigurationDto
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed record AuthProviderConfigurationWriteDto
 {
-    public int PrimaryProviderId { get; init; } =
-        (int)global::Explore.Domain.Enums.AuthenticationProviderKind.Local;
-    public bool LockPrimaryProvider { get; init; }
+    public string CredentialAuthority { get; init; } = AuthenticationCredentialAuthorities.Local;
+    public bool LockCredentialAuthority { get; init; }
     public string KeycloakAuthority { get; init; } = string.Empty;
     public string KeycloakClientId { get; init; } = string.Empty;
-    public bool AtprotoLoginEnabled { get; init; }
+    public bool AtprotoEnabled { get; init; }
     public string AtprotoPublicUrl { get; init; } = string.Empty;
-    public bool LockAtprotoLoginEnabled { get; init; }
+    public bool LockAtprotoEnabled { get; init; }
     public global::Explore.Domain.Enums.PublicOnboardingPolicy KeycloakPublicOnboardingPolicy { get; init; }
     public string KeycloakPublicSignupUrl { get; init; } = string.Empty;
 }

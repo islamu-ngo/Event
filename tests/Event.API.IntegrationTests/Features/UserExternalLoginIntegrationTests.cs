@@ -558,17 +558,6 @@ public class UserExternalLoginIntegrationTests
                 ProviderKey = did.Value,
                 ProviderDisplayName = "AT Protocol"
             });
-        var dispatcher = Substitute.For<IAuthenticationProviderDispatcher>();
-        dispatcher.GetActivePrimaryProviderAsync(
-                Arg.Any<CancellationToken>())
-            .Returns(AuthenticationProviderKind.Local);
-        var configuration =
-            Substitute.For<IAuthProviderConfigurationService>();
-        configuration.ReadConfigurationAsync()
-            .Returns(new AuthProviderConfigurationDto
-            {
-                AtprotoLoginEnabled = false
-            });
         using var scope = _fixture.Factory.Services.CreateScope();
         BootstrapAtprotoSessionCommandHandler handler = CreateAtprotoHandler(
             scope.ServiceProvider,
@@ -577,8 +566,7 @@ public class UserExternalLoginIntegrationTests
             Substitute.For<ICommandHandler<ClaimConfiguredInstanceAdministratorCommand, BaseCommandResponse<Guid>>>(),
             logins,
             out _,
-            authenticationProviderDispatcher: dispatcher,
-            authProviderConfiguration: configuration);
+            atprotoEnabled: false);
 
         AtprotoSessionBootstrapResult result = await handler.ExecuteAsync(
             CreateBootstrapCommand(did),
@@ -606,10 +594,7 @@ public class UserExternalLoginIntegrationTests
         IUserExternalLoginRepository logins,
         out IUnitOfWork unitOfWork,
         IInstanceBootstrapStateReader? bootstrapReader = null,
-        IAuthenticationProviderDispatcher?
-            authenticationProviderDispatcher = null,
-        IAuthProviderConfigurationService?
-            authProviderConfiguration = null)
+        bool atprotoEnabled = true)
     {
         var users = Substitute.For<IUserRepository>();
         users.GetById(Arg.Any<Guid>()).Returns(call => new User
@@ -678,16 +663,16 @@ public class UserExternalLoginIntegrationTests
         var tenantContext = Substitute.For<ITenantContext>();
         tenantContext.TenantId.Returns(PlatformDefaults.DefaultTenantId);
         var configuration = new ConfigurationBuilder().Build();
-        if (authProviderConfiguration is null)
-        {
-            authProviderConfiguration =
-                Substitute.For<IAuthProviderConfigurationService>();
-            authProviderConfiguration.ReadConfigurationAsync()
-                .Returns(new AuthProviderConfigurationDto
+        var settings = Substitute.For<IInstanceTenantSettingsReader>();
+        settings.ReadAsync(null, Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns((new SystemSetting[]
+            {
+                new()
                 {
-                    AtprotoLoginEnabled = true
-                });
-        }
+                    SettingKey = GovernanceSettingKeys.Authentication.AtprotoLoginEnabled,
+                    Value = JsonSerializer.Serialize(atprotoEnabled)
+                }
+            }, Array.Empty<TenantSetting>()));
 
         var fenceAuthority = Substitute.For<Explore.Application.Contracts.PrivacyErasure.IPrivacyIdentityFenceAuthority>();
         fenceAuthority.ExecuteEnrollmentSerializedAsync(
@@ -717,9 +702,7 @@ public class UserExternalLoginIntegrationTests
             claimAdministratorHandler,
             logins,
             bootstrapReader ?? Substitute.For<IInstanceBootstrapStateReader>(),
-            authenticationProviderDispatcher
-            ?? Substitute.For<IAuthenticationProviderDispatcher>(),
-            authProviderConfiguration,
+            settings,
             new AtprotoJitAccountProvisioningOperation(
                 users,
                 actors,

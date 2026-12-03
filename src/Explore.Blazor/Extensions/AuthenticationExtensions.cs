@@ -1,6 +1,7 @@
 using Event.Web.BffHosting.Authentication;
 using Explore.Blazor.Authentication;
 using Explore.Blazor.Services;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,6 +24,7 @@ public static class AuthenticationExtensions
         IWebHostEnvironment environment)
     {
         LogEnvironmentKeycloakStatus(configuration);
+        services.AddAuthenticationDeploymentOptions();
 
         services.AddAuthentication(options =>
             {

@@ -75,7 +75,7 @@ public sealed class SetupSecretDurableRevocationTests
     {
         Configuration = OptionalUpdate<AuthProviderConfigurationWriteDto>.Set(new()
         {
-            AtprotoLoginEnabled = true,
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test"
         })
     };

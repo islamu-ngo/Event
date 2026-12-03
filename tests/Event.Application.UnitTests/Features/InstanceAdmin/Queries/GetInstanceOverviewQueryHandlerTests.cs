@@ -53,7 +53,7 @@ public sealed class GetInstanceOverviewQueryHandlerTests
         authentication.IsConfiguredAsync().Returns(true);
         authentication.ReadConfigurationAsync().Returns(new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Local
+            CredentialAuthority = "local"
         });
         authorization.IsConfiguredAsync().Returns(true);
         authorization.ReadConfigurationAsync().Returns(new AuthorizationProviderConfigurationDto());

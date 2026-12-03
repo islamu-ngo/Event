@@ -2,7 +2,6 @@ using System.Text.Json;
 using Explore.Application.Services;
 using Explore.Domain;
 using Explore.Domain.Constants;
-using Explore.Domain.Enums;
 using Microsoft.Extensions.Configuration;
 
 namespace Event.Application.UnitTests.Services;
@@ -17,12 +16,12 @@ public sealed class KeycloakJwtAuthorityProjectionTests
     }
 
     [Test]
-    [Arguments("Local")]
-    [Arguments("Atproto")]
-    public async Task DeploymentPrimaryProviderOverridesStoredKeycloak(string provider)
+    [Arguments("local")]
+    [Arguments("none")]
+    public async Task DeploymentCredentialAuthorityOverridesStoredKeycloak(string authority)
     {
         await Assert.That(AuthProviderConfigurationService.ProjectKeycloakJwtAuthority(
-            Stored(), Configuration(("Authentication:Provider", provider)))).IsNull();
+            Stored(), Configuration(("Authentication:CredentialAuthority", authority)))).IsNull();
     }
 
     [Test]
@@ -52,7 +51,7 @@ public sealed class KeycloakJwtAuthorityProjectionTests
         [GovernanceSettingKeys.Authentication.PrimaryProviderId] = new()
         {
             SettingKey = GovernanceSettingKeys.Authentication.PrimaryProviderId,
-            Value = JsonSerializer.Serialize((int)AuthenticationProviderKind.Keycloak)
+            Value = JsonSerializer.Serialize("keycloak")
         },
         [GovernanceSettingKeys.Authentication.KeycloakAuthority] = new()
         {

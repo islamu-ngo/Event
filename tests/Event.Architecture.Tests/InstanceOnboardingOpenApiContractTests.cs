@@ -13,6 +13,22 @@ namespace Event.Architecture.Tests;
 
 public sealed class InstanceOnboardingOpenApiContractTests
 {
+    [Test]
+    [Arguments("AuthProviderConfigurationDto")]
+    [Arguments("AuthProviderConfigurationWriteDto")]
+    public async Task AuthenticationProviderSchemaExposesOrthogonalAuthorityAndAtprotoAxes(string schemaName)
+    {
+        await using var schemaStream = GeneratedContractInputs.OpenSchema();
+        using var document = await JsonDocument.ParseAsync(schemaStream);
+        JsonElement properties = document.RootElement.GetProperty("components").GetProperty("schemas")
+            .GetProperty(schemaName).GetProperty("properties");
+
+        await Assert.That(properties.TryGetProperty("credentialAuthority", out _)).IsTrue();
+        await Assert.That(properties.TryGetProperty("atprotoEnabled", out _)).IsTrue();
+        await Assert.That(properties.TryGetProperty("primaryProviderId", out _)).IsFalse();
+        await Assert.That(properties.TryGetProperty("atprotoLoginEnabled", out _)).IsFalse();
+    }
+
     private static readonly (string Path, string Method, string Schema)[] Operations =
     [
         ("/api/instanceonboarding/validate-secret", "post", "SetupSecretValidationResultDto"),

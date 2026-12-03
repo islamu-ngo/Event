@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text.Json;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Authentication;
@@ -102,8 +101,7 @@ public sealed class AtprotoSoleProviderInvariantTests(
         await Assert.That(result.ActorId).IsNull();
         await Assert.That(result.ParticipationId).IsNull();
         await Assert.That(result.Token is null).IsTrue();
-        ExploreDbContext dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        dbContext.ChangeTracker.Clear();
+        await using ExploreDbContext dbContext = fixture.Factory.CreateMigratorContext();
         await Assert.That(await dbContext.Users.CountAsync()).IsEqualTo(0);
         await Assert.That(await dbContext.UserPii.CountAsync()).IsEqualTo(0);
         await Assert.That(await dbContext.Actors.CountAsync()).IsEqualTo(0);
@@ -141,10 +139,7 @@ public sealed class AtprotoSoleProviderInvariantTests(
         await Assert.That(registration.StatusCode)
             .IsEqualTo(HttpStatusCode.NotFound);
 
-        await using AsyncServiceScope scope =
-            fixture.Factory.Services.CreateAsyncScope();
-        ExploreDbContext dbContext =
-            scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using ExploreDbContext dbContext = fixture.Factory.CreateMigratorContext();
         await Assert.That(await dbContext.LocalIdentityUsers.CountAsync())
             .IsEqualTo(0);
         await Assert.That(fixture.PersistedAtprotoSessionCount)
@@ -241,27 +236,7 @@ public sealed class AtprotoSoleProviderInvariantTests(
             $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
         fixture.ConfigureAdministrator(did);
 
-        await using (AsyncServiceScope seedScope =
-                     fixture.Factory.Services.CreateAsyncScope())
-        {
-            ExploreDbContext seedDb =
-                seedScope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            seedDb.Tenants.Add(new TenantBuilder()
-                .WithId(PlatformDefaults.DefaultTenantId)
-                .WithSlug("default")
-                .WithStatus(TenantStatusEnum.Provisioning)
-                .Build());
-            seedDb.InstanceBootstrapStates.Add(
-                InstanceBootstrapState.CreateConfiguredAdministratorPending(
-                    Guid.CreateVersion7(),
-                    AuthenticationProviderKind.Atproto,
-                    DeploymentMode.MultiTenant,
-                    fixture.AdministratorGeneration,
-                    fixture.AdministratorConfigurationFingerprint,
-                    fixture.AdministratorIdentityFingerprint,
-                    DateTime.UtcNow));
-            await seedDb.SaveChangesAsync();
-        }
+        await fixture.SeedConfiguredAdministratorAsync();
 
         await using AsyncServiceScope scope =
             fixture.Factory.Services.CreateAsyncScope();
@@ -470,34 +445,37 @@ public sealed class AtprotoSoleProviderFixture : PostgreSqlApiFixtureBase
 
     public async Task SeedVisitorSignupAsync(TenantStatusEnum? tenantStatus, Guid? tenantId = null)
     {
-        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
-        ExploreDbContext dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        if (tenantStatus is { } status)
-        {
-            dbContext.Tenants.Add(new TenantBuilder()
-                .WithId(tenantId ?? PlatformDefaults.DefaultTenantId)
-                .WithSlug("default")
-                .WithStatus(status)
-                .Build());
-        }
-        // Provider selection alone does not establish usable public signup metadata.
-        // Respawn preserves system settings, including metadata from earlier scenarios.
-        var publicUrl = await dbContext.SystemSettings.SingleOrDefaultAsync(setting =>
-            setting.SettingKey == GovernanceSettingKeys.Authentication.AtprotoPublicUrl);
-        if (publicUrl is null)
-        {
-            publicUrl = new SystemSetting
-            {
-                Id = Guid.CreateVersion7(),
-                SettingKey = GovernanceSettingKeys.Authentication.AtprotoPublicUrl,
-                Value = JsonSerializer.Serialize("https://events.example.test"),
-                ValueType = SettingValueType.String,
-                Category = "Authentication",
-                CreatedAt = DateTime.UtcNow
-            };
-            dbContext.SystemSettings.Add(publicUrl);
-        }
-        publicUrl.Value = JsonSerializer.Serialize("https://events.example.test");
+        if (tenantStatus is not { } status)
+            return;
+
+        await using ExploreDbContext dbContext = CreateSetupDbContext();
+        dbContext.BindTenantLease();
+        dbContext.Tenants.Add(new TenantBuilder()
+            .WithId(tenantId ?? PlatformDefaults.DefaultTenantId)
+            .WithSlug("default")
+            .WithStatus(status)
+            .Build());
+        await dbContext.SaveChangesAsync();
+    }
+
+    public async Task SeedConfiguredAdministratorAsync()
+    {
+        await using ExploreDbContext dbContext = CreateSetupDbContext();
+        dbContext.BindTenantLease();
+        dbContext.Tenants.Add(new TenantBuilder()
+            .WithId(PlatformDefaults.DefaultTenantId)
+            .WithSlug("default")
+            .WithStatus(TenantStatusEnum.Provisioning)
+            .Build());
+        dbContext.InstanceBootstrapStates.Add(
+            InstanceBootstrapState.CreateConfiguredAdministratorPending(
+                Guid.CreateVersion7(),
+                AuthenticationProviderKind.Atproto,
+                DeploymentMode.MultiTenant,
+                AdministratorGeneration,
+                AdministratorConfigurationFingerprint,
+                AdministratorIdentityFingerprint,
+                DateTime.UtcNow));
         await dbContext.SaveChangesAsync();
     }
 
@@ -512,8 +490,9 @@ public sealed class AtprotoSoleProviderFixture : PostgreSqlApiFixtureBase
         {
             ["Testing:HostProfile"] = TestHostProfile.RealRuntime,
             ["RateLimiting:DisableInTesting"] = "true",
-            ["Authentication:Provider"] = "atproto",
-            ["Authentication:AtprotoLoginEnabled"] = "true",
+            ["Authentication:CredentialAuthority"] = "none",
+            ["Authentication:Atproto:Enabled"] = "true",
+            ["Atproto:PublicUrl"] = "https://events.example.test",
         };
 
     protected override void ConfigureAdditionalTestServices(

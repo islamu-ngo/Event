@@ -90,7 +90,8 @@ public sealed class VisitorAccessSettingsWriterTests
     {
         await using var fixture = await ReadyAsync();
         await GrantAdministratorAsync(fixture);
-        SelectUnusablePrimaryLogin(fixture);
+        await SelectUnusablePrimaryLoginAsync(fixture);
+        await RetainOperatorLoginAsync(fixture, AuthenticationProviderKind.Atproto);
         Guid otherTenantId = Guid.CreateVersion7();
         await using (var context = fixture.CreateIndependentContext())
         {
@@ -131,7 +132,12 @@ public sealed class VisitorAccessSettingsWriterTests
         }
         await Assert.ThrowsAsync<Explore.Application.Exceptions.ConcurrencyConflictException>(() =>
             ProviderService(fixture).ApplyConfigurationAsync(ProviderCommand(fixture,
-                new() { PrimaryProviderId = (int)AuthenticationProviderKind.Local })));
+                new()
+                {
+                    CredentialAuthority = "none",
+                    AtprotoEnabled = true,
+                    AtprotoPublicUrl = "http://events.example.test"
+                })));
         await Assert.That((await fixture.Services.GetRequiredService<ISystemSettingRepository>()
             .GetByKey(GovernanceSettingKeys.Authentication.AtprotoLoginEnabled))!.Value).IsEqualTo("true");
         await Assert.That(await fixture.Services.GetRequiredService<ITenantSettingRepository>().GetAllForTenant(otherTenantId)).IsEmpty();
@@ -144,7 +150,7 @@ public sealed class VisitorAccessSettingsWriterTests
     {
         await using var fixture = await ReadyAsync();
         await GrantAdministratorAsync(fixture);
-        SelectUnusablePrimaryLogin(fixture);
+        await SelectUnusablePrimaryLoginAsync(fixture);
         var entity = await fixture.SeedEventAsync(accountRequired: true);
         await using var selected = await fixture.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
             .CreateAsync(PolicyMutationScope.Instance, CancellationToken.None);
@@ -359,23 +365,24 @@ public sealed class VisitorAccessSettingsWriterTests
         await RetainOperatorLoginAsync(fixture, AuthenticationProviderKind.Atproto);
         await ProviderService(fixture).ApplyConfigurationAsync(ProviderCommand(fixture, new()
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Atproto,
-            AtprotoLoginEnabled = true,
+            CredentialAuthority = "none",
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://original.example.test"
         }));
         await fixture.SeedEventAsync(accountRequired: true);
         await ProviderService(fixture).ApplyConfigurationAsync(ProviderCommand(fixture, new()
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Local,
-            AtprotoLoginEnabled = true,
+            CredentialAuthority = "local",
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test"
         }));
         var capability = await fixture.Services.GetRequiredService<IVisitorAccessCapabilityResolver>().ResolveAsync(fixture.TenantId);
         await Assert.That(capability.AllowsAccountRequiredParticipation).IsTrue();
-        await Assert.That(capability.SignupDestinations.Single().Provider).IsEqualTo(AuthenticationProviderKind.Atproto);
+        await Assert.That(capability.SignupDestinations.Select(destination => destination.Provider))
+            .IsEquivalentTo(new[] { AuthenticationProviderKind.Local, AuthenticationProviderKind.Atproto });
         var authentication = await fixture.Services.GetRequiredService<IAuthProviderConfigurationService>().ReadConfigurationAsync();
-        await Assert.That(authentication.PrimaryProviderId).IsEqualTo((int)AuthenticationProviderKind.Local);
-        await Assert.That(authentication.AtprotoLoginEnabled).IsTrue();
+        await Assert.That(authentication.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(authentication.AtprotoEnabled).IsTrue();
         await Assert.That(authentication.AtprotoPublicUrl).IsEqualTo("https://events.example.test");
     }
 
@@ -425,33 +432,33 @@ public sealed class VisitorAccessSettingsWriterTests
     }
 
     [Test]
-    public async Task ReadConfigurationResolvesNormalizedPrimaryProviderMetadata()
+    public async Task ReadConfigurationReturnsLocalAuthorityAndDisabledAtproto()
     {
         await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAsync();
         await GrantAdministratorAsync(fixture);
         var service = ProviderService(fixture);
         await service.ApplyConfigurationAsync(ProviderCommand(fixture,
-            new() { PrimaryProviderId = (int)AuthenticationProviderKind.Local }));
+            new() { CredentialAuthority = "local" }));
         AuthProviderConfigurationDto result = await service.ReadConfigurationAsync();
-        await Assert.That(result.PrimaryProviderId).IsEqualTo((int)AuthenticationProviderKind.Local);
-        await Assert.That(result.PrimaryProviderCode).IsEqualTo("local");
-        await Assert.That(result.PrimaryProviderName).IsEqualTo("Local Identity");
+        await Assert.That(result.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(result.AtprotoEnabled).IsFalse();
     }
 
     [Test]
-    public async Task ApplyConfigurationPersistsPrimaryProviderAsLookupIdentifier()
+    public async Task ApplyConfigurationPersistsCredentialAuthorityAsJsonString()
     {
         await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAsync();
         await GrantAdministratorAsync(fixture);
         await ProviderService(fixture).ApplyConfigurationAsync(ProviderCommand(fixture,
-            new() { PrimaryProviderId = (int)AuthenticationProviderKind.Local }));
+            new() { CredentialAuthority = "local" }));
         var setting = await fixture.Services.GetRequiredService<ISystemSettingRepository>()
             .GetByKey(GovernanceSettingKeys.Authentication.PrimaryProviderId);
-        await Assert.That(setting!.Value).IsEqualTo("4");
+        await Assert.That(setting!.Value).IsEqualTo("\"local\"");
+        await Assert.That(setting.ValueType).IsEqualTo(SettingValueType.String);
     }
 
     [Test]
-    public async Task ReadConfigurationForAtprotoPrimaryForcesAtprotoLoginEnabled()
+    public async Task ReadConfigurationHonorsDeploymentOverridesIndependently()
     {
         await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAsync();
         fixture.Context.SystemSettings.AddRange(
@@ -459,8 +466,8 @@ public sealed class VisitorAccessSettingsWriterTests
             {
                 Id = Guid.CreateVersion7(),
                 SettingKey = GovernanceSettingKeys.Authentication.PrimaryProviderId,
-                Value = "2",
-                ValueType = SettingValueType.Integer,
+                Value = "\"keycloak\"",
+                ValueType = SettingValueType.String,
                 CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime
             },
             new SystemSetting
@@ -472,24 +479,26 @@ public sealed class VisitorAccessSettingsWriterTests
                 CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime
             });
         await fixture.Context.SaveChangesAsync();
-        fixture.Services.GetRequiredService<IConfiguration>()["Authentication:Provider"] = "atproto";
+        var deployment = fixture.Services.GetRequiredService<IConfiguration>();
+        deployment["Authentication:CredentialAuthority"] = "none";
+        deployment["Authentication:Atproto:Enabled"] = "true";
         AuthProviderConfigurationDto result = await ProviderService(fixture).ReadConfigurationAsync();
-        await Assert.That(result.PrimaryProviderId).IsEqualTo((int)AuthenticationProviderKind.Atproto);
-        await Assert.That(result.PrimaryProviderCode).IsEqualTo("atproto");
-        await Assert.That(result.PrimaryProviderName).IsEqualTo("AT Protocol");
-        await Assert.That(result.AtprotoLoginEnabled).IsTrue();
+        await Assert.That(result.CredentialAuthority).IsEqualTo("none");
+        await Assert.That(result.AtprotoEnabled).IsTrue();
+        await Assert.That(result.LockCredentialAuthority).IsTrue();
+        await Assert.That(result.LockAtprotoEnabled).IsTrue();
     }
 
     [Test]
-    public async Task ApplyAtprotoPrimaryPersistsEnabledAtprotoAxis()
+    public async Task ApplyAtprotoOnlyPersistsEnabledAtprotoAxis()
     {
         await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAsync();
         await GrantAdministratorAsync(fixture);
         await RetainOperatorLoginAsync(fixture, AuthenticationProviderKind.Atproto);
         await ProviderService(fixture).ApplyConfigurationAsync(ProviderCommand(fixture, new()
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Atproto,
-            AtprotoLoginEnabled = true,
+            CredentialAuthority = "none",
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test"
         }));
         await Assert.That((await fixture.Services.GetRequiredService<ISystemSettingRepository>()
@@ -501,11 +510,12 @@ public sealed class VisitorAccessSettingsWriterTests
     {
         await using var fixture = await ReadyAsync();
         await GrantAdministratorAsync(fixture);
-        SelectUnusablePrimaryLogin(fixture);
+        await SelectUnusablePrimaryLoginAsync(fixture);
+        await RetainOperatorLoginAsync(fixture, AuthenticationProviderKind.Atproto);
         await fixture.SeedEventAsync(accountRequired: true);
         var service = ProviderService(fixture);
         AuthProviderConfigurationDto previous = await service.ReadConfigurationAsync();
-        await Assert.That(previous.PrimaryProviderId).IsEqualTo((int)AuthenticationProviderKind.Keycloak);
+        await Assert.That(previous.CredentialAuthority).IsEqualTo("keycloak");
         await Assert.That((await fixture.Services.GetRequiredService<IVisitorAccessCapabilityResolver>()
             .ResolveAsync(fixture.TenantId)).SignupDestinations.Single().Provider).IsEqualTo(AuthenticationProviderKind.Atproto);
         var groupRows = fixture.Context.SystemSettings.AsNoTracking()
@@ -530,19 +540,23 @@ public sealed class VisitorAccessSettingsWriterTests
         var beforeRows = await groupRows.ToListAsync();
         var configuration = new AuthProviderConfigurationWriteDto
         {
-            PrimaryProviderId = (int)AuthenticationProviderKind.Local,
-            LockPrimaryProvider = previous.LockPrimaryProvider,
+            CredentialAuthority = "local",
+            LockCredentialAuthority = previous.LockCredentialAuthority,
             KeycloakAuthority = previous.KeycloakAuthority,
             KeycloakClientId = previous.KeycloakClientId,
-            AtprotoLoginEnabled = previous.AtprotoLoginEnabled,
+            AtprotoEnabled = previous.AtprotoEnabled,
             AtprotoPublicUrl = previous.AtprotoPublicUrl,
-            LockAtprotoLoginEnabled = previous.LockAtprotoLoginEnabled,
+            LockAtprotoEnabled = previous.LockAtprotoEnabled,
             KeycloakPublicOnboardingPolicy = previous.KeycloakPublicOnboardingPolicy,
             KeycloakPublicSignupUrl = previous.KeycloakPublicSignupUrl
         };
         await Assert.ThrowsAsync<Explore.Application.Exceptions.ConcurrencyConflictException>(() =>
             service.ApplyConfigurationAsync(ProviderCommand(fixture, configuration with
-            { AtprotoLoginEnabled = false, KeycloakAuthority = "https://uncommitted.example.test" })));
+            {
+                CredentialAuthority = "none",
+                AtprotoPublicUrl = "http://uncommitted.example.test",
+                KeycloakAuthority = "https://uncommitted.example.test"
+            })));
         await Assert.That(await fixture.Services.GetRequiredService<ISystemSettingRepository>()
             .GetByKey(GovernanceSettingKeys.Authentication.KeycloakAuthority)).IsNull();
         await Assert.That((await groupRows.ToListAsync()).SequenceEqual(beforeRows)).IsTrue();
@@ -551,11 +565,11 @@ public sealed class VisitorAccessSettingsWriterTests
         await service.ApplyConfigurationAsync(ProviderCommand(fixture, configuration with
         { KeycloakAuthority = "https://configured.example.test" }));
         AuthProviderConfigurationDto after = await service.ReadConfigurationAsync();
-        await Assert.That(after.AtprotoLoginEnabled).IsTrue();
+        await Assert.That(after.AtprotoEnabled).IsTrue();
         await Assert.That(after.AtprotoPublicUrl).IsEqualTo(previous.AtprotoPublicUrl);
-        await Assert.That(after.LockAtprotoLoginEnabled).IsEqualTo(previous.LockAtprotoLoginEnabled);
-        await Assert.That(after.PrimaryProviderId).IsEqualTo(previous.PrimaryProviderId);
-        await Assert.That(after.LockPrimaryProvider).IsEqualTo(previous.LockPrimaryProvider);
+        await Assert.That(after.LockAtprotoEnabled).IsEqualTo(previous.LockAtprotoEnabled);
+        await Assert.That(after.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(after.LockCredentialAuthority).IsEqualTo(previous.LockCredentialAuthority);
         await Assert.That(after.KeycloakClientId).IsEqualTo(previous.KeycloakClientId);
         await Assert.That(after.KeycloakPublicOnboardingPolicy).IsEqualTo(previous.KeycloakPublicOnboardingPolicy);
         await Assert.That(after.KeycloakPublicSignupUrl).IsEqualTo(previous.KeycloakPublicSignupUrl);
@@ -693,14 +707,22 @@ public sealed class VisitorAccessSettingsWriterTests
         await seed.SaveChangesAsync();
     }
 
-    private static void SelectUnusablePrimaryLogin(EventVisitorCapabilitySqliteFixture fixture)
+    private static async Task SelectUnusablePrimaryLoginAsync(EventVisitorCapabilitySqliteFixture fixture)
     {
         // The operator already authenticated through Local. These visitor deployment
         // facts leave secondary ATProto as the only usable login for new requests.
         var configuration = fixture.Services.GetRequiredService<IConfiguration>();
-        configuration["Authentication:Provider"] = "keycloak";
         configuration["Keycloak:Authority"] = string.Empty;
         configuration["Keycloak:ClientId"] = string.Empty;
+        fixture.Context.SystemSettings.Add(new SystemSetting
+        {
+            Id = Guid.CreateVersion7(),
+            SettingKey = GovernanceSettingKeys.Authentication.PrimaryProviderId,
+            Value = "\"keycloak\"",
+            ValueType = SettingValueType.String,
+            CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime
+        });
+        await fixture.Context.SaveChangesAsync();
     }
 
     private static UpdateAuthProviderConfigurationCommand ProviderCommand(

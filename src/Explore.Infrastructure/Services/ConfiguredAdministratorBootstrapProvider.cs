@@ -11,6 +11,7 @@ using Explore.Application.DTOs.TenantSettings;
 using Explore.Application.Models;
 using Explore.Domain.Enums;
 using Explore.Domain.ValueObjects;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -93,6 +94,8 @@ public sealed class ConfiguredAdministratorBootstrapProvider(
         }
 
         string providerText = Required("INSTANCE_BOOTSTRAP_ADMIN_PROVIDER");
+        if (!AuthenticationDeploymentOptions.BindFrom(configuration).AllowsSignIn(providerText))
+            throw Failure("instance_bootstrap_provider_disabled");
         string subject = Required("INSTANCE_BOOTSTRAP_ADMIN_SUBJECT");
         string generationText = Required("INSTANCE_BOOTSTRAP_BINDING_GENERATION");
         string? configuredEmail = Optional("INSTANCE_BOOTSTRAP_ADMIN_EMAIL");

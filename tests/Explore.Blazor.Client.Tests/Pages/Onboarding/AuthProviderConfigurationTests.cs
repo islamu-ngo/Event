@@ -6,7 +6,6 @@ using Explore.Blazor.Client.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using Refit;
-using System.Security.Cryptography;
 
 namespace Explore.Blazor.Client.Tests.Pages.Onboarding;
 
@@ -35,7 +34,7 @@ public sealed class AuthProviderConfigurationTests : IDisposable
         const string guidance = "Direct Google authentication is unsupported. Configure Google through Keycloak.";
         _onboarding.GetAuthProviderConfigurationAsync().Returns(new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 4,
+            CredentialAuthority = "local",
             UnsupportedProviderMessage = guidance
         });
 
@@ -46,13 +45,13 @@ public sealed class AuthProviderConfigurationTests : IDisposable
     }
 
     [Test]
-    [Arguments(4)]
-    [Arguments(1)]
-    public async Task CallableProviderControlsNeverOfferDirectGoogle(int primary)
+    [Arguments("local")]
+    [Arguments("keycloak")]
+    public async Task CallableProviderControlsNeverOfferDirectGoogle(string authority)
     {
         _onboarding.GetAuthProviderConfigurationAsync().Returns(new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = primary,
+            CredentialAuthority = authority,
             KeycloakAuthority = "https://identity.example.test/realms/events",
             KeycloakClientId = "event-bff"
         });
@@ -62,28 +61,28 @@ public sealed class AuthProviderConfigurationTests : IDisposable
         await Assert.That(cut.FindAll("[data-testid=onboarding-google-public-policy]")).Count().IsEqualTo(0);
         await Assert.That(cut.FindAll("[data-testid=onboarding-primary-local]")).Count().IsEqualTo(1);
         await Assert.That(cut.FindAll("[data-testid=onboarding-primary-keycloak]")).Count().IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid=onboarding-primary-atproto]")).Count().IsEqualTo(1);
+        await Assert.That(cut.FindAll("[data-testid=onboarding-authority-none]")).Count().IsEqualTo(1);
     }
 
     [Test]
-    public async Task UnsetProviderDefaultsToLocalWithIndependentAtprotoChoice()
+    public async Task ServerDefaultLocalAuthorityShowsIndependentAtprotoChoice()
     {
         _onboarding.GetAuthProviderConfigurationAsync()
-            .Returns(new AuthProviderConfigurationDto());
+            .Returns(new AuthProviderConfigurationDto { CredentialAuthority = "local", AtprotoEnabled = false });
 
         var cut = _context.RenderMudComponent<AuthProviderConfiguration>();
-        var providerGroup = cut.FindComponent<MudRadioGroup<int>>();
+        var providerGroup = cut.FindComponent<MudRadioGroup<string>>();
 
-        await Assert.That(providerGroup.Instance.Value).IsEqualTo(4);
+        await Assert.That(providerGroup.Instance.Value).IsEqualTo("local");
         await Assert.That(cut.FindAll("[data-testid=onboarding-primary-local]"))
             .Count().IsEqualTo(1);
         await Assert.That(cut.FindAll("[data-testid=onboarding-primary-keycloak]"))
             .Count().IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid=onboarding-primary-atproto]"))
+        await Assert.That(cut.FindAll("[data-testid=onboarding-authority-none]"))
             .Count().IsEqualTo(1);
-        await Assert.That(cut.Markup).Contains("Enable AT Protocol Login");
-        await Assert.That(cut.Markup).DoesNotContain(
-            "At least one authentication provider must be enabled");
+        await Assert.That(FindAtprotoToggle(cut).HasAttribute("checked")).IsFalse();
+        await Assert.That(FindAtprotoToggle(cut).HasAttribute("disabled")).IsFalse();
+        await Assert.That(cut.FindAll("[data-testid=authentication-topology-error]")).IsEmpty();
         await Assert.That(cut.FindAll("h1")).Count().IsEqualTo(1);
         await Assert.That(cut.FindComponent<OnboardingWorkspace>()).IsNotNull();
     }
@@ -94,8 +93,7 @@ public sealed class AuthProviderConfigurationTests : IDisposable
         _onboarding.GetAuthProviderConfigurationAsync().Returns(
             new AuthProviderConfigurationDto
             {
-                PrimaryProviderId = 1,
-                PrimaryProviderCode = "KEYCLOAK",
+                CredentialAuthority = "keycloak",
                 KeycloakAuthority =
                     "https://identity.example.test/realms/operators",
                 KeycloakClientId = "event-bff"
@@ -126,9 +124,8 @@ public sealed class AuthProviderConfigurationTests : IDisposable
         _onboarding.GetAuthProviderConfigurationAsync()
             .Returns(new AuthProviderConfigurationDto
             {
-                PrimaryProviderId = 4,
-                PrimaryProviderCode = "LOCAL",
-                AtprotoLoginEnabled = true
+                CredentialAuthority = "local",
+                AtprotoEnabled = true
             });
         var cut = _context.RenderMudComponent<AuthProviderConfiguration>();
 
@@ -136,10 +133,10 @@ public sealed class AuthProviderConfigurationTests : IDisposable
             .ClickAsync(new MouseEventArgs());
 
         await Assert.That(cut.Markup).Contains("Authority URL (Required)");
-        await Assert.That(cut.Markup).Contains("Enable AT Protocol Login");
+        await Assert.That(FindAtprotoToggle(cut).HasAttribute("checked")).IsTrue();
         await Assert.That(cut.Markup).Contains("Public URL (Required)");
-        await Assert.That(cut.FindComponent<MudRadioGroup<int>>().Instance.Value)
-            .IsEqualTo(1);
+        await Assert.That(cut.FindComponent<MudRadioGroup<string>>().Instance.Value)
+            .IsEqualTo("keycloak");
     }
 
     [Test]
@@ -147,8 +144,7 @@ public sealed class AuthProviderConfigurationTests : IDisposable
     {
         var model = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 1,
-            PrimaryProviderCode = "KEYCLOAK",
+            CredentialAuthority = "keycloak",
             KeycloakAuthority = "https://identity.example.test/realms/events",
             KeycloakClientId = "event-bff",
             KeycloakPublicOnboardingPolicy = PublicOnboardingPolicy.Allowed,
@@ -174,8 +170,7 @@ public sealed class AuthProviderConfigurationTests : IDisposable
     {
         var attempted = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 1,
-            PrimaryProviderCode = "KEYCLOAK",
+            CredentialAuthority = "keycloak",
             KeycloakAuthority = "https://identity.example.test/realms/events",
             KeycloakClientId = "event-bff",
             KeycloakPublicOnboardingPolicy = PublicOnboardingPolicy.Allowed,
@@ -183,8 +178,7 @@ public sealed class AuthProviderConfigurationTests : IDisposable
         };
         var authoritative = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 4,
-            PrimaryProviderCode = "LOCAL",
+            CredentialAuthority = "local",
             KeycloakPublicOnboardingPolicy = PublicOnboardingPolicy.Denied
         };
         _onboarding.GetAuthProviderConfigurationAsync().Returns(attempted, authoritative);
@@ -200,44 +194,86 @@ public sealed class AuthProviderConfigurationTests : IDisposable
         await cut.Find("button[data-testid='save-auth-provider-configuration']")
             .ClickAsync(new MouseEventArgs());
 
-        await Assert.That(cut.FindComponent<MudRadioGroup<int>>().Instance.Value).IsEqualTo(4);
+        await Assert.That(cut.FindComponent<MudRadioGroup<string>>().Instance.Value).IsEqualTo("local");
         await Assert.That(cut.FindAll("[role=alert]")).Count().IsGreaterThanOrEqualTo(1);
         await _onboarding.Received(2).GetAuthProviderConfigurationAsync();
     }
 
     [Test]
-    public async Task AtprotoSelectionForcesPasswordlessSoleProviderState()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task SelectingNonePreservesAtprotoSetting(bool atprotoEnabled)
     {
         var model = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 4,
-            PrimaryProviderCode = "local",
-            PrimaryProviderName = "Local Identity",
-            AtprotoLoginEnabled = false
+            CredentialAuthority = "local",
+            AtprotoEnabled = atprotoEnabled,
+            AtprotoPublicUrl = "https://events.example.test"
         };
         _onboarding.GetAuthProviderConfigurationAsync().Returns(model);
         var cut = _context.RenderMudComponent<AuthProviderConfiguration>();
 
-        await cut.Find("[data-testid=onboarding-primary-atproto]")
+        await cut.Find("[data-testid=onboarding-authority-none]")
             .ClickAsync(new MouseEventArgs());
 
-        await Assert.That(model.PrimaryProviderId).IsEqualTo(2);
-        await Assert.That(model.PrimaryProviderCode).IsEqualTo("ATPROTO");
-        await Assert.That(model.PrimaryProviderName).IsEqualTo("AT Protocol");
-        await Assert.That(model.AtprotoLoginEnabled).IsTrue();
+        await Assert.That(model.AtprotoEnabled).IsEqualTo(atprotoEnabled);
+        await Assert.That(model.CredentialAuthority).IsEqualTo("none");
         await Assert.That(cut.FindAll("[data-testid=onboarding-google-public-policy]")).Count().IsEqualTo(0);
         await Assert.That(cut.Markup).DoesNotContain("Authority URL (Required)");
     }
 
     [Test]
-    public async Task SavedAtprotoPrimaryRequiresFocusedLoginBeforeContinuing()
+    public async Task NoneWithAtprotoDisabledShowsGuidanceAndCannotContinue()
+    {
+        _onboarding.GetAuthProviderConfigurationAsync().Returns(new AuthProviderConfigurationDto
+        {
+            CredentialAuthority = "none",
+            AtprotoEnabled = false,
+            AtprotoPublicUrl = "https://events.example.test"
+        });
+        _onboarding.UpdateAuthProviderConfigurationAsAdminAsync(Arg.Any<AuthProviderConfigurationDto>())
+            .Returns(new BaseCommandResponseOfGuid { Success = false });
+        var cut = _context.RenderMudComponent<AuthProviderConfiguration>();
+        var save = cut.Find("button[data-testid=save-auth-provider-configuration]");
+
+        if (!save.HasAttribute("disabled"))
+            await save.ClickAsync(new MouseEventArgs());
+
+        await _onboarding.DidNotReceive()
+            .UpdateAuthProviderConfigurationAsAdminAsync(Arg.Any<AuthProviderConfigurationDto>());
+        await Assert.That(cut.FindAll("[data-testid=authentication-topology-error]")
+            .Any(error => !string.IsNullOrWhiteSpace(error.TextContent))).IsTrue();
+    }
+
+    [Test]
+    public async Task NoneAuthorityLeavesAtprotoSwitchInteractive()
     {
         var model = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 2,
-            PrimaryProviderCode = "atproto",
-            PrimaryProviderName = "AT Protocol",
-            AtprotoLoginEnabled = true,
+            CredentialAuthority = "local",
+            AtprotoEnabled = true,
+            AtprotoPublicUrl = "https://events.example.test"
+        };
+        _onboarding.GetAuthProviderConfigurationAsync().Returns(model);
+        var cut = _context.RenderMudComponent<AuthProviderConfiguration>();
+        await cut.Find("[data-testid=onboarding-authority-none]")
+            .ClickAsync(new MouseEventArgs());
+
+        var toggle = FindAtprotoToggle(cut);
+        await Assert.That(toggle.HasAttribute("disabled")).IsFalse();
+        await toggle.ChangeAsync(new ChangeEventArgs { Value = false });
+
+        await Assert.That(model.AtprotoEnabled).IsFalse();
+        await Assert.That(model.CredentialAuthority).IsEqualTo("none");
+    }
+
+    [Test]
+    public async Task SavedNoneWithAtprotoEnabledRequiresFocusedLoginBeforeContinuing()
+    {
+        var model = new AuthProviderConfigurationDto
+        {
+            CredentialAuthority = "none",
+            AtprotoEnabled = true,
             AtprotoPublicUrl = "https://events.example.test"
         };
         _onboarding.GetAuthProviderConfigurationAsync().Returns(model);
@@ -265,13 +301,11 @@ public sealed class AuthProviderConfigurationTests : IDisposable
     }
 
     [Test]
-    public async Task SavedLocalPrimaryContinuesSetupWithoutLogin()
+    public async Task SavedLocalAuthorityContinuesSetupWithoutLogin()
     {
         var model = new AuthProviderConfigurationDto
         {
-            PrimaryProviderId = 4,
-            PrimaryProviderCode = "local",
-            PrimaryProviderName = "Local Identity"
+            CredentialAuthority = "local"
         };
         _onboarding.GetAuthProviderConfigurationAsync().Returns(model);
         _onboarding.UpdateAuthProviderConfigurationAsAdminAsync(model)
@@ -294,4 +328,7 @@ public sealed class AuthProviderConfigurationTests : IDisposable
             .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
         await Assert.That(navigation.Uri).EndsWith("/onboarding/instance");
     }
+
+    private static AngleSharp.Dom.IElement FindAtprotoToggle(IRenderedComponent<AuthProviderConfiguration> cut) =>
+        cut.Find("[data-testid=atproto-login-toggle] input[type=checkbox], input[type=checkbox][data-testid=atproto-login-toggle]");
 }

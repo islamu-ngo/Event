@@ -45,6 +45,9 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
     private CancellationTokenSource? _shellSelectionAutosaveCts;
     private UiShellContextDto? _shellContext;
     private bool _shellPreferencesHydrated;
+    private long _flagScopeGeneration;
+    [Inject] private IFeatureFlagClientService FeatureFlags { get; set; } = null!;
+    [Inject] private CurrentUserState CurrentUser { get; set; } = null!;
     private readonly CancellationTokenSource _tourLifetime = new();
     private readonly HashSet<IDialogReference> _tourDialogs = [];
     private ElementReference _tourNavigation;
@@ -332,6 +335,9 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
             }
 
             await HydrateShellPreferencesAsync();
+            AuthenticationStateProvider.AuthenticationStateChanged += OnFlagAuthenticationChanged;
+            CurrentUser.OnChanged += OnFlagScopeChanged;
+            await RefreshFlagScopeAsync(++_flagScopeGeneration);
             if (_shellContext?.TenantId is { } learningTenantId && learningTenantId != Guid.Empty)
                 Learning.SetTenantContext(learningTenantId);
             await HydrateShellDockLayoutAsync();
@@ -406,6 +412,32 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
             await LoadLearningContextIfRequiredAsync();
         }
         PublishTourLayout();
+    }
+
+    private void OnFlagAuthenticationChanged(Task<AuthenticationState> _) => OnFlagScopeChanged();
+
+    private void OnFlagScopeChanged()
+    {
+        FeatureFlags.Clear();
+        var generation = Interlocked.Increment(ref _flagScopeGeneration);
+        _ = InvokeAsync(() => RefreshFlagScopeAsync(generation));
+    }
+
+    private async Task RefreshFlagScopeAsync(long generation)
+    {
+        try
+        {
+            var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (auth.User.Identity?.IsAuthenticated != true) return;
+            var shell = await ShellContextService.GetCachedContextAsync();
+            if (generation == _flagScopeGeneration && shell?.TenantId is Guid id && id != Guid.Empty)
+                await FeatureFlags.LoadFlagsAsync();
+        }
+        catch (Exception)
+        {
+            if (generation == _flagScopeGeneration) FeatureFlags.Clear();
+            Logger.LogWarning("Could not hydrate feature hints for the current shell scope");
+        }
     }
 
     private async Task LoadLearningContextIfRequiredAsync()
@@ -997,6 +1029,10 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     public void Dispose()
     {
+        AuthenticationStateProvider.AuthenticationStateChanged -= OnFlagAuthenticationChanged;
+        CurrentUser.OnChanged -= OnFlagScopeChanged;
+        Interlocked.Increment(ref _flagScopeGeneration);
+        FeatureFlags.Clear();
         _tourDisposed = true;
         _tourLifetime.Cancel();
         _tourLifetime.Dispose();

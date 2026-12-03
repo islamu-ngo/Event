@@ -90,7 +90,8 @@ public sealed class EventTicketCatalogEditorTests : IDisposable
         cut.WaitForElement("[data-testid='payment-connection-present']");
         await Assert.That(cut.Markup).Contains("Paid publication requires merchant, refund, and support disclosures.");
         await Assert.That(cut.FindAll("[data-testid='save-commercial-disclosures']").Count).IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']").Count).IsEqualTo(1);
+        // The later connection response does not offer a start, despite the older catalog link.
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
         string[] exposedProperties = typeof(Connection2).GetProperties().Select(property => property.Name).ToArray();
         await Assert.That(exposedProperties).DoesNotContain("ProviderCode");
         await Assert.That(exposedProperties).DoesNotContain("ConnectPlatformId");

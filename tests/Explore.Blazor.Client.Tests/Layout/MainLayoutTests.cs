@@ -34,6 +34,7 @@ public class MainLayoutTests : IDisposable
     public MainLayoutTests()
     {
         _ctx = new BlazorTestContext();
+        _ctx.Services.AddSingleton(Substitute.For<IFeatureFlagClientService>());
         _ctx.JSInterop.SetupModule("./_content/GuideFlow/guideflow.module.js")
             .SetupVoid("destroy").SetVoidResult();
 
@@ -108,6 +109,35 @@ public class MainLayoutTests : IDisposable
         _ctx.Services.AddSingleton(footerClient);
         _ctx.Services.AddSingleton(TimeProvider.System);
         _ctx.Services.AddScoped<IFooterPresentationService, FooterPresentationService>();
+    }
+
+    [Test]
+    public async Task PrivateHintsCannotReturnFromOldScopeAfterTenantSwitch()
+    {
+        var old = new TaskCompletionSource<IDictionary<string, bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = Substitute.For<IFeaturesClient>();
+        api.GetMyFeatureFlagsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { entered.TrySetResult(); return old.Task; }, _ => Task.FromResult<IDictionary<string, bool>>(
+                new Dictionary<string, bool> { ["tenant-b"] = true }));
+        _ctx.Services.AddSingleton(api);
+        _ctx.Services.AddScoped<FeatureStateContainer>();
+        _ctx.Services.AddScoped<IFeatureFlagClientService, FeatureFlagClientService>();
+        var user = Guid.CreateVersion7();
+        _ctx.SetAuthenticatedUser(user, "Organizer");
+        var tenant = Guid.CreateVersion7();
+        _ctx.Services.GetRequiredService<IUiShellContextService>().GetCachedContextAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => new UiShellContextDto { TenantId = tenant });
+        var cut = RenderLayout();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        tenant = Guid.CreateVersion7();
+        await cut.InvokeAsync(() => _ctx.Services.GetRequiredService<CurrentUserState>().NotifyUpdated(new UserDto { Id = user }));
+        var state = _ctx.Services.GetRequiredService<FeatureStateContainer>();
+        cut.WaitForState(() => state.IsEnabled("tenant-b"));
+        old.SetResult(new Dictionary<string, bool> { ["tenant-a"] = true });
+        await cut.InvokeAsync(() => Task.CompletedTask);
+        await Assert.That(state.IsEnabled("tenant-a")).IsFalse();
+        await Assert.That(state.IsEnabled("tenant-b")).IsTrue();
     }
 
     private IRenderedComponent<MainLayout> RenderLayout()

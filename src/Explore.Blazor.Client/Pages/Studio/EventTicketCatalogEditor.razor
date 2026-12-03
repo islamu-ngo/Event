@@ -130,7 +130,7 @@
                         {
                             <MudText Typo="Typo.body2" data-testid="payment-connection-present">A payment connection is available. The server readiness checks above determine whether it can be used.</MudText>
                         }
-                        @if (_catalog.HasLink("start-onboarding"))
+                        @if (CanStartPaymentOnboarding)
                         {
                             <AppButton OnClick="StartPaymentOnboardingAsync" Disabled="_isMutating" Variant="Variant.Outlined" data-testid="start-payment-onboarding">Open payment onboarding</AppButton>
                         }
@@ -476,11 +476,15 @@
         }
     }
 
+    private bool CanStartPaymentOnboarding => _catalog?.EventId == EventId &&
+        _catalog.HasLink("start-onboarding") && (!_catalog.HasLink("payment-connection") ||
+        (_paymentConnection?.EventId == EventId && _paymentConnection._links?.ContainsKey("start-onboarding") == true));
+
     private async Task StartPaymentOnboardingAsync()
     {
         CancellationToken cancellationToken = _requestCancellation?.Token ?? default;
         var eventId = EventId;
-        if (!IsCurrentRequest(eventId, cancellationToken) || _catalog?.HasLink("start-onboarding") != true)
+        if (!IsCurrentRequest(eventId, cancellationToken) || !CanStartPaymentOnboarding)
         {
             return;
         }

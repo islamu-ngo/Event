@@ -26,8 +26,10 @@ public static class FeatureFlagCatalog
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var flag in definitions)
         {
-            if (string.IsNullOrWhiteSpace(flag.Key) || !seen.Add(flag.Key))
+            if (string.IsNullOrWhiteSpace(flag.Key) || flag.Key != flag.Key.Trim() || !seen.Add(flag.Key))
                 yield return $"{flag.Key}: missing or duplicate key";
+            if (flag.Introduced == default || flag.Introduced > today)
+                yield return $"{flag.Key}: missing or future introduction date";
             if (string.IsNullOrWhiteSpace(flag.Owner) || string.IsNullOrWhiteSpace(flag.Domain))
                 yield return $"{flag.Key}: missing owner or domain";
             if (flag.FailureFallback) yield return $"{flag.Key}: unsafe fallback";

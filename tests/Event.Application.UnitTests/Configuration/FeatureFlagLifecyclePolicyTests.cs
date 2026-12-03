@@ -8,6 +8,14 @@ public sealed class FeatureFlagLifecyclePolicyTests
     private static readonly FeatureFlagDefinition Pilot = FeatureFlagCatalog.All.Single();
 
     [Test]
+    public async Task CompiledCatalogRejectsInvalidIntroductionAndKeyIdentity()
+    {
+        await Assert.That(FeatureFlagCatalog.Inspect(FeatureFlagCatalog.All, DateOnly.FromDateTime(DateTime.UtcNow)).ToArray()).IsEmpty();
+        foreach (var invalid in new[] { Pilot with { Introduced = default }, Pilot with { Key = "  " + Pilot.Key } })
+            await Assert.That(FeatureFlagCatalog.Inspect([invalid], Today).Any()).IsTrue();
+    }
+
+    [Test]
     public async Task ExpiryIsAnInventoryDefectNotARuntimeDecision()
     {
         await Assert.That(FeatureFlagCatalog.Inspect([Pilot], Today).Any()).IsFalse();

@@ -283,6 +283,7 @@ public sealed class OrganizerPaymentConnectionNativeAuthorityTests(PostgreSqlCon
 
     private static async Task<Scope> SeedScopeAsync(ExploreDbContext context)
     {
+        context.BindTenantLease();
         var tenant = new Tenant
         {
             FullName = "Organizer payment authority",

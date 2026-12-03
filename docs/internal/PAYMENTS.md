@@ -247,6 +247,8 @@ Under [`PaidEventPolicyRules`](../../src/Explore.Domain/Services/Registration/Pa
 
 ### Planned organizer onboarding rollout
 
+**PostgreSQL storage authority.** Product migration and disposable host setup use the same onboarding permission installer. The tenant-bound Runtime login reads connections (including supported currencies), inserts the original connection and reservation, and updates only operation settlement and audit columns. It receives no connection update, delete, global worker privilege, or RLS bypass from this capability. Forced tenant RLS is required before enrollment. Application authorization and rollout still govern admission; possession of the Runtime credential is not proof of organizer authority.
+
 `payments-organizer-connections` controls new onboarding only. It is not a tenant setting, permission or checkout stop-sale. Targeting cannot widen the instance or tenant paid-event policy.
 
 | Effective paid-event policy | Rollout | Caller | Planned result for a new start |

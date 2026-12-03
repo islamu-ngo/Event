@@ -331,6 +331,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             await PostgresRegistrationProviderWriteQueueContract.ApplyAsync(migratorContext, NativeQueueEnrollment);
             await PostgresRegistrationProviderSubscriptionClaimContract.ApplyAsync(migratorContext, NativeQueueEnrollment);
             await PostgresPaymentReconciliationContract.ApplyAsync(migratorContext, NativeQueueEnrollment);
+            await PostgresOrganizerOnboardingPermissions.ApplyAsync(migratorContext, NativeQueueEnrollment);
             await PostgresCheckoutDispatchContract.ApplyAsync(migratorContext, NativeQueueEnrollment);
             await PostgresRefundReconciliationHealthContract.ApplyAsync(migratorContext, NativeQueueEnrollment);
             await PostgresTicketingRecoveryHealthContract.ApplyAsync(migratorContext, NativeQueueEnrollment);

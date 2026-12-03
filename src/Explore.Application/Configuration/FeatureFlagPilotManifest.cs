@@ -42,9 +42,17 @@ public sealed class FeatureFlagPilotManifest
 
     public static FeatureFlagPilotManifest Read(IConfiguration configuration)
     {
-        var section = configuration.GetSection(ConfigurationKey);
-        if (section.GetChildren().Any()) throw new JsonException("PilotManifest must be a scalar JSON string, not a configuration subtree.");
-        return Parse(section.Value);
+        if (configuration is not IConfigurationRoot root)
+            throw new JsonException("PilotManifest requires the configuration provider root.");
+
+        // A manifest is a complete image, not a section to merge across providers.
+        foreach (var provider in root.Providers.Reverse())
+        {
+            if (provider.GetChildKeys([], ConfigurationKey).Any())
+                throw new JsonException("PilotManifest must be a scalar JSON string, not a configuration subtree.");
+            if (provider.TryGet(ConfigurationKey, out var value)) return Parse(value);
+        }
+        return Dark;
     }
 
     public static FeatureFlagPilotManifest Parse(string? json)

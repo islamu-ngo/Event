@@ -17,6 +17,52 @@ namespace Event.Api.IntegrationTests.Features;
 public sealed class FeatureFlagEvaluationTests
 {
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task HighestProviderDeclaringManifestWinsAcrossShapes(bool environmentWins)
+    {
+        const string prefix = "EVENT6898_SHAPE_";
+        const string variable = prefix + "FeatureFlags__PilotManifest";
+        const string policy = """{"key":"payments-organizer-connections","revision":"env","enabled":true,"basisPoints":10000}""";
+        var previous = Environment.GetEnvironmentVariable(variable);
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, policy);
+            using var json = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""{"FeatureFlags":{"PilotManifest":{"enabled":true}}}"""));
+            var builder = new ConfigurationBuilder();
+            if (environmentWins) builder.AddJsonStream(json).AddEnvironmentVariables(prefix);
+            else builder.AddEnvironmentVariables(prefix).AddJsonStream(json);
+            var root = builder.Build();
+            using var lifetime = (IDisposable)root;
+            if (environmentWins)
+                await Assert.That(FeatureFlagPilotManifest.Read(root).Includes(Guid.CreateVersion7())).IsTrue();
+            else
+                await Assert.That(() => FeatureFlagPilotManifest.Read(root)).Throws<JsonException>();
+        }
+        finally { Environment.SetEnvironmentVariable(variable, previous); }
+    }
+
+    [Test]
+    public async Task ProcessStartupReadsDeploymentPolicyFromItsInheritedEnvironment()
+    {
+        // This isolated policy-host probe also runs in two successive Release test executables.
+        // It intentionally does not start the database, full API or a production listener.
+        var configuration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
+        using var lifetime = (IDisposable)configuration;
+        var startup = new OrganizerPilotProviderStartup(configuration);
+        await startup.StartAsync(CancellationToken.None);
+        try
+        {
+            var flags = new OpenFeatureFlagService(global::OpenFeature.Api.Instance.GetClient(FeatureFlagCatalog.OrganizerOnboarding), configuration);
+            var decision = await flags.EvaluateAsync(FeatureFlagCatalog.OrganizerOnboarding,
+                Guid.Parse("11111111-1111-1111-1111-111111111111"), CancellationToken.None);
+            var expected = Environment.GetEnvironmentVariable("EVENT6898_EXPECT_OPT_IN") == "1";
+            await Assert.That(decision).IsEqualTo(new FeatureFlagDecision(expected, false));
+        }
+        finally { await startup.StopAsync(CancellationToken.None); }
+    }
+
+    [Test]
     public async Task StructuredManifestIsInvalidRatherThanIntentionallyDark()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

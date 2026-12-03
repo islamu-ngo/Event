@@ -1,5 +1,9 @@
 # Organizer onboarding: dark launch and rollback
 
+**Admission is not recovery.** Every new start, including a request for another link to an existing account, must pass current rollout and paid-event policy. A start durably reserved before disable may finish its original provider interaction; a new request must never reuse that reservation to obtain another link. Disabling the pilot does not revoke a link already delivered or change the permissions for settling accepted work.
+
+The ticket catalog advertises the start only on a Draft. Connection management is organizer-scoped and does not require the event to have a Draft catalog. Both retain native authorization, instance/tenant narrowing, and the same rollout decision. ADR-022 applies allowed organizer kind and local-verification requirements at paid publication, separately from acquiring a connection. A hosted onboarding URL is not publication approval.
+
 **Owner:** Amir Akrari · **Decision:** `payments-organizer-connections` · **Review by:** 2027-02-01.
 This runbook authorizes no change. Keep the deployment dark until the release owner
 has representative staging evidence, support review and explicit human approval.

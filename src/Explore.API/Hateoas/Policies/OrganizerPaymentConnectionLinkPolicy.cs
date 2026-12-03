@@ -11,6 +11,7 @@ public sealed class OrganizerPaymentConnectionLinkPolicy : ILinkPolicy<EventOrga
     public IEnumerable<LinkDefinition> GetLinks(EventOrganizerPaymentConnectionManagementDto dto, ClaimsPrincipal? user)
     {
         yield return LinkDefinition.Self(RouteNames.GetEventOrganizerPaymentConnection, new { eventId = dto.EventId });
+        if (!dto.CanStartOnboarding) yield break;
         yield return PaidCommerce(new LinkDefinition(
             LinkRelations.StartOnboarding,
             RouteNames.StartEventOrganizerPaymentOnboarding,

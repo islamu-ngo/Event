@@ -6,6 +6,9 @@ using Event.Api.IntegrationTests.Helpers;
 using Explore.Application;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Operations;
+using Explore.Application.Contracts.Persistence;
+using Explore.Domain.Constants;
+using NSubstitute;
 using Explore.Application.DTOs.EventTicketing;
 using Explore.Application.Features.EventTicketing.Handlers.Commands;
 using Explore.Application.Features.EventTicketing.Handlers.Queries;
@@ -24,6 +27,7 @@ namespace Event.Api.IntegrationTests.Features;
 [Category(TestCategories.Phase43Ticketing)]
 public sealed class EventTicketingHalRuntimeTests
 {
+    private static readonly Guid OrganizerUser = Guid.CreateVersion7();
     [Test]
     public async Task EmptyCatalog_ReturnsHalCreateDraftAndPrivateNoStore()
     {
@@ -74,6 +78,25 @@ public sealed class EventTicketingHalRuntimeTests
         await Assert.That(embedded.GetProperty("capacity-pools")[0].GetProperty("_links").TryGetProperty("edit", out _)).IsTrue();
         await Assert.That(provider.BatchCalls).IsEqualTo(1);
         await Assert.That(provider.LastBatchSize).IsEqualTo(2);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DraftCatalogAdvertisesOnlyAnEligibleStartWithoutHidingStatus(bool eligible)
+    {
+        var dto = CreateCatalog(TicketCatalogStatusEnum.Draft, includeItems: false) with { CanStartOnboarding = eligible };
+        await using var factory = new TicketingFactory(dto, new TicketingAuthorizationProvider());
+        using var client = factory.CreateClient();
+        using var request = Authenticated(HttpMethod.Get, dto.EventId);
+        using var response = await client.SendAsync(request);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        var links = body.RootElement.GetProperty("_links");
+        await Assert.That(links.TryGetProperty("start-onboarding", out _)).IsEqualTo(eligible);
+        await Assert.That(links.TryGetProperty("payment-connection", out _)).IsTrue();
+        await Assert.That(links.TryGetProperty("create-type", out _)).IsTrue();
+        await Assert.That(body.RootElement.TryGetProperty("canStartOnboarding", out _)).IsFalse();
     }
 
     [Test]
@@ -195,7 +218,8 @@ public sealed class EventTicketingHalRuntimeTests
     {
         string path = $"/api/events/{eventId:D}/ticketing" + (suffix is null ? string.Empty : $"/{suffix}");
         var request = new HttpRequestMessage(method, path);
-        request.Headers.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(Guid.CreateVersion7()));
+        request.Headers.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(OrganizerUser,
+            "Catalog organizer", ("internal_user_id", OrganizerUser.ToString("D"))));
         return request;
     }
 
@@ -207,11 +231,11 @@ public sealed class EventTicketingHalRuntimeTests
         Guid resolvedEventId = eventId ?? Guid.CreateVersion7();
         return new EventTicketCatalogManagementDto
         {
-            TenantId = Guid.CreateVersion7(),
+            TenantId = PlatformDefaults.DefaultTenantId,
             EventId = resolvedEventId,
             ActorId = Guid.CreateVersion7(),
             OrganizerActorId = Guid.CreateVersion7(),
-            OrganizerUserId = Guid.CreateVersion7(),
+            OrganizerUserId = OrganizerUser,
             CatalogId = status.HasValue ? Guid.CreateVersion7() : null,
             VersionNumber = status.HasValue ? 1 : null,
             CurrencyCode = status.HasValue ? "USD" : string.Empty,
@@ -226,6 +250,7 @@ public sealed class EventTicketingHalRuntimeTests
                 : []
         };
     }
+
 
     private sealed class TicketingState
     {
@@ -245,6 +270,20 @@ public sealed class EventTicketingHalRuntimeTests
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
+                var members = Substitute.For<ITenantUserRepository>();
+                members.IsActiveTenantUserAsync(PlatformDefaults.DefaultTenantId, OrganizerUser, Arg.Any<CancellationToken>()).Returns(true);
+                services.AddSingleton(members);
+                // The resolver and the query must see the same event, even when the query returns no catalog.
+                var events = Substitute.For<IEventRepository>();
+                events.GetAuthorizationTargetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(call =>
+                    new Explore.Domain.Event
+                    {
+                        Id = call.Arg<Guid>(), Title = "Ticketing fixture", TenantId = PlatformDefaults.DefaultTenantId,
+                        Tenant = null!, ActorId = queryResult?.ActorId ?? OrganizerUser, Actor = null!,
+                        OrganizerActorId = queryResult?.OrganizerActorId ?? OrganizerUser,
+                        VisibilityType = null!, EventStatus = null!, EventFormat = null!
+                    });
+                services.AddSingleton(events);
                 services.AddSingleton(new TicketingState
                 {
                     QueryResult = queryResult,

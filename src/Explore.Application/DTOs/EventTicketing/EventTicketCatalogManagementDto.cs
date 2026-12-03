@@ -5,6 +5,8 @@ namespace Explore.Application.DTOs.EventTicketing;
 public sealed record EventTicketCatalogManagementDto
 {
     public Guid EventId { get; init; }
+    [JsonIgnore]
+    public bool CanStartOnboarding { get; init; }
     public Guid? CatalogId { get; init; }
     public int? VersionNumber { get; init; }
     public string CurrencyCode { get; init; } = string.Empty;

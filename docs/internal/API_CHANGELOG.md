@@ -3,6 +3,21 @@ Source: API routes and generated OpenAPI contracts.
 
 # API Changelog
 
+## 2026-12-03
+
+- **Breaking: authenticated feature discovery.** `GET /api/features/my-flags` still
+  returns a dictionary of booleans. It no longer emits `new-dashboard`,
+  `beta-analytics`, `event-series`, or `advanced-registration`. The public
+  pilot key is `payments-organizer-connections`, off by default. Its value is
+  a tenant-scoped discovery hint, not permission to start onboarding.
+- **Breaking: organizer payment onboarding actions.** Follow the current
+  `start-onboarding` HAL relation rather than constructing or saving a POST.
+  Both the ticket catalog and payment connection resource omit it when a new
+  start is unavailable. With rollout off, an otherwise eligible organizer's
+  saved POST returns 404 without a new URL, including for an existing account.
+  Connection status and return/refresh navigation remain available; work
+  accepted before disable can still settle against the original account.
+
 ## 2026-12-02
 
 - **Breaking: instance and onboarding authentication settings.**

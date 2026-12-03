@@ -319,6 +319,81 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     }
 
     [Test]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    public async Task PaidPolicyCanNarrowButRolloutCannotWidenIt(bool instancePaid, bool tenantPaid)
+    {
+        Harness harness = new() { InstancePaid = instancePaid, TenantPaid = tenantPaid };
+        var management = await harness.EventPaymentHandler.QueryAsync(new GetEventOrganizerPaymentConnectionQuery(EventId));
+        await Assert.That(management!.CanStartOnboarding).IsFalse();
+        var rejected = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
+        await Assert.That(rejected.FailureCode).IsEqualTo("organizer_payment_event_not_found");
+        await Assert.That(harness.OperationRepository.Operations).IsEmpty();
+        await Assert.That(harness.Provider.IssuedAccounts).IsEmpty();
+    }
+
+    [Test]
+    public async Task DisabledNewInvocationDoesNotIssueAnotherLinkForAnExistingAccount()
+    {
+        Harness harness = new();
+        var existing = harness.Repository.AddExisting("acct_existing");
+        var first = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
+        await Assert.That(first.IsSuccess).IsTrue();
+        harness.RolloutEnabled = false;
+        var next = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
+        await Assert.That(harness.Provider.IssuedAccounts.SequenceEqual(["acct_existing"])).IsTrue();
+        await Assert.That(next.FailureCode).IsEqualTo("organizer_payment_event_not_found");
+        await Assert.That(next.Id).IsNull();
+        var binding = harness.Repository.Connections.Single();
+        await Assert.That((binding.Id, binding.TenantId, binding.OrganizerActorId, binding.ExternalAccountId))
+            .IsEqualTo((existing.Id, TenantId, ActorId, "acct_existing"));
+    }
+
+    [Test]
+    public async Task DisableAfterReservationRefusesFreshInvocationWithoutMutatingAcceptedWork()
+    {
+        Harness harness = new();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var evidence = new TaskCompletionSource<OrganizerPaymentProviderAccountCreationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Provider.HoldAccountResponse = () => { entered.SetResult(); return evidence.Task; };
+        var accepted = harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
+        BaseCommandResponse<OrganizerPaymentOnboardingLinkResult> denied;
+        int pendingStatus;
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            harness.RolloutEnabled = false;
+            denied = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
+            pendingStatus = harness.OperationRepository.Operations.Single().StatusId;
+        }
+        finally
+        {
+            evidence.TrySetResult(OrganizerPaymentProviderAccountCreationResult.Created("acct_accepted"));
+        }
+        var settled = await accepted;
+        await Assert.That(pendingStatus).IsEqualTo((int)OrganizerPaymentProviderAccountOperationStatus.ProviderCreateRequested);
+        await Assert.That(denied.FailureCode).IsEqualTo("organizer_payment_event_not_found");
+        await Assert.That(settled.IsSuccess).IsTrue();
+        await Assert.That(harness.OperationRepository.Operations.Single().StatusId)
+            .IsEqualTo((int)OrganizerPaymentProviderAccountOperationStatus.BoundToConnection);
+        await Assert.That(harness.Repository.Connections.Single().ExternalAccountId).IsEqualTo("acct_accepted");
+        await Assert.That(harness.Provider.IssuedAccounts.SequenceEqual(["acct_accepted"])).IsTrue();
+        var late = Readiness(false, OrganizerPaymentProviderCapabilityState.Pending, OrganizerPaymentProviderCapabilityState.Pending,
+            OrganizerPaymentProviderRequirementsState.CurrentlyDue, Now.AddMinutes(1));
+        harness.Provider.EnqueueReadiness(late);
+        harness.Provider.EnqueueReadiness(late);
+        var firstPass = await harness.ReadinessService().ReconcileOnceAsync(CancellationToken.None);
+        var duplicate = await harness.ReadinessService().ReconcileOnceAsync(CancellationToken.None);
+        await Assert.That(firstPass.UpdatedCount).IsEqualTo(1);
+        await Assert.That(duplicate.SkippedCount).IsEqualTo(1);
+        await Assert.That(duplicate.UpdatedCount).IsEqualTo(0);
+        var original = harness.Repository.Connections.Single();
+        await Assert.That((original.TenantId, original.OrganizerActorId, original.ExternalAccountId))
+            .IsEqualTo((TenantId, ActorId, "acct_accepted"));
+        await Assert.That(harness.OperationRepository.Operations.Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task CreateOnboardingLink_RejectsProviderNavigationOutsideHttpSchemes()
     {
         Harness harness = new();
@@ -735,14 +810,28 @@ public sealed class OrganizerPaymentConnectionHandlerTests
             DisableHandler = new DisableOrganizerPaymentConnectionCommandHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, unitOfWork, tenantContext, currentUser, timeProvider);
             ListHandler = new ListOrganizerPaymentConnectionsQueryHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, tenantContext, currentUser);
             GetHandler = new GetOrganizerPaymentConnectionQueryHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, tenantContext, currentUser);
-            EventPaymentHandler = new GetEventOrganizerPaymentConnectionQueryHandler(eventRepository, Repository, commerceConfiguration, tenantContext);
+            var policies = Substitute.For<IPaidEventPolicyRepository>();
+            PaidEventPolicyVersion defaultPolicy = PaidEventPolicyVersion.CreateDefaultInstance();
+            policies.GetActiveInstanceAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+                PaidEventPolicyVersion.RestoreActiveForPolicyEvaluation(Guid.CreateVersion7(), null, 1, InstancePaid,
+                    [ActorTypeEnum.User], false, ["EUR"], null, defaultPolicy.RefundProtections, [], false, null));
+            policies.GetActiveTenantAsync(TenantId, Arg.Any<CancellationToken>()).Returns(_ =>
+                PaidEventPolicyVersion.CreateTenant(TenantId, TenantPaid, [ActorTypeEnum.User], false,
+                    ["EUR"], null, defaultPolicy.RefundProtections, [], false, null));
+            var flags = Substitute.For<IFeatureFlagService>();
+            flags.EvaluateAsync(Explore.Application.Configuration.FeatureFlagCatalog.OrganizerOnboarding, TenantId, Arg.Any<CancellationToken>())
+                .Returns(_ => new FeatureFlagDecision(RolloutEnabled, false));
+            EventPaymentHandler = new GetEventOrganizerPaymentConnectionQueryHandler(eventRepository, Repository, commerceConfiguration, tenantContext, policies, flags);
             Repository.Events = Events;
             OperationRepository.Events = Events;
             Provider = new RecordingOrganizerPaymentOnboardingProvider(() => UnitOfWork.InSerializableOperation, Events);
-            OnboardingHandler = new CreateOrganizerPaymentOnboardingLinkCommandHandler(Repository, OperationRepository, eventRepository, commerceConfiguration, Provider, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, UnitOfWork, tenantContext, currentUser, timeProvider, NullLogger<CreateOrganizerPaymentOnboardingLinkCommandHandler>.Instance);
+            OnboardingHandler = new CreateOrganizerPaymentOnboardingLinkCommandHandler(Repository, OperationRepository, eventRepository, commerceConfiguration, Provider, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, UnitOfWork, tenantContext, currentUser, timeProvider, NullLogger<CreateOrganizerPaymentOnboardingLinkCommandHandler>.Instance, policies, flags);
         }
 
         public FakeOrganizerPaymentConnectionRepository Repository { get; }
+        public bool RolloutEnabled { get; set; } = true;
+        public bool InstancePaid { get; set; } = true;
+        public bool TenantPaid { get; set; } = true;
         public FakeOrganizerPaymentAccountOperationRepository OperationRepository { get; }
         public RecordingOrganizerPaymentOnboardingProvider Provider { get; }
         public RecordingSerializableUnitOfWork UnitOfWork { get; }
@@ -819,6 +908,8 @@ public sealed class OrganizerPaymentConnectionHandlerTests
         private readonly Queue<OrganizerPaymentProviderReadinessResult> _readinessResults = [];
 
         public int AccountCreateCalls { get; private set; }
+        public Func<Task<OrganizerPaymentProviderAccountCreationResult>>? HoldAccountResponse { get; set; }
+        public List<string> IssuedAccounts { get; } = [];
         public int LinkCreateCalls { get; private set; }
         public int ReadinessCalls { get; private set; }
         public bool CalledInsideTransaction { get; private set; }
@@ -849,7 +940,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
                 throw exception;
             }
 
-            return Task.FromResult(NextAccountResult);
+            return HoldAccountResponse?.Invoke() ?? Task.FromResult(NextAccountResult);
         }
 
         public Task<OrganizerPaymentOnboardingLinkCreationResult> CreateOnboardingLinkAsync(OrganizerPaymentOnboardingLinkRequest request, CancellationToken cancellationToken)
@@ -857,6 +948,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
             LinkCreateCalls++;
             CalledInsideTransaction |= isInsideTransaction();
             LastLinkRequest = request;
+            IssuedAccounts.Add(request.ExternalAccountId);
             events.Add("create-link");
             return Task.FromResult(OrganizerPaymentOnboardingLinkCreationResult.Created(NextLinkUrl));
         }

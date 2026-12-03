@@ -207,7 +207,9 @@ public sealed class CreateOrganizerPaymentOnboardingLinkCommandHandler(
     ITenantContext tenantContext,
     ICurrentUserService currentUserService,
     TimeProvider timeProvider,
-    ILogger<CreateOrganizerPaymentOnboardingLinkCommandHandler> logger) : ICommandHandler<CreateOrganizerPaymentOnboardingLinkCommand, BaseCommandResponse<OrganizerPaymentOnboardingLinkResult>>
+    ILogger<CreateOrganizerPaymentOnboardingLinkCommandHandler> logger,
+    IPaidEventPolicyRepository policies,
+    IFeatureFlagService flags) : ICommandHandler<CreateOrganizerPaymentOnboardingLinkCommand, BaseCommandResponse<OrganizerPaymentOnboardingLinkResult>>
 {
     private static readonly TimeSpan ProviderHandoffRecoveryTimeout = TimeSpan.FromSeconds(5);
     private const string ProviderHandoffRecoveryFailedLogMessage = "Organizer payment provider account cancellation recovery manual settlement failed.";
@@ -229,6 +231,11 @@ public sealed class CreateOrganizerPaymentOnboardingLinkCommandHandler(
         if (!await OrganizerPaymentActorAccess.AuthorizeAsync(tenantId, organizerActorId, tenantContext, currentUserService, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, cancellationToken))
         {
             return Failure("organizer_payment_actor_denied", "The organizer actor is not controlled by the current user in this tenant.");
+        }
+
+        if (!await OrganizerOnboardingAdmission.IsAvailableAsync(tenantId, policies, flags, cancellationToken))
+        {
+            return Failure("organizer_payment_event_not_found", "The event organizer payment scope was not found.");
         }
 
         if (!IsNavigationUrl(command.ReturnUrl) || !IsNavigationUrl(command.RefreshUrl))

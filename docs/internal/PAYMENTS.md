@@ -4,7 +4,7 @@
 # Payments Architecture And Provider Integration
 
 > **Audience:** Operators | Integrators | Contributors | AI agents
-> **Status:** Payment subsystem implemented; the organizer onboarding rollout described below is planned, not implemented.
+> **Status:** Payment subsystem implemented; organizer onboarding is gated locally and remains dark by default.
 > **Owner:** Platform/Commerce
 > **Last Verified:** 2026-08-29
 > **Source Anchors:** `Explore.Domain/PaymentAttempt.cs`, `Explore.Domain/OrganizerPaymentProviderConnection.cs`, `Explore.Domain/PaidEventPolicyVersion.cs`, `Explore.Domain/Services/Registration/PaidEventPolicyRules.cs`, `Explore.Application/Contracts/Payments/`, `Explore.Application/Contracts/Services/IOrganizerPaymentOnboardingProvider.cs`, `Explore.Application/Services/Registration/RegistrationPaymentAttemptClaimService.cs`, `Explore.Infrastructure/Payments/Stripe/`, `Explore.API/Controllers/PaidEventPolicySettingsController.cs`, `Explore.Blazor/Extensions/BffRegistrationPaymentEndpoints.cs`, `docs/adr/ADR-022-paid-event-commerce-and-stripe-connect.md`, `docs/adr/ADR-024-external-business-integrations-and-protected-payout-boundaries.md`
@@ -247,7 +247,7 @@ Under [`PaidEventPolicyRules`](../../src/Explore.Domain/Services/Registration/Pa
 
 ### Planned organizer onboarding rollout
 
-`payments-organizer-connections` is a proposed **temporary release flag**, not a tenant setting, an authorization policy, or the existing checkout stop-sale. The paid-event policy above answers whether the organization permits paid events. The rollout answers whether this deployment exposes **new Stripe onboarding** to that tenant yet. Targeting a tenant gives its admin no authority to change the rollout.
+`payments-organizer-connections` controls new onboarding only. It is not a tenant setting, permission or checkout stop-sale. Targeting cannot widen the instance or tenant paid-event policy.
 
 | Effective paid-event policy | Rollout | Caller | Planned result for a new start |
 |---|---|---|---|
@@ -256,9 +256,9 @@ Under [`PaidEventPolicyRules`](../../src/Explore.Domain/Services/Registration/Pa
 | Paid events allowed | On | Unauthorized | No start. Ordinary authorization and tenant isolation still apply. |
 | Paid events allowed | On | Authorized organizer | May start, subject to existing organizer and provider prerequisites. |
 
-**Where to enforce it.** The current flow uses [`EventTicketingController.StartPaymentOnboarding`](../../src/Explore.API/Controllers/EventTicketingController.cs) and the [native onboarding command handler](../../src/Explore.Application/Features/OrganizerPaymentConnections/Commands/OrganizerPaymentConnectionCommandHandlers.cs). Apply the planned guard before admitting new work. Use the same decision when offering `start-onboarding` in HAL; Studio renders that link rather than granting authority locally. Do not gate the whole controller, status reads, return navigation, signed provider callbacks or reconciliation workers. If Event accepted an operation before disable, it must still reconcile late or duplicate evidence against the original account and recipient. Checkout, refund issuance and payouts are independent operations, not children of this flag.
+**Admission and recovery.** The [ticketing controller](../../src/Explore.API/Controllers/EventTicketingController.cs) dispatches to the [native command](../../src/Explore.Application/Features/OrganizerPaymentConnections/Commands/OrganizerPaymentConnectionCommandHandlers.cs). After organizer authorization, the command checks admission before issuing a link for an existing account or mutating an unresolved operation. Recovery after the durable reservation never reevaluates rollout. Both HAL resources withhold only the start action; status, return navigation, checkout, refunds and payouts are independent.
 
-**Who writes the value.** The pilot is planned to default off. Its code checks a deployment-owned value: a validated policy file may reload, while an environment change requires a process restart. Neither requires a rebuild. There is no first-release admin write endpoint or dashboard for this control. Later, an explicitly authorized operator could make audited runtime changes without restarting. A permanent emergency switch must have its own scope and authority; it stops new operations, not obligations already accepted.
+**Who writes the value.** The deployment operator supplies the policy. There is no application writer; instance administrator login alone cannot change exposure. See the [operator runbook](operations/organizer-onboarding-rollout.md).
 
 **Removal criterion.** Assign an owner and removal date at introduction. Test both branches, including a disable with a provider operation in flight. Promote gradually; require one full clean release cycle at 100%, acceptable service health, no attributable severe incident, and human review. Then delete the conditional, key, configuration and off-only tests. Retain successful-path, authorization, tenant-policy and recovery tests, and any independent emergency switch. See the [public operator explanation](../public/documentation/readme/events-and-ticketing/paid-events-and-payouts.md#planned-pilot-starting-a-stripe-connection).
 

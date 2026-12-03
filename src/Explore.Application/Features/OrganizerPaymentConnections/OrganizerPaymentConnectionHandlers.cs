@@ -64,7 +64,7 @@ public sealed class GetEventOrganizerPaymentConnectionQueryHandler(
     IEventRepository eventRepository,
     IOrganizerPaymentProviderConnectionRepository repository,
     IOrganizerPaymentCommerceConfiguration commerceConfiguration,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext, IPaidEventPolicyRepository policies, IFeatureFlagService flags)
     : IQueryHandler<GetEventOrganizerPaymentConnectionQuery, EventOrganizerPaymentConnectionManagementDto?>
 {
     public async Task<EventOrganizerPaymentConnectionManagementDto?> QueryAsync(GetEventOrganizerPaymentConnectionQuery query, CancellationToken cancellationToken = default)
@@ -86,6 +86,7 @@ public sealed class GetEventOrganizerPaymentConnectionQueryHandler(
         {
             TenantId = eventTarget.TenantId,
             EventId = eventTarget.Id,
+            CanStartOnboarding = await OrganizerOnboardingAdmission.IsAvailableAsync(eventTarget.TenantId, policies, flags, cancellationToken),
             ActorId = eventTarget.ActorId,
             ActorUserId = eventTarget.Actor?.UserId,
             ActorOrganizationId = eventTarget.Actor?.OrganizationId,
@@ -96,6 +97,21 @@ public sealed class GetEventOrganizerPaymentConnectionQueryHandler(
             OrganizerGroupId = eventTarget.OrganizerActor?.GroupId,
             Connection = connection is null ? null : OrganizerPaymentConnectionMapper.ToDto(connection)
         };
+    }
+}
+
+internal static class OrganizerOnboardingAdmission
+{
+    internal static async Task<bool> IsAvailableAsync(Guid tenantId, IPaidEventPolicyRepository policies,
+        IFeatureFlagService flags, CancellationToken token)
+    {
+        var decision = await flags.EvaluateAsync(Configuration.FeatureFlagCatalog.OrganizerOnboarding, tenantId, token);
+        if (!decision.Enabled || decision.EvaluationFailed) return false;
+        var instance = await policies.GetActiveInstanceAsync(token);
+        if (instance is null || !instance.IsPaymentsEnabled) return false;
+        var tenant = await policies.GetActiveTenantAsync(tenantId, token);
+        return (tenant is null || tenant.TenantId == tenantId) &&
+            Explore.Domain.Services.Registration.PaidEventPolicyRules.GetEffectiveCurrencyCodes(instance, tenant).Count > 0;
     }
 }
 

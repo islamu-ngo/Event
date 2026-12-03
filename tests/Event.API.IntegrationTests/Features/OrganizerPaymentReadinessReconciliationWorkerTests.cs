@@ -26,7 +26,8 @@ public sealed class OrganizerPaymentReadinessReconciliationWorkerTests
     [Test]
     public async Task ApiHost_DoesNotStartTheSchedulerInTesting()
     {
-        await using var factory = new CustomWebApplicationFactory();
+        // Host startup initializes the relational lookup catalog even when Quartz is disabled.
+        await using var factory = new AuthenticatedWebApplicationFactory();
 
         var schedulerHostTypes = factory.Services.GetServices<IHostedService>()
             .Select(service => service.GetType())

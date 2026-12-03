@@ -208,9 +208,9 @@ public sealed class StripePaymentWebhookOrderingTests
                     DateTimeOffset.UtcNow)));
             var connectionEntity = OrganizerPaymentProviderConnection.Create(
                 Guid.CreateVersion7(), TenantId, Guid.CreateVersion7(), "stripe", "platform-test", AccountId, UtcNow.AddHours(-1));
-            IOrganizerPaymentProviderConnectionRepository connections = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
-            connections.ListHistoricalByExternalAccountAsync("stripe", AccountId, 2, Arg.Any<CancellationToken>())
-                .Returns([connectionEntity]);
+            IOrganizerWebhookRouter connections = Substitute.For<IOrganizerWebhookRouter>();
+            connections.RouteAsync("stripe", AccountId, Arg.Any<CancellationToken>())
+                .Returns(OrganizerWebhookRoute.Unique(connectionEntity.TenantId));
             var verifier = new StripeConnectIncomingWebhookVerifier(
                 new StaticOptionsMonitor<WebhookOptions>(new WebhookOptions()),
                 Options.Create(new StripePaymentOptions()),

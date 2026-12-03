@@ -54,7 +54,9 @@ public sealed class OrganizerPaymentReadinessReconciliationWorkerTests
         var services = new ServiceCollection();
         services.AddSingleton<IOrganizerPaymentProviderConnectionRepository>(repository);
         services.AddSingleton<IOrganizerPaymentOnboardingProvider>(provider);
-        services.AddSingleton<IUnitOfWork, InlineUnitOfWork>();
+        repository.Work = new InlineUnitOfWork();
+        services.AddSingleton<IOrganizerReadinessQueue>(repository);
+        services.AddSingleton<IOrganizerReadinessScopes>(repository);
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new OrganizerPaymentReadinessReconciliationOptions
         {
@@ -76,21 +78,29 @@ public sealed class OrganizerPaymentReadinessReconciliationWorkerTests
         await Assert.That(connection.StatusId).IsEqualTo((int)Explore.Domain.Enums.OrganizerPaymentProviderConnectionStatusEnum.Ready);
     }
 
-    private sealed class FakeOrganizerPaymentConnectionRepository : IOrganizerPaymentProviderConnectionRepository
+    private sealed class FakeOrganizerPaymentConnectionRepository : IOrganizerPaymentProviderConnectionRepository, IOrganizerReadinessQueue, IOrganizerReadinessScopes
     {
         public List<OrganizerPaymentProviderConnection> Connections { get; } = [];
 
         public Task<OrganizerPaymentProviderConnection?> GetActiveByScopeAsync(Guid tenantId, Guid organizerActorId, string providerCode, string connectPlatformId, CancellationToken cancellationToken) =>
             Task.FromResult<OrganizerPaymentProviderConnection?>(null);
 
-        public Task<OrganizerPaymentProviderConnection?> GetHistoricalByExternalAccountAsync(string providerCode, string connectPlatformId, string externalAccountId, CancellationToken cancellationToken) =>
-            Task.FromResult<OrganizerPaymentProviderConnection?>(null);
+        public Task<bool> HasHistoricalConflictAsync(string providerCode, string connectPlatformId, string externalAccountId, Guid? allowed, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<OrganizerPaymentProviderConnection>> ListHistoricalByExternalAccountAsync(string providerCode, string externalAccountId, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<OrganizerPaymentProviderConnection>>([]);
 
-        public Task<IReadOnlyList<OrganizerPaymentProviderConnection>> ListDueReadinessChecksAsync(DateTime observedBefore, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<OrganizerPaymentProviderConnection>>(Connections.Take(limit).ToArray());
+        public Task<IReadOnlyList<OrganizerReadinessKey>> ListDueAsync(DateTime observedBefore, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<OrganizerReadinessKey>>(Connections.Take(limit).Select(c => new OrganizerReadinessKey(c.TenantId,c.Id)).ToArray());
+
+        public IUnitOfWork Work { get; set; } = null!;
+        public Task<IOrganizerReadinessScope> OpenAsync(Guid tenant, CancellationToken token)
+        {
+            if (!Connections.Any(c => c.TenantId == tenant)) throw new InvalidOperationException("Unknown tenant");
+            return Task.FromResult<IOrganizerReadinessScope>(new TestScope(this, Work));
+        }
+        private sealed record TestScope(IOrganizerPaymentProviderConnectionRepository Connections, IUnitOfWork UnitOfWork) : IOrganizerReadinessScope
+        { public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
 
         public Task<OrganizerPaymentProviderConnection?> GetByTenantProviderAndExternalAccountForUpdateAsync(Guid tenantId, string providerCode, string externalAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(Connections.SingleOrDefault(connection => connection.TenantId == tenantId && connection.ProviderCode == providerCode && connection.ExternalAccountId == externalAccountId));

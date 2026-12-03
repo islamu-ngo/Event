@@ -840,6 +840,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
             Repository.Events = Events;
             OperationRepository.Events = Events;
             Provider = new RecordingOrganizerPaymentOnboardingProvider(() => UnitOfWork.InSerializableOperation, Events);
+            Repository.Work = UnitOfWork;
             OnboardingHandler = new CreateOrganizerPaymentOnboardingLinkCommandHandler(Repository, OperationRepository, eventRepository, commerceConfiguration, Provider, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, UnitOfWork, tenantContext, currentUser, timeProvider, NullLogger<CreateOrganizerPaymentOnboardingLinkCommandHandler>.Instance, policies, flags);
         }
 
@@ -862,7 +863,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
         public OrganizerPaymentReadinessReconciliationService ReadinessService(int batchSize = 25, int staleIntervalMinutes = 5) => new(
             Repository,
             Provider,
-            UnitOfWork,
+            Repository,
             Options.Create(new OrganizerPaymentReadinessReconciliationOptions
             {
                 BatchSize = batchSize,
@@ -980,7 +981,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
         }
     }
 
-    private sealed class FakeOrganizerPaymentConnectionRepository : IOrganizerPaymentProviderConnectionRepository
+    private sealed class FakeOrganizerPaymentConnectionRepository : IOrganizerPaymentProviderConnectionRepository, IOrganizerReadinessQueue, IOrganizerReadinessScopes
     {
         public List<OrganizerPaymentProviderConnection> Connections { get; } = [];
         public List<string> Events { get; set; } = [];
@@ -1011,13 +1012,11 @@ public sealed class OrganizerPaymentConnectionHandlerTests
                 && connection.ConnectPlatformId == connectPlatformId
                 && connection.StatusId is not (int)OrganizerPaymentProviderConnectionStatusEnum.Disabled and not (int)OrganizerPaymentProviderConnectionStatusEnum.Replaced));
 
-        public Task<OrganizerPaymentProviderConnection?> GetHistoricalByExternalAccountAsync(string providerCode, string connectPlatformId, string externalAccountId, CancellationToken cancellationToken)
+        public Task<bool> HasHistoricalConflictAsync(string providerCode, string connectPlatformId, string externalAccountId, Guid? allowed, CancellationToken cancellationToken)
         {
             HistoricalReadCount++;
-            return Task.FromResult(Connections.SingleOrDefault(connection =>
-                connection.ProviderCode == providerCode
-                && connection.ConnectPlatformId == connectPlatformId
-                && connection.ExternalAccountId == externalAccountId));
+            return Task.FromResult(Connections.Any(c => c.ProviderCode == providerCode && c.ConnectPlatformId == connectPlatformId && c.ExternalAccountId == externalAccountId &&
+                (c.Id != allowed || c.TenantId != TenantId || c.IsDeleted || c.StatusId is (int)OrganizerPaymentProviderConnectionStatusEnum.Disabled or (int)OrganizerPaymentProviderConnectionStatusEnum.Replaced)));
         }
 
         public Task<IReadOnlyList<OrganizerPaymentProviderConnection>> ListHistoricalByExternalAccountAsync(string providerCode, string externalAccountId, int limit, CancellationToken cancellationToken)
@@ -1029,11 +1028,11 @@ public sealed class OrganizerPaymentConnectionHandlerTests
                 .ToArray());
         }
 
-        public Task<IReadOnlyList<OrganizerPaymentProviderConnection>> ListDueReadinessChecksAsync(DateTime observedBefore, int limit, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<OrganizerReadinessKey>> ListDueAsync(DateTime observedBefore, int limit, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             LastReadinessLimit = limit;
-            return Task.FromResult<IReadOnlyList<OrganizerPaymentProviderConnection>>(Connections
+            return Task.FromResult<IReadOnlyList<OrganizerReadinessKey>>(Connections
                 .Where(connection =>
                     !connection.IsDeleted
                     && connection.StatusId is (int)OrganizerPaymentProviderConnectionStatusEnum.PendingOnboarding or (int)OrganizerPaymentProviderConnectionStatusEnum.Restricted
@@ -1042,8 +1041,17 @@ public sealed class OrganizerPaymentConnectionHandlerTests
                 .ThenBy(connection => connection.LastReadinessObservedAt)
                 .ThenBy(connection => connection.CreatedAt)
                 .Take(limit)
-                .ToArray());
+                .Select(c => new OrganizerReadinessKey(c.TenantId,c.Id)).ToArray());
         }
+
+        public IUnitOfWork Work { get; set; } = null!;
+        public Task<IOrganizerReadinessScope> OpenAsync(Guid tenant, CancellationToken token)
+        {
+            if (!Connections.Any(c => c.TenantId == tenant)) throw new InvalidOperationException("Unknown tenant");
+            return Task.FromResult<IOrganizerReadinessScope>(new TestScope(this, Work));
+        }
+        private sealed record TestScope(IOrganizerPaymentProviderConnectionRepository Connections, IUnitOfWork UnitOfWork) : IOrganizerReadinessScope
+        { public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
 
         public Task<OrganizerPaymentProviderConnection?> GetByTenantProviderAndExternalAccountForUpdateAsync(Guid tenantId, string providerCode, string externalAccountId, CancellationToken cancellationToken)
         {

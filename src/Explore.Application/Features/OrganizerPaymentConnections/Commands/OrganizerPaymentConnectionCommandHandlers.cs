@@ -48,16 +48,9 @@ public sealed class RecordOrganizerPaymentConnectionCommandHandler(
         DateTime createdAt = timeProvider.GetUtcNow().UtcDateTime;
         return await unitOfWork.ExecuteSerializableAsync(async token =>
         {
-            OrganizerPaymentProviderConnection? externalOwner = await repository.GetHistoricalByExternalAccountAsync(providerCode, connectPlatformId, externalAccountId, token);
-            if (externalOwner is not null
-                && (externalOwner.TenantId != command.TenantId
-                    || externalOwner.OrganizerActorId != command.OrganizerActorId
-                    || externalOwner.StatusId is (int)OrganizerPaymentProviderConnectionStatusEnum.Disabled or (int)OrganizerPaymentProviderConnectionStatusEnum.Replaced))
-            {
-                return Failure(Guid.Empty, "organizer_payment_external_account_bound", "External account is already bound to another organizer scope.");
-            }
-
             OrganizerPaymentProviderConnection? existing = await repository.GetActiveByScopeAsync(command.TenantId, command.OrganizerActorId, providerCode, connectPlatformId, token);
+            if (await repository.HasHistoricalConflictAsync(providerCode, connectPlatformId, externalAccountId, existing?.Id, token))
+                return Failure(Guid.Empty, "organizer_payment_external_account_bound", "External account is already bound to another organizer scope.");
             if (existing is not null)
             {
                 return existing.ExternalAccountId == externalAccountId
@@ -117,8 +110,7 @@ public sealed class ReplaceOrganizerPaymentConnectionCommandHandler(
                 return OrganizerPaymentConnectionResponses.Failure(current.Id, "organizer_payment_connection_validation_failed", exception.Message);
             }
 
-            OrganizerPaymentProviderConnection? externalOwner = await repository.GetHistoricalByExternalAccountAsync(current.ProviderCode, current.ConnectPlatformId, normalizedAccount, token);
-            if (externalOwner is not null)
+            if (await repository.HasHistoricalConflictAsync(current.ProviderCode, current.ConnectPlatformId, normalizedAccount, null, token))
             {
                 return OrganizerPaymentConnectionResponses.Failure(current.Id, "organizer_payment_external_account_bound", "External account is already bound.");
             }
@@ -348,10 +340,10 @@ public sealed class CreateOrganizerPaymentOnboardingLinkCommandHandler(
             }
 
             OrganizerPaymentProviderConnection? racedActive = await repository.GetActiveByScopeAsync(tenantId, organizerActorId, providerCode, connectPlatformId, token);
-            OrganizerPaymentProviderConnection? externalOwner = await repository.GetHistoricalByExternalAccountAsync(providerCode, connectPlatformId, account.ExternalAccountId, token);
+            bool conflict = await repository.HasHistoricalConflictAsync(providerCode, connectPlatformId, account.ExternalAccountId, racedActive?.Id, token);
             if (racedActive is not null)
             {
-                if (racedActive.ExternalAccountId == account.ExternalAccountId && (externalOwner is null || externalOwner.Id == racedActive.Id))
+                if (racedActive.ExternalAccountId == account.ExternalAccountId && !conflict)
                 {
                     operation.BindToConnection(racedActive.Id, racedActive.ExternalAccountId, createdAt);
                     await operationRepository.SaveChangesAsync(token);
@@ -363,7 +355,7 @@ public sealed class CreateOrganizerPaymentOnboardingLinkCommandHandler(
                 return OrganizerPaymentConnectionPersistenceResult.Failure("organizer_payment_provider_manual_reconciliation_required", "A concurrent organizer payment connection prevented a safe provider bind.");
             }
 
-            if (externalOwner is not null)
+            if (conflict)
             {
                 operation.MarkManualReconciliationRequired("organizer_payment_external_account_bound", account.ProviderRequestId, createdAt);
                 await operationRepository.SaveChangesAsync(token);

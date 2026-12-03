@@ -186,9 +186,9 @@ public sealed class StripePaymentWebhookVerifierTests
     {
         var connection = OrganizerPaymentProviderConnection.Create(
             Guid.CreateVersion7(), TenantId, Guid.CreateVersion7(), "stripe", "platform-test", AccountId, CreatedAt);
-        var connections = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
-        connections.ListHistoricalByExternalAccountAsync("stripe", AccountId, 2, Arg.Any<CancellationToken>())
-            .Returns(hasConnection ? [connection] : []);
+        var connections = Substitute.For<IOrganizerWebhookRouter>();
+        connections.RouteAsync("stripe", AccountId, Arg.Any<CancellationToken>())
+            .Returns(hasConnection ? OrganizerWebhookRoute.Unique(connection.TenantId) : OrganizerWebhookRoute.Absent);
         var secrets = Substitute.For<ISecretResolver>();
         secrets.ResolveAsync(SecretDefinitionRegistry.Keys.Stripe.WebhookSecret, null, Arg.Any<CancellationToken>()).Returns(SecretResolutionResult.Resolved(new ResolvedSecret(SecretDefinitionRegistry.Keys.Stripe.WebhookSecret,
         Secret,

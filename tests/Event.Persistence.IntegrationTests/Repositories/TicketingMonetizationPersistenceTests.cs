@@ -8,6 +8,7 @@ using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.QueryFilters;
 using Explore.Persistence.Repositories;
+using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.Seed;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -530,15 +531,15 @@ public sealed class TicketingMonetizationPersistenceTests
         IOrganizerPaymentProviderConnectionRepository repository = scope.ServiceProvider.GetRequiredService<IOrganizerPaymentProviderConnectionRepository>();
 
         OrganizerPaymentProviderConnection? activeByScope = await repository.GetActiveByScopeAsync(tenantId, organizerActorId, "stripe", "platform-main", CancellationToken.None);
-        OrganizerPaymentProviderConnection? disabledHistorical = await repository.GetHistoricalByExternalAccountAsync("stripe", "platform-main", "acct_disabled", CancellationToken.None);
-        OrganizerPaymentProviderConnection? replacedHistorical = await repository.GetHistoricalByExternalAccountAsync("stripe", "platform-main", "acct_replaced", CancellationToken.None);
-        OrganizerPaymentProviderConnection? softDeletedHistorical = await repository.GetHistoricalByExternalAccountAsync("stripe", "platform-main", "acct_soft_deleted", CancellationToken.None);
+        bool disabledHistorical = await repository.HasHistoricalConflictAsync("stripe", "platform-main", "acct_disabled", null, CancellationToken.None);
+        bool replacedHistorical = await repository.HasHistoricalConflictAsync("stripe", "platform-main", "acct_replaced", null, CancellationToken.None);
+        bool softDeletedHistorical = await repository.HasHistoricalConflictAsync("stripe", "platform-main", "acct_soft_deleted", null, CancellationToken.None);
         IReadOnlyList<OrganizerPaymentProviderConnection> listed = await repository.ListByTenantAndActorAsync(tenantId, organizerActorId, CancellationToken.None);
 
         await Assert.That(activeByScope?.Id).IsEqualTo(active.Id);
-        await Assert.That(disabledHistorical?.StatusId).IsEqualTo((int)OrganizerPaymentProviderConnectionStatusEnum.Disabled);
-        await Assert.That(replacedHistorical?.StatusId).IsEqualTo((int)OrganizerPaymentProviderConnectionStatusEnum.Replaced);
-        await Assert.That(softDeletedHistorical?.Id).IsEqualTo(softDeleted.Id);
+        await Assert.That(disabledHistorical).IsTrue();
+        await Assert.That(replacedHistorical).IsTrue();
+        await Assert.That(softDeletedHistorical).IsTrue();
         await Assert.That(listed.Select(connection => connection.Id).Order().SequenceEqual(new[] { active.Id, disabled.Id, replaced.Id, replacement.Id }.Order())).IsTrue();
     }
 
@@ -569,12 +570,12 @@ public sealed class TicketingMonetizationPersistenceTests
         }
 
         await using ExploreDbContext context = CreateNamedInMemoryContext(databaseName, root, tenantId);
-        var repository = new OrganizerPaymentProviderConnectionRepository(context);
+        var queue = new OrganizerPaymentReadAuthority(new TestGlobalFactory(() => CreateNamedInMemoryContext(databaseName, root)));
 
-        IReadOnlyList<OrganizerPaymentProviderConnection> due = await repository.ListDueReadinessChecksAsync(cutoff, 2, CancellationToken.None);
+        var due = await queue.ListDueAsync(cutoff, 2, CancellationToken.None);
 
         await Assert.That(due.Select(connection => connection.Id).SequenceEqual([neverObserved.Id, olderRestricted.Id])).IsTrue();
-        await Assert.That(due.All(connection => connection.StatusId is (int)OrganizerPaymentProviderConnectionStatusEnum.PendingOnboarding or (int)OrganizerPaymentProviderConnectionStatusEnum.Restricted)).IsTrue();
+        await Assert.That(due.All(key => key.TenantId == tenantId)).IsTrue();
         await Assert.That(due.Any(connection => connection.Id == ready.Id || connection.Id == disabled.Id || connection.Id == deleted.Id || connection.Id == newerRestricted.Id)).IsFalse();
         await Assert.That(context.ChangeTracker.Entries<OrganizerPaymentProviderConnection>()).IsEmpty();
     }
@@ -601,19 +602,22 @@ public sealed class TicketingMonetizationPersistenceTests
             await seed.SaveChangesAsync();
         }
 
-        await using ExploreDbContext noTenantContext = CreateNamedInMemoryContext(databaseName, root);
-        var noTenantRepository = new OrganizerPaymentProviderConnectionRepository(noTenantContext);
-        await using ExploreDbContext unrelatedTenantContext = CreateNamedInMemoryContext(databaseName, root, unrelatedTenant);
-        var unrelatedTenantRepository = new OrganizerPaymentProviderConnectionRepository(unrelatedTenantContext);
+        var noTenantRepository = new OrganizerPaymentReadAuthority(new TestGlobalFactory(() => CreateNamedInMemoryContext(databaseName, root)));
+        var unrelatedTenantRepository = new OrganizerPaymentReadAuthority(new TestGlobalFactory(() => CreateNamedInMemoryContext(databaseName, root, unrelatedTenant)));
 
-        IReadOnlyList<OrganizerPaymentProviderConnection> withoutAmbientTenant = await noTenantRepository.ListDueReadinessChecksAsync(cutoff, 10, CancellationToken.None);
-        IReadOnlyList<OrganizerPaymentProviderConnection> withDifferentAmbientTenant = await unrelatedTenantRepository.ListDueReadinessChecksAsync(cutoff, 10, CancellationToken.None);
+        IReadOnlyList<OrganizerReadinessKey> withoutAmbientTenant = await noTenantRepository.ListDueAsync(cutoff, 10, CancellationToken.None);
+        IReadOnlyList<OrganizerReadinessKey> withDifferentAmbientTenant = await unrelatedTenantRepository.ListDueAsync(cutoff, 10, CancellationToken.None);
 
         Guid[] expectedIds = [tenantADue.Id, tenantBDue.Id];
         await Assert.That(withoutAmbientTenant.Select(connection => connection.Id).SequenceEqual(expectedIds)).IsTrue();
         await Assert.That(withDifferentAmbientTenant.Select(connection => connection.Id).SequenceEqual(expectedIds)).IsTrue();
         await Assert.That(withoutAmbientTenant.Any(connection => connection.Id == deletedDue.Id)).IsFalse();
         await Assert.That(withDifferentAmbientTenant.Any(connection => connection.Id == deletedDue.Id)).IsFalse();
+    }
+
+    private sealed class TestGlobalFactory(Func<ExploreDbContext> open) : Explore.Persistence.Database.IGlobalExploreDbContextFactory
+    {
+        public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(open());
     }
 
     [Test]

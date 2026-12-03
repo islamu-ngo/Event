@@ -247,6 +247,10 @@ Under [`PaidEventPolicyRules`](../../src/Explore.Domain/Services/Registration/Pa
 
 ### Planned organizer onboarding rollout
 
+**Cross-tenant payment reads.** New and replacement bindings ask only whether their exact provider/platform/account tuple conflicts with another or terminal connection. The check shares the caller's serializable transaction; the unique tuple index remains the final arbiter. The caller cannot retrieve another organizer's identity or connection record. A verified Stripe Connect event instead resolves (provider, account) to absent, one tenant, or ambiguous after checking at most two historical rows, including deleted/terminal ones. Ambiguity is never routed.
+
+The readiness job discovers at most 100 due (tenant, connection) keys, ordered by observation time, creation time, then ID. It releases its tenant read scope before contacting the provider. Settlement reloads the same connection in a separate serializable owning-tenant scope; older or duplicate evidence cannot change committed readiness. PostgreSQL uses fixed bounded reads because LINQ filter removal cannot cross forced RLS safely. The worker's non-login write role uses tenant RLS; ordinary Runtime does not gain readiness writes or cross-tenant table access.
+
 **PostgreSQL storage authority.** Product migration and disposable host setup use the same onboarding permission installer. The tenant-bound Runtime login reads connections (including supported currencies), inserts the original connection and reservation, and updates only operation settlement and audit columns. It receives no connection update, delete, global worker privilege, or RLS bypass from this capability. Forced tenant RLS is required before enrollment. Application authorization and rollout still govern admission; possession of the Runtime credential is not proof of organizer authority.
 
 `payments-organizer-connections` controls new onboarding only. It is not a tenant setting, permission or checkout stop-sale. Targeting cannot widen the instance or tenant paid-event policy.

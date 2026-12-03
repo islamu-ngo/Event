@@ -11,6 +11,7 @@ using Explore.AppHost;
 using Explore.Infrastructure.Configuration;
 using Explore.Infrastructure.Webhooks;
 using Explore.Persistence.Database;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,13 +48,17 @@ var agentBrowserSeedEnabled = ParseRequiredBoolean(
 if (agentBrowserProfile is not null || agentBrowserSeedEnabled)
 {
     var expectedProfile = agentBrowserProfile ?? AgentBrowserProfileSettings.Create();
+    var authentication = AuthenticationDeploymentOptions.BindFrom(builder.Configuration);
+    if (authentication.AtprotoEnabled is not false)
+        throw new InvalidOperationException("agent-browser-atproto-unsupported");
+
     _ = new AgentBrowserProvisioningOptions(
             Enabled: agentBrowserSeedEnabled,
             EnvironmentName: builder.Environment.EnvironmentName,
             Mode: runMode.ToString(),
             HostingTopology: hostingTopology.ToString(),
             IdentityDatabaseTopology: ConfiguredValue(builder.Configuration, "IDENTITY_DATABASE_TOPOLOGY", expectedProfile.IdentityDatabaseTopology),
-            AuthenticationProvider: ConfiguredValue(builder.Configuration, "AUTHENTICATION_PROVIDER", expectedProfile.AuthenticationProvider),
+            AuthenticationProvider: authentication.CredentialAuthority,
             AuthorizationProvider: ConfiguredValue(builder.Configuration, "AUTHORIZATION_PROVIDER", expectedProfile.AuthorizationProvider),
             DatabaseProvider: ConfiguredValue(builder.Configuration, "DATABASE_PROVIDER", expectedProfile.DatabaseProvider),
             DatabaseName: ConfiguredValue(builder.Configuration, "DATABASE_NAME", expectedProfile.DatabaseName),
@@ -95,8 +100,7 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     ["SecretProvider:Provider"] = configuredSecretProvider.ToString()
 });
 var runtimeSecretEntries = SecretDefinitionRegistry.All.Values
-    .Where(definition => definition.DefaultInfisicalPath != "/runtime/bff/oidc/google"
-        || definition.DefaultInfisicalKey != "GOOGLE_CLIENT_SECRET")
+    .Where(definition => definition.Key != SecretDefinitionRegistry.Keys.Authentication.GoogleClientSecret)
     .Select(definition =>
     new SecretAcquisitionEntry(definition.DefaultInfisicalPath,
         definition.DefaultInfisicalKey, definition.DefaultEnvironmentVariableName)).ToArray();
@@ -764,15 +768,16 @@ foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>()
                 "DATABASE_GLOBAL_USERNAME", "DATABASE_LOCAL_IDENTITY_WRITER_USERNAME", "DATABASE_INSTANCE_KEY_READ_USERNAME",
                 "DATABASE_INSTANCE_KEY_WRITE_USERNAME", "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME",
                 "DATABASE_PLATFORM_KEY_REPORT_USERNAME", "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME",
-                "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME", "DATABASE_TENANT_RETIREMENT_USERNAME", "DATABASE_MIGRATOR_USERNAME", "DATABASE_TLS_MODE",
-                "AUTHENTICATION_PROVIDER", "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION",
-                "IDENTITYCORRELATION__TRUSTEDISSUERS__0", "ATPROTO_LOGIN_ENABLED",
+                "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME", "DATABASE_TENANT_RETIREMENT_USERNAME",
+                "DATABASE_MIGRATOR_USERNAME", "DATABASE_TLS_MODE",
+                "AUTHENTICATION_CREDENTIAL_AUTHORITY", "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION",
+                "IDENTITYCORRELATION__TRUSTEDISSUERS__0", "AUTHENTICATION_ATPROTO_ENABLED", "ATPROTO_PUBLIC_URL",
                 "INSTANCE_BOOTSTRAP_ADMIN_PROVIDER", "INSTANCE_BOOTSTRAP_BINDING_GENERATION",
                 "INSTANCE_BOOTSTRAP_ADMIN_SUBJECT", "INSTANCE_BOOTSTRAP_ADMIN_EMAIL",
                 "AGENT_BROWSER_SEED_ENABLED", "AUTHENTICATION_LOCAL_LOCKOUT_THRESHOLD",
                 "AUTHENTICATION_LOCAL_LOCKOUT_DURATION_MINUTES", "AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH",
                 "AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_SHA256", "AUTHENTICATION_LOCAL_PASSWORD_HASH_ITERATIONS",
-                "IDENTITY_DATABASE_TOPOLOGY", "KEYCLOAK_BLAZOR_CLIENT_ID",
+                "IDENTITY_DATABASE_TOPOLOGY", "KEYCLOAK_CLIENT_ID",
                 "KEYCLOAKLIFECYCLEEMAIL__ENABLED", "KEYCLOAKLIFECYCLEEMAIL__BASEURL",
                 "KEYCLOAKLIFECYCLEEMAIL__REALM", "KEYCLOAKLIFECYCLEEMAIL__CLIENTID",
                 "KEYCLOAKLIFECYCLEEMAIL__DEFAULTCLIENTID", "KEYCLOAKLIFECYCLEEMAIL__PROVIDERVERSION",
@@ -877,8 +882,8 @@ foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>()
         }
         if (consumer == SecretConsumerRole.Bff)
         {
-            foreach (string key in new[] { "AUTHENTICATION_PROVIDER", "ATPROTO_LOGIN_ENABLED",
-                "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION", "API_ENDPOINT" })
+            foreach (string key in new[] { "AUTHENTICATION_CREDENTIAL_AUTHORITY", "AUTHENTICATION_ATPROTO_ENABLED",
+                "ATPROTO_PUBLIC_URL", "PUBLIC_BASE_URL", "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION", "API_ENDPOINT" })
                 if (builder.Configuration[key] is { } value && !context.EnvironmentVariables.ContainsKey(key))
                     context.EnvironmentVariables[key] = value;
         }
@@ -1580,7 +1585,7 @@ static IResourceBuilder<ProjectResource> ConfigureLocalPlatformApi(
     IConfiguration configuration)
 {
     var keycloakRealm = configuration["KEYCLOAK_REALM"] ?? "ISLAMU";
-    var keycloakBlazorClientId = configuration["KEYCLOAK_BLAZOR_CLIENT_ID"] ?? "islamu-event-blazor";
+    var keycloakClientId = configuration["KEYCLOAK_CLIENT_ID"] ?? "islamu-event-blazor";
     var authorizationProvider = configuration["AUTHORIZATION_PROVIDER"] ?? "cerbos";
     var keycloakBaseUrl = EndpointUrl(resources.Keycloak, "http", "/auth");
     var keycloakAuthority = EndpointUrl(resources.Keycloak, "http", $"/auth/realms/{keycloakRealm}");
@@ -1598,7 +1603,7 @@ static IResourceBuilder<ProjectResource> ConfigureLocalPlatformApi(
     api = api
         .WithEnvironment("KEYCLOAK_REALM", keycloakRealm)
         .WithEnvironment("KEYCLOAK_ENDPOINT", keycloakBaseUrl)
-        .WithEnvironment("KEYCLOAK_BLAZOR_CLIENT_ID", keycloakBlazorClientId)
+        .WithEnvironment("KEYCLOAK_CLIENT_ID", keycloakClientId)
         .WithEnvironment("Keycloak__Realm", keycloakRealm)
         .WithEnvironment("Keycloak__Authority", keycloakAuthority)
         .WithEnvironment("Keycloak__MetadataAddress", keycloakMetadataAddress)
@@ -1690,7 +1695,7 @@ static IResourceBuilder<ProjectResource> ConfigureLocalPlatformBlazor(
     IConfiguration configuration)
 {
     var keycloakRealm = configuration["KEYCLOAK_REALM"] ?? "ISLAMU";
-    var keycloakClientId = configuration["KEYCLOAK_BLAZOR_CLIENT_ID"] ?? "islamu-event-blazor";
+    var keycloakClientId = configuration["KEYCLOAK_CLIENT_ID"] ?? "islamu-event-blazor";
     var keycloakBaseUrl = EndpointUrl(resources.Keycloak, "http", "/auth");
     var keycloakAuthority = EndpointUrl(resources.Keycloak, "http", $"/auth/realms/{keycloakRealm}");
     var keycloakMetadataAddress = EndpointUrl(
@@ -2058,7 +2063,8 @@ static IResourceBuilder<ProjectResource> WithAgentBrowserEnvironment(
         .WithEnvironment("AGENT_BROWSER_SEED_ENABLED", profile.SeedEnabled.ToString())
         .WithEnvironment("Hosting__Topology", profile.HostingTopology)
         .WithEnvironment("IDENTITY_DATABASE_TOPOLOGY", profile.IdentityDatabaseTopology)
-        .WithEnvironment("AUTHENTICATION_PROVIDER", profile.AuthenticationProvider)
+        .WithEnvironment("AUTHENTICATION_CREDENTIAL_AUTHORITY", profile.AuthenticationProvider)
+        .WithEnvironment("AUTHENTICATION_ATPROTO_ENABLED", "false")
         .WithEnvironment("AUTHORIZATION_PROVIDER", profile.AuthorizationProvider)
         .WithEnvironment("DEPLOYMENT_MODE", profile.DeploymentMode)
         .WithEnvironment("CONFIGURATION_MANIFEST_MODE", profile.ConfigurationManifestMode)

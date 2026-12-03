@@ -98,7 +98,8 @@ jobs:
           unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
           export ISLAMU_TEST_RUN_ID ISLAMU_TEST_ROOT
           export SECRET_PROVIDER=Environment
-          export AUTHENTICATION_PROVIDER=Local
+          export AUTHENTICATION_CREDENTIAL_AUTHORITY=local
+          export AUTHENTICATION_ATPROTO_ENABLED=false
           export AUTHORIZATION_PROVIDER=Local
           export DEPLOYMENT_MODE=MultiTenant
           export IDENTITY_DATABASE_TOPOLOGY=colocated

@@ -3,13 +3,14 @@ name: islamu-event-platform
 x-keycloak-env: &keycloak-env
   KEYCLOAK_REALM: ${KEYCLOAK_REALM:-ISLAMU}
   KEYCLOAK_ENDPOINT: ${KEYCLOAK_ENDPOINT:-http://keycloak.localhost:8080}
-  KEYCLOAK_BLAZOR_CLIENT_ID: ${KEYCLOAK_BLAZOR_CLIENT_ID:-islamu-event-blazor}
+  KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-islamu-event-blazor}
   KEYCLOAK_INTERNAL_URL: http://keycloak:8080
   Keycloak__RequireHttpsMetadata: ${KEYCLOAK_REQUIRE_HTTPS_METADATA:-false}
 
 x-authentication-selection-env: &authentication-selection-env
-  Authentication__Provider: ${AUTHENTICATION_PROVIDER:-}
-  Authentication__AtprotoLoginEnabled: ${ATPROTO_LOGIN_ENABLED:-false}
+  AUTHENTICATION_CREDENTIAL_AUTHORITY: ${AUTHENTICATION_CREDENTIAL_AUTHORITY:-local}
+  AUTHENTICATION_ATPROTO_ENABLED: ${AUTHENTICATION_ATPROTO_ENABLED:-false}
+  ATPROTO_PUBLIC_URL: ${ATPROTO_PUBLIC_URL:-${PUBLIC_BASE_URL:-}}
 
 x-local-identity-runtime-env: &local-identity-runtime-env
   Authentication__Local__JwtKey: ${AUTHENTICATION_LOCAL_JWT_KEY:-}
@@ -117,6 +118,10 @@ x-database-migrator-env: &database-migrator-env
   Database__Runtime__Username: ${DATABASE_RUNTIME_USERNAME:-}
   Database__Global__Username: ${DATABASE_GLOBAL_USERNAME:-}
   Database__LocalIdentityWriter__Username: ${DATABASE_LOCAL_IDENTITY_WRITER_USERNAME:-}
+  Database__InstanceKeyRead__Username: ${DATABASE_INSTANCE_KEY_READ_USERNAME:-}
+  Database__InstanceKeyWrite__Username: ${DATABASE_INSTANCE_KEY_WRITE_USERNAME:-}
+  Database__InstanceKeyIssuance__Username: ${DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME:-}
+  Database__PlatformKeyReport__Username: ${DATABASE_PLATFORM_KEY_REPORT_USERNAME:-}
   Database__EmailPolicyInstanceMutation__Username: ${DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME:-}
   Database__EmailPolicyTenantMutation__Username: ${DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME:-}
   Database__TenantRetirement__Username: ${DATABASE_TENANT_RETIREMENT_USERNAME:-}
@@ -615,8 +620,6 @@ services:
       SecretProvider__Infisical__RenewBeforeSeconds: ${INFISICAL_BFF_RENEW_BEFORE_SECONDS:-60}
       SecretProvider__Infisical__RequestTimeoutSeconds: ${INFISICAL_BFF_REQUEST_TIMEOUT_SECONDS:-15}
       KEYCLOAK_BLAZOR_CLIENT_SECRET: ${KEYCLOAK_BLAZOR_CLIENT_SECRET:-}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: ${ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS:-}
       <<: [*keycloak-env, *authentication-selection-env, *secrets-env]
       ASPNETCORE_URLS: http://+:8080
@@ -625,7 +628,7 @@ services:
       Keycloak__Authority: ${KEYCLOAK_ENDPOINT:-http://keycloak.localhost:8080}/realms/${KEYCLOAK_REALM:-ISLAMU}
       Keycloak__MetadataAddress: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}/realms/${KEYCLOAK_REALM:-ISLAMU}/.well-known/openid-configuration
       Keycloak__Realm: ${KEYCLOAK_REALM:-ISLAMU}
-      Keycloak__ClientId: ${KEYCLOAK_BLAZOR_CLIENT_ID:-islamu-event-blazor}
+      Keycloak__ClientId: ${KEYCLOAK_CLIENT_ID:-islamu-event-blazor}
       Keycloak__ClientSecret: ${KEYCLOAK_BLAZOR_CLIENT_SECRET:-}
       Bff__AdminHosts__0: ${INSTANCE_ADMIN_PUBLIC_ORIGIN:-http://admin.localhost:7002}
       ConnectionStrings__cache: ${REDIS_CONNECTION_STRING:-redis:6379}

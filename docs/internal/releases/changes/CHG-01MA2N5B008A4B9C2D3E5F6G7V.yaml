@@ -1,0 +1,31 @@
+Change-Id: CHG-01MA2N5B008A4B9C2D3E5F6G7V
+Title: "Forward the two authentication settings in self-hosted deployments"
+Type: feat
+Scope: self-hosting
+Summary: "Compose, AppHost, and local launch tooling forward credential authority and AT Protocol enablement independently."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/public/documentation/readme/configuration-and-operations/environment-variables.md
+    Disposition: documented
+    Detail: Replace the old authentication environment declarations with AUTHENTICATION_CREDENTIAL_AUTHORITY, AUTHENTICATION_ATPROTO_ENABLED, and KEYCLOAK_CLIENT_ID.
+  Security:
+    Reference: docs/internal/AUTHENTICATION_PROVIDERS.md
+    Disposition: documented
+    Detail: The isolated browser profile remains Local-only; migration uses specialized role names without receiving their runtime passwords.
+  Migration:
+    Reference: docs/internal/CONFIGURATION.md
+    Disposition: not-applicable
+    Detail: These changes do not add a database migration.
+  Configuration:
+    Reference: docs/public/documentation/readme/configuration-and-operations/environment-variables.md
+    Disposition: documented
+    Detail: Set the public AT Protocol URL only when it differs from PUBLIC_BASE_URL.
+  OpenAPI:
+    Reference: schemas/openapi_islamu-event.json
+    Disposition: not-applicable
+    Detail: No route or schema change.
+  Operator:
+    Reference: docs/public/documentation/readme/configuration-and-operations/authentication-providers.md
+    Disposition: documented
+    Detail: For AT Protocol-only deployments use none with AT Protocol enabled.

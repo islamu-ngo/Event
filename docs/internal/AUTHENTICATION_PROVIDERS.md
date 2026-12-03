@@ -10,24 +10,26 @@ operator tooling.
 
 ## Closed Provider Matrix
 
-| Primary | AT Protocol axis | New-login admission |
+| Credential authority | AT Protocol enabled | New-login admission |
 |---|---:|---|
-| Local Identity (`4`) | off | Local Identity |
-| Local Identity (`4`) | on | Local Identity and AT Protocol |
-| Keycloak (`1`) | off | Keycloak |
-| Keycloak (`1`) | on | Keycloak and AT Protocol |
-| AT Protocol (`2`) | on | AT Protocol only |
+| `local` | off | Local Identity |
+| `local` | on | Local Identity and AT Protocol |
+| `keycloak` | off | Keycloak |
+| `keycloak` | on | Keycloak and AT Protocol |
+| `none` | on | AT Protocol only |
 
-Primary AT Protocol with its axis off is invalid. Google SSO is forced off in
-AT Protocol-only mode. Persisted values use `AuthenticationProviderKind`
-integers; `local`, `keycloak`, and `atproto` are boundary codes only.
+`none` with AT Protocol disabled is invalid. Google sign-in is available only
+through Keycloak as an identity broker. Provider IDs identify account bindings;
+settings use `auth.credential_authority` (JSON string) and `auth.atproto_enabled`
+(JSON Boolean).
 
 ## Resolution and Cache Contract
 
-`RuntimeAuthenticationProviderDispatcher` resolves deployment configuration
-first, then `auth.primary_provider_id`, then Local Identity. Unsupported or
-malformed values fail closed. Successful database resolution has a one-minute
-cache; a committed provider update invalidates it before JWT authority refresh.
+The host validates its deployment axes at startup. Runtime settings and visitor
+capability projections use an explicit deployment declaration before the
+corresponding stored setting. If neither source sets the axis, its default is
+`local` or `false`. A committed settings change refreshes the applicable provider
+configuration; it cannot change a deployment-owned axis.
 
 The BFF applies the same resolved primary authority:
 

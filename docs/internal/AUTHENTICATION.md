@@ -1065,7 +1065,8 @@ The BFF mirrors the same two-axis model:
 
 ## AT Protocol-Only JIT Flow
 
-`AUTHENTICATION_PROVIDER=atproto` is a deployment-owned promise that verified
+`AUTHENTICATION_CREDENTIAL_AUTHORITY=none` with
+`AUTHENTICATION_ATPROTO_ENABLED=true` is a deployment-owned promise that verified
 AT Protocol identities may create passwordless platform accounts. The BFF posts
 the handle to its antiforgery-protected challenge endpoint, keeps OAuth material
 server-side, and sends a DID-bound one-time bootstrap assertion to the API.

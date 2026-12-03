@@ -894,7 +894,8 @@ jobs:
         id: api_key_issuance
         shell: bash
         env:
-          AUTHENTICATION_PROVIDER: local
+          AUTHENTICATION_CREDENTIAL_AUTHORITY: local
+          AUTHENTICATION_ATPROTO_ENABLED: "false"
           AUTHORIZATION_PROVIDER: local
           PRIVACY_ERASURE_IDENTITY_FENCE_KEY_ID: ci-issuance
         run: |

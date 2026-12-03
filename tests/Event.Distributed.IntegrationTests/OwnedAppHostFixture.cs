@@ -130,7 +130,8 @@ public sealed class OwnedAppHostFixture : IAsyncDisposable
 
     internal static async Task InspectCompositionAsync(string? topology, string runMode,
         string privacyErasureTopology, string? eventLocationPrivacyMigrationStage, string webhookProvider,
-        Func<IDistributedApplicationTestingBuilder, Task> inspect, CancellationToken cancellationToken)
+        Func<IDistributedApplicationTestingBuilder, Task> inspect, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string?>? inputs = null)
     {
         var completed = new CompositionInspectionCompleted();
         try
@@ -142,7 +143,8 @@ public sealed class OwnedAppHostFixture : IAsyncDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 throw completed;
             }, OwnedAppHostProfile.ClosedCompositionModel, OwnedBffPeerProtection.Shared,
-                runMode, privacyErasureTopology, eventLocationPrivacyMigrationStage, webhookProvider, cancellationToken);
+                runMode, privacyErasureTopology, eventLocationPrivacyMigrationStage, webhookProvider, cancellationToken,
+                compositionInputs: inputs);
             var failure = new InvalidOperationException("test_resource_inspection_incomplete");
             try { await unexpectedOwner.DisposeAsync(); }
             catch (Exception cleanupFailure) { throw new AggregateException(failure, cleanupFailure); }
@@ -159,7 +161,8 @@ public sealed class OwnedAppHostFixture : IAsyncDisposable
         Func<IDistributedApplicationTestingBuilder, Task>? configureBuilder,
         OwnedAppHostProfile profile, OwnedBffPeerProtection peerProtection,
         string runMode, string privacyErasureTopology,
-        string? eventLocationPrivacyMigrationStage, string webhookProvider, CancellationToken cancellationToken)
+        string? eventLocationPrivacyMigrationStage, string webhookProvider, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string?>? compositionInputs = null)
     {
         if (!Enum.IsDefined(profile) || !Enum.IsDefined(peerProtection)
             || profile == OwnedAppHostProfile.ExternalIdentitySharedBff && topology != "Split"
@@ -186,7 +189,7 @@ public sealed class OwnedAppHostFixture : IAsyncDisposable
                         : []),
                     $"PrivacyErasure:Authority:Topology={privacyErasureTopology}", $"ERASURE_DATABASE_TOPOLOGY={privacyErasureTopology}",
                     $"Database:Migrations:EventLocationPrivacyStage={eventLocationPrivacyMigrationStage}",
-                    "AUTHENTICATION_PROVIDER=Local", "AUTHORIZATION_PROVIDER=Local",
+                    "AUTHENTICATION_CREDENTIAL_AUTHORITY=local", "AUTHENTICATION_ATPROTO_ENABLED=false", "AUTHORIZATION_PROVIDER=Local",
                     $"DEPLOYMENT_MODE={deploymentMode}",
                     "GEOCODING_PROVIDER=None", "CONFIGURATION_MANIFEST_MODE=Off",
                     "AGENT_BROWSER_SEED_ENABLED=false", $"WEBHOOKS_PROVIDER={webhookProvider}",
@@ -201,7 +204,9 @@ public sealed class OwnedAppHostFixture : IAsyncDisposable
                     settings.Configuration ??= new ConfigurationManager();
                     if (untrustedInputs is not null)
                         settings.Configuration.AddInMemoryCollection(untrustedInputs);
-                    settings.Configuration.AddInMemoryCollection(owner.EnvironmentAuthority.Select(pair =>
+                    var ownedEnvironment = owner.EnvironmentAuthority
+                        .Concat(compositionInputs ?? new Dictionary<string, string?>());
+                    settings.Configuration.AddInMemoryCollection(ownedEnvironment.Select(pair =>
                         new KeyValuePair<string, string?>($"TestingEnvironment:{pair.Key}", pair.Value))
                         .Append(new("TestingEnvironment:ISLAMU_TEST_RUN_ID", owner.RunId)));
                 }, cancellationToken);
@@ -2395,7 +2400,8 @@ public sealed class OwnedAppHostFixture : IAsyncDisposable
             ["DATABASE_PROVIDER"] = "PostgreSql",
             ["DATABASE_NAME"] = "islamu_assurance",
             ["DATABASE_SCHEMA"] = "assurance",
-            ["AUTHENTICATION_PROVIDER"] = "Local",
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "local",
+            ["AUTHENTICATION_ATPROTO_ENABLED"] = "false",
             ["AUTHORIZATION_PROVIDER"] = "Local",
             ["BFF_SESSION_NAMESPACE"] = runId
         };

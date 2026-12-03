@@ -3,6 +3,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using Explore.AppHost;
 using Explore.Persistence.Database;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.Extensions.Configuration;
 
 namespace Event.Distributed.IntegrationTests;
@@ -56,7 +57,7 @@ public sealed class AppHostCompositionContractTests
                 "Keycloak__Authority" })
                 await Assert.That(environment.EnvironmentVariables.ContainsKey(key)).IsTrue();
             await Assert.That(environment.EnvironmentVariables["HttpsRedirection__Enabled"] as string).IsEqualTo("false");
-            string clientId = builder.Configuration["KEYCLOAK_BLAZOR_CLIENT_ID"] ?? "islamu-event-blazor";
+            string clientId = builder.Configuration["KEYCLOAK_CLIENT_ID"] ?? "islamu-event-blazor";
             foreach (string key in new[] { "Keycloak__ClientId", "KEYCLOAK_CLIENT_ID" })
                 await Assert.That(environment.EnvironmentVariables.TryGetValue(key, out object? identity)
                     && identity is string selected && string.Equals(selected, clientId, StringComparison.Ordinal)).IsTrue()
@@ -68,6 +69,32 @@ public sealed class AppHostCompositionContractTests
                 .Any(wait => ReferenceEquals(wait.Resource, Project(builder, "event-migrationservice"))
                     && wait.WaitType == WaitType.WaitForCompletion && wait.ExitCode == 0)).IsTrue();
         }, topology: "Standalone");
+    }
+
+    [Test]
+    [Arguments(null)]
+    [Arguments("https://atproto.example.test/")]
+    public async Task SplitWebHostsResolveTheSameAtprotoPublicUrl(string? dedicatedUrl)
+    {
+        const string publicBaseUrl = "https://events.example.test/";
+        await InspectAsync(async builder =>
+        {
+            await Assert.That(builder.Configuration["PUBLIC_BASE_URL"]).IsEqualTo(publicBaseUrl);
+            await Assert.That(builder.Configuration["ATPROTO_PUBLIC_URL"]).IsEqualTo(dedicatedUrl);
+            foreach (string projectName in new[] { "explore-api", "explore-blazor" })
+            {
+                var environment = await EnvironmentAsync(builder, Project(builder, projectName));
+                var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+                    environment.EnvironmentVariables.Where(pair => pair.Value is string)
+                        .Select(pair => new KeyValuePair<string, string?>(pair.Key, (string)pair.Value!))).Build();
+                await Assert.That(AuthenticationDeploymentOptions.GetAtprotoPublicUrl(configuration))
+                    .IsEqualTo(dedicatedUrl ?? publicBaseUrl).Because(projectName);
+            }
+        }, inputs: new Dictionary<string, string?>
+        {
+            ["PUBLIC_BASE_URL"] = publicBaseUrl,
+            ["ATPROTO_PUBLIC_URL"] = dedicatedUrl
+        });
     }
 
     [Test]
@@ -594,10 +621,10 @@ public sealed class AppHostCompositionContractTests
 
     private static async Task InspectAsync(Func<IDistributedApplicationTestingBuilder, Task> inspect,
         string? topology = "Split", string runMode = "local-default", string erasure = "EmbeddedSqlite",
-        string? stage = null, string webhook = "Local")
+        string? stage = null, string webhook = "Local", IReadOnlyDictionary<string, string?>? inputs = null)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-        await OwnedAppHostFixture.InspectCompositionAsync(topology, runMode, erasure, stage, webhook, inspect, deadline.Token);
+        await OwnedAppHostFixture.InspectCompositionAsync(topology, runMode, erasure, stage, webhook, inspect, deadline.Token, inputs);
     }
 
     private static ProjectResource Project(IDistributedApplicationTestingBuilder builder, string name) =>

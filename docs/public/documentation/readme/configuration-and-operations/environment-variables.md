@@ -917,12 +917,13 @@ passwordless authority.
 
 | Variable | Status | Default | Description |
 |---|---|---|---|
-| `AUTHENTICATION_PROVIDER` | **Baseline** | `local` | Primary provider: `local`, `keycloak`, or `atproto`. |
+| `AUTHENTICATION_CREDENTIAL_AUTHORITY` | **Baseline** | `local` | Credential authority: `local`, `keycloak`, or `none`. |
 | `IDENTITYCORRELATION__TRUSTEDISSUERS__0` (and subsequent numeric indices) | Advanced | Empty allowlist | Exact OIDC issuers permitted to correlate verified email with an eligible existing account. Separate from login admission; process restart required. |
 | `AUTHENTICATION_LOCAL_JWT_KEY` | **Baseline (Secret)** | None | Base64-encoded Local JWT signing key of at least 256 bits; required when Local Identity is primary. |
 | `AUTHENTICATION_LOCAL_LOCKOUT_THRESHOLD` | Advanced | `5` | Consecutive failed Local Identity attempts before lockout. |
 | `AUTHENTICATION_LOCAL_LOCKOUT_DURATION_MINUTES` | Advanced | `15` | Local Identity lockout duration. |
-| `ATPROTO_LOGIN_ENABLED` | Baseline | `false` | Enables AT Protocol login. It must be `true` when `AUTHENTICATION_PROVIDER=atproto`. |
+| `AUTHENTICATION_ATPROTO_ENABLED` | Baseline | `false` | Enables AT Protocol sign-in independently. It must be `true` when the credential authority is `none`. |
+| `ATPROTO_PUBLIC_URL` | AT Protocol | `PUBLIC_BASE_URL` | Public HTTPS origin for AT Protocol OAuth metadata and callbacks. |
 | `IDENTITY_DATABASE_TOPOLOGY` | **Baseline** | `colocated` | Local credential storage: `colocated` with the application database or `external`. |
 | `IDENTITY_DATABASE_PROVIDER` | External topology | None | External credential provider: PostgreSQL, SQLite, SQL Server, MariaDB, or MySQL. |
 | `IDENTITY_DATABASE_HOST` | External topology | None | External credential database host. |
@@ -1004,11 +1005,11 @@ do not depend on inclusion, and the allowlist does not change the provider's
 > - **`IDENTITY_DATABASE_TOPOLOGY` (Recommended: `colocated`):** In standard single-instance setups, keep this `colocated` so user credentials share the primary application database with zero extra operational overhead. Only switch to `external` if your organization requires a central, shared identity database across multiple distinct applications or SaaS solutions (such as sharing one user database across all ISLAMU solutions).
 > - **`ERASURE_DATABASE_TOPOLOGY` (Recommended: `EmbeddedSqlite`):** The privacy erasure authority must remain *outside* the primary application database to ensure GDPR anti-resurrection guarantees survive primary database backup restoration. See [Section 7: Privacy Erasure Authority](#7-privacy-erasure-authority-gdpr--anti-resurrection).
 
-Keycloak variables are required only when `AUTHENTICATION_PROVIDER=keycloak`:
+Keycloak variables are required only when `AUTHENTICATION_CREDENTIAL_AUTHORITY=keycloak`:
 
-The supported primary/AT Protocol combinations are `local/false`,
-`local/true`, `keycloak/false`, `keycloak/true`, and `atproto/true`.
-`atproto/false` is rejected. Direct Google runtime inputs `GOOGLE_CLIENT_ID`,
+The supported credential authority/AT Protocol combinations are `local/false`,
+`local/true`, `keycloak/false`, `keycloak/true`, and `none/true`.
+`none/false` is rejected. Direct Google runtime inputs `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET` and their structured aliases are retired and masked;
 Google sign-in uses Keycloak's broker. See [Authentication Providers](authentication-providers.md) for
 onboarding and switching behavior.
@@ -1017,7 +1018,7 @@ onboarding and switching behavior.
 |---|---|---|---|
 | `KEYCLOAK_ENDPOINT` | **Baseline** | `http://localhost:8080` | Public or reverse-proxied base URL of Keycloak (e.g., `https://auth.example.org`). |
 | `KEYCLOAK_REALM` | **Baseline** | `islamu` | Keycloak realm name. |
-| `KEYCLOAK_BLAZOR_CLIENT_ID` | **Baseline** | `event-blazor` | OIDC Confidential Client ID configured for the Blazor BFF. |
+| `KEYCLOAK_CLIENT_ID` | **Baseline** | `event-blazor` | OIDC confidential client ID for the Blazor BFF, distinct from the API audience. |
 | `KEYCLOAK_BLAZOR_CLIENT_SECRET` | **Baseline (Secret)** | None | 32-byte hex client secret generated for the BFF client. |
 | `KEYCLOAK_DB_DATABASE` | **Baseline** | `keycloak` | Database name used by the Keycloak database container. |
 | `KEYCLOAK_DB_USERNAME` | **Baseline** | `keycloak` | Database username for Keycloak. |
@@ -1102,7 +1103,7 @@ providers retain their own verification and recovery delivery configuration.
 | `PRIVACY_ERASURE_IDENTITY_FENCE_KEY_ID` | **Required** | None | Nonsecret persistent key ID (1-64 ASCII letters, digits, `_` or `-`); identical on every replica. |
 | `PRIVACY_ERASURE_IDENTITY_FENCE_KEY` | **Required secret** | None | Base64-encoded 32 random bytes from the selected secret authority; Infisical path `/privacy`. Retain with all supported authority backups; no live rotation or fallback. |
 | `ERASURE_WRITER_REPLICA_COUNT` | Advanced | `1` | Maximum write concurrency for the embedded authority database. |
-| `ERASURE_BUSY_TIMEOUT_SECONDS` | Advanced | `30` | SQLite busy timeout before serializable retry. |
+| `ERASURE_BUSY_TIMEOUT_SECONDS` | Advanced | `30` | Embedded SQLite busy timeout before serializable retry; enter an integer from 1 to 300 seconds. |
 | `ERASURE_DATABASE_HOST` | Advanced | None | Hostname if using `ExternalDatabase` topology. |
 | `ERASURE_DATABASE_PORT` | Advanced | `5432` | Port for external erasure authority database. |
 | `ERASURE_DATABASE_NAME` | Advanced | None | Database name for external erasure authority. |
@@ -1421,10 +1422,11 @@ Defaults below are declared metadata, never values read from a deployment or sec
 | `DATABASE_MIGRATOR_USERNAME` | database | public | None | required | process |
 | `DATABASE_MIGRATOR_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TLS_MODE` | database | public | Prefer | defaulted | process |
-| `AUTHENTICATION_PROVIDER` | platform | public | None | optional | process |
+| `AUTHENTICATION_CREDENTIAL_AUTHORITY` | platform | public | None | optional | process |
 | `AUTHENTICATION_CREDENTIAL_PROFILE_REVISION` | security | public | None | optional | process |
 | `IDENTITYCORRELATION__TRUSTEDISSUERS__0` | identity | public | None | optional | process |
-| `ATPROTO_LOGIN_ENABLED` | platform | public | None | optional | process |
+| `AUTHENTICATION_ATPROTO_ENABLED` | platform | public | None | optional | process |
+| `ATPROTO_PUBLIC_URL` | platform | public | None | optional | process |
 | `INSTANCE_BOOTSTRAP_ADMIN_PROVIDER` | identity | public | None | required | process |
 | `INSTANCE_BOOTSTRAP_ADMIN_SUBJECT` | identity | sensitive | None | required | process |
 | `INSTANCE_BOOTSTRAP_BINDING_GENERATION` | identity | public | None | required | process |
@@ -1444,7 +1446,7 @@ Defaults below are declared metadata, never values read from a deployment or sec
 | `IDENTITY_DATABASE_TOPOLOGY` | integration | public | colocated | defaulted | process |
 | `KEYCLOAK_ENDPOINT` | identity | secret | None (secret) | required | process |
 | `KEYCLOAK_REALM` | identity | secret | None (secret) | required | process |
-| `KEYCLOAK_BLAZOR_CLIENT_ID` | identity | public | None | required | process |
+| `KEYCLOAK_CLIENT_ID` | identity | public | None | required | process |
 | `KEYCLOAK_BLAZOR_CLIENT_SECRET` | identity | secret | None (secret) | required | process |
 | `KEYCLOAK_LIFECYCLE_CLIENT_SECRET` | identity | secret | None (secret) | optional | process |
 | `KEYCLOAKLIFECYCLEEMAIL__ENABLED` | identity | public | false | defaulted | process |

@@ -225,9 +225,11 @@ public sealed class AtprotoOAuthPublicationTests
         using var previous = provider.CreateSigningKey("previous");
         await Assert.That(current.KeySize).IsEqualTo(256);
         await Assert.That(previous.KeySize).IsEqualTo(256);
-        var act = () => provider.CreateSigningKey("unknown");
+        const string unknownKeyId = "unregistered-signing-key-id";
+        await Assert.That(provider.HasKey(unknownKeyId)).IsFalse();
+        var act = () => provider.CreateSigningKey(unknownKeyId);
         var exception = await Assert.That(act).Throws<InvalidOperationException>();
-        await Assert.That(exception!.Message).IsEqualTo("ATProto OAuth client signing key is unavailable.");
+        await Assert.That(exception!.Message).IsEqualTo("ATProto signing key is unavailable.");
     }
 
     private static WebApplicationFactory<Program> CreateFactory(

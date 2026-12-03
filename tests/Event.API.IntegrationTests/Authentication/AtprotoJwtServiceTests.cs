@@ -1,3 +1,5 @@
+extern alias bff;
+
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -25,11 +27,47 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using NSubstitute;
+using BffKeys = bff::Explore.Blazor.Services.Auth.AtprotoClientKeyProvider;
+using BffKeyOptions = bff::Explore.Blazor.Services.Auth.AtprotoClientKeyOptions;
 
 namespace Event.API.IntegrationTests.Authentication;
 
 public sealed class AtprotoJwtServiceTests
 {
+    [Test]
+    public async Task BothKeyConsumersAcceptSingleSigningKeyWithoutRotationMetadata()
+    {
+        using var keys = new TestKeyMaterial { IncludeStatus = false };
+        var tenantId = Guid.NewGuid();
+        var service = CreateService(keys);
+        var bff = new BffKeys(Options.Create(new BffKeyOptions { OAuthClientPrivateJwks = keys.OAuthRing }));
+
+        var admitted = await service.ValidateBootstrapAsync(CreateBootstrapToken(keys.OAuthKey, tenantId),
+            tenantId, HttpMethods.Post, AtprotoJwtOptions.BridgePath, CancellationToken.None);
+
+        await Assert.That(admitted).IsNotNull();
+        await Assert.That(bff.ActiveKeyId).IsEqualTo("oauth-active");
+    }
+
+    [Test]
+    [Arguments(null, false)]
+    [Arguments("active", false)]
+    [Arguments("retired", true)]
+    public async Task BothKeyConsumersRequireExplicitUnambiguousRotation(string? overlapStatus, bool expected)
+    {
+        using var keys = new TestKeyMaterial { IncludeOverlap = true, OverlapStatus = overlapStatus };
+        var tenantId = Guid.NewGuid();
+        var service = CreateService(keys);
+        var bff = new BffKeys(Options.Create(new BffKeyOptions { OAuthClientPrivateJwks = keys.OAuthRing }));
+
+        var admitted = await service.ValidateBootstrapAsync(CreateBootstrapToken(keys.OAuthKey, tenantId),
+            tenantId, HttpMethods.Post, AtprotoJwtOptions.BridgePath, CancellationToken.None);
+
+        await Assert.That(admitted is not null).IsEqualTo(expected);
+        await Assert.That(bff.ActiveKeyId).IsEqualTo(expected ? "oauth-active" : null);
+        await Assert.That(bff.HasKey("oauth-overlap")).IsEqualTo(expected);
+    }
+
     [Test]
     public async Task BootstrapValidationRejectsConfusionExpiryBindingAndSizeAttackMatrix()
     {
@@ -538,8 +576,21 @@ public sealed class AtprotoJwtServiceTests
         public ECDsa OAuthKey { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         public ECDsa SessionKey { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         public ECDsa UnknownKey { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        public string OAuthRing => Ring(OAuthKey, "oauth-active");
-        public string SessionRing => Ring(SessionKey, "session-active");
+        public bool IncludeStatus { get; init; } = true;
+        public bool IncludeOverlap { get; init; }
+        public string? OverlapStatus { get; init; }
+        public string OAuthRing
+        {
+            get
+            {
+                var active = Jwk(OAuthKey, "oauth-active", IncludeStatus ? "active" : null);
+                return JsonSerializer.Serialize(new
+                {
+                    keys = IncludeOverlap ? [active, Jwk(UnknownKey, "oauth-overlap", OverlapStatus)] : new[] { active }
+                });
+            }
+        }
+        public string SessionRing => JsonSerializer.Serialize(new { keys = new[] { Jwk(SessionKey, "session-active", "active") } });
 
         public void Dispose()
         {
@@ -548,20 +599,17 @@ public sealed class AtprotoJwtServiceTests
             UnknownKey.Dispose();
         }
 
-        private static string Ring(ECDsa key, string keyId)
+        private static Dictionary<string, string> Jwk(ECDsa key, string keyId, string? status)
         {
             var parameters = key.ExportParameters(true);
-            return JsonSerializer.Serialize(new
+            var jwk = new Dictionary<string, string>
             {
-                keys = new[]
-                {
-                    new
-                    {
-                        kty = "EC", crv = "P-256", x = B64(parameters.Q.X!), y = B64(parameters.Q.Y!),
-                        d = B64(parameters.D!), kid = keyId, use = "sig", alg = "ES256", status = "active"
-                    }
-                }
-            });
+                ["kty"] = "EC", ["crv"] = "P-256", ["x"] = B64(parameters.Q.X!), ["y"] = B64(parameters.Q.Y!),
+                ["d"] = B64(parameters.D!), ["kid"] = keyId, ["use"] = "sig", ["alg"] = "ES256"
+            };
+            if (status is not null)
+                jwk["status"] = status;
+            return jwk;
         }
 
         private static string B64(byte[] bytes) =>

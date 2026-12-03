@@ -12,6 +12,11 @@ The generic runtime does not own Event identity hashes, import wrappers or
 administrator authority. The public browser accepts public choices only; never
 upload identity documents there. See [the handoff](setup-assistant.md#external-configurator-handoff).
 
+An identity manifest does not export sign-in bindings or enable a provider on
+the target. Keep a working instance-administrator sign-in method on the target
+before importing. If the target uses `none` as its credential authority, that
+method must be AT Protocol, which must be enabled separately.
+
 ## Export and integrity
 
 Use an authenticated **instance administrator** HTTP client to download

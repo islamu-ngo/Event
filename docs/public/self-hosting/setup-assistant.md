@@ -6,27 +6,27 @@ description: "Prepare Event configuration with separately installed ISLAMU Confi
 
 Install [ISLAMU Configurator](https://github.com/islamu-ngo/Configurator) separately.
 Event no longer bundles the offline CLI, terminal, desktop, browser or shared
-preparation engine. The extraction changes tooling, not Event's environment,
-database schema, authentication, bootstrap or backend configuration authority.
+preparation engine. Event, not Configurator, owns deployment configuration,
+authentication, database migrations, bootstrap and backend acceptance.
 
 ## External Configurator handoff
 
 Supply `configurator/definitions/islamu-event/definition.json` from the matching
 Event release. Check its family, revision and digest against `release.json`.
-The unified `0.0.1` Event family is `f79259e8-af23-49b0-8d8d-6e371cc96080`
-(revision `8`); native, browser, and Store definitions share the exact same
-canonical identity and digest. Reference answers are fictional
+The Event family is `f79259e8-af23-49b0-8d8d-6e371cc96080`; the definition
+described here is revision `9`. If using a copy from another distribution,
+verify the same revision and digest. Reference answers are fictional
 interoperability vectors, not production credentials or approved legal templates.
 
 Event maintains one handwritten public `configurator.yaml` (`$schema: urn:islamu:configurator:authoring:v0.0.1`),
-reviewed against its catalogue, secret policy and host contracts. Maintainers use
+reviewed against live environment declarations, secret policy and host contracts. Maintainers use
 Configurator's portable `configurator-integrate` skill and standalone `0.0.1` CLI
 to check, lint (`definition lint --quality --strict`), revise, diff, test, and
 build canonical JSON; clients consume the selected compiled `definition.json`.
 `release.json` is an unsigned local delivery verification receipt emitted and
 checked by Configurator's `DefinitionDelivery.cs` (`trustBoundary: "unsigned-local-verification-only"`,
 `signatureStatus: "unsigned"`). Digests enable canonical comparison, not publisher
-authentication, legal approval or release promotion. Revision `8` uses nested
+authentication, legal approval or release promotion. Revision `9` uses nested
 object paths, deployment-aware environment artifacts (`environment-standalone`,
 `environment-api`, `environment-blazor`, `environment-compose`,
 `environment-compose-api`, `environment-compose-blazor`), complete English/Arabic
@@ -38,6 +38,24 @@ Synthetic inputs, answers and expected artifacts live under
 they are test data, not deployment defaults. Event still accepts JSON/dotenv
 artifacts; YAML is only the authoring format.
 
+For sign-in, choose a credential authority (`local`, `keycloak`, or `none`)
+and set AT Protocol enablement separately. `none` is valid only with AT
+Protocol enabled. Before disabling a sign-in method on a running instance,
+confirm that the administrator can still sign in through an enabled method.
+Use `ATPROTO_PUBLIC_URL` if AT Protocol has its own public address. Otherwise,
+both the API and BFF use `PUBLIC_BASE_URL`.
+
+For Compose, supply settings only for the supporting services you intend to
+run. For example, configuring Mailpit does not require Formbricks credentials.
+Preparing a dotenv file does not itself enable a Compose profile.
+
+Local security settings, such as a password blocklist path, do not require a
+ticketing recovery credential. Enable ticketing recovery before entering its
+manifest key or health thresholds. The unhealthy age must exceed the warning age.
+
+If you override an Infisical request timeout, use 1–60 seconds. Configurator
+checks the value offline; it does not connect to your vault.
+
 Configurator's [packaging guide](https://github.com/islamu-ngo/Configurator/blob/HEAD/docs/public/packaging.md)
 owns install/build instructions and host support. Copy the complete package
 directory, including license and third-party notices. CLI, terminal, desktop
@@ -47,8 +65,8 @@ Linux and a filesystem where owner-only, create-only protection can be proved.
 Windows/macOS output fails closed; desktop packaging supports Linux x64 only.
 
 The [CLI guide](https://github.com/islamu-ngo/Configurator/blob/HEAD/docs/public/cli.md)
-owns canonical executable grammar and the `islamu-configurator-command/v0.0.1`
-result envelope. Authoring, runtime, answer, and fixture contracts all use `0.0.1`
+owns canonical executable grammar and the v2 machine result envelope.
+Authoring, runtime, answer, and fixture contracts all use `0.0.1`
 (`bounded-v0.0.1`). For native interactive preparation:
 
 ```bash
@@ -119,7 +137,7 @@ Maintainers install the standalone CLI and copy the complete
 [repository](https://github.com/islamu-ngo/Configurator/blob/HEAD/skills/configurator-integrate/SKILL.md)
 into their agent's supported skill location. The agent reads Event's public
 configuration code/contracts and authors the supported compact source; it does
-not inspect private answers or launch Event. Confirm the installed `0.0.1` command
+not inspect private answers or launch Event. Confirm the installed v2 command
 result contract and `0.0.1` authoring/runtime schemas, then use native commands:
 
 ```bash

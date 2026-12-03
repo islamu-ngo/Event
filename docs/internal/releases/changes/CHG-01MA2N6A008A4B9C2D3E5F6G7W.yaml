@@ -1,0 +1,31 @@
+Change-Id: CHG-01MA2N6A008A4B9C2D3E5F6G7W
+Title: "Renew the Event Configurator definition at revision nine"
+Type: feat
+Scope: self-hosting
+Summary: "The Event-owned definition models independent sign-in settings and checks environment bindings against live Event declarations."
+Supersedes: []
+Impacts:
+  Breaking:
+    Reference: docs/internal/CONFIGURATOR_DEFINITION_EXPORT.md
+    Disposition: documented
+    Detail: Revision nine uses the independent credential authority and AT Protocol settings; earlier definition releases remain immutable.
+  Security:
+    Reference: docs/internal/CONFIGURATOR_DEFINITION_EXPORT.md
+    Disposition: documented
+    Detail: Public connection settings are distinguished from credentials. Definition metadata carries no private answers or signing authority, and Event retains target acceptance and authorization.
+  Migration:
+    Reference: docs/internal/CONFIGURATION.md
+    Disposition: not-applicable
+    Detail: The definition update does not add a database migration.
+  Configuration:
+    Reference: docs/internal/CONFIGURATOR_DEFINITION_EXPORT.md
+    Disposition: documented
+    Detail: Verify environment bindings against live sources and select the exact revision and digest. Configuring Mailpit does not require Formbricks; configuring Local security does not require disabled ticketing recovery credentials.
+  OpenAPI:
+    Reference: schemas/openapi_islamu-event.json
+    Disposition: not-applicable
+    Detail: The definition release does not change the OpenAPI contract.
+  Operator:
+    Reference: docs/public/documentation/readme/configuration-and-operations/environment-variables.md
+    Disposition: documented
+    Detail: Select a credential authority and AT Protocol enablement independently; leave at least one sign-in path enabled.

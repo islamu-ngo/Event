@@ -26,7 +26,7 @@ review, not invented metadata.
 Keep one handwritten source at
 `configurator/definitions/islamu-event/configurator.yaml`. Preserve its allocated
 family and revision; the existing Event family is
-`a4bcfaa6-9979-43e5-b1f5-00d552618cdf`. For a new independent integration,
+`f79259e8-af23-49b0-8d8d-6e371cc96080`. For a new independent integration,
 `definition init` allocates identity once; never invent or regenerate it manually.
 The exact application version, authoring schema version and definition revision
 are distinct facts.
@@ -80,12 +80,29 @@ never infer current compilation freshness from historical evidence.
 ## Independent Event fixtures and target acceptance
 
 The delivery directory contains the source and selected public definition/release
-metadata. Synthetic inputs, answer workspaces, expected artifacts and catalogue
-snapshots belong to
+metadata. Synthetic inputs, answer workspaces and expected artifacts belong to
 `tests/Event.Wire.Contracts.UnitTests/Fixtures/Configurator/islamu-event/`.
 They are test-owned interoperability vectors, not generated onboarding files,
 production defaults or approved legal templates. Derive expectations independently
 from Event contracts, not from Configurator's composer.
+
+The environment parity test compares emitted keys with Event’s live secret
+registry, Compose interpolation, `.env.example` declarations, and host binders.
+Each intentionally non-emitted key needs an explicit reason; both unmapped
+declarations and stale exclusions fail. The retired static catalogue is not an
+input to this check.
+
+Ticketing recovery detail fields are applicable only when the recovery switch
+is enabled. The definition uses integer bounds and requires the warning age
+to be lower than the unhealthy age, like the target's
+`TicketingRecoveryOperatorOptionsValidator`. A disabled recovery section
+does not emit the manifest key or thresholds. Event still validates the full
+operator configuration at runtime.
+
+Infisical request timeouts are whole seconds from 1 through 60 in all four
+recipient sections (API, BFF, standalone, and migration), matching Event's
+one-minute request timeout ceiling. This check is offline and does not
+authenticate to the vault or verify the issued token's lifetime.
 
 Exercise complete and incomplete synthetic workspaces with the documented
 `artifact validate/create` or `env validate/render` commands and compare produced

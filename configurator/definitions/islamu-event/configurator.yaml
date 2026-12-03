@@ -1,8 +1,19 @@
-# Canonical Configurator 0.0.1 definition for ISLAMU Event (unified family f79259e8-af23-49b0-8d8d-6e371cc96080, revision 8).
+# Canonical Configurator 0.0.1 definition for ISLAMU Event.
 "$schema": "urn:islamu:configurator:authoring:v0.0.1"
 applicationVersions:
   - "0.0.0-development"
 configuration:
+  $defs:
+    postgresRoleName:
+      type: "string"
+      x-configurator: {sensitivity: "public"}
+    postgresRolePassword:
+      type: "string"
+      x-configurator:
+        sensitivity: "secret"
+        secret: {kind: "password", acquisition: "existing"}
+        guidance:
+          instructions: "Supply the existing PostgreSQL role password from your deployment secret authority."
   additionalProperties: false
   type: "object"
   x-configurator:
@@ -124,18 +135,29 @@ configuration:
           instructions: "Enter the known public API address; no request is sent and no endpoint is invented."
         sensitivity: "public"
       description: "Public HTTPS endpoint URL for the Event API host, e.g. https://api.events.example.org."
-    platform:
-      title: "Basic platform settings"
-      description: "Included by default. Omit this group to leave its settings out of prepared files."
+    authentication:
+      title: "Sign-in methods"
       type: "object"
       additionalProperties: false
       x-configurator:
         sensitivity: "public"
         initialValue: {}
-        detail: "standard"
         applicableWhen:
           op: "predicate"
           name: "operation-is-environment"
+        constraints:
+          - id: "sign-in-required"
+            message: "Choose Local Identity or Keycloak, or enable AT Protocol sign-in."
+            targets: ["/authentication/credentialAuthority", "/authentication/atproto/enabled"]
+            assert:
+              op: "any"
+              operands:
+                - op: "notEquals"
+                  reference: {scope: "root", path: "/authentication/credentialAuthority"}
+                  value: "none"
+                - op: "equals"
+                  reference: {scope: "root", path: "/authentication/atproto/enabled"}
+                  value: true
       properties:
         atproto:
           type: "object"
@@ -144,16 +166,38 @@ configuration:
             sensitivity: "public"
             initialValue: {}
           properties:
-            loginEnabled:
+            enabled:
+              title: "Enable AT Protocol sign-in"
               type: "boolean"
               x-configurator:
-                detail: "standard"
+                initialValue: false
                 sensitivity: "public"
+                widget: "switch"
+            publicUrl:
+              title: "AT Protocol public URL"
+              description: "Enter the public HTTPS URL, or omit it to use the deployment's public base URL."
+              type: "string"
+              format: "https-url"
+              x-configurator:
+                sensitivity: "public"
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/authentication/atproto/enabled"}
+                  value: true
             oauthClientPrivateJwks:
               type: "string"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "secret"
+                secret:
+                  kind: "private-key"
+                  acquisition: "existing"
+                  algorithm: "ES256"
+                  encoding: "jwks"
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/authentication/atproto/enabled"}
+                  value: true
                 guidance:
                   instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
             sessionEncryptionKeyring:
@@ -161,23 +205,38 @@ configuration:
               x-configurator:
                 detail: "advanced"
                 sensitivity: "secret"
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/authentication/atproto/enabled"}
+                  value: true
                 guidance:
-                  instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+                  instructions: "Supply the existing Event session encryption keyring from your secret authority. This keyring encrypts stored AT Protocol sessions; it is not a JWK Set for signing. Configurator keeps this input local and does not generate, rotate, or verify it."
             sessionJwtPrivateJwks:
               type: "string"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "secret"
+                secret:
+                  kind: "private-key"
+                  acquisition: "existing"
+                  algorithm: "ES256"
+                  encoding: "jwks"
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/authentication/atproto/enabled"}
+                  value: true
                 guidance:
                   instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
-        authenticationProvider:
+        credentialAuthority:
           enum:
             - "local"
             - "keycloak"
-            - "atproto"
-          title: "Authentication Provider"
+            - "none"
+          title: "Credential authority"
           type: "string"
           x-configurator:
+            initialValue: "local"
+            widget: "choice-cards"
             choices:
               -
                 label: "Local"
@@ -188,13 +247,25 @@ configuration:
                 value: "keycloak"
                 explanation: "Federate sign-in through an external OpenID Connect Keycloak realm."
               -
-                label: "Atproto"
-                value: "atproto"
-                explanation: "Authenticate accounts through AT Protocol decentralized identity handles."
+                label: "None"
+                value: "none"
+                explanation: "Do not use Local Identity or Keycloak. Enable AT Protocol to keep a sign-in method."
             detail: "basic"
             guidance:
-              instructions: "Supply the provider expected by Event. This field does not authenticate or activate a provider."
+              instructions: "Choose a credential authority independently of AT Protocol sign-in."
             sensitivity: "public"
+    platform:
+      title: "Basic platform settings"
+      type: "object"
+      additionalProperties: false
+      x-configurator:
+        sensitivity: "public"
+        initialValue: {}
+        detail: "standard"
+        applicableWhen:
+          op: "predicate"
+          name: "operation-is-environment"
+      properties:
         authorizationProvider:
           enum:
             - "local"
@@ -220,7 +291,11 @@ configuration:
             initialValue: {}
           properties:
             busyTimeoutSeconds:
-              type: "string"
+              title: "Embedded erasure database busy timeout (seconds)"
+              description: "How long SQLite waits when the embedded privacy erasure database is busy. Enter 1 to 300 seconds; Event uses 30 seconds if omitted."
+              type: "integer"
+              minimum: 1
+              maximum: 300
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
@@ -631,8 +706,6 @@ configuration:
         applicableWhen:
           op: "predicate"
           name: "operation-is-environment"
-      required:
-        - "formbricks"
       properties:
         cerbos:
           type: "object"
@@ -790,7 +863,6 @@ configuration:
           additionalProperties: false
           x-configurator:
             sensitivity: "public"
-            initialValue: {}
           required:
             - "cronSecret"
             - "cubejsApiSecret"
@@ -1174,6 +1246,34 @@ configuration:
         - "runtimePassword"
         - "runtimeUsername"
       properties:
+        postgresRoles:
+          title: "Specialized PostgreSQL roles"
+          type: "object"
+          additionalProperties: false
+          x-configurator:
+            sensitivity: "public"
+            detail: "advanced"
+            applicableWhen:
+              op: "equals"
+              reference: {scope: "root", path: "/database/provider"}
+              value: "PostgreSql"
+          properties:
+            globalUsername: {$ref: "#/$defs/postgresRoleName"}
+            globalPassword: {$ref: "#/$defs/postgresRolePassword"}
+            localIdentityWriterUsername: {$ref: "#/$defs/postgresRoleName"}
+            localIdentityWriterPassword: {$ref: "#/$defs/postgresRolePassword"}
+            instanceKeyReadUsername: {$ref: "#/$defs/postgresRoleName"}
+            instanceKeyReadPassword: {$ref: "#/$defs/postgresRolePassword"}
+            instanceKeyWriteUsername: {$ref: "#/$defs/postgresRoleName"}
+            instanceKeyWritePassword: {$ref: "#/$defs/postgresRolePassword"}
+            instanceKeyIssuanceUsername: {$ref: "#/$defs/postgresRoleName"}
+            instanceKeyIssuancePassword: {$ref: "#/$defs/postgresRolePassword"}
+            platformKeyReportUsername: {$ref: "#/$defs/postgresRoleName"}
+            platformKeyReportPassword: {$ref: "#/$defs/postgresRolePassword"}
+            emailPolicyInstanceMutationUsername: {$ref: "#/$defs/postgresRoleName"}
+            emailPolicyInstanceMutationPassword: {$ref: "#/$defs/postgresRolePassword"}
+            emailPolicyTenantMutationUsername: {$ref: "#/$defs/postgresRoleName"}
+            emailPolicyTenantMutationPassword: {$ref: "#/$defs/postgresRolePassword"}
         host:
           type: "string"
           x-configurator:
@@ -1483,9 +1583,7 @@ configuration:
           type: "integer"
           x-configurator:
             detail: "advanced"
-            sensitivity: "secret"
-            guidance:
-              instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+            sensitivity: "public"
         username:
           description: "User name for the supporting PostgreSQL server."
           type: "string"
@@ -1510,7 +1608,8 @@ configuration:
         - "operatorIdentity"
       properties:
         correlationTrustedIssuer:
-          title: "IDENTITYCORRELATION__TRUSTEDISSUERS__0"
+          title: "Trusted issuer for identity correlation"
+          description: "Issuer URL whose verified email evidence Event may use to match accounts."
           type: "string"
           x-configurator:
             detail: "standard"
@@ -1529,6 +1628,30 @@ configuration:
                 sensitivity: "secret"
                 guidance:
                   instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+            localIdentityWriter:
+              title: "Dedicated identity writer"
+              type: "object"
+              additionalProperties: false
+              x-configurator:
+                sensitivity: "public"
+                detail: "advanced"
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/identity/database/topology"}
+                  value: "external"
+              properties:
+                username: {$ref: "#/$defs/postgresRoleName"}
+                password: {$ref: "#/$defs/postgresRolePassword"}
+            serverVersion:
+              title: "External identity database server version"
+              type: "string"
+              x-configurator:
+                sensitivity: "public"
+                detail: "advanced"
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/identity/database/topology"}
+                  value: "external"
             host:
               type: "string"
               x-configurator:
@@ -1923,20 +2046,94 @@ configuration:
             -
               op: "equals"
               reference:
-                path: "/platform/authenticationProvider"
+                path: "/authentication/credentialAuthority"
                 scope: "root"
               value: "keycloak"
+        constraints:
+          - id: "distinct-keycloak-identifiers"
+            message: "Use different values for the Keycloak client ID and API audience."
+            targets: ["/keycloak/clientId", "/keycloak/audience"]
+            when:
+              op: "all"
+              operands:
+                - op: "exists"
+                  reference: {scope: "root", path: "/keycloak/clientId"}
+                - op: "exists"
+                  reference: {scope: "root", path: "/keycloak/audience"}
+            assert:
+              op: "notEqualsRef"
+              reference: {scope: "root", path: "/keycloak/clientId"}
+              otherReference: {scope: "root", path: "/keycloak/audience"}
       required:
         - "blazorClientSecret"
         - "clientId"
         - "endpoint"
         - "realm"
       properties:
-        blazorClientId:
+        audience:
+          title: "Keycloak API audience"
+          description: "OAuth audience for the Event API, not the browser client ID."
           type: "string"
           x-configurator:
             detail: "standard"
             sensitivity: "public"
+        permittedClientId:
+          title: "Additional permitted Keycloak client"
+          description: "Set the public identifier of a Keycloak client allowed to present access tokens to the Event API."
+          type: "string"
+          minLength: 1
+          x-configurator: {sensitivity: "public", detail: "advanced"}
+        lifecycleEmail:
+          title: "Keycloak account lifecycle email"
+          type: "object"
+          additionalProperties: false
+          x-configurator: {sensitivity: "public", detail: "advanced"}
+          properties:
+            enabled:
+              title: "Enable Keycloak account lifecycle email"
+              type: "boolean"
+              x-configurator: {sensitivity: "public"}
+            delivery:
+              title: "Lifecycle email service client"
+              type: "object"
+              additionalProperties: false
+              x-configurator:
+                sensitivity: "public"
+                initialValue: {}
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/keycloak/lifecycleEmail/enabled"}
+                  value: true
+              properties:
+                baseUrl:
+                  title: "Lifecycle service URL"
+                  description: "Enter the HTTPS URL of the Keycloak service."
+                  type: "string"
+                  format: "https-url"
+                  x-configurator: {sensitivity: "public"}
+                realm:
+                  title: "Lifecycle service realm"
+                  type: "string"
+                  x-configurator: {sensitivity: "public"}
+                clientId:
+                  title: "Dedicated lifecycle service client ID"
+                  type: "string"
+                  x-configurator: {sensitivity: "public"}
+                defaultClientId:
+                  title: "Default email action client ID"
+                  type: "string"
+                  x-configurator: {sensitivity: "public"}
+                providerVersion:
+                  title: "Installed Keycloak provider version"
+                  type: "string"
+                  x-configurator: {sensitivity: "public"}
+                clientSecret:
+                  title: "Dedicated lifecycle service client secret"
+                  type: "string"
+                  x-configurator:
+                    sensitivity: "secret"
+                    guidance:
+                      instructions: "Supply the existing secret for the dedicated lifecycle service client, not the browser client secret."
         blazorClientSecret:
           title: "Blazor Client Secret"
           type: "string"
@@ -1953,26 +2150,22 @@ configuration:
           type: "string"
           x-configurator:
             detail: "basic"
-            sensitivity: "secret"
+            sensitivity: "public"
             guidance:
-              instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+              instructions: "Enter the public client identifier registered in the Keycloak realm."
         endpoint:
           description: "Base HTTPS address of the Keycloak server used for sign-in, e.g. https://auth.example.org."
           format: "uri"
           type: "string"
           x-configurator:
             detail: "basic"
-            sensitivity: "secret"
-            guidance:
-              instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+            sensitivity: "public"
         realm:
           description: "Keycloak realm that holds the Event client."
           type: "string"
           x-configurator:
             detail: "basic"
-            sensitivity: "secret"
-            guidance:
-              instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+            sensitivity: "public"
         requireHttpsMetadata:
           enum:
             - "true"
@@ -2146,17 +2339,13 @@ configuration:
           type: "string"
           x-configurator:
             detail: "advanced"
-            sensitivity: "secret"
-            guidance:
-              instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+            sensitivity: "public"
           description: "Publicly reachable URI used for presigned object links when separate from the internal endpoint, e.g. https://cdn.example.org."
         region:
           type: "string"
           x-configurator:
             detail: "advanced"
-            sensitivity: "secret"
-            guidance:
-              instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+            sensitivity: "public"
         secretAccessKey:
           description: "Secret access key paired with the S3 access key ID."
           type: "string"
@@ -2341,11 +2530,10 @@ configuration:
                   instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
             fromName:
               type: "string"
+              description: "Display name recipients see in the From header of outgoing mail."
               x-configurator:
                 detail: "advanced"
-                sensitivity: "secret"
-                guidance:
-                  instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+                sensitivity: "public"
             host:
               type: "string"
               x-configurator:
@@ -2369,9 +2557,7 @@ configuration:
               type: "integer"
               x-configurator:
                 detail: "advanced"
-                sensitivity: "secret"
-                guidance:
-                  instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+                sensitivity: "public"
             username:
               type: "string"
               x-configurator:
@@ -2523,6 +2709,57 @@ configuration:
             sensitivity: "public"
             initialValue: {}
           properties:
+            credentialScope:
+              title: "AI credential scope"
+              description: "Choose whether the selected AI provider uses an instance credential, a tenant credential, or no credential."
+              type: "string"
+              enum: ["none", "instance", "tenant"]
+              x-configurator:
+                sensitivity: "public"
+                detail: "advanced"
+                choices:
+                  - value: "none"
+                    explanation: "Use a provider configuration that does not require an API credential."
+                  - value: "instance"
+                    explanation: "Use the credential provisioned for this Event instance."
+                  - value: "tenant"
+                    explanation: "Use each tenant's own credential. Do not fall back to the instance credential."
+            anthropicCompatibleApiKey:
+              title: "Anthropic-compatible API credential"
+              type: "string"
+              x-configurator:
+                sensitivity: "secret"
+                detail: "advanced"
+                guidance:
+                  instructions: "Supply an existing credential from the administrator of the selected Anthropic-compatible endpoint."
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/integrations/ai/provider"}
+                  value: "ANTHROPIC_COMPATIBLE"
+            azureApiKey:
+              title: "Azure OpenAI API credential"
+              type: "string"
+              x-configurator:
+                sensitivity: "secret"
+                detail: "advanced"
+                guidance:
+                  instructions: "Supply an existing API credential from the administrator of the selected Azure OpenAI resource."
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/integrations/ai/provider"}
+                  value: "AZURE_OPENAI"
+            openaiCompatibleApiKey:
+              title: "OpenAI-compatible API credential"
+              type: "string"
+              x-configurator:
+                sensitivity: "secret"
+                detail: "advanced"
+                guidance:
+                  instructions: "Supply an existing credential from the administrator of the selected OpenAI-compatible endpoint."
+                applicableWhen:
+                  op: "equals"
+                  reference: {scope: "root", path: "/integrations/ai/provider"}
+                  value: "OPENAI_COMPATIBLE"
             anthropicApiKey:
               type: "string"
               x-configurator:
@@ -2633,17 +2870,26 @@ configuration:
                 detail: "advanced"
                 sensitivity: "public"
             maximumResponseBytes:
-              type: "string"
+              type: "integer"
+              minimum: 1024
+              maximum: 1048576
+              title: "Maximum geocoding response size (bytes)"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
             maximumResults:
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 20
+              title: "Maximum geocoding results"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
             maximumRetryCount:
-              type: "string"
+              type: "integer"
+              minimum: 0
+              maximum: 2
+              title: "Maximum geocoding retries"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
@@ -2665,7 +2911,10 @@ configuration:
                 detail: "basic"
                 sensitivity: "public"
             readinessTimeoutMilliseconds:
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 2000
+              title: "Geocoding readiness timeout (milliseconds)"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
@@ -2675,12 +2924,18 @@ configuration:
                 detail: "advanced"
                 sensitivity: "public"
             selectionLifetimeSeconds:
-              type: "string"
+              type: "integer"
+              minimum: 30
+              maximum: 900
+              title: "Geocoding selection lifetime (seconds)"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
             totalTimeoutMilliseconds:
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 5000
+              title: "Total geocoding timeout (milliseconds)"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
@@ -2690,6 +2945,17 @@ configuration:
           x-configurator:
             sensitivity: "public"
             initialValue: {}
+            constraints:
+              - id: "listmonk-enabled-positive-list-id"
+                message: "Use a positive default list ID when Listmonk is enabled."
+                targets: ["/integrations/listmonk/defaultListId"]
+                when: {op: "equals", reference: {scope: "root", path: "/integrations/listmonk/enabled"}, value: true}
+                assert: {op: "gt", reference: {scope: "root", path: "/integrations/listmonk/defaultListId"}, value: 0}
+              - id: "listmonk-registration-sync-requires-enabled"
+                message: "Enable Listmonk before turning on registration sync, or turn off registration sync."
+                targets: ["/integrations/listmonk/enabled", "/integrations/listmonk/syncOnRegistration"]
+                when: {op: "equals", reference: {scope: "root", path: "/integrations/listmonk/syncOnRegistration"}, value: true}
+                assert: {op: "equals", reference: {scope: "root", path: "/integrations/listmonk/enabled"}, value: true}
           properties:
             apiKey:
               type: "string"
@@ -2706,10 +2972,15 @@ configuration:
                 guidance:
                   instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
             defaultListId:
-              type: "string"
+              type: "integer"
+              minimum: 0
+              maximum: 2147483647
+              title: "Default Listmonk list ID"
+              description: "Use the positive ID of the list that receives subscriptions when Listmonk is enabled. Zero represents no configured list when disabled."
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                requiredWhen: {op: "equals", reference: {scope: "root", path: "/integrations/listmonk/enabled"}, value: true}
             enabled:
               type: "boolean"
               x-configurator:
@@ -2724,37 +2995,17 @@ configuration:
                 sensitivity: "public"
               description: "Base HTTPS URL of the Listmonk mailing server instance, e.g. https://mail.example.org."
             preconfirmSubscriptions:
-              enum:
-                - "true"
-                - "false"
-              type: "string"
+              type: "boolean"
+              title: "Preconfirm Listmonk subscriptions"
+              description: "When enabled, subscriptions are preconfirmed without an additional opt-in email. Otherwise, Listmonk requires explicit double opt-in."
               x-configurator:
-                choices:
-                  -
-                    label: "True"
-                    value: "true"
-                    explanation: "Mark subscribers added via Listmonk as pre-confirmed without sending an extra opt-in email."
-                  -
-                    label: "False"
-                    value: "false"
-                    explanation: "Require explicit Listmonk double opt-in confirmation from each subscriber."
                 detail: "advanced"
                 sensitivity: "public"
             syncOnRegistration:
-              enum:
-                - "true"
-                - "false"
-              type: "string"
+              type: "boolean"
+              title: "Sync with Listmonk on registration"
+              description: "When enabled, synchronize mailing preferences at registration. Otherwise, registration does not automatically send updates to Listmonk."
               x-configurator:
-                choices:
-                  -
-                    label: "True"
-                    value: "true"
-                    explanation: "Synchronize registrant mailing preferences into Listmonk automatically upon registration."
-                  -
-                    label: "False"
-                    value: "false"
-                    explanation: "Keep registration independent without pushing updates automatically to Listmonk."
                 detail: "advanced"
                 sensitivity: "public"
         webhooks:
@@ -2886,8 +3137,6 @@ configuration:
         applicableWhen:
           op: "predicate"
           name: "operation-is-environment"
-      required:
-        - "ticketingRecovery"
       properties:
         admissions:
           type: "object"
@@ -2967,12 +3216,44 @@ configuration:
           x-configurator:
             sensitivity: "public"
             initialValue: {}
+            applicableWhen:
+              op: "equals"
+              reference: {scope: "root", path: "/authentication/credentialAuthority"}
+              value: "local"
           properties:
+            passwordBlocklistPath:
+              title: "Local password blocklist path"
+              description: "Path to the externally provisioned blocklist on the Event host."
+              type: "string"
+              x-configurator: {sensitivity: "public", detail: "advanced"}
+            passwordBlocklistSha256:
+              title: "Local password blocklist SHA-256"
+              description: "Expected 64-character hexadecimal SHA-256 digest of the blocklist."
+              type: "string"
+              minLength: 64
+              maxLength: 64
+              x-configurator: {sensitivity: "public", detail: "advanced"}
+            passwordHashIterations:
+              title: "Local password hash iterations"
+              type: "integer"
+              minimum: 100000
+              maximum: 2000000
+              x-configurator:
+                sensitivity: "public"
+                detail: "advanced"
+                suggestedValue: 210000
             jwtKey:
               type: "string"
               x-configurator:
                 detail: "standard"
                 sensitivity: "secret"
+                secret:
+                  kind: "symmetric-key"
+                  acquisition: "local"
+                  algorithm: "HS256"
+                  encoding: "base64"
+                  generation:
+                    bytes: 32
                 guidance:
                   instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
             lockoutDurationMinutes:
@@ -3052,9 +3333,15 @@ configuration:
           additionalProperties: false
           x-configurator:
             sensitivity: "public"
-            initialValue: {}
-          required:
-            - "manifestHmacKey"
+            constraints:
+              - id: "ticketing-recovery-health-age-order"
+                message: "Set the warning age below the unhealthy age for ticketing recovery."
+                targets: ["/security/ticketingRecovery/warningOldestDueSeconds", "/security/ticketingRecovery/unhealthyOldestDueSeconds"]
+                when: {op: "predicate", name: "ticketing-recovery-is-enabled"}
+                assert:
+                  op: "ltRef"
+                  reference: {scope: "root", path: "/security/ticketingRecovery/warningOldestDueSeconds"}
+                  otherReference: {scope: "root", path: "/security/ticketingRecovery/unhealthyOldestDueSeconds"}
           properties:
             manifestHmacKey:
               description: "HMAC key that protects ticketing recovery manifests."
@@ -3062,38 +3349,52 @@ configuration:
               x-configurator:
                 detail: "advanced"
                 sensitivity: "secret"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
+                requiredWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
                 guidance:
                   instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
             backlogThreshold:
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 1000000
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             declaredRpoMinutes:
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 15
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             declaredRtoMinutes:
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 60
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             enabled:
               type: "boolean"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                widget: "switch"
             expectedReleaseRevision:
               type: "string"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             expectedSchemaRevision:
               type: "string"
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             manifestSigningKeyReference:
               enum:
                 - "ticketing.recovery_manifest_hmac_key"
@@ -3106,47 +3407,76 @@ configuration:
                     explanation: "Bind ticketing recovery manifest signatures to the standard ticketing HMAC key entry."
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             minimumAuthorityFloor:
-              type: "string"
+              type: "integer"
+              minimum: 0
+              maximum: 9223372036854775807
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             minimumIdempotencyFloor:
-              type: "string"
+              type: "integer"
+              minimum: 0
+              maximum: 9223372036854775807
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             minimumProviderCursor:
-              type: "string"
+              type: "integer"
+              minimum: 0
+              maximum: 9223372036854775807
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             minimumRetainedKeyVersion:
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 2147483647
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             minimumWorkerFence:
-              type: "string"
+              type: "integer"
+              minimum: 0
+              maximum: 9223372036854775807
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             retainedKeyVersion:
               title: "TICKETING__RECOVERY__RETAINEDKEYVERSIONS__0"
-              type: "string"
+              type: "integer"
+              minimum: 1
+              maximum: 2147483647
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             unhealthyOldestDueSeconds:
-              type: "string"
+              title: "Unhealthy recovery age (seconds)"
+              type: "integer"
+              minimum: 2
+              maximum: 7200
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                initialValue: 120
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
             warningOldestDueSeconds:
-              type: "string"
+              title: "Recovery warning age (seconds)"
+              type: "integer"
+              minimum: 1
+              maximum: 3600
               x-configurator:
                 detail: "advanced"
                 sensitivity: "public"
+                initialValue: 60
+                applicableWhen: {op: "predicate", name: "ticketing-recovery-is-enabled"}
     cerbos:
       title: "Cerbos authorization settings"
       description: "Optional. Add this group only when the deployment uses these settings; leaving it out omits them from prepared files."
@@ -3235,6 +3565,11 @@ configuration:
           x-configurator:
             detail: "advanced"
             sensitivity: "public"
+        usePolicyScope:
+          title: "Use Cerbos policy scope"
+          description: "Use policy scopes only when the installed Cerbos policy package defines them."
+          type: "boolean"
+          x-configurator: {detail: "advanced", sensitivity: "public"}
     secrets:
       type: "object"
       additionalProperties: false
@@ -3653,7 +3988,7 @@ configuration:
                     detail: "standard"
                     sensitivity: "public"
                 requestTimeoutSeconds:
-                  maximum: 86400
+                  maximum: 60
                   minimum: 1
                   type: "integer"
                   x-configurator:
@@ -3747,7 +4082,7 @@ configuration:
                     detail: "standard"
                     sensitivity: "public"
                 requestTimeoutSeconds:
-                  maximum: 86400
+                  maximum: 60
                   minimum: 1
                   type: "integer"
                   x-configurator:
@@ -3793,6 +4128,24 @@ configuration:
                 applicableWhen:
                   op: "predicate"
                   name: "deployment-recipe-is-standalone"
+                constraints:
+                  - id: "combined-infisical-renew-before-expiry"
+                    message: "Set renewal lead time below the periodic token lifetime."
+                    targets: ["/recipientAuthorities/infisical/combined/renewBeforeSeconds", "/recipientAuthorities/infisical/combined/tokenPeriodSeconds"]
+                    when:
+                      op: "all"
+                      operands:
+                        - op: "equals"
+                          reference: {scope: "root", path: "/recipientAuthorities/infisical/combined/tokenLifetime"}
+                          value: "Periodic"
+                        - op: "exists"
+                          reference: {scope: "root", path: "/recipientAuthorities/infisical/combined/renewBeforeSeconds"}
+                        - op: "exists"
+                          reference: {scope: "root", path: "/recipientAuthorities/infisical/combined/tokenPeriodSeconds"}
+                    assert:
+                      op: "ltRef"
+                      reference: {scope: "root", path: "/recipientAuthorities/infisical/combined/renewBeforeSeconds"}
+                      otherReference: {scope: "root", path: "/recipientAuthorities/infisical/combined/tokenPeriodSeconds"}
               required:
                 - "clientId"
                 - "clientSecret"
@@ -3815,9 +4168,6 @@ configuration:
                     sensitivity: "secret"
                     guidance:
                       instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
-                    secret:
-                      kind: "password"
-                      acquisition: "existing"
                 renewBeforeSeconds:
                   maximum: 86400
                   minimum: 1
@@ -3826,7 +4176,7 @@ configuration:
                     detail: "standard"
                     sensitivity: "public"
                 requestTimeoutSeconds:
-                  maximum: 86400
+                  maximum: 60
                   minimum: 1
                   type: "integer"
                   x-configurator:
@@ -3917,7 +4267,7 @@ configuration:
                     detail: "standard"
                     sensitivity: "public"
                 requestTimeoutSeconds:
-                  maximum: 86400
+                  maximum: 60
                   minimum: 1
                   type: "integer"
                   x-configurator:
@@ -4013,16 +4363,12 @@ configuration:
               type: "string"
               x-configurator:
                 detail: "advanced"
-                sensitivity: "secret"
-                guidance:
-                  instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+                sensitivity: "public"
             posthogPublicKey:
               type: "string"
               x-configurator:
                 detail: "advanced"
-                sensitivity: "secret"
-                guidance:
-                  instructions: "Supply the existing credential or private connection setting from your service administrator or secret authority. Configurator keeps this input local and does not issue, rotate or verify credentials."
+                sensitivity: "public"
         reporting:
           type: "object"
           additionalProperties: false
@@ -6492,7 +6838,7 @@ entryPoints:
   - "legal-drafts"
 identity:
   familyId: "f79259e8-af23-49b0-8d8d-6e371cc96080"
-  revision: 8
+  revision: 9
 localization:
   defaultLocale: "en"
   translations:
@@ -6514,16 +6860,410 @@ localization:
         "/configuration/properties/operatorIdentity/properties/document/properties/publicName/description": "قيمة مقترحة لمسودة تخص الكيان القانوني المشغل نفسه في بيانات التهيئة. راجعها بصورة مستقلة؛ لا تمنح هوية المضيف أو صفة رسمية أو صلاحية توقيع. يملك Event قبول التكامل والمراجعة."
         "/configuration/properties/operatorIdentity/properties/document/properties/websiteUrl/description": "قيمة مقترحة لمسودة تخص الكيان القانوني المشغل نفسه في بيانات التهيئة. راجعها بصورة مستقلة؛ لا تمنح هوية المضيف أو صفة رسمية أو صلاحية توقيع. يملك Event قبول التكامل والمراجعة."
         "/artifacts/1/title": "بيئة عملية واجهة API"
+        "/artifacts/1/description": "تعيينات صريحة لمتغيرات البيئة في أمر docker run للعمليات المحددة."
         "/artifacts/2/title": "بيئة عملية Blazor"
+        "/artifacts/2/description": "تعيينات صريحة لمتغيرات البيئة في أمر docker run للعمليات المحددة."
         "/artifacts/3/title": "مدخلات Compose لواجهة API"
+        "/artifacts/3/description": "تقتصر مدخلات Compose على المكونات المحددة؛ ولا تعني اكتمال النشر أو قبول المضيف للتكوين."
         "/artifacts/4/title": "مدخلات Compose لمكوّن Blazor"
+        "/artifacts/4/description": "تقتصر مدخلات Compose على المكونات المحددة؛ ولا تعني اكتمال النشر أو قبول المضيف للتكوين."
         "/artifacts/5/title": "مدخلات Compose لجميع المكونات"
+        "/artifacts/5/description": "تقتصر مدخلات Compose على المكونات المحددة؛ ولا تعني اكتمال النشر أو قبول المضيف للتكوين."
         "/artifacts/6/title": "بيئة عملية التطبيق الموحّد"
+        "/artifacts/6/description": "تعيينات صريحة لمتغيرات البيئة في أمر docker run للعمليات المحددة."
+        "/configuration/properties/configurationManifest/properties/metadata/properties/name/description": "حقل البيان `metadata.name`."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/description": "حقل البيان `spec.instance.settings`: يقتصر التصريح على كتالوج الإعدادات القابلة للنقل الذي يحدده المضيف."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/appearance.default_theme_mode/description": "المظهر الافتراضي على مستوى المستأجر أو المثيل. القيم المسموح بها: `system` و`light` و`dark`."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/appearance.default_theme_mode/title": "المظهر / الوضع الافتراضي"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.custom_css_url/description": "عنوان URL الافتراضي لملف CSS المخصص عند عدم تجاوز المستأجر لإعدادات الهوية البصرية."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.custom_css_url/title": "الهوية البصرية / عنوان URL لملف CSS المخصص"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.display_name/description": "الاسم الظاهر الافتراضي للهوية البصرية عند عدم تجاوزه من المستأجر."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.display_name/title": "الهوية البصرية / الاسم الظاهر"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.favicon_url/description": "عنوان URL الافتراضي لأيقونة الموقع عند عدم تجاوز المستأجر لإعدادات الهوية البصرية."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.favicon_url/title": "الهوية البصرية / عنوان URL لأيقونة الموقع"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.logo_url/description": "عنوان URL الافتراضي للشعار عند عدم تجاوز المستأجر لإعدادات الهوية البصرية."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/branding.logo_url/title": "الهوية البصرية / عنوان URL للشعار"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.allow_unscanned_documents/description": "ما إذا كان يُسمح بنشر المستندات التي لم تُفحص وإتاحتها."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.allow_unscanned_documents/title": "موارد الفعاليات / السماح بالمستندات غير المفحوصة"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.audit_retention_days/description": "مدة الاحتفاظ بسجل تدقيق إدارة موارد الفعاليات بالأيام، من 0 إلى 90."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.audit_retention_days/title": "موارد الفعاليات / مدة الاحتفاظ بسجل التدقيق بالأيام"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_audiences/description": "أنواع الجمهور المفعّلة لموارد الفعاليات. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_audiences/title": "موارد الفعاليات / أنواع الجمهور المفعّلة"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_delivery_types/description": "طرق إتاحة موارد الفعاليات المفعّلة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_delivery_types/title": "موارد الفعاليات / طرق الإتاحة المفعّلة"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.external_origins/description": "أصول HTTPS الموحّدة الصيغة والمسموح بها صراحةً لموارد الفعاليات الخارجية. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.external_origins/title": "موارد الفعاليات / الأصول الخارجية"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.max_active_resources/description": "الحد الأقصى للموارد النشطة لكل فعالية، من 0 إلى 500."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.max_active_resources/title": "موارد الفعاليات / الحد الأقصى للموارد النشطة"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.max_upload_bytes/description": "الحد الأقصى لحجم رفع مورد الفعالية بالبايت، مع مراعاة الحدود الإضافية للتخزين."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.max_upload_bytes/title": "موارد الفعاليات / الحد الأقصى لحجم الرفع بالبايت"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.permitted_file_types/description": "أنواع MIME المسموح بها لملفات موارد الفعاليات المخزّنة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/event_resources.permitted_file_types/title": "موارد الفعاليات / أنواع الملفات المسموح بها"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.group_submission_enabled/description": "ما إذا كان يُسمح للمجموعات بتقديم فعاليات."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.group_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المجموعات"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.organization_submission_enabled/description": "ما إذا كان يُسمح للمؤسسات بتقديم فعاليات."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.organization_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المؤسسات"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.require_approval/description": "ما إذا كانت الفعاليات تتطلب موافقة المسؤول قبل النشر."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.require_approval/title": "الفعاليات / اشتراط الموافقة"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.user_submission_enabled/description": "ما إذا كان يُسمح لمستخدمي المستأجر بتقديم فعاليات."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/events.user_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المستخدمين"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_copyright/description": "عند التفعيل، لا يمكن للمستأجرين تغيير نص حقوق النشر في التذييل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_copyright/title": "التذييل / منع المستأجرين من تغيير نص حقوق النشر"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_description/description": "عند التفعيل، لا يمكن للمستأجرين تغيير النص الوصفي في التذييل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_description/title": "التذييل / منع المستأجرين من تغيير النص الوصفي"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_link_groups/description": "عند التفعيل، لا يمكن للمستأجرين إنشاء مجموعات روابط التذييل أو تعديلها؛ وتظهر إعدادات المثيل الافتراضية بدلًا منها."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_link_groups/title": "التذييل / منع المستأجرين من تغيير مجموعات الروابط"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_social_links/description": "عند التفعيل، لا يمكن للمستأجرين تغيير عناوين روابط التواصل الاجتماعي."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_social_links/title": "التذييل / منع المستأجرين من تغيير روابط التواصل الاجتماعي"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_template/description": "عند التفعيل، لا يمكن للمستأجرين تغيير قالب التذييل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_template/title": "التذييل / منع المستأجرين من تغيير القالب"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/groups.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المجموعات بأنفسهم."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/groups.self_registration_enabled/title": "المجموعات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/modules.islamic_enabled/description": "تفعيل وحدة الفعاليات الإسلامية."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/modules.islamic_enabled/title": "الوحدات / تفعيل وحدة الفعاليات الإسلامية"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/modules.tech_enabled/description": "تفعيل وحدة الفعاليات التقنية."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/modules.tech_enabled/title": "الوحدات / تفعيل وحدة الفعاليات التقنية"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/organizations.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المؤسسات بأنفسهم."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/organizations.self_registration_enabled/title": "المؤسسات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/organizations.tenant_can_omit_verification/description": "ما إذا كان يمكن لمسؤولي المستأجر تجاوز متطلبات التحقق من المؤسسات."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/organizations.tenant_can_omit_verification/title": "المؤسسات / السماح للمستأجر بتجاوز التحقق"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/organizations.verification_required/description": "ما إذا كان التحقق من المؤسسات مطلوبًا قبل السماح لها بالعمل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/organizations.verification_required/title": "المؤسسات / اشتراط التحقق"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/public_experience.event_catalog_label/description": "التسمية الظاهرة لنقطة الدخول إلى دليل الفعاليات العام."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/public_experience.event_catalog_label/title": "التجربة العامة / تسمية دليل الفعاليات"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/public_experience.mode/description": "نمط التجربة العامة للزوّار غير المسجّلين. القيم المسموح بها: `DiscoveryCentric` و`OrganizationCentric`."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/public_experience.mode/title": "التجربة العامة / النمط"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/routing.default_public_home_page/description": "الصفحة الرئيسية العامة الافتراضية للمستأجرين."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/routing.default_public_home_page/title": "التوجيه / الصفحة الرئيسية العامة الافتراضية"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/tenants.self_service_registration/description": "ما إذا كان يمكن للمستأجرين التسجيل ذاتيًا دون دعوة يدوية من مسؤول المثيل."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/tenants.self_service_registration/title": "المستأجرون / التسجيل الذاتي"
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/tenants.white_labeling_enabled/description": "ما إذا كان يُسمح للمستأجرين بتخصيص هويتهم البصرية في وضع تعدد المستأجرين."
+        "/configuration/properties/configurationManifest/properties/spec/properties/instance/properties/settings/properties/tenants.white_labeling_enabled/title": "المستأجرون / تفعيل تخصيص الهوية البصرية"
+        "/configuration/properties/configurationManifest/properties/tenants/description": "أضف صفوف المستأجرين أو أزلها محليًا. يجب أن تكون الأسماء معرّفات فريدة بصيغة slug وبأحرف صغيرة. يتحقق Event من دلالات التطبيق المستهدف."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/metadata/properties/name/title": "معرّف المستأجر"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/metadata/title": "بيانات المستأجر الوصفية"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/displayName/title": "الاسم الظاهر"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/documents/properties/tenant.branding/properties/payload/properties/displayName/title": "الاسم الظاهر"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/documents/properties/tenant.branding/properties/payload/title": "محتوى المستند"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/documents/properties/tenant.branding/properties/schemaVersion/title": "إصدار المخطط"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/documents/properties/tenant.branding/title": "المستأجر / الهوية البصرية"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/documents/title": "مستندات المستأجر"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/legalDocuments/title": "المستندات القانونية للمستأجر"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/appearance.default_theme_mode/description": "المظهر الافتراضي على مستوى المستأجر أو المثيل. القيم المسموح بها: `system` و`light` و`dark`."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/appearance.default_theme_mode/title": "المظهر / الوضع الافتراضي"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_reporting.intake_enabled/description": "ما إذا كان المستأجر يقبل بلاغات الفعاليات."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_reporting.intake_enabled/title": "بلاغات الفعاليات / تفعيل استقبال البلاغات"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.audit_retention_days/description": "مدة الاحتفاظ بسجل تدقيق إدارة موارد الفعاليات بالأيام، من 0 إلى 90."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.audit_retention_days/title": "موارد الفعاليات / مدة الاحتفاظ بسجل التدقيق بالأيام"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_audiences/description": "أنواع الجمهور المفعّلة لموارد الفعاليات. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_audiences/title": "موارد الفعاليات / أنواع الجمهور المفعّلة"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_delivery_types/description": "طرق إتاحة موارد الفعاليات المفعّلة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_delivery_types/title": "موارد الفعاليات / طرق الإتاحة المفعّلة"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.external_origins/description": "أصول HTTPS الموحّدة الصيغة والمسموح بها صراحةً لموارد الفعاليات الخارجية. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.external_origins/title": "موارد الفعاليات / الأصول الخارجية"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_active_resources/description": "الحد الأقصى للموارد النشطة لكل فعالية، من 0 إلى 500."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_active_resources/title": "موارد الفعاليات / الحد الأقصى للموارد النشطة"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_upload_bytes/description": "الحد الأقصى لحجم رفع مورد الفعالية بالبايت، مع مراعاة الحدود الإضافية للتخزين."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_upload_bytes/title": "موارد الفعاليات / الحد الأقصى لحجم الرفع بالبايت"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.permitted_file_types/description": "أنواع MIME المسموح بها لملفات موارد الفعاليات المخزّنة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.permitted_file_types/title": "موارد الفعاليات / أنواع الملفات المسموح بها"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.group_submission_enabled/description": "ما إذا كان يُسمح للمجموعات بتقديم فعاليات."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.group_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المجموعات"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.organization_submission_enabled/description": "ما إذا كان يُسمح للمؤسسات بتقديم فعاليات."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.organization_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المؤسسات"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.require_approval/description": "ما إذا كانت الفعاليات تتطلب موافقة المسؤول قبل النشر."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.require_approval/title": "الفعاليات / اشتراط الموافقة"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.user_submission_enabled/description": "ما إذا كان يُسمح لمستخدمي المستأجر بتقديم فعاليات."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/events.user_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المستخدمين"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/groups.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المجموعات بأنفسهم."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/groups.self_registration_enabled/title": "المجموعات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/modules.islamic_enabled/description": "تفعيل وحدة الفعاليات الإسلامية."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/modules.islamic_enabled/title": "الوحدات / تفعيل وحدة الفعاليات الإسلامية"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/modules.tech_enabled/description": "تفعيل وحدة الفعاليات التقنية."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/modules.tech_enabled/title": "الوحدات / تفعيل وحدة الفعاليات التقنية"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/organizations.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المؤسسات بأنفسهم."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/organizations.self_registration_enabled/title": "المؤسسات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/organizations.verification_required/description": "ما إذا كان التحقق من المؤسسات مطلوبًا قبل السماح لها بالعمل."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/organizations.verification_required/title": "المؤسسات / اشتراط التحقق"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.event_catalog_label/description": "التسمية الظاهرة لنقطة الدخول إلى دليل الفعاليات العام."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.event_catalog_label/title": "التجربة العامة / تسمية دليل الفعاليات"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.mode/description": "نمط التجربة العامة للزوّار غير المسجّلين. القيم المسموح بها: `DiscoveryCentric` و`OrganizationCentric`."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.mode/title": "التجربة العامة / النمط"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/routing.default_public_home_page/description": "الصفحة الرئيسية العامة الافتراضية للمستأجرين."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/routing.default_public_home_page/title": "التوجيه / الصفحة الرئيسية العامة الافتراضية"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/tenants.white_labeling_enabled/description": "ما إذا كان يُسمح للمستأجرين بتخصيص هويتهم البصرية في وضع تعدد المستأجرين."
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/properties/tenants.white_labeling_enabled/title": "المستأجرون / تفعيل تخصيص الهوية البصرية"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/properties/settings/title": "إعدادات المستأجر"
+        "/configuration/properties/configurationManifest/properties/tenants/items/properties/spec/title": "تكوين المستأجر"
+        "/configuration/properties/legalDrafts/properties/metadata/properties/name/description": "حقل البيان `metadata.name`."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/legalDocuments/properties/TermsOfService/properties/audience/description": "حقل البيان `spec.instance.legalDocuments.TermsOfService.audience`."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/legalDocuments/properties/TermsOfService/properties/lifecycleIntent/description": "حقل البيان `spec.instance.legalDocuments.TermsOfService.lifecycleIntent`."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/legalDocuments/properties/TermsOfService/properties/requiresFreshAcceptance/description": "حقل البيان `spec.instance.legalDocuments.TermsOfService.requiresFreshAcceptance`."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/description": "حقل البيان `spec.instance.settings`: يقتصر التصريح على كتالوج الإعدادات القابلة للنقل الذي يحدده المضيف."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/appearance.default_theme_mode/description": "المظهر الافتراضي على مستوى المستأجر أو المثيل. القيم المسموح بها: `system` و`light` و`dark`."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/appearance.default_theme_mode/title": "المظهر / الوضع الافتراضي"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.custom_css_url/description": "عنوان URL الافتراضي لملف CSS المخصص عند عدم تجاوز المستأجر لإعدادات الهوية البصرية."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.custom_css_url/title": "الهوية البصرية / عنوان URL لملف CSS المخصص"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.display_name/description": "الاسم الظاهر الافتراضي للهوية البصرية عند عدم تجاوزه من المستأجر."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.display_name/title": "الهوية البصرية / الاسم الظاهر"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.favicon_url/description": "عنوان URL الافتراضي لأيقونة الموقع عند عدم تجاوز المستأجر لإعدادات الهوية البصرية."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.favicon_url/title": "الهوية البصرية / عنوان URL لأيقونة الموقع"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.logo_url/description": "عنوان URL الافتراضي للشعار عند عدم تجاوز المستأجر لإعدادات الهوية البصرية."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/branding.logo_url/title": "الهوية البصرية / عنوان URL للشعار"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.allow_unscanned_documents/description": "ما إذا كان يُسمح بنشر المستندات التي لم تُفحص وإتاحتها."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.allow_unscanned_documents/title": "موارد الفعاليات / السماح بالمستندات غير المفحوصة"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.audit_retention_days/description": "مدة الاحتفاظ بسجل تدقيق إدارة موارد الفعاليات بالأيام، من 0 إلى 90."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.audit_retention_days/title": "موارد الفعاليات / مدة الاحتفاظ بسجل التدقيق بالأيام"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_audiences/description": "أنواع الجمهور المفعّلة لموارد الفعاليات. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_audiences/title": "موارد الفعاليات / أنواع الجمهور المفعّلة"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_delivery_types/description": "طرق إتاحة موارد الفعاليات المفعّلة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.enabled_delivery_types/title": "موارد الفعاليات / طرق الإتاحة المفعّلة"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.external_origins/description": "أصول HTTPS الموحّدة الصيغة والمسموح بها صراحةً لموارد الفعاليات الخارجية. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.external_origins/title": "موارد الفعاليات / الأصول الخارجية"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.max_active_resources/description": "الحد الأقصى للموارد النشطة لكل فعالية، من 0 إلى 500."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.max_active_resources/title": "موارد الفعاليات / الحد الأقصى للموارد النشطة"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.max_upload_bytes/description": "الحد الأقصى لحجم رفع مورد الفعالية بالبايت، مع مراعاة الحدود الإضافية للتخزين."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.max_upload_bytes/title": "موارد الفعاليات / الحد الأقصى لحجم الرفع بالبايت"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.permitted_file_types/description": "أنواع MIME المسموح بها لملفات موارد الفعاليات المخزّنة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/event_resources.permitted_file_types/title": "موارد الفعاليات / أنواع الملفات المسموح بها"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.group_submission_enabled/description": "ما إذا كان يُسمح للمجموعات بتقديم فعاليات."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.group_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المجموعات"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.organization_submission_enabled/description": "ما إذا كان يُسمح للمؤسسات بتقديم فعاليات."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.organization_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المؤسسات"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.require_approval/description": "ما إذا كانت الفعاليات تتطلب موافقة المسؤول قبل النشر."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.require_approval/title": "الفعاليات / اشتراط الموافقة"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.user_submission_enabled/description": "ما إذا كان يُسمح لمستخدمي المستأجر بتقديم فعاليات."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/events.user_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المستخدمين"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_copyright/description": "عند التفعيل، لا يمكن للمستأجرين تغيير نص حقوق النشر في التذييل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_copyright/title": "التذييل / منع المستأجرين من تغيير نص حقوق النشر"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_description/description": "عند التفعيل، لا يمكن للمستأجرين تغيير النص الوصفي في التذييل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_description/title": "التذييل / منع المستأجرين من تغيير النص الوصفي"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_link_groups/description": "عند التفعيل، لا يمكن للمستأجرين إنشاء مجموعات روابط التذييل أو تعديلها؛ وتظهر إعدادات المثيل الافتراضية بدلًا منها."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_link_groups/title": "التذييل / منع المستأجرين من تغيير مجموعات الروابط"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_social_links/description": "عند التفعيل، لا يمكن للمستأجرين تغيير عناوين روابط التواصل الاجتماعي."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_social_links/title": "التذييل / منع المستأجرين من تغيير روابط التواصل الاجتماعي"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_template/description": "عند التفعيل، لا يمكن للمستأجرين تغيير قالب التذييل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/footer.lock_tenant_template/title": "التذييل / منع المستأجرين من تغيير القالب"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/groups.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المجموعات بأنفسهم."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/groups.self_registration_enabled/title": "المجموعات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/modules.islamic_enabled/description": "تفعيل وحدة الفعاليات الإسلامية."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/modules.islamic_enabled/title": "الوحدات / تفعيل وحدة الفعاليات الإسلامية"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/modules.tech_enabled/description": "تفعيل وحدة الفعاليات التقنية."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/modules.tech_enabled/title": "الوحدات / تفعيل وحدة الفعاليات التقنية"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/organizations.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المؤسسات بأنفسهم."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/organizations.self_registration_enabled/title": "المؤسسات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/organizations.tenant_can_omit_verification/description": "ما إذا كان يمكن لمسؤولي المستأجر تجاوز متطلبات التحقق من المؤسسات."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/organizations.tenant_can_omit_verification/title": "المؤسسات / السماح للمستأجر بتجاوز التحقق"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/organizations.verification_required/description": "ما إذا كان التحقق من المؤسسات مطلوبًا قبل السماح لها بالعمل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/organizations.verification_required/title": "المؤسسات / اشتراط التحقق"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/public_experience.event_catalog_label/description": "التسمية الظاهرة لنقطة الدخول إلى دليل الفعاليات العام."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/public_experience.event_catalog_label/title": "التجربة العامة / تسمية دليل الفعاليات"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/public_experience.mode/description": "نمط التجربة العامة للزوّار غير المسجّلين. القيم المسموح بها: `DiscoveryCentric` و`OrganizationCentric`."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/public_experience.mode/title": "التجربة العامة / النمط"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/routing.default_public_home_page/description": "الصفحة الرئيسية العامة الافتراضية للمستأجرين."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/routing.default_public_home_page/title": "التوجيه / الصفحة الرئيسية العامة الافتراضية"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/tenants.self_service_registration/description": "ما إذا كان يمكن للمستأجرين التسجيل ذاتيًا دون دعوة يدوية من مسؤول المثيل."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/tenants.self_service_registration/title": "المستأجرون / التسجيل الذاتي"
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/tenants.white_labeling_enabled/description": "ما إذا كان يُسمح للمستأجرين بتخصيص هويتهم البصرية في وضع تعدد المستأجرين."
+        "/configuration/properties/legalDrafts/properties/spec/properties/instance/properties/settings/properties/tenants.white_labeling_enabled/title": "المستأجرون / تفعيل تخصيص الهوية البصرية"
+        "/configuration/properties/legalDrafts/properties/tenants/description": "أضف صفوف المستأجرين أو أزلها محليًا. يجب أن تكون الأسماء معرّفات فريدة بصيغة slug وبأحرف صغيرة. يتحقق Event من دلالات التطبيق المستهدف."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/metadata/properties/name/title": "معرّف المستأجر"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/metadata/title": "بيانات المستأجر الوصفية"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/displayName/title": "الاسم الظاهر"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/documents/title": "مستندات المستأجر"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/legalDocuments/title": "المستندات القانونية للمستأجر"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/appearance.default_theme_mode/description": "المظهر الافتراضي على مستوى المستأجر أو المثيل. القيم المسموح بها: `system` و`light` و`dark`."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/appearance.default_theme_mode/title": "المظهر / الوضع الافتراضي"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_reporting.intake_enabled/description": "ما إذا كان المستأجر يقبل بلاغات الفعاليات."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_reporting.intake_enabled/title": "بلاغات الفعاليات / تفعيل استقبال البلاغات"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.audit_retention_days/description": "مدة الاحتفاظ بسجل تدقيق إدارة موارد الفعاليات بالأيام، من 0 إلى 90."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.audit_retention_days/title": "موارد الفعاليات / مدة الاحتفاظ بسجل التدقيق بالأيام"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_audiences/description": "أنواع الجمهور المفعّلة لموارد الفعاليات. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_audiences/title": "موارد الفعاليات / أنواع الجمهور المفعّلة"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_delivery_types/description": "طرق إتاحة موارد الفعاليات المفعّلة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.enabled_delivery_types/title": "موارد الفعاليات / طرق الإتاحة المفعّلة"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.external_origins/description": "أصول HTTPS الموحّدة الصيغة والمسموح بها صراحةً لموارد الفعاليات الخارجية. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.external_origins/title": "موارد الفعاليات / الأصول الخارجية"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_active_resources/description": "الحد الأقصى للموارد النشطة لكل فعالية، من 0 إلى 500."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_active_resources/title": "موارد الفعاليات / الحد الأقصى للموارد النشطة"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_upload_bytes/description": "الحد الأقصى لحجم رفع مورد الفعالية بالبايت، مع مراعاة الحدود الإضافية للتخزين."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.max_upload_bytes/title": "موارد الفعاليات / الحد الأقصى لحجم الرفع بالبايت"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.permitted_file_types/description": "أنواع MIME المسموح بها لملفات موارد الفعاليات المخزّنة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/event_resources.permitted_file_types/title": "موارد الفعاليات / أنواع الملفات المسموح بها"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.group_submission_enabled/description": "ما إذا كان يُسمح للمجموعات بتقديم فعاليات."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.group_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المجموعات"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.organization_submission_enabled/description": "ما إذا كان يُسمح للمؤسسات بتقديم فعاليات."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.organization_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المؤسسات"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.require_approval/description": "ما إذا كانت الفعاليات تتطلب موافقة المسؤول قبل النشر."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.require_approval/title": "الفعاليات / اشتراط الموافقة"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.user_submission_enabled/description": "ما إذا كان يُسمح لمستخدمي المستأجر بتقديم فعاليات."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/events.user_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المستخدمين"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/groups.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المجموعات بأنفسهم."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/groups.self_registration_enabled/title": "المجموعات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/modules.islamic_enabled/description": "تفعيل وحدة الفعاليات الإسلامية."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/modules.islamic_enabled/title": "الوحدات / تفعيل وحدة الفعاليات الإسلامية"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/modules.tech_enabled/description": "تفعيل وحدة الفعاليات التقنية."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/modules.tech_enabled/title": "الوحدات / تفعيل وحدة الفعاليات التقنية"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/organizations.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المؤسسات بأنفسهم."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/organizations.self_registration_enabled/title": "المؤسسات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/organizations.verification_required/description": "ما إذا كان التحقق من المؤسسات مطلوبًا قبل السماح لها بالعمل."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/organizations.verification_required/title": "المؤسسات / اشتراط التحقق"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.event_catalog_label/description": "التسمية الظاهرة لنقطة الدخول إلى دليل الفعاليات العام."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.event_catalog_label/title": "التجربة العامة / تسمية دليل الفعاليات"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.mode/description": "نمط التجربة العامة للزوّار غير المسجّلين. القيم المسموح بها: `DiscoveryCentric` و`OrganizationCentric`."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/public_experience.mode/title": "التجربة العامة / النمط"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/routing.default_public_home_page/description": "الصفحة الرئيسية العامة الافتراضية للمستأجرين."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/routing.default_public_home_page/title": "التوجيه / الصفحة الرئيسية العامة الافتراضية"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/tenants.white_labeling_enabled/description": "ما إذا كان يُسمح للمستأجرين بتخصيص هويتهم البصرية في وضع تعدد المستأجرين."
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/properties/tenants.white_labeling_enabled/title": "المستأجرون / تفعيل تخصيص الهوية البصرية"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/properties/settings/title": "إعدادات المستأجر"
+        "/configuration/properties/legalDrafts/properties/tenants/items/properties/spec/title": "تكوين المستأجر"
+        "/configuration/properties/tenantPackage/properties/metadata/properties/name/description": "حقل البيان `metadata.name`."
+        "/configuration/properties/tenantPackage/properties/metadata/properties/source/properties/tenantName/description": "حقل البيان `metadata.source.tenantName`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/displayName/description": "حقل البيان `spec.displayName`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/documents/properties/tenant/properties/branding/properties/payload/properties/displayName/description": "حقل البيان `spec.documents.tenant.branding.payload.displayName`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/legalDocuments/properties/TenantPrivacyNotice/properties/audience/description": "حقل البيان `spec.legalDocuments.TenantPrivacyNotice.audience`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/legalDocuments/properties/TenantPrivacyNotice/properties/lifecycleIntent/description": "حقل البيان `spec.legalDocuments.TenantPrivacyNotice.lifecycleIntent`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/legalDocuments/properties/TenantPrivacyNotice/properties/requiresFreshAcceptance/description": "حقل البيان `spec.legalDocuments.TenantPrivacyNotice.requiresFreshAcceptance`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/description": "حقل البيان `spec.settings`: يقتصر التصريح على كتالوج الإعدادات القابلة للنقل الذي يحدده المضيف."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/appearance.default_theme_mode/description": "المظهر الافتراضي على مستوى المستأجر أو المثيل. القيم المسموح بها: `system` و`light` و`dark`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/appearance.default_theme_mode/title": "المظهر / الوضع الافتراضي"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_reporting.intake_enabled/description": "ما إذا كان المستأجر يقبل بلاغات الفعاليات."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_reporting.intake_enabled/title": "بلاغات الفعاليات / تفعيل استقبال البلاغات"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.audit_retention_days/description": "مدة الاحتفاظ بسجل تدقيق إدارة موارد الفعاليات بالأيام، من 0 إلى 90."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.audit_retention_days/title": "موارد الفعاليات / مدة الاحتفاظ بسجل التدقيق بالأيام"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.enabled_audiences/description": "أنواع الجمهور المفعّلة لموارد الفعاليات. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.enabled_audiences/title": "موارد الفعاليات / أنواع الجمهور المفعّلة"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.enabled_delivery_types/description": "طرق إتاحة موارد الفعاليات المفعّلة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.enabled_delivery_types/title": "موارد الفعاليات / طرق الإتاحة المفعّلة"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.external_origins/description": "أصول HTTPS الموحّدة الصيغة والمسموح بها صراحةً لموارد الفعاليات الخارجية. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.external_origins/title": "موارد الفعاليات / الأصول الخارجية"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.max_active_resources/description": "الحد الأقصى للموارد النشطة لكل فعالية، من 0 إلى 500."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.max_active_resources/title": "موارد الفعاليات / الحد الأقصى للموارد النشطة"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.max_upload_bytes/description": "الحد الأقصى لحجم رفع مورد الفعالية بالبايت، مع مراعاة الحدود الإضافية للتخزين."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.max_upload_bytes/title": "موارد الفعاليات / الحد الأقصى لحجم الرفع بالبايت"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.permitted_file_types/description": "أنواع MIME المسموح بها لملفات موارد الفعاليات المخزّنة. يتحقق Event من خيارات كل عنصر وقواعد العمل."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/event_resources.permitted_file_types/title": "موارد الفعاليات / أنواع الملفات المسموح بها"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.group_submission_enabled/description": "ما إذا كان يُسمح للمجموعات بتقديم فعاليات."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.group_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المجموعات"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.organization_submission_enabled/description": "ما إذا كان يُسمح للمؤسسات بتقديم فعاليات."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.organization_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المؤسسات"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.require_approval/description": "ما إذا كانت الفعاليات تتطلب موافقة المسؤول قبل النشر."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.require_approval/title": "الفعاليات / اشتراط الموافقة"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.user_submission_enabled/description": "ما إذا كان يُسمح لمستخدمي المستأجر بتقديم فعاليات."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/events.user_submission_enabled/title": "الفعاليات / السماح بتقديم الفعاليات من المستخدمين"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/groups.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المجموعات بأنفسهم."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/groups.self_registration_enabled/title": "المجموعات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/modules.islamic_enabled/description": "تفعيل وحدة الفعاليات الإسلامية."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/modules.islamic_enabled/title": "الوحدات / تفعيل وحدة الفعاليات الإسلامية"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/modules.tech_enabled/description": "تفعيل وحدة الفعاليات التقنية."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/modules.tech_enabled/title": "الوحدات / تفعيل وحدة الفعاليات التقنية"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/organizations.self_registration_enabled/description": "ما إذا كان يمكن للمستخدمين تسجيل المؤسسات بأنفسهم."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/organizations.self_registration_enabled/title": "المؤسسات / تفعيل التسجيل الذاتي"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/organizations.verification_required/description": "ما إذا كان التحقق من المؤسسات مطلوبًا قبل السماح لها بالعمل."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/organizations.verification_required/title": "المؤسسات / اشتراط التحقق"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/public_experience.event_catalog_label/description": "التسمية الظاهرة لنقطة الدخول إلى دليل الفعاليات العام."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/public_experience.event_catalog_label/title": "التجربة العامة / تسمية دليل الفعاليات"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/public_experience.mode/description": "نمط التجربة العامة للزوّار غير المسجّلين. القيم المسموح بها: `DiscoveryCentric` و`OrganizationCentric`."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/public_experience.mode/title": "التجربة العامة / النمط"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/routing.default_public_home_page/description": "الصفحة الرئيسية العامة الافتراضية للمستأجرين."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/routing.default_public_home_page/title": "التوجيه / الصفحة الرئيسية العامة الافتراضية"
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/tenants.white_labeling_enabled/description": "ما إذا كان يُسمح للمستأجرين بتخصيص هويتهم البصرية في وضع تعدد المستأجرين."
+        "/configuration/properties/tenantPackage/properties/spec/properties/settings/properties/tenants.white_labeling_enabled/title": "المستأجرون / تفعيل تخصيص الهوية البصرية"
+        "/configuration/properties/agentBrowser/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/agentBrowser/properties/redisPassword/description": "كلمة المرور التي يستخدمها متصفح الوكيل للاتصال بمثيل Redis الخاص به."
+        "/configuration/properties/cerbos/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/database/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/databaseServer/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/hosting/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/hosting/properties/aspnetcoreEnvironment/title": "بيئة ASP.NET Core"
+        "/configuration/properties/hosting/properties/dotnetEnvironment/title": "بيئة ‎.NET"
+        "/configuration/properties/identity/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/integrations/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/keycloak/properties/clientId/description": "معرّف العميل المسجّل لتطبيق Event في Keycloak."
+        "/configuration/properties/keycloak/properties/realm/description": "نطاق Keycloak الذي يضم عميل Event."
+        "/configuration/properties/localBootstrap/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/localBootstrap/properties/password/description": "كلمة مرور حساب المسؤول الذي ينشئه الإعداد المحلي الأولي."
+        "/configuration/properties/localStorage/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/messaging/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/observability/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/operatorIdentity/properties/contentDigest/description": "حقل البيان `contentDigest`. استخدم Event لإعداد بيانات التحقق من السلامة؛ يتطلب أي تعديل بصمة محتوى جديدة. يحدد الخادم المراجعة."
+        "/configuration/properties/operatorIdentity/properties/document/properties/revision/description": "حقل البيان `document.revision`. استخدم Event لإعداد بيانات التحقق من السلامة؛ يتطلب أي تعديل بصمة محتوى جديدة. يحدد الخادم المراجعة."
+        "/configuration/properties/operatorIdentity/properties/revisionHash/description": "حقل البيان `revisionHash`. استخدم Event لإعداد بيانات التحقق من السلامة؛ يتطلب أي تعديل بصمة محتوى جديدة. يحدد الخادم المراجعة."
+        "/configuration/properties/payments/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/postgresql/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/postgresql/properties/database/description": "اسم قاعدة البيانات على خادم PostgreSQL المساند."
+        "/configuration/properties/postgresql/properties/host/description": "اسم مضيف خادم PostgreSQL المساند."
+        "/configuration/properties/postgresql/properties/password/description": "كلمة مرور المستخدم على خادم PostgreSQL المساند."
+        "/configuration/properties/postgresql/properties/port/description": "منفذ خادم PostgreSQL المساند."
+        "/configuration/properties/postgresql/properties/username/description": "اسم المستخدم على خادم PostgreSQL المساند."
+        "/configuration/properties/recipientAuthorities/properties/bffSession/properties/namespace/title": "نطاق أسماء جلسات المتصفح"
+        "/configuration/properties/recipientAuthorities/properties/bffSession/properties/redisEndpoint/title": "نقطة اتصال Redis لجلسات المتصفح"
+        "/configuration/properties/recipientAuthorities/properties/bffSession/properties/redisPassword/description": "كلمة مرور مثيل Redis الذي يخزّن جلسات BFF."
+        "/configuration/properties/recipientAuthorities/properties/bffSession/properties/redisPassword/title": "بيانات اعتماد Redis لجلسات المتصفح"
+        "/configuration/properties/recipientAuthorities/properties/dataProtection/properties/api/properties/admission/description": "بيانات اعتماد السماح باستخدام حماية البيانات، والمخصّصة بصورة مستقلة لمضيف API."
+        "/configuration/properties/recipientAuthorities/properties/dataProtection/properties/api/properties/ring/description": "بيانات اعتماد حلقة مفاتيح حماية البيانات، والمخصّصة بصورة مستقلة لمضيف API."
+        "/configuration/properties/recipientAuthorities/properties/dataProtection/properties/bff/properties/admission/description": "بيانات اعتماد السماح باستخدام حماية البيانات، والمخصّصة بصورة مستقلة لمضيف Blazor BFF."
+        "/configuration/properties/recipientAuthorities/properties/dataProtection/properties/bff/properties/ring/description": "بيانات اعتماد حلقة مفاتيح حماية البيانات، والمخصّصة بصورة مستقلة لمضيف Blazor BFF."
+        "/configuration/properties/recipientAuthorities/properties/dataProtection/properties/combined/properties/admission/description": "بيانات اعتماد السماح باستخدام حماية البيانات، والمخصّصة بصورة مستقلة للمضيف الموحّد."
+        "/configuration/properties/recipientAuthorities/properties/dataProtection/properties/combined/properties/ring/description": "بيانات اعتماد حلقة مفاتيح حماية البيانات، والمخصّصة بصورة مستقلة للمضيف الموحّد."
+        "/configuration/properties/recipientAuthorities/properties/infisical/properties/api/properties/clientSecret/description": "سرّ عميل هوية الجهاز في Infisical لمكوّن API."
+        "/configuration/properties/recipientAuthorities/properties/infisical/properties/bff/properties/clientSecret/description": "سرّ عميل هوية الجهاز في Infisical لمكوّن Blazor BFF."
+        "/configuration/properties/recipientAuthorities/properties/infisical/properties/combined/properties/clientSecret/description": "سرّ عميل هوية الجهاز في Infisical للمضيف الموحّد."
+        "/configuration/properties/recipientAuthorities/properties/infisical/properties/migration/properties/clientSecret/description": "سرّ عميل هوية الجهاز في Infisical لترحيلات قاعدة البيانات."
+        "/configuration/properties/s3Storage/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/s3Storage/properties/accessKeyId/description": "معرّف مفتاح الوصول لحساب التخزين المتوافق مع S3."
+        "/configuration/properties/s3Storage/properties/bucketName/description": "حاوية التخزين التي تحفظ الملفات المرفوعة."
+        "/configuration/properties/s3Storage/properties/secretAccessKey/description": "مفتاح الوصول السري المقترن بمعرّف مفتاح الوصول في S3."
+        "/configuration/properties/security/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/security/properties/ticketingRecovery/properties/manifestHmacKey/description": "مفتاح HMAC الذي يحمي بيانات استرداد نظام التذاكر."
+        "/configuration/properties/security/properties/ticketingRecovery/properties/retainedKeyVersion/title": "إصدار مفتاح الاسترداد المُحتفَظ به (0)"
+        "/configuration/properties/storageReconciliation/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/supportingServices/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/properties/svix/description": "اختياري. أضف هذه المجموعة فقط إذا كان النشر يستخدم إعداداتها؛ إذا تركتها فلن تظهر في الملفات المُعَدّة."
+        "/configuration/$defs/postgresRolePassword/x-configurator/guidance/instructions": "أدخل كلمة المرور الحالية لدور PostgreSQL من الجهة المسؤولة عن أسرار النشر."
+        "/configuration/properties/authentication/properties/atproto/properties/publicUrl/description": "أدخل عنوان HTTPS العام، أو اترك الحقل فارغًا لاستخدام عنوان URL الأساسي العام للنشر."
+        "/configuration/properties/cerbos/properties/usePolicyScope/description": "لا تستخدم نطاقات السياسات إلا إذا كانت حزمة سياسات Cerbos المثبّتة تعرّفها."
+        "/configuration/properties/cerbos/properties/usePolicyScope/title": "استخدام نطاق سياسات Cerbos"
+        "/configuration/properties/database/properties/postgresRoles/title": "أدوار PostgreSQL المتخصصة"
+        "/configuration/properties/identity/properties/database/properties/localIdentityWriter/title": "دور مخصص للكتابة في قاعدة بيانات الهوية المحلية"
+        "/configuration/properties/identity/properties/database/properties/serverVersion/title": "إصدار خادم قاعدة بيانات الهوية الخارجية"
+        "/configuration/properties/integrations/properties/ai/properties/anthropicCompatibleApiKey/title": "بيانات اعتماد واجهة API المتوافقة مع Anthropic"
+        "/configuration/properties/integrations/properties/ai/properties/anthropicCompatibleApiKey/x-configurator/guidance/instructions": "أدخل بيانات اعتماد موجودة تحصل عليها من مسؤول نقطة الاتصال المختارة المتوافقة مع Anthropic."
+        "/configuration/properties/integrations/properties/ai/properties/azureApiKey/title": "بيانات اعتماد واجهة Azure OpenAI API"
+        "/configuration/properties/integrations/properties/ai/properties/azureApiKey/x-configurator/guidance/instructions": "أدخل بيانات اعتماد API موجودة تحصل عليها من مسؤول مورد Azure OpenAI المختار."
+        "/configuration/properties/integrations/properties/ai/properties/credentialScope/description": "حدّد ما إذا كان مزوّد الذكاء الاصطناعي المختار يستخدم بيانات اعتماد المثيل أو المستأجر أو لا يستخدم بيانات اعتماد."
+        "/configuration/properties/integrations/properties/ai/properties/credentialScope/title": "نطاق بيانات اعتماد الذكاء الاصطناعي"
+        "/configuration/properties/integrations/properties/ai/properties/credentialScope/x-configurator/choices/0/explanation": "استخدم إعدادًا للمزوّد لا يتطلب بيانات اعتماد لواجهة API."
+        "/configuration/properties/integrations/properties/ai/properties/credentialScope/x-configurator/choices/1/explanation": "استخدم بيانات الاعتماد المخصّصة لهذا المثيل من Event."
+        "/configuration/properties/integrations/properties/ai/properties/credentialScope/x-configurator/choices/2/explanation": "استخدم بيانات الاعتماد الخاصة بكل مستأجر، دون الرجوع إلى بيانات اعتماد المثيل."
+        "/configuration/properties/integrations/properties/ai/properties/openaiCompatibleApiKey/title": "بيانات اعتماد واجهة API المتوافقة مع OpenAI"
+        "/configuration/properties/integrations/properties/ai/properties/openaiCompatibleApiKey/x-configurator/guidance/instructions": "أدخل بيانات اعتماد موجودة تحصل عليها من مسؤول نقطة الاتصال المختارة المتوافقة مع OpenAI."
+        "/configuration/properties/keycloak/properties/audience/description": "جمهور OAuth المخصص لواجهة Event API، وليس معرّف عميل المتصفح."
+        "/configuration/properties/keycloak/properties/audience/title": "جمهور واجهة API في Keycloak"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/baseUrl/description": "أدخل عنوان HTTPS لخدمة Keycloak."
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/baseUrl/title": "عنوان خدمة دورة حياة الحساب"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/clientId/title": "معرّف العميل المخصص لخدمة دورة حياة الحساب"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/clientSecret/title": "سرّ العميل المخصص لخدمة دورة حياة الحساب"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/clientSecret/x-configurator/guidance/instructions": "أدخل السرّ الحالي للعميل المخصص لخدمة دورة حياة الحساب، وليس سرّ عميل المتصفح."
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/defaultClientId/title": "معرّف العميل الافتراضي لإجراءات البريد الإلكتروني"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/providerVersion/title": "إصدار مزوّد Keycloak المثبّت"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/properties/realm/title": "نطاق Keycloak لخدمة دورة حياة الحساب"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/delivery/title": "عميل خدمة البريد الإلكتروني لدورة حياة الحساب"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/properties/enabled/title": "تفعيل رسائل دورة حياة الحساب في Keycloak"
+        "/configuration/properties/keycloak/properties/lifecycleEmail/title": "رسائل دورة حياة الحساب في Keycloak"
+        "/configuration/properties/keycloak/properties/permittedClientId/description": "حدّد المعرّف العام لعميل Keycloak يُسمح له بتقديم رموز الوصول إلى واجهة Event API."
+        "/configuration/properties/keycloak/properties/permittedClientId/title": "عميل Keycloak إضافي مسموح به"
+        "/configuration/properties/recipientAuthorities/properties/infisical/properties/combined/x-configurator/constraints/0/message": "اجعل المدة المتبقية عند بدء التجديد أقصر من مدة صلاحية الرمز الدوري."
+        "/configuration/properties/security/properties/localAuthentication/properties/passwordBlocklistPath/description": "مسار قائمة الحظر المجهّزة خارجيًا على مضيف Event."
+        "/configuration/properties/security/properties/localAuthentication/properties/passwordBlocklistPath/title": "مسار قائمة حظر كلمات المرور المحلية"
+        "/configuration/properties/security/properties/localAuthentication/properties/passwordBlocklistSha256/description": "بصمة SHA-256 المتوقعة لقائمة الحظر، وتتألف من 64 رمزًا سداسيًا عشريًا."
+        "/configuration/properties/security/properties/localAuthentication/properties/passwordBlocklistSha256/title": "بصمة SHA-256 لقائمة حظر كلمات المرور المحلية"
+        "/configuration/properties/security/properties/localAuthentication/properties/passwordHashIterations/title": "عدد تكرارات تجزئة كلمات المرور المحلية"
         "/configuration/properties/deployment/properties/recipe/description": "اختر طريقة نشر مكونات Event لإعداد العناوين والملفات المنطبقة فقط."
         "/configuration/properties/deployment/properties/recipe/title": "طريقة النشر"
         "/configuration/properties/deployment/properties/scope/description": "اختر ما إذا كنت تريد إعداد التكوين لجميع المكونات أو لعملية API فقط أو لعملية Blazor فقط."
         "/configuration/properties/deployment/properties/scope/title": "المكونات المراد إعدادها"
-        "/configuration/properties/platform/description": "مضمّنة افتراضيا. احذف هذه المجموعة لإبقاء إعداداتها خارج الملفات المعدّة."
         "/configuration/properties/integrations/properties/ai/properties/provider/x-configurator/choices/0/label": "بدون مزود"
         "/configuration/properties/integrations/properties/ai/properties/provider/x-configurator/choices/1/label": "محاكاة"
         "/configuration/properties/integrations/properties/ai/properties/provider/x-configurator/choices/2/label": "OPENAI_COMPATIBLE"
@@ -6531,13 +7271,27 @@ localization:
         "/configuration/properties/integrations/properties/ai/properties/provider/x-configurator/choices/4/label": "OPENAI"
         "/configuration/properties/integrations/properties/ai/properties/provider/x-configurator/choices/5/label": "AZURE_OPENAI"
         "/configuration/properties/integrations/properties/ai/properties/provider/x-configurator/choices/6/label": "ANTHROPIC"
+        "/configuration/properties/integrations/properties/geocoding/properties/maximumResponseBytes/title": "أقصى حجم لاستجابة الترميز الجغرافي (بالبايت)"
+        "/configuration/properties/integrations/properties/geocoding/properties/maximumResults/title": "أقصى عدد لنتائج الترميز الجغرافي"
+        "/configuration/properties/integrations/properties/geocoding/properties/maximumRetryCount/title": "أقصى عدد لإعادات محاولة الترميز الجغرافي"
+        "/configuration/properties/integrations/properties/geocoding/properties/readinessTimeoutMilliseconds/title": "مهلة التحقق من جاهزية الترميز الجغرافي (بالمللي ثانية)"
+        "/configuration/properties/integrations/properties/geocoding/properties/selectionLifetimeSeconds/title": "مدة صلاحية اختيار نتيجة الترميز الجغرافي (بالثواني)"
+        "/configuration/properties/integrations/properties/geocoding/properties/totalTimeoutMilliseconds/title": "المهلة الإجمالية للترميز الجغرافي (بالمللي ثانية)"
         "/configuration/properties/apiEndpoint/title": "عنوان API"
         "/configuration/properties/apiEndpoint/x-configurator/guidance/instructions": "أدخل عنوان API العام المعروف؛ لا يرسل أي طلب ولا يخترع عنوانا."
-        "/configuration/properties/platform/properties/authenticationProvider/title": "مزود المصادقة"
-        "/configuration/properties/platform/properties/authenticationProvider/x-configurator/choices/0/label": "محلي"
-        "/configuration/properties/platform/properties/authenticationProvider/x-configurator/choices/1/label": "keycloak"
-        "/configuration/properties/platform/properties/authenticationProvider/x-configurator/choices/2/label": "atproto"
-        "/configuration/properties/platform/properties/authenticationProvider/x-configurator/guidance/instructions": "أدخل المزود الذي يتوقعه Event. لا يقوم هذا الحقل بالمصادقة أو تفعيل مزود."
+        "/configuration/properties/authentication/properties/credentialAuthority/title": "جهة بيانات الاعتماد"
+        "/configuration/properties/authentication/properties/credentialAuthority/x-configurator/choices/0/label": "الهوية المحلية"
+        "/configuration/properties/authentication/properties/credentialAuthority/x-configurator/choices/1/label": "Keycloak"
+        "/configuration/properties/authentication/properties/credentialAuthority/x-configurator/choices/2/label": "بلا جهة"
+        "/configuration/properties/authentication/properties/credentialAuthority/x-configurator/guidance/instructions": "اختر جهة بيانات الاعتماد بشكل مستقل عن تسجيل الدخول عبر بروتوكول AT."
+        "/configuration/properties/authentication/title": "طرق تسجيل الدخول"
+        "/configuration/properties/authentication/properties/atproto/properties/enabled/title": "تفعيل تسجيل الدخول عبر بروتوكول AT"
+        "/configuration/properties/authentication/properties/atproto/properties/publicUrl/title": "عنوان بروتوكول AT العام"
+        "/configuration/properties/authentication/x-configurator/constraints/0/message": "اختر الهوية المحلية أو Keycloak، أو فعّل تسجيل الدخول عبر بروتوكول AT."
+        "/configuration/properties/keycloak/x-configurator/constraints/0/message": "استخدم معرّفين مختلفين لعميل Keycloak ولجمهور واجهة البرمجة."
+        "/configuration/properties/security/properties/ticketingRecovery/x-configurator/constraints/0/message": "اضبط مدة التحذير لاسترداد التذاكر لتكون أقل من مدة الحالة غير السليمة."
+        "/configuration/properties/security/properties/ticketingRecovery/properties/unhealthyOldestDueSeconds/title": "مدة اعتبار الاسترداد غير سليم (بالثواني)"
+        "/configuration/properties/security/properties/ticketingRecovery/properties/warningOldestDueSeconds/title": "مدة التحذير بشأن الاسترداد (بالثواني)"
         "/configuration/properties/platform/properties/authorizationProvider/x-configurator/choices/0/label": "محلي"
         "/configuration/properties/platform/properties/authorizationProvider/x-configurator/choices/1/label": "cerbos"
         "/configuration/properties/cerbos/properties/adminPasswordHash/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
@@ -6606,10 +7360,12 @@ localization:
         "/configuration/properties/keycloak/properties/blazorClientSecret/x-configurator/guidance/instructions": "احصل على سر العميل السري من مسؤول نطاق Keycloak. استخدم العميل المحدد في KEYCLOAK_CLIENT_ID؛ لا يتصل Configurator بخدمة Keycloak."
         "/configuration/properties/keycloak/properties/requireHttpsMetadata/x-configurator/choices/0/label": "نعم"
         "/configuration/properties/keycloak/properties/requireHttpsMetadata/x-configurator/choices/1/label": "لا"
-        "/configuration/properties/integrations/properties/listmonk/properties/preconfirmSubscriptions/x-configurator/choices/0/label": "نعم"
-        "/configuration/properties/integrations/properties/listmonk/properties/preconfirmSubscriptions/x-configurator/choices/1/label": "لا"
-        "/configuration/properties/integrations/properties/listmonk/properties/syncOnRegistration/x-configurator/choices/0/label": "نعم"
-        "/configuration/properties/integrations/properties/listmonk/properties/syncOnRegistration/x-configurator/choices/1/label": "لا"
+        "/configuration/properties/integrations/properties/listmonk/properties/defaultListId/title": "معرّف قائمة Listmonk الافتراضية"
+        "/configuration/properties/integrations/properties/listmonk/properties/defaultListId/description": "أدخل المعرّف الموجب للقائمة التي تستقبل الاشتراكات عند تفعيل Listmonk. يشير الصفر إلى عدم تعيين قائمة عند تعطيله."
+        "/configuration/properties/integrations/properties/listmonk/x-configurator/constraints/0/message": "استخدم معرّف قائمة افتراضية أكبر من صفر عند تفعيل Listmonk."
+        "/configuration/properties/integrations/properties/listmonk/x-configurator/constraints/1/message": "فعّل Listmonk قبل تشغيل المزامنة عند التسجيل، أو أوقف المزامنة عند التسجيل."
+        "/configuration/properties/integrations/properties/listmonk/properties/preconfirmSubscriptions/title": "تأكيد اشتراكات Listmonk مسبقًا"
+        "/configuration/properties/integrations/properties/listmonk/properties/syncOnRegistration/title": "المزامنة مع Listmonk عند التسجيل"
         "/configuration/properties/localStorage/properties/createRootIfMissing/x-configurator/choices/0/label": "نعم"
         "/configuration/properties/localStorage/properties/createRootIfMissing/x-configurator/choices/1/label": "لا"
         "/configuration/properties/messaging/properties/smtp/properties/encryption/x-configurator/choices/0/label": "بدون مزود"
@@ -6710,6 +7466,8 @@ localization:
         "/configuration/properties/observability/title": "إعدادات التحليلات والتقارير"
         "/configuration/properties/payments/title": "إعدادات مزود الدفع"
         "/configuration/properties/platform/title": "إعدادات المنصة الأساسية"
+        "/configuration/properties/platform/properties/erasure/properties/busyTimeoutSeconds/title": "مهلة انتظار قاعدة بيانات المحو المضمّنة (بالثواني)"
+        "/configuration/properties/platform/properties/erasure/properties/busyTimeoutSeconds/description": "مدة انتظار SQLite عندما تكون قاعدة بيانات محو بيانات الخصوصية المضمّنة مشغولة. أدخل من ثانية واحدة إلى 300 ثانية؛ يستخدم Event مهلة 30 ثانية عند ترك الحقل فارغًا."
         "/configuration/properties/postgresql/title": "إعدادات اتصال PostgreSQL"
         "/configuration/properties/s3Storage/title": "إعدادات تخزين S3"
         "/configuration/properties/security/title": "إعدادات الأمان والاسترداد"
@@ -6748,8 +7506,12 @@ localization:
         "/deployment/recipes/2/scopes/1/title": "واجهة API فقط"
         "/deployment/recipes/2/scopes/2/title": "Blazor فقط"
         "/deployment/recipes/2/title": "Docker Compose"
-        "/presentation/journeys/0/description": "اختر ملفا واضبط الأقسام ذات الصلة ثم راجع الملفات وصدّرها محليا بإجراء مقصود. يحتفظ Event بصلاحية التحقق والتطبيق."
-        "/presentation/journeys/0/title": "إعداد تكوين Event"
+        "/presentation/journeys/0/description": "اختر طريقة النشر وطرق تسجيل الدخول والإعدادات اللازمة لتشغيل Event لأول مرة."
+        "/presentation/journeys/0/title": "البدء السريع"
+        "/presentation/journeys/1/description": "اختر ملفا واضبط الأقسام ذات الصلة ثم راجع الملفات وصدّرها محليا بإجراء مقصود. يحتفظ Event بصلاحية التحقق والتطبيق."
+        "/presentation/journeys/1/title": "النشر للإنتاج"
+        "/presentation/journeys/2/description": "أعدّ ملف التكوين أو حزمة المستأجر أو هوية المشغّل أو مسودة قانونية."
+        "/presentation/journeys/2/title": "المستندات التصريحية"
         "/presentation/outputSelector/options/0/title": "متغيرات البيئة"
         "/presentation/outputSelector/options/1/title": "بيان التكوين"
         "/presentation/outputSelector/options/2/title": "حزمة المستأجر"
@@ -6786,6 +7548,11 @@ localization:
         "/presentation/outputSelector/options/1/description": "إعداد ملف بيان التكوين المنظم بصيغة JSON الذي يصف مكونات النشر وإعداداته لمراجعة Event."
         "/presentation/outputSelector/options/2/description": "إعداد حزمة تهيئة المستأجرين المتعددين بصيغة JSON بناءً على تفاصيل المستأجرين المدخلة."
         "/presentation/outputSelector/options/4/description": "إعداد مسودات النصوص القانونية الاختيارية للمراجعة التحريرية المستقلة دون ادعاء الاعتماد القانوني."
+        "/presentation/sections/2/groups/0/title": "أدوار PostgreSQL المتخصصة"
+        "/presentation/sections/14/title": "سياق النشر"
+        "/presentation/sections/14/description": "اختر طريقة نشر ونطاق مكوّنات متوافقًا معها قبل تعديل الإعدادات."
+        "/presentation/sections/15/title": "جهات الصلاحية للمكوّنات"
+        "/presentation/sections/15/description": "أدخل بيانات اعتماد الجلسات وحماية البيانات والأدوار التي جرى توفيرها بشكل مستقل. لا يمنح إعداد التكوين أي صلاحية."
         "/presentation/sections/15/groups/0/title": "سلطة جلسات المتصفح عبر Redis"
         "/presentation/sections/15/groups/0/description": "نطاق الأسماء وعنوان Redis وبيانات الاعتماد لحالة جلسة Blazor BFF."
         "/presentation/sections/15/groups/1/title": "حلقات مفاتيح حماية البيانات"
@@ -6852,24 +7619,19 @@ localization:
         "/configuration/properties/integrations/properties/ai/properties/openaiApiKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/integrations/properties/listmonk/properties/apiKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/integrations/properties/listmonk/properties/apiUsername/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/keycloak/properties/clientId/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/keycloak/properties/endpoint/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/keycloak/properties/realm/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
+        "/configuration/properties/keycloak/properties/clientId/x-configurator/guidance/instructions": "أدخل معرّف العميل العام المسجّل في نطاق Keycloak."
         "/configuration/properties/localBootstrap/properties/password/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/messaging/properties/smtp/properties/fromAddress/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/messaging/properties/smtp/properties/fromName/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
+        "/configuration/properties/messaging/properties/smtp/properties/fromName/description": "اسم العرض الذي يراه المستلمون في حقل المرسِل في البريد الصادر."
         "/configuration/properties/messaging/properties/smtp/properties/host/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/messaging/properties/smtp/properties/password/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/messaging/properties/smtp/properties/port/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/messaging/properties/smtp/properties/username/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/observability/properties/analytics/properties/personalApiKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/observability/properties/analytics/properties/posthogHost/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/observability/properties/analytics/properties/posthogPublicKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/payments/properties/stripe/properties/platformSecretKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/payments/properties/stripe/properties/webhookSecret/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/platform/properties/atproto/properties/oauthClientPrivateJwks/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/platform/properties/atproto/properties/sessionEncryptionKeyring/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/platform/properties/atproto/properties/sessionJwtPrivateJwks/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
+        "/configuration/properties/authentication/properties/atproto/properties/oauthClientPrivateJwks/x-configurator/guidance/instructions": "قدّم بيانات الاعتماد من جهة إدارة الأسرار."
+        "/configuration/properties/authentication/properties/atproto/properties/sessionEncryptionKeyring/x-configurator/guidance/instructions": "أدخل حلقة مفاتيح تشفير الجلسات الحالية في Event من جهة إدارة الأسرار. تُستخدم هذه الحلقة لتشفير جلسات AT Protocol المخزّنة، وهي ليست مجموعة مفاتيح JWK للتوقيع. يحتفظ Configurator بهذه القيمة محليًا ولا يولّدها أو يدوّرها أو يتحقق منها."
+        "/configuration/properties/authentication/properties/atproto/properties/sessionJwtPrivateJwks/x-configurator/guidance/instructions": "قدّم بيانات الاعتماد من جهة إدارة الأسرار."
         "/configuration/properties/platform/properties/localizationTmsApiKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/platform/properties/privacyErasureIdentityFenceKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/platform/properties/registrationProvider/properties/apiToken/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
@@ -6877,7 +7639,6 @@ localization:
         "/configuration/properties/postgresql/properties/database/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/postgresql/properties/host/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/postgresql/properties/password/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/postgresql/properties/port/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/postgresql/properties/username/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/recipientAuthorities/properties/bffSession/properties/redisPassword/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/recipientAuthorities/properties/dataProtection/properties/api/properties/admission/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
@@ -6893,8 +7654,6 @@ localization:
         "/configuration/properties/s3Storage/properties/accessKeyId/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/s3Storage/properties/bucketName/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/s3Storage/properties/endpoint/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/s3Storage/properties/publicEndpoint/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
-        "/configuration/properties/s3Storage/properties/region/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/s3Storage/properties/secretAccessKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/security/properties/admissions/properties/credentialLookupHmacKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
         "/configuration/properties/security/properties/admissions/properties/recoveryCapabilityHmacKey/x-configurator/guidance/instructions": "أدخل بيانات الاعتماد الحالية أو إعداد الاتصال الخاص من مسؤول الخدمة أو جهة إدارة الأسرار. يحتفظ Configurator بالإدخال محليا ولا يصدر بيانات الاعتماد ولا يدوّرها ولا يتحقق منها."
@@ -6909,9 +7668,9 @@ localization:
         "/configuration/properties/bootstrapAdministrator/properties/provider/x-configurator/choices/0/explanation": "المصادقة باستخدام حسابات محلية مخزّنة في قاعدة بيانات Event نفسها."
         "/configuration/properties/bootstrapAdministrator/properties/provider/x-configurator/choices/1/explanation": "تفويض تسجيل الدخول عبر خادم ومجال Keycloak خارجي وفق OpenID Connect."
         "/configuration/properties/bootstrapAdministrator/properties/provider/x-configurator/choices/2/explanation": "مصادقة الحسابات عبر معرّفات الهوية اللامركزية لبروتوكول AT."
-        "/configuration/properties/platform/properties/authenticationProvider/x-configurator/choices/0/explanation": "المصادقة باستخدام حسابات محلية مخزّنة في قاعدة بيانات Event نفسها."
-        "/configuration/properties/platform/properties/authenticationProvider/x-configurator/choices/1/explanation": "تفويض تسجيل الدخول عبر خادم ومجال Keycloak خارجي وفق OpenID Connect."
-        "/configuration/properties/platform/properties/authenticationProvider/x-configurator/choices/2/explanation": "مصادقة الحسابات عبر معرّفات الهوية اللامركزية لبروتوكول AT."
+        "/configuration/properties/authentication/properties/credentialAuthority/x-configurator/choices/0/explanation": "المصادقة باستخدام حسابات محلية مخزّنة في قاعدة بيانات Event نفسها."
+        "/configuration/properties/authentication/properties/credentialAuthority/x-configurator/choices/1/explanation": "تفويض تسجيل الدخول عبر خادم ومجال Keycloak خارجي وفق OpenID Connect."
+        "/configuration/properties/authentication/properties/credentialAuthority/x-configurator/choices/2/explanation": "لا تستخدم الهوية المحلية أو Keycloak. فعّل بروتوكول AT للإبقاء على طريقة تسجيل دخول."
         "/configuration/properties/database/properties/provider/x-configurator/choices/0/explanation": "استخدام خادم قاعدة بيانات علائقية من نوع PostgreSQL."
         "/configuration/properties/database/properties/provider/x-configurator/choices/1/explanation": "استخدام ملف قاعدة بيانات SQLite محلي مضمّن (لنشر العقدة الواحدة فقط)."
         "/configuration/properties/database/properties/provider/x-configurator/choices/2/explanation": "استخدام مثيل قاعدة بيانات Microsoft SQL Server."
@@ -6987,10 +7746,8 @@ localization:
         "/configuration/properties/svix/properties/providerVersion/x-configurator/choices/0/explanation": "تثبيت توافق محوّل Svix في Event على إصدار الخادم 1.96.1."
         "/configuration/properties/controlPlane/properties/managedMode/x-configurator/choices/0/explanation": "تفعيل الإدارة المركزية والتنسيق مع خادم مستوى التحكم."
         "/configuration/properties/controlPlane/properties/managedMode/x-configurator/choices/1/explanation": "التشغيل باستقلالية دون التنسيق مع مستوى تحكم مركزي."
-        "/configuration/properties/integrations/properties/listmonk/properties/preconfirmSubscriptions/x-configurator/choices/0/explanation": "تأكيد اشتراكات Listmonk المضافة مسبقاً دون بريد تأكيد إضافي."
-        "/configuration/properties/integrations/properties/listmonk/properties/preconfirmSubscriptions/x-configurator/choices/1/explanation": "طلب تأكيد مزدوج صريح من المشترك عند الإضافة في Listmonk."
-        "/configuration/properties/integrations/properties/listmonk/properties/syncOnRegistration/x-configurator/choices/0/explanation": "مزامنة تفضيلات البريد تلقائياً مع Listmonk فور إتمام التسجيل."
-        "/configuration/properties/integrations/properties/listmonk/properties/syncOnRegistration/x-configurator/choices/1/explanation": "عدم إرسال بيانات المسجلين تلقائياً إلى Listmonk عند التسجيل."
+        "/configuration/properties/integrations/properties/listmonk/properties/preconfirmSubscriptions/description": "عند التفعيل، تُؤكَّد الاشتراكات مسبقًا دون رسالة تأكيد إضافية. وإلا، يتطلب Listmonk تأكيدًا مزدوجًا صريحًا."
+        "/configuration/properties/integrations/properties/listmonk/properties/syncOnRegistration/description": "عند التفعيل، تُزامَن تفضيلات البريد عند التسجيل. وإلا، لا يُرسِل التسجيل تحديثات تلقائية إلى Listmonk."
         "/configuration/properties/keycloak/properties/requireHttpsMetadata/x-configurator/choices/0/explanation": "فرض HTTPS عند جلب بيانات التعريف ومفاتيح Keycloak."
         "/configuration/properties/keycloak/properties/requireHttpsMetadata/x-configurator/choices/1/explanation": "السماح بعناوين HTTP في بيئات التطوير المحلية فقط دون TLS."
         "/configuration/properties/localStorage/properties/createRootIfMissing/x-configurator/choices/0/explanation": "إنشاء مجلد التخزين المحلي تلقائياً إذا لم يكن موجوداً عند التشغيل."
@@ -7032,6 +7789,8 @@ localization:
         "/configuration/properties/database/properties/runtimeUsername/description": "اسم دور قاعدة البيانات الأقل صلاحية الذي يستخدمه تطبيق Event أثناء التشغيل."
         "/configuration/properties/hosting/properties/replicaCount/description": "عدد نسخ التطبيق المخطط تشغيلها لهذا النشر؛ تفعّل القيم الأكبر من 1 إعدادات التنسيق الموزّع."
         "/configuration/properties/identity/properties/bootstrapMode/description": "وضع التهيئة الأولية الذي يحدد كيفية إنشاء سجلات هوية المشغل والمسؤول الابتدائية."
+        "/configuration/properties/identity/properties/correlationTrustedIssuer/title": "جهة الإصدار الموثوق بها لربط الهويات"
+        "/configuration/properties/identity/properties/correlationTrustedIssuer/description": "عنوان جهة الإصدار التي يمكن لـ Event استخدام إثباتها للتحقق من البريد الإلكتروني عند مطابقة الحسابات."
         "/configuration/properties/identity/properties/operatorIdentity/properties/jurisdictionCountryCode/description": "رمز الدولة (ISO 3166-1 alpha-2) الذي يحدد الاختصاص القانوني للمشغل."
         "/configuration/properties/identity/properties/operatorIdentity/properties/legalName/description": "الاسم القانوني الرسمي للمؤسسة أو الفرد المشغّل لنسخة Event هذه."
         "/configuration/properties/identity/properties/operatorIdentity/properties/operatorId/description": "معرّف ثابت بأحرف صغيرة يميّز كيان المشغل في بيانات Event."
@@ -7170,6 +7929,13 @@ outputs:
     targetUpdateMode: "generationOnly"
   event-api.env:
     bindings:
+      KEYCLOAKLIFECYCLEEMAIL__ENABLED: "/keycloak/lifecycleEmail/enabled"
+      KEYCLOAKLIFECYCLEEMAIL__BASEURL: "/keycloak/lifecycleEmail/delivery/baseUrl"
+      KEYCLOAKLIFECYCLEEMAIL__REALM: "/keycloak/lifecycleEmail/delivery/realm"
+      KEYCLOAKLIFECYCLEEMAIL__CLIENTID: "/keycloak/lifecycleEmail/delivery/clientId"
+      KEYCLOAKLIFECYCLEEMAIL__DEFAULTCLIENTID: "/keycloak/lifecycleEmail/delivery/defaultClientId"
+      KEYCLOAKLIFECYCLEEMAIL__PROVIDERVERSION: "/keycloak/lifecycleEmail/delivery/providerVersion"
+      KEYCLOAK_LIFECYCLE_CLIENT_SECRET: "/keycloak/lifecycleEmail/delivery/clientSecret"
       ADMISSIONS_CREDENTIAL_LOOKUP_HMAC_KEY: "/security/admissions/credentialLookupHmacKey"
       ADMISSIONS_RECOVERY_CAPABILITY_HMAC_KEY: "/security/admissions/recoveryCapabilityHmacKey"
       ADMISSIONS_SCANNER_CAPABILITY_HMAC_KEY: "/security/admissions/scannerCapabilityHmacKey"
@@ -7183,21 +7949,30 @@ outputs:
       AGENT_BROWSER_REDIS_PASSWORD: "/agentBrowser/redisPassword"
       AGENT_BROWSER_SEED_ENABLED: "/hosting/agentBrowserSeedEnabled"
       AI_ANTHROPIC_API_KEY: "/integrations/ai/anthropicApiKey"
+      AI_ANTHROPIC_COMPATIBLE_API_KEY: "/integrations/ai/anthropicCompatibleApiKey"
+      AI_AZURE_API_KEY: "/integrations/ai/azureApiKey"
+      AI_CREDENTIAL_SCOPE: "/integrations/ai/credentialScope"
+      AI_OPENAI_COMPATIBLE_API_KEY: "/integrations/ai/openaiCompatibleApiKey"
       AI_ENDPOINT: "/integrations/ai/endpoint"
       AI_MODEL_ID: "/integrations/ai/modelId"
       AI_OPENAI_API_KEY: "/integrations/ai/openaiApiKey"
       AI_PROVIDER: "/integrations/ai/provider"
       AI_TOOL_PROPOSALS_ENABLED: "/integrations/ai/toolProposalsEnabled"
       ASPNETCORE_ENVIRONMENT: "/hosting/aspnetcoreEnvironment"
-      ATPROTO_LOGIN_ENABLED: "/platform/atproto/loginEnabled"
-      ATPROTO_SESSION_ENCRYPTION_KEYRING: "/platform/atproto/sessionEncryptionKeyring"
-      ATPROTO_SESSION_JWT_PRIVATE_JWKS: "/platform/atproto/sessionJwtPrivateJwks"
+      AUTHENTICATION_ATPROTO_ENABLED: "/authentication/atproto/enabled"
+      ATPROTO_PUBLIC_URL: "/authentication/atproto/publicUrl"
+      ATPROTO_SESSION_ENCRYPTION_KEYRING: "/authentication/atproto/sessionEncryptionKeyring"
+      ATPROTO_SESSION_JWT_PRIVATE_JWKS: "/authentication/atproto/sessionJwtPrivateJwks"
       AUTHENTICATION_LOCAL_JWT_KEY: "/security/localAuthentication/jwtKey"
+      AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH: "/security/localAuthentication/passwordBlocklistPath"
+      AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_SHA256: "/security/localAuthentication/passwordBlocklistSha256"
+      AUTHENTICATION_LOCAL_PASSWORD_HASH_ITERATIONS: "/security/localAuthentication/passwordHashIterations"
       AUTHENTICATION_LOCAL_LOCKOUT_DURATION_MINUTES: "/security/localAuthentication/lockoutDurationMinutes"
       AUTHENTICATION_LOCAL_LOCKOUT_THRESHOLD: "/security/localAuthentication/lockoutThreshold"
-      AUTHENTICATION_PROVIDER: "/platform/authenticationProvider"
+      AUTHENTICATION_CREDENTIAL_AUTHORITY: "/authentication/credentialAuthority"
       AUTHORIZATION_PROVIDER: "/platform/authorizationProvider"
       CERBOS_GRPC_ENDPOINT: "/cerbos/grpcEndpoint"
+      CERBOS_USE_POLICY_SCOPE: "/cerbos/usePolicyScope"
       CERBOS_HTTP_ENDPOINT: "/cerbos/httpEndpoint"
       CERBOS_PLAINTEXT_MODE: "/cerbos/plaintextMode"
       CERBOS_USE_TLS: "/cerbos/useTls"
@@ -7216,6 +7991,22 @@ outputs:
       DATABASE_PROVIDER: "/database/provider"
       DATABASE_RUNTIME_PASSWORD: "/database/runtimePassword"
       DATABASE_RUNTIME_USERNAME: "/database/runtimeUsername"
+      DATABASE_GLOBAL_USERNAME: "/database/postgresRoles/globalUsername"
+      DATABASE_GLOBAL_PASSWORD: "/database/postgresRoles/globalPassword"
+      DATABASE_LOCAL_IDENTITY_WRITER_USERNAME: "/database/postgresRoles/localIdentityWriterUsername"
+      DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD: "/database/postgresRoles/localIdentityWriterPassword"
+      DATABASE_INSTANCE_KEY_READ_USERNAME: "/database/postgresRoles/instanceKeyReadUsername"
+      DATABASE_INSTANCE_KEY_READ_PASSWORD: "/database/postgresRoles/instanceKeyReadPassword"
+      DATABASE_INSTANCE_KEY_WRITE_USERNAME: "/database/postgresRoles/instanceKeyWriteUsername"
+      DATABASE_INSTANCE_KEY_WRITE_PASSWORD: "/database/postgresRoles/instanceKeyWritePassword"
+      DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME: "/database/postgresRoles/instanceKeyIssuanceUsername"
+      DATABASE_INSTANCE_KEY_ISSUANCE_PASSWORD: "/database/postgresRoles/instanceKeyIssuancePassword"
+      DATABASE_PLATFORM_KEY_REPORT_USERNAME: "/database/postgresRoles/platformKeyReportUsername"
+      DATABASE_PLATFORM_KEY_REPORT_PASSWORD: "/database/postgresRoles/platformKeyReportPassword"
+      DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME: "/database/postgresRoles/emailPolicyInstanceMutationUsername"
+      DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyInstanceMutationPassword"
+      DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME: "/database/postgresRoles/emailPolicyTenantMutationUsername"
+      DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyTenantMutationPassword"
       DATABASE_SCHEMA: "/database/schema"
       DATABASE_SERVER_VERSION: "/databaseServer/version"
       DATABASE_TLS_MODE: "/database/tlsMode"
@@ -7275,6 +8066,9 @@ outputs:
       IDENTITY_DATABASE_PROVIDER: "/identity/database/provider"
       IDENTITY_DATABASE_RUNTIME_PASSWORD: "/identity/database/runtimePassword"
       IDENTITY_DATABASE_RUNTIME_USERNAME: "/identity/database/runtimeUsername"
+      IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_USERNAME: "/identity/database/localIdentityWriter/username"
+      IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD: "/identity/database/localIdentityWriter/password"
+      IDENTITY_DATABASE_SERVER_VERSION: "/identity/database/serverVersion"
       IDENTITY_DATABASE_SCHEMA: "/identity/database/schema"
       IDENTITY_DATABASE_TLS_MODE: "/identity/database/tlsMode"
       IDENTITY_DATABASE_TOPOLOGY: "/identity/database/topology"
@@ -7304,6 +8098,8 @@ outputs:
       INSTANCE__OPERATORIDENTITY__REGISTRATIONIDENTIFIER: "/identity/operatorIdentity/registrationIdentifier"
       INSTANCE__OPERATORIDENTITY__TERMSURL: "/identity/operatorIdentity/termsUrl"
       INSTANCE__OPERATORIDENTITY__WEBSITEURL: "/identity/operatorIdentity/websiteUrl"
+      KEYCLOAK__AUDIENCE: "/keycloak/audience"
+      KEYCLOAK__PERMITTEDCLIENTS__0: "/keycloak/permittedClientId"
       KEYCLOAK_CLIENT_ID: "/keycloak/clientId"
       KEYCLOAK_ENDPOINT: "/keycloak/endpoint"
       KEYCLOAK_REALM: "/keycloak/realm"
@@ -7447,8 +8243,10 @@ outputs:
     bindings:
       API_ENDPOINT: "/apiEndpoint"
       ASPNETCORE_ENVIRONMENT: "/hosting/aspnetcoreEnvironment"
-      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/platform/atproto/oauthClientPrivateJwks"
-      AUTHENTICATION_PROVIDER: "/platform/authenticationProvider"
+      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/authentication/atproto/oauthClientPrivateJwks"
+      AUTHENTICATION_CREDENTIAL_AUTHORITY: "/authentication/credentialAuthority"
+      AUTHENTICATION_ATPROTO_ENABLED: "/authentication/atproto/enabled"
+      ATPROTO_PUBLIC_URL: "/authentication/atproto/publicUrl"
       BFF_SESSION_NAMESPACE: "/recipientAuthorities/bffSession/namespace"
       BFF_SESSION_REDIS_ENDPOINT: "/recipientAuthorities/bffSession/redisEndpoint"
       BFF_SESSION_REDIS_PASSWORD: "/recipientAuthorities/bffSession/redisPassword"
@@ -7462,8 +8260,8 @@ outputs:
       INFISICAL_ENV: "/secrets/infisical/environment"
       INFISICAL_PROJECT_ID: "/secrets/infisical/projectId"
       INFISICAL_URL: "/secrets/infisical/url"
-      KEYCLOAK_BLAZOR_CLIENT_ID: "/keycloak/blazorClientId"
       KEYCLOAK_BLAZOR_CLIENT_SECRET: "/keycloak/blazorClientSecret"
+      KEYCLOAK__AUDIENCE: "/keycloak/audience"
       KEYCLOAK_CLIENT_ID: "/keycloak/clientId"
       KEYCLOAK_ENDPOINT: "/keycloak/endpoint"
       KEYCLOAK_REALM: "/keycloak/realm"
@@ -7491,6 +8289,13 @@ outputs:
       name: "operation-is-environment"
   event-compose-api.env:
     bindings:
+      KEYCLOAKLIFECYCLEEMAIL__ENABLED: "/keycloak/lifecycleEmail/enabled"
+      KEYCLOAKLIFECYCLEEMAIL__BASEURL: "/keycloak/lifecycleEmail/delivery/baseUrl"
+      KEYCLOAKLIFECYCLEEMAIL__REALM: "/keycloak/lifecycleEmail/delivery/realm"
+      KEYCLOAKLIFECYCLEEMAIL__CLIENTID: "/keycloak/lifecycleEmail/delivery/clientId"
+      KEYCLOAKLIFECYCLEEMAIL__DEFAULTCLIENTID: "/keycloak/lifecycleEmail/delivery/defaultClientId"
+      KEYCLOAKLIFECYCLEEMAIL__PROVIDERVERSION: "/keycloak/lifecycleEmail/delivery/providerVersion"
+      KEYCLOAK_LIFECYCLE_CLIENT_SECRET: "/keycloak/lifecycleEmail/delivery/clientSecret"
       ADMISSIONS_CREDENTIAL_LOOKUP_HMAC_KEY: "/security/admissions/credentialLookupHmacKey"
       ADMISSIONS_RECOVERY_CAPABILITY_HMAC_KEY: "/security/admissions/recoveryCapabilityHmacKey"
       ADMISSIONS_SCANNER_CAPABILITY_HMAC_KEY: "/security/admissions/scannerCapabilityHmacKey"
@@ -7504,6 +8309,10 @@ outputs:
       AGENT_BROWSER_REDIS_PASSWORD: "/agentBrowser/redisPassword"
       AGENT_BROWSER_SEED_ENABLED: "/hosting/agentBrowserSeedEnabled"
       AI_ANTHROPIC_API_KEY: "/integrations/ai/anthropicApiKey"
+      AI_ANTHROPIC_COMPATIBLE_API_KEY: "/integrations/ai/anthropicCompatibleApiKey"
+      AI_AZURE_API_KEY: "/integrations/ai/azureApiKey"
+      AI_CREDENTIAL_SCOPE: "/integrations/ai/credentialScope"
+      AI_OPENAI_COMPATIBLE_API_KEY: "/integrations/ai/openaiCompatibleApiKey"
       AI_ENDPOINT: "/integrations/ai/endpoint"
       AI_MODEL_ID: "/integrations/ai/modelId"
       AI_OPENAI_API_KEY: "/integrations/ai/openaiApiKey"
@@ -7514,18 +8323,23 @@ outputs:
       ANALYTICS_POSTHOG_PUBLIC_KEY: "/observability/analytics/posthogPublicKey"
       API_HTTP_PORT: "/hosting/apiHttpPort"
       ASPNETCORE_ENVIRONMENT: "/hosting/aspnetcoreEnvironment"
-      ATPROTO_LOGIN_ENABLED: "/platform/atproto/loginEnabled"
-      ATPROTO_SESSION_ENCRYPTION_KEYRING: "/platform/atproto/sessionEncryptionKeyring"
-      ATPROTO_SESSION_JWT_PRIVATE_JWKS: "/platform/atproto/sessionJwtPrivateJwks"
+      AUTHENTICATION_ATPROTO_ENABLED: "/authentication/atproto/enabled"
+      ATPROTO_PUBLIC_URL: "/authentication/atproto/publicUrl"
+      ATPROTO_SESSION_ENCRYPTION_KEYRING: "/authentication/atproto/sessionEncryptionKeyring"
+      ATPROTO_SESSION_JWT_PRIVATE_JWKS: "/authentication/atproto/sessionJwtPrivateJwks"
       AUTHENTICATION_LOCAL_JWT_KEY: "/security/localAuthentication/jwtKey"
+      AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH: "/security/localAuthentication/passwordBlocklistPath"
+      AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_SHA256: "/security/localAuthentication/passwordBlocklistSha256"
+      AUTHENTICATION_LOCAL_PASSWORD_HASH_ITERATIONS: "/security/localAuthentication/passwordHashIterations"
       AUTHENTICATION_LOCAL_LOCKOUT_DURATION_MINUTES: "/security/localAuthentication/lockoutDurationMinutes"
       AUTHENTICATION_LOCAL_LOCKOUT_THRESHOLD: "/security/localAuthentication/lockoutThreshold"
-      AUTHENTICATION_PROVIDER: "/platform/authenticationProvider"
+      AUTHENTICATION_CREDENTIAL_AUTHORITY: "/authentication/credentialAuthority"
       AUTHORIZATION_PROVIDER: "/platform/authorizationProvider"
       CERBOS_ADMIN_PASSWORD: "/cerbos/adminPassword"
       CERBOS_ADMIN_PASSWORD_HASH: "/cerbos/adminPasswordHash"
       CERBOS_ADMIN_USERNAME: "/cerbos/adminUsername"
       CERBOS_GRPC_ENDPOINT: "/cerbos/grpcEndpoint"
+      CERBOS_USE_POLICY_SCOPE: "/cerbos/usePolicyScope"
       CERBOS_GRPC_PORT: "/cerbos/grpcPort"
       CERBOS_HTTP_ENDPOINT: "/cerbos/httpEndpoint"
       CERBOS_HTTP_PORT: "/cerbos/httpPort"
@@ -7572,6 +8386,22 @@ outputs:
       DATABASE_PROVIDER: "/database/provider"
       DATABASE_RUNTIME_PASSWORD: "/database/runtimePassword"
       DATABASE_RUNTIME_USERNAME: "/database/runtimeUsername"
+      DATABASE_GLOBAL_USERNAME: "/database/postgresRoles/globalUsername"
+      DATABASE_GLOBAL_PASSWORD: "/database/postgresRoles/globalPassword"
+      DATABASE_LOCAL_IDENTITY_WRITER_USERNAME: "/database/postgresRoles/localIdentityWriterUsername"
+      DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD: "/database/postgresRoles/localIdentityWriterPassword"
+      DATABASE_INSTANCE_KEY_READ_USERNAME: "/database/postgresRoles/instanceKeyReadUsername"
+      DATABASE_INSTANCE_KEY_READ_PASSWORD: "/database/postgresRoles/instanceKeyReadPassword"
+      DATABASE_INSTANCE_KEY_WRITE_USERNAME: "/database/postgresRoles/instanceKeyWriteUsername"
+      DATABASE_INSTANCE_KEY_WRITE_PASSWORD: "/database/postgresRoles/instanceKeyWritePassword"
+      DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME: "/database/postgresRoles/instanceKeyIssuanceUsername"
+      DATABASE_INSTANCE_KEY_ISSUANCE_PASSWORD: "/database/postgresRoles/instanceKeyIssuancePassword"
+      DATABASE_PLATFORM_KEY_REPORT_USERNAME: "/database/postgresRoles/platformKeyReportUsername"
+      DATABASE_PLATFORM_KEY_REPORT_PASSWORD: "/database/postgresRoles/platformKeyReportPassword"
+      DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME: "/database/postgresRoles/emailPolicyInstanceMutationUsername"
+      DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyInstanceMutationPassword"
+      DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME: "/database/postgresRoles/emailPolicyTenantMutationUsername"
+      DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyTenantMutationPassword"
       DATABASE_SCHEMA: "/database/schema"
       DATABASE_SERVER_VERSION: "/databaseServer/version"
       DATABASE_TLS_MODE: "/database/tlsMode"
@@ -7649,6 +8479,9 @@ outputs:
       IDENTITY_DATABASE_PROVIDER: "/identity/database/provider"
       IDENTITY_DATABASE_RUNTIME_PASSWORD: "/identity/database/runtimePassword"
       IDENTITY_DATABASE_RUNTIME_USERNAME: "/identity/database/runtimeUsername"
+      IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_USERNAME: "/identity/database/localIdentityWriter/username"
+      IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD: "/identity/database/localIdentityWriter/password"
+      IDENTITY_DATABASE_SERVER_VERSION: "/identity/database/serverVersion"
       IDENTITY_DATABASE_SCHEMA: "/identity/database/schema"
       IDENTITY_DATABASE_TLS_MODE: "/identity/database/tlsMode"
       IDENTITY_DATABASE_TOPOLOGY: "/identity/database/topology"
@@ -7686,6 +8519,8 @@ outputs:
       INSTANCE__OPERATORIDENTITY__WEBSITEURL: "/identity/operatorIdentity/websiteUrl"
       KEYCLOAK_ADMIN: "/supportingServices/keycloak/admin"
       KEYCLOAK_ADMIN_PASSWORD: "/supportingServices/keycloak/adminPassword"
+      KEYCLOAK__AUDIENCE: "/keycloak/audience"
+      KEYCLOAK__PERMITTEDCLIENTS__0: "/keycloak/permittedClientId"
       KEYCLOAK_CLIENT_ID: "/keycloak/clientId"
       KEYCLOAK_DB_DATABASE: "/supportingServices/keycloak/dbDatabase"
       KEYCLOAK_DB_PASSWORD: "/supportingServices/keycloak/dbPassword"
@@ -7860,8 +8695,10 @@ outputs:
     bindings:
       API_ENDPOINT: "/apiEndpoint"
       ASPNETCORE_ENVIRONMENT: "/hosting/aspnetcoreEnvironment"
-      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/platform/atproto/oauthClientPrivateJwks"
-      AUTHENTICATION_PROVIDER: "/platform/authenticationProvider"
+      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/authentication/atproto/oauthClientPrivateJwks"
+      AUTHENTICATION_CREDENTIAL_AUTHORITY: "/authentication/credentialAuthority"
+      AUTHENTICATION_ATPROTO_ENABLED: "/authentication/atproto/enabled"
+      ATPROTO_PUBLIC_URL: "/authentication/atproto/publicUrl"
       BFF_SESSION_NAMESPACE: "/recipientAuthorities/bffSession/namespace"
       BFF_SESSION_REDIS_ENDPOINT: "/recipientAuthorities/bffSession/redisEndpoint"
       BFF_SESSION_REDIS_PASSWORD: "/recipientAuthorities/bffSession/redisPassword"
@@ -7880,8 +8717,8 @@ outputs:
       INFISICAL_PROJECT_ID: "/secrets/infisical/projectId"
       INFISICAL_URL: "/secrets/infisical/url"
       INSTANCE_ADMIN_PUBLIC_ORIGIN: "/instanceAdminPublicOrigin"
-      KEYCLOAK_BLAZOR_CLIENT_ID: "/keycloak/blazorClientId"
       KEYCLOAK_BLAZOR_CLIENT_SECRET: "/keycloak/blazorClientSecret"
+      KEYCLOAK__AUDIENCE: "/keycloak/audience"
       KEYCLOAK_CLIENT_ID: "/keycloak/clientId"
       KEYCLOAK_ENDPOINT: "/keycloak/endpoint"
       KEYCLOAK_INTERNAL_URL: "/supportingServices/keycloak/internalUrl"
@@ -7906,7 +8743,10 @@ outputs:
   event-compose.env:
     bindings:
       API_ENDPOINT: "/apiEndpoint"
-      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/platform/atproto/oauthClientPrivateJwks"
+      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/authentication/atproto/oauthClientPrivateJwks"
+      AUTHENTICATION_CREDENTIAL_AUTHORITY: "/authentication/credentialAuthority"
+      AUTHENTICATION_ATPROTO_ENABLED: "/authentication/atproto/enabled"
+      ATPROTO_PUBLIC_URL: "/authentication/atproto/publicUrl"
       BFF_SESSION_NAMESPACE: "/recipientAuthorities/bffSession/namespace"
       BFF_SESSION_REDIS_ENDPOINT: "/recipientAuthorities/bffSession/redisEndpoint"
       BFF_SESSION_REDIS_PASSWORD: "/recipientAuthorities/bffSession/redisPassword"
@@ -7926,7 +8766,8 @@ outputs:
       INFISICAL_MIGRATION_REQUEST_TIMEOUT_SECONDS: "/recipientAuthorities/infisical/migration/requestTimeoutSeconds"
       INFISICAL_MIGRATION_TOKEN_LIFETIME: "/recipientAuthorities/infisical/migration/tokenLifetime"
       INFISICAL_MIGRATION_TOKEN_PERIOD_SECONDS: "/recipientAuthorities/infisical/migration/tokenPeriodSeconds"
-      KEYCLOAK_BLAZOR_CLIENT_ID: "/keycloak/blazorClientId"
+      KEYCLOAK_CLIENT_ID: "/keycloak/clientId"
+      KEYCLOAK__AUDIENCE: "/keycloak/audience"
       KEYCLOAK_BLAZOR_CLIENT_SECRET: "/keycloak/blazorClientSecret"
     consumerIds:
       - "api"
@@ -7947,6 +8788,20 @@ outputs:
       name: "operation-is-environment"
   event-standalone.env:
     bindings:
+      KEYCLOAKLIFECYCLEEMAIL__ENABLED: "/keycloak/lifecycleEmail/enabled"
+      KEYCLOAKLIFECYCLEEMAIL__BASEURL: "/keycloak/lifecycleEmail/delivery/baseUrl"
+      KEYCLOAKLIFECYCLEEMAIL__REALM: "/keycloak/lifecycleEmail/delivery/realm"
+      KEYCLOAKLIFECYCLEEMAIL__CLIENTID: "/keycloak/lifecycleEmail/delivery/clientId"
+      KEYCLOAKLIFECYCLEEMAIL__DEFAULTCLIENTID: "/keycloak/lifecycleEmail/delivery/defaultClientId"
+      KEYCLOAKLIFECYCLEEMAIL__PROVIDERVERSION: "/keycloak/lifecycleEmail/delivery/providerVersion"
+      KEYCLOAK_LIFECYCLE_CLIENT_SECRET: "/keycloak/lifecycleEmail/delivery/clientSecret"
+      KEYCLOAK__PERMITTEDCLIENTS__0: "/keycloak/permittedClientId"
+      INFISICAL_COMBINED_CLIENT_ID: "/recipientAuthorities/infisical/combined/clientId"
+      INFISICAL_COMBINED_CLIENT_SECRET: "/recipientAuthorities/infisical/combined/clientSecret"
+      INFISICAL_COMBINED_RENEW_BEFORE_SECONDS: "/recipientAuthorities/infisical/combined/renewBeforeSeconds"
+      INFISICAL_COMBINED_REQUEST_TIMEOUT_SECONDS: "/recipientAuthorities/infisical/combined/requestTimeoutSeconds"
+      INFISICAL_COMBINED_TOKEN_LIFETIME: "/recipientAuthorities/infisical/combined/tokenLifetime"
+      INFISICAL_COMBINED_TOKEN_PERIOD_SECONDS: "/recipientAuthorities/infisical/combined/tokenPeriodSeconds"
       ADMISSIONS_CREDENTIAL_LOOKUP_HMAC_KEY: "/security/admissions/credentialLookupHmacKey"
       ADMISSIONS_RECOVERY_CAPABILITY_HMAC_KEY: "/security/admissions/recoveryCapabilityHmacKey"
       ADMISSIONS_SCANNER_CAPABILITY_HMAC_KEY: "/security/admissions/scannerCapabilityHmacKey"
@@ -7960,26 +8815,35 @@ outputs:
       AGENT_BROWSER_REDIS_PASSWORD: "/agentBrowser/redisPassword"
       AGENT_BROWSER_SEED_ENABLED: "/hosting/agentBrowserSeedEnabled"
       AI_ANTHROPIC_API_KEY: "/integrations/ai/anthropicApiKey"
+      AI_ANTHROPIC_COMPATIBLE_API_KEY: "/integrations/ai/anthropicCompatibleApiKey"
+      AI_AZURE_API_KEY: "/integrations/ai/azureApiKey"
+      AI_CREDENTIAL_SCOPE: "/integrations/ai/credentialScope"
+      AI_OPENAI_COMPATIBLE_API_KEY: "/integrations/ai/openaiCompatibleApiKey"
       AI_ENDPOINT: "/integrations/ai/endpoint"
       AI_MODEL_ID: "/integrations/ai/modelId"
       AI_OPENAI_API_KEY: "/integrations/ai/openaiApiKey"
       AI_PROVIDER: "/integrations/ai/provider"
       AI_TOOL_PROPOSALS_ENABLED: "/integrations/ai/toolProposalsEnabled"
       ASPNETCORE_ENVIRONMENT: "/hosting/aspnetcoreEnvironment"
-      ATPROTO_LOGIN_ENABLED: "/platform/atproto/loginEnabled"
-      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/platform/atproto/oauthClientPrivateJwks"
-      ATPROTO_SESSION_ENCRYPTION_KEYRING: "/platform/atproto/sessionEncryptionKeyring"
-      ATPROTO_SESSION_JWT_PRIVATE_JWKS: "/platform/atproto/sessionJwtPrivateJwks"
+      AUTHENTICATION_ATPROTO_ENABLED: "/authentication/atproto/enabled"
+      ATPROTO_PUBLIC_URL: "/authentication/atproto/publicUrl"
+      ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS: "/authentication/atproto/oauthClientPrivateJwks"
+      ATPROTO_SESSION_ENCRYPTION_KEYRING: "/authentication/atproto/sessionEncryptionKeyring"
+      ATPROTO_SESSION_JWT_PRIVATE_JWKS: "/authentication/atproto/sessionJwtPrivateJwks"
       AUTHENTICATION_LOCAL_JWT_KEY: "/security/localAuthentication/jwtKey"
+      AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH: "/security/localAuthentication/passwordBlocklistPath"
+      AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_SHA256: "/security/localAuthentication/passwordBlocklistSha256"
+      AUTHENTICATION_LOCAL_PASSWORD_HASH_ITERATIONS: "/security/localAuthentication/passwordHashIterations"
       AUTHENTICATION_LOCAL_LOCKOUT_DURATION_MINUTES: "/security/localAuthentication/lockoutDurationMinutes"
       AUTHENTICATION_LOCAL_LOCKOUT_THRESHOLD: "/security/localAuthentication/lockoutThreshold"
-      AUTHENTICATION_PROVIDER: "/platform/authenticationProvider"
+      AUTHENTICATION_CREDENTIAL_AUTHORITY: "/authentication/credentialAuthority"
       AUTHORIZATION_PROVIDER: "/platform/authorizationProvider"
       BFF_SESSION_NAMESPACE: "/recipientAuthorities/bffSession/namespace"
       BFF_SESSION_REDIS_ENDPOINT: "/recipientAuthorities/bffSession/redisEndpoint"
       BFF_SESSION_REDIS_PASSWORD: "/recipientAuthorities/bffSession/redisPassword"
       Bff__AdminHosts__0: "/instanceAdminPublicOrigin"
       CERBOS_GRPC_ENDPOINT: "/cerbos/grpcEndpoint"
+      CERBOS_USE_POLICY_SCOPE: "/cerbos/usePolicyScope"
       CERBOS_HTTP_ENDPOINT: "/cerbos/httpEndpoint"
       CERBOS_PLAINTEXT_MODE: "/cerbos/plaintextMode"
       CERBOS_USE_TLS: "/cerbos/useTls"
@@ -8000,6 +8864,22 @@ outputs:
       DATABASE_PROVIDER: "/database/provider"
       DATABASE_RUNTIME_PASSWORD: "/database/runtimePassword"
       DATABASE_RUNTIME_USERNAME: "/database/runtimeUsername"
+      DATABASE_GLOBAL_USERNAME: "/database/postgresRoles/globalUsername"
+      DATABASE_GLOBAL_PASSWORD: "/database/postgresRoles/globalPassword"
+      DATABASE_LOCAL_IDENTITY_WRITER_USERNAME: "/database/postgresRoles/localIdentityWriterUsername"
+      DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD: "/database/postgresRoles/localIdentityWriterPassword"
+      DATABASE_INSTANCE_KEY_READ_USERNAME: "/database/postgresRoles/instanceKeyReadUsername"
+      DATABASE_INSTANCE_KEY_READ_PASSWORD: "/database/postgresRoles/instanceKeyReadPassword"
+      DATABASE_INSTANCE_KEY_WRITE_USERNAME: "/database/postgresRoles/instanceKeyWriteUsername"
+      DATABASE_INSTANCE_KEY_WRITE_PASSWORD: "/database/postgresRoles/instanceKeyWritePassword"
+      DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME: "/database/postgresRoles/instanceKeyIssuanceUsername"
+      DATABASE_INSTANCE_KEY_ISSUANCE_PASSWORD: "/database/postgresRoles/instanceKeyIssuancePassword"
+      DATABASE_PLATFORM_KEY_REPORT_USERNAME: "/database/postgresRoles/platformKeyReportUsername"
+      DATABASE_PLATFORM_KEY_REPORT_PASSWORD: "/database/postgresRoles/platformKeyReportPassword"
+      DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME: "/database/postgresRoles/emailPolicyInstanceMutationUsername"
+      DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyInstanceMutationPassword"
+      DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME: "/database/postgresRoles/emailPolicyTenantMutationUsername"
+      DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyTenantMutationPassword"
       DATABASE_SCHEMA: "/database/schema"
       DATABASE_SERVER_VERSION: "/databaseServer/version"
       DATABASE_TLS_MODE: "/database/tlsMode"
@@ -8063,6 +8943,9 @@ outputs:
       IDENTITY_DATABASE_PROVIDER: "/identity/database/provider"
       IDENTITY_DATABASE_RUNTIME_PASSWORD: "/identity/database/runtimePassword"
       IDENTITY_DATABASE_RUNTIME_USERNAME: "/identity/database/runtimeUsername"
+      IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_USERNAME: "/identity/database/localIdentityWriter/username"
+      IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD: "/identity/database/localIdentityWriter/password"
+      IDENTITY_DATABASE_SERVER_VERSION: "/identity/database/serverVersion"
       IDENTITY_DATABASE_SCHEMA: "/identity/database/schema"
       IDENTITY_DATABASE_TLS_MODE: "/identity/database/tlsMode"
       IDENTITY_DATABASE_TOPOLOGY: "/identity/database/topology"
@@ -8092,9 +8975,9 @@ outputs:
       INSTANCE__OPERATORIDENTITY__REGISTRATIONIDENTIFIER: "/identity/operatorIdentity/registrationIdentifier"
       INSTANCE__OPERATORIDENTITY__TERMSURL: "/identity/operatorIdentity/termsUrl"
       INSTANCE__OPERATORIDENTITY__WEBSITEURL: "/identity/operatorIdentity/websiteUrl"
-      KEYCLOAK_BLAZOR_CLIENT_ID: "/keycloak/blazorClientId"
       KEYCLOAK_BLAZOR_CLIENT_SECRET: "/keycloak/blazorClientSecret"
       KEYCLOAK_CLIENT_ID: "/keycloak/clientId"
+      KEYCLOAK__AUDIENCE: "/keycloak/audience"
       KEYCLOAK_ENDPOINT: "/keycloak/endpoint"
       KEYCLOAK_REALM: "/keycloak/realm"
       KEYCLOAK_REQUIRE_HTTPS_METADATA: "/keycloak/requireHttpsMetadata"
@@ -8541,11 +9424,15 @@ outputs:
     restartRequirement: "none"
     targetUpdateMode: "generationOnly"
 presentation:
-  defaultJourney: "configure"
+  defaultJourney: "quick-start"
   journeys:
+    - id: "quick-start"
+      title: "Quick start"
+      description: "Choose a deployment, sign-in methods, and the settings needed for a first Event instance."
+      sections: ["basics", "hosting", "database", "identity", "security", "recipient-authorities"]
     -
       description: "Choose one output, configure relevant sections, then review and deliberately export local files. Event retains validation and apply authority."
-      id: "configure"
+      id: "production-deployment"
       sections:
         - "basics"
         - "hosting"
@@ -8562,7 +9449,11 @@ presentation:
         - "operator"
         - "legal"
         - "advanced"
-      title: "Prepare Event configuration"
+      title: "Production deployment"
+    - id: "declarative-documents"
+      title: "Declarative documents"
+      description: "Prepare a configuration manifest, tenant package, operator identity, or legal draft."
+      sections: ["basics", "manifest", "tenant", "operator", "legal"]
   navigation: "sections"
   outputSelector:
     options:
@@ -8659,6 +9550,7 @@ presentation:
       pointers:
         - "/operation"
         - "/apiEndpoint"
+        - "/authentication"
         - "/platform"
       title: "Essentials"
     -
@@ -8671,6 +9563,11 @@ presentation:
     -
       description: "Select the database settings you need, then supply the connection details locally."
       id: "database"
+      groups:
+        - id: "specialized-postgres-roles"
+          title: "Specialized PostgreSQL roles"
+          pointers: ["/database/postgresRoles"]
+          collapsed: true
       pointers:
         - "/database"
         - "/databaseServer"
@@ -8816,3 +9713,9 @@ predicates:
       path: "/secrets/provider"
       scope: "root"
     value: "Environment"
+  ticketing-recovery-is-enabled:
+    op: "equals"
+    reference:
+      path: "/security/ticketingRecovery/enabled"
+      scope: "root"
+    value: true

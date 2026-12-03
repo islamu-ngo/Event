@@ -20,7 +20,7 @@ public sealed class ConfiguratorDefinitionArtifactTests
         await Assert.That(native.RootElement.GetProperty("profile").GetString()).IsEqualTo("bounded-v0.0.1");
         await Assert.That(native.RootElement.GetProperty("familyId").GetGuid())
             .IsEqualTo(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
-        await Assert.That(native.RootElement.GetProperty("revision").GetInt64()).IsEqualTo(8);
+        await Assert.That(native.RootElement.GetProperty("revision").GetInt64()).IsEqualTo(9);
         await Assert.That(release.RootElement.GetProperty("receiptContractVersion").GetString()).IsEqualTo("0.0.1");
         await Assert.That(release.RootElement.GetProperty("trustBoundary").GetString())
             .IsEqualTo("unsigned-local-verification-only");

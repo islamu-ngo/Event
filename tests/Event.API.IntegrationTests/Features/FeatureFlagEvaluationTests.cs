@@ -17,6 +17,21 @@ namespace Event.Api.IntegrationTests.Features;
 public sealed class FeatureFlagEvaluationTests
 {
     [Test]
+    public async Task StructuredManifestIsInvalidRatherThanIntentionallyDark()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [FeatureFlagPilotManifest.ConfigurationKey + ":enabled"] = "true"
+        }).Build();
+        var client = Substitute.For<IFeatureClient>();
+        client.GetBooleanDetailsAsync(Arg.Any<string>(), false, Arg.Any<EvaluationContext>(), null, Arg.Any<CancellationToken>())
+            .Returns(new FlagEvaluationDetails<bool>(FeatureFlagCatalog.OrganizerOnboarding, false, ErrorType.None, "STATIC", null, null, null));
+        var result = await new OpenFeatureFlagService(client, configuration).EvaluateAsync(
+            FeatureFlagCatalog.OrganizerOnboarding, Guid.CreateVersion7(), CancellationToken.None);
+        await Assert.That(result).IsEqualTo(new FeatureFlagDecision(false, true));
+    }
+
+    [Test]
     [Arguments(ErrorType.TypeMismatch)]
     [Arguments(ErrorType.ProviderNotReady)]
     public async Task ProviderErrorsWithholdEvenAnEnabledValue(ErrorType error)
@@ -102,6 +117,75 @@ public sealed class FeatureFlagEvaluationTests
         var invalid = await invalidScope.ServiceProvider.GetRequiredService<IFeatureFlagService>()
             .EvaluateAsync(key, tenant, CancellationToken.None);
         await Assert.That(invalid).IsEqualTo(new FeatureFlagDecision(false, true));
+    }
+
+    [Test]
+    public async Task HostsRejectInvalidColdPolicyReloadFromFileAndHonorEnvironmentAfterRestart()
+    {
+        var scratch = Directory.CreateTempSubdirectory("event-pilot-host-");
+        string path = Path.Combine(scratch.FullName, "pilot.json");
+        const string variable = "FeatureFlags__PilotManifest";
+        string? original = Environment.GetEnvironmentVariable(variable);
+        const string enabled = """{"key":"payments-organizer-connections","revision":"internal","enabled":true,"basisPoints":10000}""";
+        const string disabled = """{"key":"payments-organizer-connections","revision":"dark"}""";
+        void WritePolicy(object value)
+        {
+            var next = path + ".next";
+            File.WriteAllText(next, JsonSerializer.Serialize(new { FeatureFlags = new { PilotManifest = value } }));
+            File.Move(next, path, overwrite: true);
+        }
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+            WritePolicy(new { enabled = true });
+            await using (var cold = new FileHost(path))
+            {
+                await Assert.That(() => cold.CreateClient()).Throws<JsonException>();
+            }
+            WritePolicy(disabled);
+            await using (var host = new FileHost(path))
+            using (var client = host.CreateClient())
+            {
+                client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(Guid.CreateVersion7()));
+                await CheckPublicFlag(client, false);
+                var config = host.Services.GetRequiredService<IConfiguration>();
+                async Task ReplaceAndWait(object value, Func<bool> observed)
+                {
+                    var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    using var change = Microsoft.Extensions.Primitives.ChangeToken.OnChange(config.GetReloadToken, () => { if (observed()) done.TrySetResult(); });
+                    WritePolicy(value);
+                    await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                }
+                await ReplaceAndWait(enabled, () => config[FeatureFlagPilotManifest.ConfigurationKey] == enabled);
+                await CheckPublicFlag(client, true);
+                await ReplaceAndWait(new { enabled = true }, () => config.GetSection(FeatureFlagPilotManifest.ConfigurationKey).GetChildren().Any());
+                await CheckPublicFlag(client, false);
+                using var scope = host.Services.CreateScope();
+                await Assert.That(await scope.ServiceProvider.GetRequiredService<IFeatureFlagService>()
+                    .EvaluateAsync(FeatureFlagCatalog.OrganizerOnboarding, Guid.CreateVersion7(), CancellationToken.None)).IsEqualTo(new FeatureFlagDecision(false, true));
+            }
+            WritePolicy(enabled);
+            Environment.SetEnvironmentVariable(variable, disabled);
+            await using var restarted = new FileHost(path);
+            using var afterRestart = restarted.CreateClient();
+            afterRestart.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(Guid.CreateVersion7()));
+            await CheckPublicFlag(afterRestart, false);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, original);
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    private sealed class FileHost(string path) : AuthenticatedWebApplicationFactory
+    {
+        protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+        {
+            SeedActiveDefaultTenant = true;
+            base.ConfigureWebHost(builder);
+            builder.ConfigureAppConfiguration((_, sources) => sources.AddJsonFile(path, optional: false, reloadOnChange: true).AddEnvironmentVariables());
+        }
     }
 
     private static async Task CheckPublicFlag(HttpClient client, bool enabled)

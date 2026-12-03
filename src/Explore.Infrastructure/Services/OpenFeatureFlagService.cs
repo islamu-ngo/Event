@@ -11,7 +11,7 @@ using OpenFeature.Model;
 namespace Explore.Infrastructure.Services;
 
 /// <summary>Bind the local OpenFeature provider and await its initialization before serving requests.</summary>
-public sealed class OrganizerPilotProviderStartup : IHostedService
+public sealed class OrganizerPilotProviderStartup(IConfiguration configuration) : IHostedService
 {
     private readonly OpenFeature.Providers.Memory.InMemoryProvider provider = new(
         new Dictionary<string, OpenFeature.Providers.Memory.Flag>
@@ -21,8 +21,12 @@ public sealed class OrganizerPilotProviderStartup : IHostedService
                 context => context.GetValue("included")?.AsBoolean == true ? "on" : "off")
         });
 
-    public Task StartAsync(CancellationToken cancellationToken) =>
-        Api.Instance.SetProviderAsync(FeatureFlagCatalog.OrganizerOnboarding, provider, cancellationToken);
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        // Validate the completed host configuration, including sources added after service registration.
+        _ = FeatureFlagPilotManifest.Read(configuration);
+        return Api.Instance.SetProviderAsync(FeatureFlagCatalog.OrganizerOnboarding, provider, cancellationToken);
+    }
 
     public Task StopAsync(CancellationToken cancellationToken) => provider.ShutdownAsync(cancellationToken);
 }
@@ -38,7 +42,7 @@ public sealed class OpenFeatureFlagService : IFeatureFlagService
     {
         this.client = client;
         // The service is scoped. A later request reads fresh policy; a running operation cannot switch cohorts.
-        try { manifest = FeatureFlagPilotManifest.Parse(configuration[FeatureFlagPilotManifest.ConfigurationKey]); }
+        try { manifest = FeatureFlagPilotManifest.Read(configuration); }
         catch (JsonException) { manifest = null; }
     }
 

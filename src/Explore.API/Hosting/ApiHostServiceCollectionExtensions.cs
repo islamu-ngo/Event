@@ -641,9 +641,6 @@ public static class ApiHostServiceCollectionExtensions
         }
 
         builder.Services.AddApiRateLimiting(builder.Configuration, builder.Environment);
-        // Invalid cold configuration prevents startup; subsequent scopes fail closed on invalid reload.
-        _ = Explore.Application.Configuration.FeatureFlagPilotManifest.Parse(
-            builder.Configuration[Explore.Application.Configuration.FeatureFlagPilotManifest.ConfigurationKey]);
         builder.Services.AddSingleton<IFeatureClient>(_ => Api.Instance.GetClient(Explore.Application.Configuration.FeatureFlagCatalog.OrganizerOnboarding));
         builder.Services.AddHostedService<Explore.Infrastructure.Services.OrganizerPilotProviderStartup>();
 

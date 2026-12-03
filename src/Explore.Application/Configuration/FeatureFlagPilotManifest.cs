@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Configuration;
 
 namespace Explore.Application.Configuration;
 
@@ -38,6 +39,13 @@ public sealed class FeatureFlagPilotManifest
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         NumberHandling = JsonNumberHandling.Strict
     };
+
+    public static FeatureFlagPilotManifest Read(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(ConfigurationKey);
+        if (section.GetChildren().Any()) throw new JsonException("PilotManifest must be a scalar JSON string, not a configuration subtree.");
+        return Parse(section.Value);
+    }
 
     public static FeatureFlagPilotManifest Parse(string? json)
     {

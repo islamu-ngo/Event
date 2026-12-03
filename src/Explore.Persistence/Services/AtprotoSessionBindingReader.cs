@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Explore.Application.Configuration;
 using Explore.Application.Contracts.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +13,7 @@ public sealed class AtprotoSessionBindingReader(ExploreDbContext context) : IAtp
             throw new InvalidOperationException("ATProto binding reads require the exact execution tenant.");
         var bindings = await context.UserAuthenticationTokens.AsNoTracking()
             .Where(value => value.TenantId == tenantId && value.UserId == userId &&
-                value.Provider == AuthenticationProviderDeploymentOptions.AtprotoProvider)
+                value.Provider == "atproto")
             .OrderBy(value => value.Id).Take(2)
             .Select(value => new AtprotoSessionBinding(value.SubjectDid, value.PdsHost))
             .ToListAsync(cancellationToken);

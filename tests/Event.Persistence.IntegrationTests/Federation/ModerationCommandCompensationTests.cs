@@ -203,7 +203,7 @@ public sealed class ModerationCommandCompensationTests
             User = null!,
             TenantId = fixture.TenantId,
             Tenant = null!,
-            Provider = AuthenticationProviderDeploymentOptions.AtprotoProvider,
+            Provider = "atproto",
             SubjectDid = did,
             PdsHost = "https://pds.example.test/",
             SessionCiphertext = RandomNumberGenerator.GetBytes(64),

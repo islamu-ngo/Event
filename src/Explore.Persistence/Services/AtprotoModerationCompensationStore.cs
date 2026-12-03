@@ -355,7 +355,7 @@ public sealed class AtprotoModerationCompensationStore(
         var sessions = await context.UserAuthenticationTokens
             .IgnoreTenantFilter(TenantFilterBypassReasons.AtprotoGlobalActorModeration).AsNoTracking()
             .Where(value => value.TenantId == lineage.TenantId && value.UserId == lineage.UserId &&
-                value.Provider == AuthenticationProviderDeploymentOptions.AtprotoProvider)
+                value.Provider == "atproto")
             .OrderBy(value => value.Id).Take(2)
             .Select(value => new { value.SubjectDid, value.PdsHost })
             .ToListAsync(cancellationToken);

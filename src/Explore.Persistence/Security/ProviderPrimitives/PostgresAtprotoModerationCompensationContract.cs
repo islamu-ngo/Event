@@ -1,6 +1,5 @@
 using System.Data;
 using System.Text.Json;
-using Explore.Application.Configuration;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Features.Federation.Atproto.Services;
 using Explore.Domain;
@@ -140,7 +139,7 @@ public static class PostgresAtprotoModerationCompensationContract
         string update = Literal<PdsSyncOutbox>(nameof(PdsSyncOutbox.Operation), PdsSyncOperation.Update);
         string delete = Literal<PdsSyncOutbox>(nameof(PdsSyncOutbox.Operation), PdsSyncOperation.Delete);
         string provider = Literal<UserAuthenticationToken>(nameof(UserAuthenticationToken.Provider),
-            AuthenticationProviderDeploymentOptions.AtprotoProvider);
+            "atproto");
         string loginProvider = Literal<UserExternalLogin>(nameof(UserExternalLogin.AuthenticationProviderId),
             (int)AuthenticationProviderKind.Atproto);
         string emptyHash = Text(AtprotoModerationCompensationStore.EmptyPayloadHash);

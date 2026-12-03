@@ -342,7 +342,7 @@ public sealed class PostgresModerationCompensationAuthorityTests(PostgreSqlConta
                 Tenant = null!,
                 UserId = packet.Rows.UserId,
                 User = null!,
-                Provider = AuthenticationProviderDeploymentOptions.AtprotoProvider,
+                Provider = "atproto",
                 SubjectDid = packet.Did,
                 PdsHost = "https://pds.example.test",
                 SessionCiphertext = RandomNumberGenerator.GetBytes(32),

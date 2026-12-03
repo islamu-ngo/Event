@@ -272,7 +272,9 @@
         if (_disposed) return;
         _startInvalidated = true;
         _loadedEventId = Guid.Empty;
-        await OnParametersSetAsync();
+        var rediscovery = OnParametersSetAsync();
+        StateHasChanged(); // Render the cleared resources before waiting for scoped discovery.
+        await rediscovery;
         if (!_disposed) StateHasChanged();
     });
 

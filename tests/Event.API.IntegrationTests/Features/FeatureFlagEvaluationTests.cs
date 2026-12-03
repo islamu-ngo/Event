@@ -24,7 +24,7 @@ public sealed class FeatureFlagEvaluationTests
         const string key = FeatureFlagCatalog.OrganizerOnboarding;
         var client = Substitute.For<IFeatureClient>();
         client.GetBooleanDetailsAsync(key, false, Arg.Any<EvaluationContext>(), null, Arg.Any<CancellationToken>())
-            .Returns(new FlagEvaluationDetails<bool>(key, true, error, "ERROR", errorMessage: "private provider diagnostic"));
+            .Returns(new FlagEvaluationDetails<bool>(key, true, error, "ERROR", variant: null, errorMessage: "private provider diagnostic", flagMetadata: null));
         var service = new OpenFeatureFlagService(client, new ConfigurationBuilder().Build());
         await Assert.That(await service.EvaluateAsync(key, Guid.CreateVersion7(), CancellationToken.None))
             .IsEqualTo(new FeatureFlagDecision(false, true));

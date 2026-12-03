@@ -333,6 +333,21 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task EnabledRolloutCannotIssueAnExistingAccountLinkOutsideOrganizerScope(bool otherTenant)
+    {
+        var harness = new Harness(controlled: otherTenant, requestTenantId: otherTenant ? ForeignTenantId : TenantId);
+        var existing = harness.Repository.AddExisting("acct_original");
+        var result = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
+        await Assert.That(result.FailureCode).IsEqualTo(otherTenant ? "organizer_payment_event_not_found" : "organizer_payment_actor_denied");
+        await Assert.That(result.Id).IsNull();
+        await Assert.That(harness.Provider.IssuedAccounts).IsEmpty();
+        await Assert.That(harness.OperationRepository.Operations).IsEmpty();
+        await Assert.That((existing.TenantId, existing.OrganizerActorId, existing.ExternalAccountId)).IsEqualTo((TenantId, ActorId, "acct_original"));
+    }
+
+    [Test]
     public async Task DisabledNewInvocationDoesNotIssueAnotherLinkForAnExistingAccount()
     {
         Harness harness = new();
@@ -760,7 +775,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
 
     private sealed class Harness
     {
-        public Harness(bool authenticated = true, bool controlled = true, bool activeTenantUser = true, bool hasEventOrganizer = true)
+        public Harness(bool authenticated = true, bool controlled = true, bool activeTenantUser = true, bool hasEventOrganizer = true, Guid? requestTenantId = null)
         {
             Repository = new FakeOrganizerPaymentConnectionRepository();
             OperationRepository = new FakeOrganizerPaymentAccountOperationRepository();
@@ -782,7 +797,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
             }
 
             ITenantContext tenantContext = Substitute.For<ITenantContext>();
-            tenantContext.TenantId.Returns(TenantId);
+            tenantContext.TenantId.Returns(requestTenantId ?? TenantId);
             IEventRepository eventRepository = Substitute.For<IEventRepository>();
             var eventEntity = new Explore.Domain.Event
             {

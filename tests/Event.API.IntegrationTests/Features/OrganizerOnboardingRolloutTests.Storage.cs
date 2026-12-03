@@ -130,6 +130,29 @@ public sealed partial class OrganizerOnboardingRolloutTests
         using var later = await client.PostAsync(post, null);
         await Assert.That(later.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         await Assert.That(host.Issued.Single()).IsEqualTo(connection.ExternalAccountId);
+        async Task<Explore.Application.Features.OrganizerPaymentConnections.OrganizerPaymentReadinessReconciliationResult> RunWorker()
+        {
+            using var scope = host.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<Explore.Application.Features.OrganizerPaymentConnections.OrganizerPaymentReadinessReconciliationService>().ReconcileOnceAsync(CancellationToken.None);
+        }
+        async Task<(Guid Stamp, string? Evidence, Guid Owner, string Account)> ReadBinding()
+        {
+            await using var observe = host.CreateMigratorContext();
+            var row = await observe.OrganizerPaymentProviderConnections.AsNoTracking().SingleAsync(c => c.Id == final.ConnectionId);
+            return (row.ConcurrencyStamp, row.LastReadinessEvidenceRevision, row.OrganizerActorId, row.ExternalAccountId);
+        }
+        await Assert.That((await RunWorker()).UpdatedCount).IsEqualTo(1);
+        var afterFirst = await ReadBinding();
+        await Assert.That(afterFirst.Evidence).IsEqualTo("controlled-duplicate");
+        await Assert.That((afterFirst.Owner,afterFirst.Account)).IsEqualTo((host.Organizer,"acct_pilot_settled"));
+        var replay = await RunWorker();
+        await using var replayObserver = host.CreateMigratorContext();
+        var persistedAt = await replayObserver.OrganizerPaymentProviderConnections.AsNoTracking().Where(c => c.Id == final.ConnectionId)
+            .Select(c => c.LastReadinessObservedAt).SingleAsync();
+        await Assert.That((replay.DueCount, replay.ProcessedCount, replay.UpdatedCount, replay.SkippedCount, replay.FailureCount)).IsEqualTo((1, 1, 0, 1, 0));
+        await Assert.That(persistedAt!.Value.Ticks).IsEqualTo(host.EvidenceTime.Ticks - 7);
+        await Assert.That(await ReadBinding()).IsEqualTo(afterFirst);
+        await Assert.That(host.ReadinessResponses).IsEqualTo(2);
     }
 
     private sealed class StorageFailureCapture : Microsoft.AspNetCore.Diagnostics.IExceptionHandler
@@ -148,12 +171,22 @@ public sealed partial class OrganizerOnboardingRolloutTests
     {
         public StorageFailureCapture Failure { get; } = new();
         public string? ProviderKey { get; private set; }
+        public int ReadinessResponses { get; private set; }
+        public DateTime EvidenceTime { get; } = new(DateTime.UtcNow.AddMinutes(-10).Ticks / TimeSpan.TicksPerMicrosecond * TimeSpan.TicksPerMicrosecond + 7, DateTimeKind.Utc);
         public TaskCompletionSource Handoff { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<OrganizerPaymentProviderAccountCreationResult> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         protected override void ConfigureProvider(IServiceCollection services, IOrganizerPaymentOnboardingProvider provider)
         {
             services.Insert(0, ServiceDescriptor.Singleton<Microsoft.AspNetCore.Diagnostics.IExceptionHandler>(Failure));
+            var evidence = new OrganizerPaymentProviderReadiness(false, OrganizerPaymentProviderCapabilityState.Pending,
+                OrganizerPaymentProviderCapabilityState.Pending, OrganizerPaymentProviderRequirementsState.CurrentlyDue,
+                ["controlled"], [], [], null, "BE", ["EUR"], EvidenceTime, "controlled-duplicate");
+            provider.GetReadinessAsync(Arg.Is<OrganizerPaymentProviderReadinessRequest>(r => r.ExternalAccountId == "acct_pilot_settled"), Arg.Any<CancellationToken>()).Returns(_ =>
+            {
+                ReadinessResponses++;
+                return OrganizerPaymentProviderReadinessResult.Retrieved(evidence);
+            });
             provider.CreateAccountAsync(Arg.Any<OrganizerPaymentProviderAccountCreationRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
             {
                 var request = call.Arg<OrganizerPaymentProviderAccountCreationRequest>();

@@ -9,6 +9,7 @@
 @inject IAccessibilityAnnouncerService Announcer
 @inject IAccessibilityFocusService FocusService
 @inject NavigationManager Navigation
+@inject Explore.Blazor.Client.Services.CurrentUserState CurrentUser
 
 <div class="event-ticket-catalog" data-testid="event-ticket-catalog-editor">
     @if (_isLoading)
@@ -255,6 +256,7 @@
     private HalResourceOfEventOrganizerPaymentConnectionManagementDto? _paymentConnection;
     private bool _isLoadingPaymentConnection;
     private bool _paymentConnectionUnavailable;
+    private bool _startInvalidated;
     private TicketTypeEditModel? _editingTicketType;
     private CapacityPoolEditModel? _editingCapacityPool;
     private IReadOnlyList<EventDayListDto> _eventDays = [];
@@ -262,6 +264,17 @@
     private bool _supportDataUnavailable;
     private CancellationTokenSource? _requestCancellation;
     private bool _disposed;
+
+    protected override void OnInitialized() => CurrentUser.OnChanged += OnIdentityScopeChanged;
+
+    private void OnIdentityScopeChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed) return;
+        _startInvalidated = true;
+        _loadedEventId = Guid.Empty;
+        await OnParametersSetAsync();
+        if (!_disposed) StateHasChanged();
+    });
 
     protected override async Task OnParametersSetAsync()
     {
@@ -273,6 +286,8 @@
         CancelPendingRequests();
         _loadedEventId = EventId;
         _catalog = null;
+        _paymentConnection = null;
+        _startInvalidated = true;
         _errorMessage = null;
         _statusMessage = null;
         _editingTicketType = null;
@@ -308,6 +323,7 @@
             }
 
             _catalog = catalog;
+            _startInvalidated = false;
             if (catalog is not null)
             {
                 ApplyCatalog(catalog);
@@ -476,7 +492,7 @@
         }
     }
 
-    private bool CanStartPaymentOnboarding => _catalog?.EventId == EventId &&
+    private bool CanStartPaymentOnboarding => !_startInvalidated && _catalog?.EventId == EventId &&
         _catalog.HasLink("start-onboarding") && (!_catalog.HasLink("payment-connection") ||
         (_paymentConnection?.EventId == EventId && _paymentConnection._links?.ContainsKey("start-onboarding") == true));
 
@@ -484,7 +500,7 @@
     {
         CancellationToken cancellationToken = _requestCancellation?.Token ?? default;
         var eventId = EventId;
-        if (!IsCurrentRequest(eventId, cancellationToken) || !CanStartPaymentOnboarding)
+        if (_isMutating || !IsCurrentRequest(eventId, cancellationToken) || !CanStartPaymentOnboarding)
         {
             return;
         }
@@ -503,6 +519,7 @@
 
             if (response.Success != true || response.Id?.OnboardingUrl is null)
             {
+                _startInvalidated = true;
                 _errorMessage = "Payment onboarding could not be started.";
                 await Announcer.AnnounceAssertiveAsync(_errorMessage);
                 return;
@@ -518,6 +535,7 @@
         {
             if (IsCurrentRequest(eventId, cancellationToken))
             {
+                _startInvalidated = true;
                 _errorMessage = "Payment onboarding could not be started.";
                 await Announcer.AnnounceAssertiveAsync(_errorMessage);
             }
@@ -754,6 +772,7 @@
         }
 
         _disposed = true;
+        CurrentUser.OnChanged -= OnIdentityScopeChanged;
         CancelPendingRequests();
     }
 }

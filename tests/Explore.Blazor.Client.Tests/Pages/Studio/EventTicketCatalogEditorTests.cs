@@ -169,6 +169,50 @@ public sealed class EventTicketCatalogEditorTests : IDisposable
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FailedStartRemovesPointerAndKeyboardActionWithoutReplay(bool transportFailure)
+    {
+        var eventId = Guid.CreateVersion7();
+        var attempts = 0;
+        _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>()).Returns(CreatePaidCatalog(eventId, false, "start-onboarding", "publish"));
+        _ticketingService.StartPaymentOnboardingAsync(eventId, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            attempts++;
+            return transportFailure ? Task.FromException<BaseCommandResponseOfOrganizerPaymentOnboardingLinkResult>(new HttpRequestException("unavailable"))
+                : Task.FromResult(new BaseCommandResponseOfOrganizerPaymentOnboardingLinkResult { Success = false });
+        });
+        var cut = Render(eventId);
+        cut.WaitForElement("[data-testid='start-payment-onboarding']").Click();
+        cut.WaitForState(() => cut.Markup.Contains("Payment onboarding could not be started.", StringComparison.Ordinal));
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
+        await Assert.That(cut.FindAll("button, a[href], [tabindex]").Any(e => e.TextContent.Contains("Open payment onboarding", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(cut.FindAll("[data-testid='publish-ticket-catalog']").Count).IsEqualTo(1);
+        await Assert.That(attempts).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task LateConnectionDiscoveryCannotRestoreActionAfterTenantSwitchAtSameEvent()
+    {
+        var eventId = Guid.CreateVersion7();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var old = new TaskCompletionSource<HalResourceOfEventOrganizerPaymentConnectionManagementDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gen = 0;
+        _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>()).Returns(_ => Interlocked.Increment(ref gen) == 1
+            ? CreatePaidCatalog(eventId, false, "payment-connection", "start-onboarding") : CreatePaidCatalog(eventId, false, "publish"));
+        _ticketingService.GetPaymentConnectionAsync(eventId, Arg.Any<CancellationToken>()).Returns(_ => { entered.SetResult(); return old.Task; });
+        var cut = Render(eventId);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cut.InvokeAsync(() => _ctx.Services.GetRequiredService<CurrentUserState>().NotifyUpdated(new UserDto { Id = Guid.CreateVersion7() }));
+        cut.WaitForElement("[data-testid='publish-ticket-catalog']");
+        old.SetResult(new HalResourceOfEventOrganizerPaymentConnectionManagementDto { EventId = eventId,
+            _links = new Dictionary<string, HalLink> { ["start-onboarding"] = new() { Method = "POST", Href = "/old" } } });
+        await cut.InvokeAsync(() => Task.CompletedTask);
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
+        await Assert.That(cut.FindAll("button, a[href], [tabindex]").Any(e => e.TextContent.Contains("Open payment onboarding", StringComparison.Ordinal))).IsFalse();
+    }
+
+    [Test]
     public async Task ExactOnboardingAffordanceNavigatesToServerUrl()
     {
         var eventId = Guid.CreateVersion7();

@@ -64,6 +64,33 @@
       "step": "Agent Workflow Guard",
       "command": "-- render-invariants --check",
       "required": true
+    },
+    {
+      "id": "census-check",
+      "invariant": "INV-GOV-005",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "-- census --check eng/enforcement/census-baseline.json",
+      "required": true
+    },
+    {
+      "id": "render-debt",
+      "invariant": "INV-GOV-006",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "-- render-debt --check",
+      "required": true
+    },
+    {
+      "id": "render-drift-trend",
+      "invariant": "INV-GOV-006",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "-- render-drift-trend --check",
+      "required": true
     }
   ]
 }

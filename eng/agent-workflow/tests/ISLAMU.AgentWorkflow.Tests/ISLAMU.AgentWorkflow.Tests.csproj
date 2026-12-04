@@ -14,6 +14,17 @@
       <_Parameter1>UnitPure</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
+  <!-- Hint-path references do not flow through ProjectReference; the census tests load the same SDK Roslyn assemblies. -->
+  <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis">
+      <HintPath>$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp">
+      <HintPath>$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="TUnit" />
     <ProjectReference Include="../../src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj" />

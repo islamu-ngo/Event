@@ -1,0 +1,556 @@
+{
+  "invariant": "INV-ROUTE-001",
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "src/Explore.API/Controllers/ActorTypeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ApprovalStatusController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/AudienceAgeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/AudienceGenderController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/CategoryController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/CategoryTypeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ContactShareConsentController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/CustomPropertyDefinitionController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/DidCustodyTypeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventAgendaItemController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventCustomPropertyController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventDayController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventFormatController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventRegistrationPolicyController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSeriesController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionAgendaItemController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionCustomPropertyController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionGroupController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionKindController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionLanguageController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionSpeakerController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionStatusController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionTemplateController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventStatusController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventTeamController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventTemplateController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventTypeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ExternalApiKeyController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/FileTypeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/FooterController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/GroupController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/GroupMemberController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/GroupPositionController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceOnboardingController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/LanguageController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/LocationController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/LocationRoomController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/MadhabController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModuleController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/NotificationController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationMemberController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationPositionController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationReviewController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/PublicExperienceController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationModeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationScopeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RoleController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ScheduleItemKindController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/StorageObjectController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/SystemController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TagController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TagTypeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantOnboardingController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TranslationController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserAuthenticationTokenController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/VisibilityTypeController.cs",
+      "fingerprint": "route-controller-token",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    }
+  ],
+  "total": 61
+}

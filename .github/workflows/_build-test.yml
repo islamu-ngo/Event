@@ -76,6 +76,8 @@ jobs:
         if: ${{ inputs.run-fast-tests }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Full history: the census ratchet compares against allowlists at the merge base with origin/develop.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup .NET
@@ -154,6 +156,9 @@ jobs:
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-intents .agents/contract/intents.yaml
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-invariants .agents/contract/invariants.json
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-invariants --check
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- census --check eng/enforcement/census-baseline.json
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-debt --check
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-drift-trend --check
           dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --minimum-expected-tests 1 --report-trx --report-trx-filename ISLAMU.AgentWorkflow.Tests.trx
 
       - name: Prepare coverage output

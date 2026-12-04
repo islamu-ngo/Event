@@ -11,8 +11,13 @@
       "area": "api",
       "owner": "platform-api",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "ApiCompiledBoundaryTests/ControllersMustNotResolveServicesFromTheRequestContainer" },
-      "sources": ["QR#26"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "ApiCompiledBoundaryTests/ControllersMustNotResolveServicesFromTheRequestContainer"
+      },
+      "sources": [
+        "QR#26"
+      ]
     },
     {
       "id": "INV-API-002",
@@ -23,8 +28,13 @@
       "area": "api",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Compiled controller-capability gate delivered with the API route partitioning." },
-      "sources": ["QR#28"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Compiled controller-capability gate delivered with the API route partitioning."
+      },
+      "sources": [
+        "QR#28"
+      ]
     },
     {
       "id": "INV-AUTH-001",
@@ -35,8 +45,14 @@
       "area": "auth",
       "owner": "platform-security",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "AuthorizationSurfaceGuardrailTests/AnonymousMutationSurfaces_MustBePublicSignatureGatedOrNamed" },
-      "sources": ["AGENTS#4", "QR#8"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "AuthorizationSurfaceGuardrailTests/AnonymousMutationSurfaces_MustBePublicSignatureGatedOrNamed"
+      },
+      "sources": [
+        "AGENTS#4",
+        "QR#8"
+      ]
     },
     {
       "id": "INV-AUTH-002",
@@ -47,8 +63,13 @@
       "area": "auth",
       "owner": "platform-security",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "CodeHygieneTests/ControllersAccessingIdentity_ShouldInherit_EventControllerBase" },
-      "sources": ["QR#9"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "CodeHygieneTests/ControllersAccessingIdentity_ShouldInherit_EventControllerBase"
+      },
+      "sources": [
+        "QR#9"
+      ]
     },
     {
       "id": "INV-BUILD-001",
@@ -59,9 +80,15 @@
       "area": "build",
       "owner": "platform-build",
       "status": "planned",
-      "target": { "by": "backlog:suppression-census", "description": "Add a census family counting #pragma and SuppressMessage occurrences and ratchet it to zero." },
+      "target": {
+        "by": "backlog:suppression-census",
+        "description": "Add a census family counting #pragma and SuppressMessage occurrences and ratchet it to zero."
+      },
       "deferral": "Enforced by review today; Directory.Build.props changes are reviewed under the build surface class.",
-      "sources": ["AGENTS#16", "QR#35"]
+      "sources": [
+        "AGENTS#16",
+        "QR#35"
+      ]
     },
     {
       "id": "INV-BUILD-002",
@@ -72,8 +99,13 @@
       "area": "build",
       "owner": "platform-build",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "TestExecutionGovernanceArchitectureTests/LegacyStaticParallelLimiters_AreRetiredAndAbsentFromCompiledAssemblies" },
-      "sources": ["AGENTS#21"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "TestExecutionGovernanceArchitectureTests/LegacyStaticParallelLimiters_AreRetiredAndAbsentFromCompiledAssemblies"
+      },
+      "sources": [
+        "AGENTS#21"
+      ]
     },
     {
       "id": "INV-BUILD-003",
@@ -84,8 +116,13 @@
       "area": "build",
       "owner": "platform-build",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "EnforcementParityTests/RequiredWorkflowExecutesDeclaredAnalyzerFamiliesAndGates" },
-      "sources": ["NEW"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "EnforcementParityTests/RequiredWorkflowExecutesDeclaredAnalyzerFamiliesAndGates"
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-CACHE-001",
@@ -96,8 +133,13 @@
       "area": "caching",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Cache-variance contract tests delivered with the API caching redesign." },
-      "sources": ["NEW"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Cache-variance contract tests delivered with the API caching redesign."
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-CONC-001",
@@ -108,8 +150,13 @@
       "area": "caching",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Conditional-request contract tests delivered with the ETag redesign." },
-      "sources": ["QR#19"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Conditional-request contract tests delivered with the ETag redesign."
+      },
+      "sources": [
+        "QR#19"
+      ]
     },
     {
       "id": "INV-DOC-001",
@@ -120,9 +167,14 @@
       "area": "docs",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:dual-documentation-gate", "description": "Path-pair check in validate-context once the public documentation map is machine-readable." },
+      "target": {
+        "by": "backlog:dual-documentation-gate",
+        "description": "Path-pair check in validate-context once the public documentation map is machine-readable."
+      },
       "deferral": "Enforced by review through the change-governance-document intent and review-pr.",
-      "sources": ["AGENTS#13"]
+      "sources": [
+        "AGENTS#13"
+      ]
     },
     {
       "id": "INV-DOC-002",
@@ -133,9 +185,15 @@
       "area": "docs",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:report-lint", "description": "Lint agent reports for bare phase identifiers once reports are persisted as files." },
+      "target": {
+        "by": "backlog:report-lint",
+        "description": "Lint agent reports for bare phase identifiers once reports are persisted as files."
+      },
       "deferral": "Enforced by the implement-tasks Reporting section and review-pr.",
-      "sources": ["AGENTS#14", "QR#32"]
+      "sources": [
+        "AGENTS#14",
+        "QR#32"
+      ]
     },
     {
       "id": "INV-DOMAIN-001",
@@ -146,9 +204,14 @@
       "area": "domain",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:entity-default-gate", "description": "Compiled check for property initializers on persisted entities." },
+      "target": {
+        "by": "backlog:entity-default-gate",
+        "description": "Compiled check for property initializers on persisted entities."
+      },
       "deferral": "Enforced by review of domain changes.",
-      "sources": ["QR#5"]
+      "sources": [
+        "QR#5"
+      ]
     },
     {
       "id": "INV-ERROR-001",
@@ -159,8 +222,13 @@
       "area": "errors",
       "owner": "platform-api",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "ApiContractArchitectureTests/CentralProblemDetailsWriters_MustEmit_CodeExtensions" },
-      "sources": ["QR#13"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "ApiContractArchitectureTests/CentralProblemDetailsWriters_MustEmit_CodeExtensions"
+      },
+      "sources": [
+        "QR#13"
+      ]
     },
     {
       "id": "INV-FAILURE-001",
@@ -170,9 +238,15 @@
       "surface_class": "wire",
       "area": "errors",
       "owner": "platform-api",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "Census family and shrink-only allowlist." },
-      "sources": ["NEW"]
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-FAILURE-001.json",
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-FILTER-001",
@@ -183,8 +257,13 @@
       "area": "queries",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Explicit filter-rejection contract tests delivered with the query redesign." },
-      "sources": ["QR#18"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Explicit filter-rejection contract tests delivered with the query redesign."
+      },
+      "sources": [
+        "QR#18"
+      ]
     },
     {
       "id": "INV-GOV-001",
@@ -195,9 +274,15 @@
       "area": "governance",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:execution-continuity-audit", "description": "Measure stalled approved scopes in the tasks registry during surface-audit." },
+      "target": {
+        "by": "backlog:execution-continuity-audit",
+        "description": "Measure stalled approved scopes in the tasks registry during surface-audit."
+      },
       "deferral": "Procedure owned by the implement-tasks skill; enforced by review.",
-      "sources": ["AGENTS#17", "QR#36"]
+      "sources": [
+        "AGENTS#17",
+        "QR#36"
+      ]
     },
     {
       "id": "INV-GOV-002",
@@ -208,8 +293,13 @@
       "area": "governance",
       "owner": "maintainers",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "InvariantRegistryTests/EveryEnforcedGateResolves" },
-      "sources": ["NEW"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "InvariantRegistryTests/EveryEnforcedGateResolves"
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-GOV-003",
@@ -220,8 +310,13 @@
       "area": "governance",
       "owner": "platform-build",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "EnforcementParityTests/GateDeclaredOnlyInAnOptionalWorkflowFails" },
-      "sources": ["NEW"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "EnforcementParityTests/GateDeclaredOnlyInAnOptionalWorkflowFails"
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-GOV-004",
@@ -232,8 +327,13 @@
       "area": "governance",
       "owner": "platform-build",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "TemporariesGovernanceTests/CommittedTemporariesAreOwnedLiveAndPresent" },
-      "sources": ["NEW"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "TemporariesGovernanceTests/CommittedTemporariesAreOwnedLiveAndPresent"
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-GOV-005",
@@ -243,9 +343,14 @@
       "surface_class": "build",
       "area": "governance",
       "owner": "platform-build",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "census --check against the merge-base allowlists in the required workflow." },
-      "sources": ["NEW"]
+      "status": "enforced",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-GOV-006",
@@ -256,8 +361,13 @@
       "area": "governance",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "phase:8", "description": "render-* --check commands in the required workflow." },
-      "sources": ["NEW"]
+      "target": {
+        "by": "phase:8",
+        "description": "render-* --check commands in the required workflow."
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-GOV-007",
@@ -268,9 +378,14 @@
       "area": "governance",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:shim-census", "description": "Temporaries ledger plus review of new adapter kinds." },
+      "target": {
+        "by": "backlog:shim-census",
+        "description": "Temporaries ledger plus review of new adapter kinds."
+      },
       "deferral": "Any shim that must exist is recorded in temporaries.json, which INV-GOV-004 enforces.",
-      "sources": ["AGENTS#11"]
+      "sources": [
+        "AGENTS#11"
+      ]
     },
     {
       "id": "INV-HAL-001",
@@ -281,9 +396,15 @@
       "area": "hal",
       "owner": "platform-web",
       "status": "planned",
-      "target": { "by": "backlog:hal-affordance-gate", "description": "Compiled Blazor check rejecting claim inspection in affordance components." },
+      "target": {
+        "by": "backlog:hal-affordance-gate",
+        "description": "Compiled Blazor check rejecting claim inspection in affordance components."
+      },
       "deferral": "Enforced by review of Blazor components under the blazor-client rule.",
-      "sources": ["AGENTS#6", "QR#21"]
+      "sources": [
+        "AGENTS#6",
+        "QR#21"
+      ]
     },
     {
       "id": "INV-HAL-002",
@@ -294,8 +415,13 @@
       "area": "hal",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Content-negotiation contract tests delivered with the representation redesign." },
-      "sources": ["QR#10"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Content-negotiation contract tests delivered with the representation redesign."
+      },
+      "sources": [
+        "QR#10"
+      ]
     },
     {
       "id": "INV-HAL-003",
@@ -306,9 +432,14 @@
       "area": "hal",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "backlog:hal-registration-shape", "description": "Extend HateoasRegistrationGraphTests to reject forwarding assembler subclasses." },
+      "target": {
+        "by": "backlog:hal-registration-shape",
+        "description": "Extend HateoasRegistrationGraphTests to reject forwarding assembler subclasses."
+      },
       "deferral": "Registration graph scoping and duplication are already tested; the subclass shape is reviewed.",
-      "sources": ["QR#16"]
+      "sources": [
+        "QR#16"
+      ]
     },
     {
       "id": "INV-IP-001",
@@ -319,9 +450,15 @@
       "area": "legal",
       "owner": "project-steward",
       "status": "planned",
-      "target": { "by": "backlog:provenance-check", "description": "Provenance trailer validation once the commit policy records research sources." },
+      "target": {
+        "by": "backlog:provenance-check",
+        "description": "Provenance trailer validation once the commit policy records research sources."
+      },
       "deferral": "Enforced by the ip-clean-room skill and rule and by review.",
-      "sources": ["AGENTS#8", "QR#25"]
+      "sources": [
+        "AGENTS#8",
+        "QR#25"
+      ]
     },
     {
       "id": "INV-IP-002",
@@ -332,8 +469,14 @@
       "area": "legal",
       "owner": "project-steward",
       "status": "enforced",
-      "gate": { "kind": "ci_step", "gate_id": "dependency-license-policy" },
-      "sources": ["AGENTS#8", "QR#29"]
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "dependency-license-policy"
+      },
+      "sources": [
+        "AGENTS#8",
+        "QR#29"
+      ]
     },
     {
       "id": "INV-LAYER-001",
@@ -344,8 +487,14 @@
       "area": "layering",
       "owner": "maintainers",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "CleanArchitectureTests/Persistence_DeclaredStorageContracts_ShouldNotExpose_ApplicationDtos" },
-      "sources": ["AGENTS#1", "QR#1"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "CleanArchitectureTests/Persistence_DeclaredStorageContracts_ShouldNotExpose_ApplicationDtos"
+      },
+      "sources": [
+        "AGENTS#1",
+        "QR#1"
+      ]
     },
     {
       "id": "INV-LAYER-002",
@@ -356,8 +505,14 @@
       "area": "layering",
       "owner": "maintainers",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "HandlerValidatorPairingTests/CqrsHandlersMustNotInjectFluentValidationValidators" },
-      "sources": ["AGENTS#2", "QR#2"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "HandlerValidatorPairingTests/CqrsHandlersMustNotInjectFluentValidationValidators"
+      },
+      "sources": [
+        "AGENTS#2",
+        "QR#2"
+      ]
     },
     {
       "id": "INV-LAYER-003",
@@ -368,9 +523,15 @@
       "area": "layering",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:identifier-type-gate", "description": "Compiled check over entity key types; provider models already assert client UUIDv7 generation." },
+      "target": {
+        "by": "backlog:identifier-type-gate",
+        "description": "Compiled check over entity key types; provider models already assert client UUIDv7 generation."
+      },
       "deferral": "Partially covered by ProviderMigrationOwnershipTests; the full type rule is reviewed.",
-      "sources": ["AGENTS#3", "QR#4"]
+      "sources": [
+        "AGENTS#3",
+        "QR#4"
+      ]
     },
     {
       "id": "INV-LAYER-004",
@@ -381,8 +542,13 @@
       "area": "layering",
       "owner": "platform-web",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "BlazorIsolationArchitectureTests/BlazorProjects_ShouldNotReferenceApiOwnedLayers" },
-      "sources": ["QR#23"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "BlazorIsolationArchitectureTests/BlazorProjects_ShouldNotReferenceApiOwnedLayers"
+      },
+      "sources": [
+        "QR#23"
+      ]
     },
     {
       "id": "INV-LIMIT-001",
@@ -392,9 +558,16 @@
       "surface_class": "seam",
       "area": "limits",
       "owner": "platform-api",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "Census family and shrink-only allowlist." },
-      "sources": ["NEW", "QR#14"]
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-LIMIT-001.json",
+      "sources": [
+        "NEW",
+        "QR#14"
+      ]
     },
     {
       "id": "INV-OAS-001",
@@ -405,8 +578,13 @@
       "area": "openapi",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Move the OpenAPI drift check into the required workflow and retire the Swashbuckle baseline (TMP-OPENAPI-001..003)." },
-      "sources": ["NEW"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Move the OpenAPI drift check into the required workflow and retire the Swashbuckle baseline (TMP-OPENAPI-001..003)."
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-PERSIST-001",
@@ -417,9 +595,15 @@
       "area": "persistence",
       "owner": "platform-persistence",
       "status": "planned",
-      "target": { "by": "backlog:migration-provenance", "description": "Regenerate-and-compare check for unapplied development migrations." },
+      "target": {
+        "by": "backlog:migration-provenance",
+        "description": "Regenerate-and-compare check for unapplied development migrations."
+      },
       "deferral": "Enforced by the efcore-migrations rule and review.",
-      "sources": ["AGENTS#7", "QR#24"]
+      "sources": [
+        "AGENTS#7",
+        "QR#24"
+      ]
     },
     {
       "id": "INV-PERSIST-002",
@@ -430,9 +614,15 @@
       "area": "persistence",
       "owner": "platform-persistence",
       "status": "planned",
-      "target": { "by": "backlog:persistence-capability-gate", "description": "Bind the Explore.AssuranceAudit persistence capability audit to the registry as the gate." },
+      "target": {
+        "by": "backlog:persistence-capability-gate",
+        "description": "Bind the Explore.AssuranceAudit persistence capability audit to the registry as the gate."
+      },
       "deferral": "PersistenceCapabilityAuditTests exercise the audit engine; binding it as the invariant gate is follow-up work.",
-      "sources": ["AGENTS#19", "QR#38"]
+      "sources": [
+        "AGENTS#19",
+        "QR#38"
+      ]
     },
     {
       "id": "INV-PERSIST-003",
@@ -443,9 +633,14 @@
       "area": "persistence",
       "owner": "platform-persistence",
       "status": "planned",
-      "target": { "by": "backlog:junction-write-gate", "description": "Compiled check for navigation-collection mutation in handlers." },
+      "target": {
+        "by": "backlog:junction-write-gate",
+        "description": "Compiled check for navigation-collection mutation in handlers."
+      },
       "deferral": "Enforced by review of handler changes.",
-      "sources": ["QR#3"]
+      "sources": [
+        "QR#3"
+      ]
     },
     {
       "id": "INV-QUERY-001",
@@ -455,9 +650,15 @@
       "surface_class": "local",
       "area": "queries",
       "owner": "platform-api",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "Census family and shrink-only allowlist for PascalCase query properties." },
-      "sources": ["QR#17"]
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-QUERY-001.json",
+      "sources": [
+        "QR#17"
+      ]
     },
     {
       "id": "INV-READ-001",
@@ -467,21 +668,33 @@
       "surface_class": "local",
       "area": "readability",
       "owner": "platform-build",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "Census family and shrink-only allowlist; analyzer IE0001 later replaces the census." },
-      "sources": ["NEW"]
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-READ-001.json",
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-READ-002",
       "title": "No bloated positional arity",
-      "statement": "Positional records and constructors stay below the declared arity threshold; larger shapes use named properties.",
+      "statement": "Handwritten records never declare five or more positional parameters or three or more positional bool parameters; larger shapes use required init properties.",
       "polarity": "must_not",
       "surface_class": "local",
       "area": "readability",
       "owner": "platform-build",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "Census family and shrink-only allowlist; analyzer IE0005 later replaces the census." },
-      "sources": ["NEW"]
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-READ-002.json",
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-ROUTE-001",
@@ -491,9 +704,15 @@
       "surface_class": "wire",
       "area": "routes",
       "owner": "platform-api",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "Census family and shrink-only allowlist." },
-      "sources": ["QR#20"]
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-ROUTE-001.json",
+      "sources": [
+        "QR#20"
+      ]
     },
     {
       "id": "INV-ROUTE-002",
@@ -504,8 +723,13 @@
       "area": "routes",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Generated route catalogue plus compiled seam check delivered with the API programme." },
-      "sources": ["NEW"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Generated route catalogue plus compiled seam check delivered with the API programme."
+      },
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-SEAM-001",
@@ -516,9 +740,14 @@
       "area": "seams",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "backlog:pipeline-order-snapshot", "description": "Compiled pipeline-order snapshot test." },
+      "target": {
+        "by": "backlog:pipeline-order-snapshot",
+        "description": "Compiled pipeline-order snapshot test."
+      },
       "deferral": "Enforced by the cross-cutting-seams rule and adversarial review of seam intents.",
-      "sources": ["QR#15"]
+      "sources": [
+        "QR#15"
+      ]
     },
     {
       "id": "INV-SEAM-002",
@@ -529,9 +758,14 @@
       "area": "seams",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "backlog:background-loop-gate", "description": "Compiled check rejecting PeriodicTimer loops in BackgroundService subclasses." },
+      "target": {
+        "by": "backlog:background-loop-gate",
+        "description": "Compiled check rejecting PeriodicTimer loops in BackgroundService subclasses."
+      },
       "deferral": "Enforced by the add-background-job intent and review.",
-      "sources": ["QR#27"]
+      "sources": [
+        "QR#27"
+      ]
     },
     {
       "id": "INV-SEAM-003",
@@ -542,9 +776,14 @@
       "area": "seams",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:duplicate-mechanism-census", "description": "surface-audit census of parallel mechanisms." },
+      "target": {
+        "by": "backlog:duplicate-mechanism-census",
+        "description": "surface-audit census of parallel mechanisms."
+      },
       "deferral": "Enforced by the wire and seam intent preflight and review-pr Duplication and Authority checks.",
-      "sources": ["NEW"]
+      "sources": [
+        "NEW"
+      ]
     },
     {
       "id": "INV-SECRET-001",
@@ -555,8 +794,14 @@
       "area": "security",
       "owner": "platform-security",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "AspireLocalInfrastructureArchitectureTests/AppHostProfiles_MustNotOverrideTheSelectedSecretAuthority" },
-      "sources": ["AGENTS#10", "QR#31"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "AspireLocalInfrastructureArchitectureTests/AppHostProfiles_MustNotOverrideTheSelectedSecretAuthority"
+      },
+      "sources": [
+        "AGENTS#10",
+        "QR#31"
+      ]
     },
     {
       "id": "INV-STYLE-001",
@@ -567,9 +812,15 @@
       "area": "style",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:aboutme-census", "description": "Census family for ABOUTME occurrences in source files." },
+      "target": {
+        "by": "backlog:aboutme-census",
+        "description": "Census family for ABOUTME occurrences in source files."
+      },
       "deferral": "Enforced by review.",
-      "sources": ["AGENTS#5", "QR#34"]
+      "sources": [
+        "AGENTS#5",
+        "QR#34"
+      ]
     },
     {
       "id": "INV-STYLE-002",
@@ -580,9 +831,15 @@
       "area": "style",
       "owner": "platform-build",
       "status": "planned",
-      "target": { "by": "backlog:code-style-in-build", "description": "Enable EnforceCodeStyleInBuild for IDE0161 after a measured cost decision." },
+      "target": {
+        "by": "backlog:code-style-in-build",
+        "description": "Enable EnforceCodeStyleInBuild for IDE0161 after a measured cost decision."
+      },
       "deferral": "Configured in .editorconfig; not enforced at build while EnforceCodeStyleInBuild is false.",
-      "sources": ["QR#6", "QR#7"]
+      "sources": [
+        "QR#6",
+        "QR#7"
+      ]
     },
     {
       "id": "INV-TENANT-001",
@@ -593,8 +850,13 @@
       "area": "tenancy",
       "owner": "platform-persistence",
       "status": "enforced",
-      "gate": { "kind": "architecture_test", "ref": "PersistenceTenantFilterArchitectureTests/RuntimePersistenceCode_ShouldNotDisableAllQueryFiltersDirectly" },
-      "sources": ["QR#12"]
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "PersistenceTenantFilterArchitectureTests/RuntimePersistenceCode_ShouldNotDisableAllQueryFiltersDirectly"
+      },
+      "sources": [
+        "QR#12"
+      ]
     },
     {
       "id": "INV-TEST-001",
@@ -605,9 +867,14 @@
       "area": "testing",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:mock-mirroring-census", "description": "Census family for Received(1)-only assertions." },
+      "target": {
+        "by": "backlog:mock-mirroring-census",
+        "description": "Census family for Received(1)-only assertions."
+      },
       "deferral": "Enforced by the tests rule and review.",
-      "sources": ["AGENTS#12"]
+      "sources": [
+        "AGENTS#12"
+      ]
     },
     {
       "id": "INV-TOOL-001",
@@ -618,9 +885,15 @@
       "area": "tooling",
       "owner": "platform-build",
       "status": "planned",
-      "target": { "by": "backlog:script-language-gate", "description": "Census of .py and .js files outside approved front-end paths." },
+      "target": {
+        "by": "backlog:script-language-gate",
+        "description": "Census of .py and .js files outside approved front-end paths."
+      },
       "deferral": "Enforced by the governance-gates rule and review.",
-      "sources": ["AGENTS#9", "QR#30"]
+      "sources": [
+        "AGENTS#9",
+        "QR#30"
+      ]
     },
     {
       "id": "INV-TRACK-001",
@@ -631,9 +904,15 @@
       "area": "tracking",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:plane-offline-validation", "description": "Run plane validate --offline in CI once event/ is committed." },
+      "target": {
+        "by": "backlog:plane-offline-validation",
+        "description": "Run plane validate --offline in CI once event/ is committed."
+      },
       "deferral": "event/ is gitignored local intake; enforced by the plane-tracking rule and review.",
-      "sources": ["AGENTS#20", "QR#39"]
+      "sources": [
+        "AGENTS#20",
+        "QR#39"
+      ]
     },
     {
       "id": "INV-VERIFY-001",
@@ -644,9 +923,15 @@
       "area": "verification",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:verification-evidence-lint", "description": "Lint PR descriptions for the verification evidence section." },
+      "target": {
+        "by": "backlog:verification-evidence-lint",
+        "description": "Lint PR descriptions for the verification evidence section."
+      },
       "deferral": "Procedure owned by implement-tasks and OPERATIONS_REFERENCE.md; enforced by review.",
-      "sources": ["AGENTS#15", "QR#33"]
+      "sources": [
+        "AGENTS#15",
+        "QR#33"
+      ]
     },
     {
       "id": "INV-VERIFY-002",
@@ -657,9 +942,15 @@
       "area": "verification",
       "owner": "maintainers",
       "status": "planned",
-      "target": { "by": "backlog:verification-evidence-lint", "description": "Lint PR descriptions for the verification evidence section." },
+      "target": {
+        "by": "backlog:verification-evidence-lint",
+        "description": "Lint PR descriptions for the verification evidence section."
+      },
       "deferral": "Enforced by review-pr evidence requirements.",
-      "sources": ["AGENTS#18", "QR#37"]
+      "sources": [
+        "AGENTS#18",
+        "QR#37"
+      ]
     },
     {
       "id": "INV-WIRE-001",
@@ -669,9 +960,15 @@
       "surface_class": "wire",
       "area": "wire",
       "owner": "platform-api",
-      "status": "planned",
-      "target": { "by": "phase:5", "description": "Census family and shrink-only allowlist." },
-      "sources": ["QR#11"]
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-WIRE-001.json",
+      "sources": [
+        "QR#11"
+      ]
     },
     {
       "id": "INV-WIRE-002",
@@ -682,9 +979,14 @@
       "area": "wire",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "backlog:lookup-dto-gate", "description": "Compiled check over lookup DTO shapes." },
+      "target": {
+        "by": "backlog:lookup-dto-gate",
+        "description": "Compiled check over lookup DTO shapes."
+      },
       "deferral": "Enforced by the wire-contracts rule and review.",
-      "sources": ["QR#22"]
+      "sources": [
+        "QR#22"
+      ]
     },
     {
       "id": "INV-WIRE-003",
@@ -695,8 +997,13 @@
       "area": "wire",
       "owner": "platform-api",
       "status": "planned",
-      "target": { "by": "programme:api-improvement", "description": "Header and status contract tests delivered with the API programme." },
-      "sources": ["NEW"]
+      "target": {
+        "by": "programme:api-improvement",
+        "description": "Header and status contract tests delivered with the API programme."
+      },
+      "sources": [
+        "NEW"
+      ]
     }
   ]
 }

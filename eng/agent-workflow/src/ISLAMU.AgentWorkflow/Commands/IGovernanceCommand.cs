@@ -24,6 +24,9 @@ public sealed record CommandContext(string RepositoryRoot, TextWriter Out, TextW
 {
     public static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    /// <summary>Read-only access to other revisions; replaced by a fixture in tests.</summary>
+    public IRevisionReader Revisions { get; init; } = new GitRevisionReader(RepositoryRoot);
+
     public string Resolve(string repositoryPath) =>
         Path.GetFullPath(Path.Combine(RepositoryRoot, repositoryPath.Replace('/', Path.DirectorySeparatorChar)));
 

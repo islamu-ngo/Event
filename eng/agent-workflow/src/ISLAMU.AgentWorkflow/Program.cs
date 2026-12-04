@@ -14,6 +14,9 @@ public static class Program
         new ValidateIntentsCommand(),
         new ValidateInvariantsCommand(),
         new RenderInvariantsCommand(),
+        new CensusCommand(),
+        new RenderDebtCommand(),
+        new RenderDriftTrendCommand(),
     ];
 
     public static int Main(string[] args) =>
@@ -39,7 +42,7 @@ public static class Program
         {
             return command.Execute(context, args.Skip(1).ToArray());
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
         {
             context.Error.WriteLine($"io_error: {command.Name}: {exception.GetType().Name}: {exception.Message}");
             return ExitCodes.ValidationFailure;

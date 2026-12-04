@@ -1,0 +1,1393 @@
+{
+  "invariant": "INV-READ-001",
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "src/Explore.API/Mcp/EventManagementMcpDescriptors.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 14,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Mcp/EventManagementMcpTools.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Services/IncomingWebhookIntakeService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.AppHost/TestingResourceIsolation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Authorization/EventResourceAuthorizationFacts.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/Infrastructure/IAtprotoPdsDeliveryGateway.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/Moderation/ModerationRecognitionKey.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/PrivacyErasure/PrivacyIdentityFenceKey.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/Services/ITenantBrandingSettingsDocumentLockService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/Services/Registration/RegistrationProviderContracts.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/Webhooks/IWebhookProviderBindingAuthorityService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/Webhooks/IWebhookProviderPortalService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Contracts/Webhooks/WebhookContracts.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/DTOs/StorageObject/StorageObjectContentEligibilityDto.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/AdmissionTickets/Handlers/AdmissionTicketRecoveryCommandHandlers.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/AiAssistant/Actions/EventModerationAiActionMapper.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/AiAssistant/Actions/EventSubResourceAiActionMapper.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/Authentication/Local/Handlers/Queries/GetLocalIdentityLifecycleCapabilitiesQueryHandler.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/ConfigurationManifest/Catalog/ConfigurationPortabilityRegistry.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/ConfigurationManifest/Moderation/ModerationConfigurationImportSections.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/EventReporting/Handlers/Commands/ExecuteReportDecisionCommandHandler.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/EventReporting/Models/EventReportProviderEnvelope.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/EventReporting/Models/ReportDecisionExecutionEnvelope.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/EventReporting/Models/ReviewCaseEnvelope.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/Events/Discovery/EventDiscoveryCandidateReader.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/Events/Discovery/GetEventDuplicateCandidatesQueryHandler.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/InstanceOnboarding/Handlers/Queries/GetOperatorIdentityFormOptionsQueryHandler.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/OrganizerPaymentConnections/Commands/OrganizerPaymentConnectionCommandHandlers.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/RegistrationOrders/Handlers/Commands/AuthenticatedRegistrationOrderAccessCommandHandlers.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/RegistrationOrders/Handlers/Commands/GuestRegistrationOrderAccessCommandHandlers.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/RegistrationProviders/RegistrationProviderManagementHandlers.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 9,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/RegistrationSubmissions/GetNativeRegistrationRequirementProgressQuery.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Features/RegistrationSubmissions/NativeRegistrationSubmissionCommands.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Notifications/NotificationDeliveryPolicyResolver.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 9,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Services/EventReportingIntakeGuard.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Services/EventResourceAuthoritySnapshotReader.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Services/InstanceGovernanceSettingService.Governance.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Services/Registration/RegistrationPaymentAttemptClaimService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Services/TenantPolicySettingService.Read.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Application/Services/VisitorAccessCapabilityResolver.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Atproto.Transport/AtprotoPrivateKeyJwtHandlerBase.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Blazor.Client/Contracts/Services/EventReporting/EventReportModerationResults.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Blazor.Client/Contracts/Services/EventReporting/EventReportingResults.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Blazor.Client/Services/AnnouncementClientService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Blazor.Client/Services/TicketPurchaseGovernanceService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Blazor.Client/Services/WebPushBrowserInterop.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Blazor/Services/Auth/BffAccessTokenAssessmentService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Domain/Keycloak/KeycloakInspectionSnapshot.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Domain/RegistrationFormField.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Domain/RegistrationFormVersion.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Domain/RegistrationRequirement.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Domain/Services/EventResourceAccessRules.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Ai/AiProviderHealthReporter.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Ai/AnthropicCompatibleProviderStrategy.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Ai/AnthropicProviderStrategy.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Ai/FakeAiProviderStrategy.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Ai/MicrosoftExtensionsProviderStrategy.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Ai/OpenAiCompatibleProviderStrategy.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Ai/OpenAiResponsesProviderStrategy.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Secrets/SetupSecretBindingWriter.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/AuthorizationProviderBootstrapState.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/AuthorizationProviderConfigurationService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/CerbosPolicyPackageService.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/Registration/Providers/Formbricks/FormbricksRegistrationProviderAdapter.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/Registration/Providers/GoogleForms/GoogleFormsRegistrationProviderDescriptor.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/Registration/Providers/MicrosoftForms/MicrosoftFormsRegistrationProviderDescriptor.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/Registration/Providers/SubmissionSinks/CsvRegistrationProviderSubmissionSink.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/Registration/Providers/SubmissionSinks/GoogleSheetsRegistrationProviderSubmissionSink.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Services/Registration/Providers/SubmissionSinks/WebhookRegistrationProviderSubmissionSink.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/WebPush/WebPushEndpointSafetyPolicy.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Infrastructure/Webhooks/SvixWebhookClientContracts.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/AiConversationConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/AiProposedActionConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/AuditLogConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/ConfigurationManifestOperationConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/ConfigurationManifestTenantResultConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventModerationRecordConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventReportCaseConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventReportConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventReportDecisionConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventReportEvidenceConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventReportExternalLinkConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/EventReportSignalConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/InstanceBootstrapStateConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/NotificationConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/NotificationFanoutOccurrenceConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/SupportAccessAuditEventConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/SupportAccessSessionConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/TenantPlanConfigurations.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Configurations/Entities/WebhookAuditEventConfiguration.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Database/ProviderPrimitives/RegistrationPaymentAttemptRepository.Reconciliation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Identity/LocalIdentityCredentialStateStore.VisitorCancellation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Identity/LocalIdentityCredentialStateStore.VisitorRecovery.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Repositories/ModerationQualificationAuthority.AdjudicatedRead.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Repositories/ModerationQualificationAuthority.CaseNarrative.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Repositories/ModerationQualificationAuthority.ContentResponse.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Repositories/ModerationQualificationAuthority.PreFinding.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Repositories/ModerationQualificationAuthority.ProfileCollectionAssessment.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Repositories/ModerationQualificationAuthority.ProfileCollectionIndividual.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Repositories/ModerationQualificationAuthority.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Schema/ProviderPrimitives/PostgresTenantRetirementPermissions.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/AccountMembershipPolicySource.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ManagedTenantWorkerCreationGraphWriter.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresAiActorContextReadContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresAiConversationOwnerFenceContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresCheckoutDispatchContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresContractAttestationSql.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresDiscoveryTraversalContract.Installer.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresEmailDeliveryPolicyContract.Privileges.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresEventCreationPublisherReadContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresEventResourceProviderContract.Installer.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanAdministratorCommitAuthorityContract.Installer.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanAiModerationProposalTargetContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanAuthorizationRouteContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanEmailSourceContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanEventAssignmentSourceContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanEventProviderSourceContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanPrincipalSourceContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanSupportAccessSourceContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresHumanWebhookResourceSourceContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresIdempotencyReceiptContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresIdempotencyReceiptContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresIncomingWebhookQueueContract.Privileges.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresLocalAdministrationContract.Compiler.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresManagedProviderProvisioningContract.SharedWriter.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresMixedSettingsContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresOperatorIdentityEditorContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresOrdinarySettingsContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresOutboxExecutionContract.Sql.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresOutboxExecutionContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPaymentReconciliationContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPlatformApiKeySourceContract.Installation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPolicySourceSetContract.Installer.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPrivateEventManagementContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresProviderConfigurationContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPublicEventDetailContract.Installer.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPublicEventDiscoveryContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPublicEventResponseClockContract.Installer.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresPublicationFanoutExecutionContract.Sql.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresRefundReconciliationHealthContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresRegistrationFinalizationQueueContract.Privileges.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresRegistrationPrivateReadContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresRegistrationProviderSubscriptionClaimContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresRegistrationProviderWriteQueueContract.Privileges.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresResolverConfigurationContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresStorageConfigurationContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresStorageProbeSourceContract.Attestation.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresStorageReconciliationContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresTicketingRecoveryHealthContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresWebhookClaimEndpointStateContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresWebhookLocalDeliveryAdmissionContract.Privileges.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Security/ProviderPrimitives/PostgresWebhookLocalDeliveryHealthContract.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.Persistence/Services/NotificationPreferenceResolver.cs",
+      "fingerprint": "multi-boolean-call",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-build",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    }
+  ],
+  "total": 401
+}

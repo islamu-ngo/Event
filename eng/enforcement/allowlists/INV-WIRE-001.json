@@ -1,0 +1,1078 @@
+{
+  "invariant": "INV-WIRE-001",
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "src/Explore.API/Controllers/ActorController.cs",
+      "fingerprint": "envelope-return",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ActorSubscriptionController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/AiAssistantController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/AuthenticatedRegistrationOrderController.cs",
+      "fingerprint": "envelope-return",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/CategoryController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ContactShareConsentController.cs",
+      "fingerprint": "bool-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ContactShareConsentController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/CustomPropertyDefinitionController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/CustomPropertyProjectionAdminController.cs",
+      "fingerprint": "envelope-return",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EmailDeliverySettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EmailDispatchAdminController.cs",
+      "fingerprint": "envelope-return",
+      "count": 10,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventAgendaItemController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventAspectController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventCustomPropertyController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventDayController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventDiscoveryIdentityController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventLifecycleController.cs",
+      "fingerprint": "envelope-return",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventLocationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventModerationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventOrganizerClaimController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventParticipationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventPublicActionController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventReportsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventResourceContentController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventResourceManagementController.cs",
+      "fingerprint": "envelope-return",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSeriesController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionAgendaItemController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionController.cs",
+      "fingerprint": "envelope-return",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionCustomPropertyController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionGroupController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionLanguageController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionSpeakerController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionTemplateController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventSessionTemplateSyncController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventTeamController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventTemplateController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventTemplateSyncController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/EventTicketingController.cs",
+      "fingerprint": "envelope-return",
+      "count": 13,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ExternalApiKeyController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/FooterController.cs",
+      "fingerprint": "bool-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/FooterController.cs",
+      "fingerprint": "envelope-return",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/GroupController.cs",
+      "fingerprint": "envelope-return",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/GroupMemberController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/GuestRegistrationOrderClaimController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/GuestRegistrationOrderParticipantsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/IncomingWebhookEffectsAdminController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceAtprotoSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceAuthenticationSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceAuthorizationSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceDeploymentModeController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceGovernanceSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceMessagingSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceModerationReportingSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceOnboardingController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceOperatorIdentityController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstancePresentationSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceSettingsControllerBase.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceStorageSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceTenantConfigurationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceTenantLifecycleController.cs",
+      "fingerprint": "envelope-return",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/InstanceTenantPlanController.cs",
+      "fingerprint": "envelope-return",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ListmonkIntegrationSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/LocalizationAdminController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/LocationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/LocationRoomController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ManagedProviderProvisioningController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationAdjudicatedCaseReadGrantController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationCaseAttributionController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationCaseReadGrantController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationContentResponsesController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationIntegrationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationNoticeController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationPreFindingCustodyController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationPreFindingNoticeIssuanceController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationPreFindingNoticesController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationProfileCollectionAssessmentsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationProfileCollectionSubjectObservationsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationProfileSubjectConsentsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationRecognitionRecoveryController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationReportController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/ModerationReportingRoutingController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/NotificationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationMemberController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationReviewController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/OrganizationTenantEvidenceController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/PaidCheckoutGovernanceController.cs",
+      "fingerprint": "envelope-return",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/PaidEventPolicySettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/PlatformMonetizationSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationFormsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 23,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationOrderControllerBase.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationProviderBindingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationProviderChannelsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationProviderConnectionsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/RegistrationProviderOperationsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/SchedulerAdminController.cs",
+      "fingerprint": "envelope-return",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/SettingsCapabilityControllerBase.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/StorageObjectController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TagController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantController.cs",
+      "fingerprint": "envelope-return",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantOnboardingController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantReportingIntakeSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantStorageSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/TenantUserRoleGrantController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UiThemeAdminController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserAppearanceController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserController.cs",
+      "fingerprint": "bool-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserProfileCompletionController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserProfileImageController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/UserSettingsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/VerifiedTenantJoinController.cs",
+      "fingerprint": "envelope-return",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/WebhookBulkReplaysController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/WebhookEndpointOperationsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/WebhookEndpointsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/WebhookMessagesController.cs",
+      "fingerprint": "envelope-return",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/WebhookProviderPublicationsController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "src/Explore.API/Controllers/WebhooksController.cs",
+      "fingerprint": "envelope-return",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "platform-api",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    }
+  ],
+  "total": 402
+}

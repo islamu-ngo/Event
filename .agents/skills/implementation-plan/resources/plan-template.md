@@ -139,6 +139,43 @@ For each decision include:
 
 When the decision is a major technology selection, external library, or competing architectural design, run `robin-neutral` steelmanning first. Record the strongest viable alternatives, their trade-offs, and why each rejected approach lost; do not mix this technical comparison into the I-VSD analysis.
 
+## Governance Sections
+
+Six mandatory subsections, numbered 5.G1–5.G6. Each cites `INV-*` ids from [`INVARIANTS.md`](../../../../docs/internal/INVARIANTS.md); empty sections say "None" with the evidence that proves it.
+
+### 5.G1 Duplicate Census
+
+| Capability touched | Existing mechanisms found (path or inventory entry) | Decision: extend / replace / approved exception |
+|---|---|---|
+
+Search `docs/internal/API_CONTRACT_INVENTORY.md`, the OpenAPI document, middleware and handler registrations before proposing any new route family, pagination grammar, error mapping, pipeline or job (`INV-SEAM-003`).
+
+### 5.G2 Invariant Impact
+
+| Invariant | Surface class | Effect (upholds / changes / ratchets down / new) | Evidence |
+|---|---|---|---|
+
+Restate each governing invariant verbatim; this table becomes the execution packet's Invariant Card.
+
+### 5.G3 Gate Parity
+
+| Invariant | Gate (test class or `ci-gates.json` id) | Required-workflow step | Negative fixture or drill |
+|---|---|---|---|
+
+A gate that does not run unconditionally in `_build-test.yml` is not a gate (`INV-GOV-003`).
+
+### 5.G4 Deletion Register
+
+Everything the plan removes: obsolete code, shims, temporaries (`eng/enforcement/temporaries.json` entries), allowlist entries and replaced prose. Greenfield: delete rather than deprecate (`INV-GOV-007`).
+
+### 5.G5 Census Provenance
+
+Census totals the plan relies on, with the exact command and date (`dotnet run --project eng/tools/Explore.AssuranceAudit -- . --census json`). Never copy grep counts into baselines.
+
+### 5.G6 Anti-goals
+
+What this plan deliberately does not do, and which programme or backlog item owns it instead.
+
 ## 6. PR Scopes And Implementation Phases
 
 Group every phase under the stable PR scope that merges it, following the [PR scope contract](pr-scope-contract.md#required-scope-definition). A one-PR programme still uses one scope heading. Detail the next candidate scope fully; later scopes keep rolling detail but never lose their required outcomes, scenarios, dependencies, acceptance or I-VSD IDs.

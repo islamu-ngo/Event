@@ -19,7 +19,8 @@ priority: high
 9. **I-VSD binding.** Bind edits to the reviewed plan/tasks and I-VSD revisions. Changes to provider authority, stakeholders, defaults or `IVSD-*` mappings mark the report `stale`; never fabricate approval.
 10. **Plane audit.** One item per separately merged PR; fail flooding or under-tracking and rewrite the Tracking Plan using the [audit checklist](resources/plan-rewrite-guidance.md#plane-tracking-plan-audit).
 11. **Zero-loss preservation.** Every finding, scorecard, worst break, ranked risk and trade-off is written into its [triad destination](resources/plan-rewrite-guidance.md#zero-loss-information-preservation-where-review-data-lives); chat only summarizes it.
-12. **Reader-first report.** Lead with the verdict and decisions, then mechanisms, following [output template](resources/output-template.md) and [reader-first writing](../conventional-commit/resources/reader-first-writing.md#progress-and-completion-reports).
+12. **Governance-section audit.** Audit the six [governance sections](../implementation-plan/resources/plan-template.md#governance-sections): the Duplicate Census actually searched the inventories; Invariant Impact cites registered `INV-*` ids verbatim; Gate Parity names a required-workflow step and a negative fixture per gate (load [gate-parity](../gate-parity/SKILL.md)); the Deletion Register removes rather than deprecates; Census Provenance uses the census command, not text search; Anti-goals name their owner. **Reject prose where a gate is feasible, and reject any gate that would run outside the required workflow** or behind `continue-on-error`.
+13. **Reader-first report.** Lead with the verdict and decisions, then mechanisms, following [output template](resources/output-template.md) and [reader-first writing](../conventional-commit/resources/reader-first-writing.md#progress-and-completion-reports).
 
 ## Workflow
 

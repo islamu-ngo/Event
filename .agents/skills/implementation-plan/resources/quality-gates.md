@@ -41,6 +41,14 @@
 - Clean Architecture ownership and API/HAL/BFF trust boundaries are explicit where applicable.
 - **Greenfield Breaking Change Freedom**: Backward-compatibility shims, deprecated route aliases, and legacy adapters are forbidden in pre-v1. Cleanly break and replace obsolete structures.
 
+## Governance Sections Gate
+
+- All six [governance sections](plan-template.md#governance-sections) exist: Duplicate Census, Invariant Impact, Gate Parity, Deletion Register, Census Provenance, Anti-goals.
+- Every normative requirement cites an `INV-*` id; no positional rule number appears anywhere in the triad.
+- Every new or changed invariant names its gate, its required-workflow step and its negative fixture, or is `planned` with an owner and target. Prose where a gate is feasible fails this gate.
+- Wire, seam and build changes record their Duplicate Census result before any design decision that adds a mechanism.
+- Census numbers come from the census command with a date, never from text search.
+
 ## Executability & Invariant-First Gate
 
 - The plan reports current state before proposed future state.

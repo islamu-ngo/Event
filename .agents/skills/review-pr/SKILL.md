@@ -88,9 +88,21 @@ dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.cs
 - [ ] Self-documenting code: no synthetic `ABOUTME:` headers on code (`.cs`, `.razor`, `.css`, project files); standard C# XML doc comments (`/// <summary>`) where non-inferable.
 - [ ] No duplicated content across docs, skills, or agents (point — don't copy).
 
+## Step 5.1 — Duplication & Authority Axis
+
+Answer each with evidence (path, inventory entry, test or command output):
+
+1. **Second mechanism?** Does the diff add a route family, pagination grammar, error mapping, pipeline, cache layer or job where one already exists (`INV-SEAM-003`)? The plan's Duplicate Census must show the search.
+2. **Second source of truth?** Does it restate a rule, list or table that already has an authority (registry, intent, rule, generated view) instead of citing it?
+3. **Unrecorded temporary?** Does it add an adapter, shim, dual path or skipped test without an entry in `eng/enforcement/temporaries.json` (`INV-GOV-004`)? A missing entry is a blocker.
+4. **Gate parity?** Does every new or changed gate run unconditionally in `_build-test.yml`, without `continue-on-error`, with a negative fixture (`INV-GOV-003`; load `gate-parity`)?
+5. **Ratchet honesty?** Does the diff raise any allowlist entry or exemption next to the code that needs it (`INV-GOV-005`)?
+
+**Invariant Card evidence:** for `wire`, `seam` and `build` scopes, every row of the execution ledger's Invariant Card names the gate command run and its outcome. Review fails before reading code when the card is missing or a row lacks evidence.
+
 ## Step 6 — Documentation Sanity
 
-- [ ] `docs/internal/QUICK_REFERENCE.md` updated if a new invariant was introduced.
+- [ ] New or changed invariants are registered in `.agents/contract/invariants.json` and `docs/internal/INVARIANTS.md` is regenerated (`dotnet run eng/tools/render-governance.cs`).
 - [ ] `docs/internal/API_CHANGELOG.md` updated if a public contract changed.
 - [ ] `dev/_journal/journal.md` appended if a non-obvious finding emerged.
 - [ ] `docs/internal/index.md` cross-references still resolve; use [`AGENTS.md`](../../../AGENTS.md) and [`docs/internal/OPERATIONS.md`](../../../docs/internal/OPERATIONS.md) as the primary verification entrypoints.
@@ -119,7 +131,8 @@ Outstanding questions: <list or None>
 - Any file is outside `paths_in_scope` or inside `paths_forbidden`.
 - Any `forbidden_without_approval` item triggered without approval.
 - Any architecture test (`Event.Architecture.Tests.*`) fails.
-- Any critical rule violated.
+- Any invariant in `docs/internal/INVARIANTS.md` is violated, or a Duplication & Authority question is answered "yes" without an approved exception.
+- A `wire`, `seam` or `build` scope lacks an evidenced Invariant Card.
 
 ## Related
 

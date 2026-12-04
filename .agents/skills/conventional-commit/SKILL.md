@@ -78,6 +78,10 @@ Commits linking to Plane work items use standard Git trailers placed above termi
 - **Multiple References**: `Refs: EVENT-123, EVENT-456`
 - **Subject Guardrail**: Never prepend `[EVENT-XXX]` *before* `type(scope):` in commit or PR titles (that fails `ISLAMU.ReleaseEngineering` `CommitPolicy.HeaderPattern`). Use `[EVENT-XXX]` inside the PR description (`## Issues`) or trailing after the subject if PR State Automation is desired.
 
+### Optional Invariant Trailer
+
+A commit that upholds, enforces or ratchets down a registered invariant may add `Inv-Refs: INV-WIRE-001, INV-GOV-005` beside `Refs:` (ids from `docs/internal/INVARIANTS.md`, comma-separated). It is optional and informational: it changes none of the mandatory trailer rules above, no hook enforces it, and it never replaces `Refs:`. Never cite positional rule numbers.
+
 Example:
 ```text
 feat(notifications): add user preference dispatch routing

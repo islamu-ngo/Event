@@ -44,7 +44,9 @@ priority: high
    evaluate a Planned candidate and mark it Ready only after readiness passes.
 3. Follow [execution](resources/pr-execution-lifecycle.md#execution-and-verification)
    for scoped extraction, environment setup, Red/Green where required, proportional
-   verification, failure attribution and planned phase commits.
+   verification, failure attribution and planned phase commits. Before the first
+   edit, write the selected scope's **Invariant Card** (§ Reporting) into the live
+   ledger.
 4. Follow [review handoff](resources/pr-execution-lifecycle.md#review-reconciliation-and-handoff).
    Graduate durable decisions, reconcile selected canonical sections, run the PR
    gate, publish with release-impact and issue metadata, park and stop.
@@ -58,6 +60,17 @@ priority: high
 Applies to every progress update, approval request, blocker, handoff and completion
 claim (`INV-DOC-002`, `INV-VERIFY-002`). Writing style follows
 [reader-first writing](../conventional-commit/resources/reader-first-writing.md).
+
+### Invariant Card
+
+Long contexts lose obligations, so the execution packet restates them. For every surface the scope touches, copy
+the governing `INV-*` statements **verbatim** from `docs/internal/INVARIANTS.md`, with the exact gate command that
+proves each one (`wire`, `seam` and `build` scopes may not omit the card). Before review handoff, every card row
+records the command actually run and its outcome; a row without evidence blocks the handoff, and `review-pr`
+rejects a PR whose card is missing or unevidenced.
+
+| Invariant | Statement (verbatim) | Gate command | Evidence (command + outcome) |
+|---|---|---|---|
 
 ### Final Teaching Summary
 

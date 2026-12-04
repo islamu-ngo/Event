@@ -157,6 +157,12 @@ Delivery values: Planned, Ready, Implementing, In review, Merged, Closed unmerge
 **Readiness:** <conditions from the plan scope; mark Ready only when all hold>
 **Snapshot state:** Live here | Delegated snapshot — owner <owner>, live ledger <location>
 
+### Invariant Card
+Copied from plan § 5.G2/5.G3 at execution start; review verifies evidence for every row before handoff.
+
+| Invariant | Statement (verbatim) | Gate command | Evidence (command + outcome) |
+|---|---|---|---|
+
 ### Phase 1: <Name> ⏳ NOT STARTED
 **Phase-owned paths:** exact files this phase may stage; update before verification when legitimate phase work discovers or generates another file.
 

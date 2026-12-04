@@ -135,31 +135,34 @@ Account for residual dirty work; clean status alone does not prove preservation.
 
 1. Graduate durable architecture/lessons and explicitly optional follow-ups before
    publication. Do not relocate unmet requested work to backlog.
-2. Run the selected PR's exit checks once. Fetch and update its isolated branch
+2. Complete the Invariant Card: every row carries the gate command actually run and
+   its outcome (see `implement-tasks` § Reporting). A missing or unevidenced card
+   blocks the handoff for `wire`, `seam` and `build` scopes.
+3. Run the selected PR's exit checks once. Fetch and update its isolated branch
    against the current target using native Git; do not rewrite published mainline,
    force-push or rebase published history without current explicit authority.
    If integration changes code, rerun only invalidated checks and fix induced failures.
-3. Reconcile original intent against actual selected-scope delivery, changed
+4. Reconcile original intent against actual selected-scope delivery, changed
    contracts, necessary discoveries, verification/limits and incomplete criteria.
    Patch only that canonical section and justified shared decisions. Check source
    revision and preserve independent future edits; coordinate shared-owner conflicts.
-4. Audit authorized commits with
+5. Audit authorized commits with
    `git log --format='%s' "$(git merge-base HEAD origin/develop)"..HEAD`
    (substitute the actual target). Confirm native release-range validation and
    repository hooks required by the plan. Do not rewrite history as an automatic
    way to repair metadata.
-5. Push the authorized feature branch with `git push -u origin <branch>`; a rejected
+6. Push the authorized feature branch with `git push -u origin <branch>`; a rejected
    push requires diagnosis, never automatic `--force-with-lease`. Explicit in-tree
    execution on `develop` does not authorize publishing unrelated commits or
    inventing a feature branch. If no publishable branch exists, report that boundary.
-6. Use `gh pr create --base <target> --title "<type>(<scope>): <subject>" --body <body>`.
+7. Use `gh pr create --base <target> --title "<type>(<scope>): <subject>" --body <body>`.
    Write a reader-first body with `## Issues` and the actual bracketed PR item;
    an M parent remains unbracketed. Never fabricate a tracking link.
    Include `## Release Impact`, checked applicable categories and nonempty `Details:`.
    Categories cover security/auth, migration/data/rollback, configuration/secrets/
    deployment, OpenAPI/client and operator/self-hosting/release notes. If none apply,
    check `Not applicable` and explain why. Never rely on `--fill` alone.
-7. Mark the PR item Review Needed using the owned tracking protocol; mirror
+8. Mark the PR item Review Needed using the owned tracking protocol; mirror
    automation state before another push. Record delivery In review and the review
    reconciliation snapshot, park the execution location and stop.
 

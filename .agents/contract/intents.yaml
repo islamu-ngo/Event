@@ -3049,7 +3049,8 @@ intents:
       - docs/internal/INVARIANTS.md
       - docs/internal/adr/ADR-invariant-registry.md
     load_skills:
-      - review-pr
+      - invariant-authoring
+      - gate-parity
     load_rules:
       - .agents/rules/governance-gates.md
       - .agents/rules/tests.md

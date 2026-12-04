@@ -815,6 +815,48 @@
         "contentPatterns": []
       }
     },
+    "surface-audit": {
+      "type": "workflow",
+      "enforcement": "suggest",
+      "priority": "medium",
+      "description": "Load for a recurring drift audit: run the debt census, compare it with the baseline and history, classify findings, and propose invariants, gates, exemplars and ratchets as a Decision Brief; not for fixing product code or authoring one gate.",
+      "promptTriggers": {
+        "keywords": ["surface audit", "drift audit", "debt census", "drift trend", "ratchet status"],
+        "intentPatterns": ["(run|do|perform).*?(drift|surface|debt).*?audit", "(how much|measure).*?(debt|drift)"]
+      },
+      "fileTriggers": {
+        "pathPatterns": ["eng/enforcement/census/**", "eng/enforcement/allowlists/**", "docs/internal/DRIFT_TREND.md", "docs/internal/DEBT_REGISTER.md"],
+        "contentPatterns": []
+      }
+    },
+    "invariant-authoring": {
+      "type": "workflow",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Load when turning a rule into an enforced invariant: negative fixture, gate, registry entry, generated view, exemplar, ratchet, then deletion of the replaced prose; not for repository-wide drift audits.",
+      "promptTriggers": {
+        "keywords": ["invariant", "enforce a rule", "add a gate", "registry entry", "INV-"],
+        "intentPatterns": ["(add|create|enforce).*?(invariant|gate|rule)", "(turn|make).*?rule.*?(enforced|executable)"]
+      },
+      "fileTriggers": {
+        "pathPatterns": [".agents/contract/invariants.json", "tests/Event.Architecture.Tests/InvariantRegistryTests.cs"],
+        "contentPatterns": []
+      }
+    },
+    "gate-parity": {
+      "type": "guardrail",
+      "enforcement": "block",
+      "priority": "high",
+      "description": "Load when adding, moving or reviewing a CI gate or governance check, to prove which required-workflow job, command and test fails and that it cannot be skipped, tolerated or bypassed; not for authoring the invariant itself.",
+      "promptTriggers": {
+        "keywords": ["ci gate", "required workflow", "continue-on-error", "branch protection", "enforcement parity", "analyzer exemption"],
+        "intentPatterns": ["(add|move|remove|skip).*?(gate|check|step).*?(ci|workflow)", "(disable|turn off).*?analy[sz]er"]
+      },
+      "fileTriggers": {
+        "pathPatterns": [".github/workflows/**", "eng/enforcement/ci-gates.json", "eng/enforcement/policy.json", "eng/enforcement/analyzer-exemptions.json"],
+        "contentPatterns": []
+      }
+    },
     "robin-neutral": {
       "type": "workflow",
       "enforcement": "suggest",

@@ -96,8 +96,8 @@ public static class PostgresOrganizerPaymentReadContract
             DO $verify$ BEGIN
                 IF pg_has_role({PostgresGlobalReadPermissionsHelper.Text(enrollment.RuntimeLogin)},'event_organizer_readiness_writer','MEMBER')
                     OR has_any_column_privilege({PostgresGlobalReadPermissionsHelper.Text(enrollment.GlobalLogin)}, {PostgresGlobalReadPermissionsHelper.Text(table)}, 'SELECT')
-                    OR has_function_privilege({PostgresGlobalReadPermissionsHelper.Text(enrollment.RuntimeLogin)}, {PostgresGlobalReadPermissionsHelper.Text(route+"(text,text)")}, 'EXECUTE')
-                    OR has_function_privilege({PostgresGlobalReadPermissionsHelper.Text(enrollment.RuntimeLogin)}, {PostgresGlobalReadPermissionsHelper.Text(due+"(timestamptz,integer)")}, 'EXECUTE') THEN
+                    OR has_function_privilege({PostgresGlobalReadPermissionsHelper.Text(enrollment.RuntimeLogin)}, {PostgresGlobalReadPermissionsHelper.Text(route + "(text,text)")}, 'EXECUTE')
+                    OR has_function_privilege({PostgresGlobalReadPermissionsHelper.Text(enrollment.RuntimeLogin)}, {PostgresGlobalReadPermissionsHelper.Text(due + "(timestamptz,integer)")}, 'EXECUTE') THEN
                     RAISE EXCEPTION 'organizer_bounded_purpose_drift';
                 END IF;
             END $verify$;

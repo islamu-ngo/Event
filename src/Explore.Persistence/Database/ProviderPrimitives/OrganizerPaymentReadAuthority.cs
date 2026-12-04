@@ -36,7 +36,7 @@ public sealed class OrganizerPaymentReadAuthority(IGlobalExploreDbContextFactory
         return await db.OrganizerPaymentProviderConnections.IgnoreTenantFilter(TenantFilterBypassReasons.OrganizerPaymentReadinessWorkerCrossTenantQueue)
             .Where(c => !c.IsDeleted && (c.StatusId == (int)OrganizerPaymentProviderConnectionStatusEnum.PendingOnboarding || c.StatusId == (int)OrganizerPaymentProviderConnectionStatusEnum.Restricted)
                 && (c.LastReadinessObservedAt == null || c.LastReadinessObservedAt < cutoff)).OrderBy(c => c.LastReadinessObservedAt == null ? 0 : 1)
-            .ThenBy(c => c.LastReadinessObservedAt).ThenBy(c => c.CreatedAt).ThenBy(c => c.Id).Take(limit).Select(c => new OrganizerReadinessKey(c.TenantId,c.Id)).ToArrayAsync(token);
+            .ThenBy(c => c.LastReadinessObservedAt).ThenBy(c => c.CreatedAt).ThenBy(c => c.Id).Take(limit).Select(c => new OrganizerReadinessKey(c.TenantId, c.Id)).ToArrayAsync(token);
     }
     private sealed record RouteRow(Guid? Tenant, long Matches);
 }

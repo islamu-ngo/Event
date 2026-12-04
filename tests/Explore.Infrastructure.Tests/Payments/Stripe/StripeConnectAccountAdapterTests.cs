@@ -531,7 +531,7 @@ public sealed class StripeConnectAccountAdapterTests
     }
 
     [Test]
-public async Task StripeConnectHandler_AppliesReadinessFromPersistedAccountUpdatedPayload()
+    public async Task StripeConnectHandler_AppliesReadinessFromPersistedAccountUpdatedPayload()
     {
         const string accountId = "acct_123";
         var connection = OrganizerPaymentProviderConnection.Create(
@@ -563,7 +563,7 @@ public async Task StripeConnectHandler_AppliesReadinessFromPersistedAccountUpdat
     [Test]
     [Arguments("evt_other", null)]
     [Arguments("evt_ready", "account.application.deauthorized")]
-public async Task StripeConnectHandler_WhenPersistedContextDiffersFromSignedEvent_Rejects(string providerMessageId, string? eventType)
+    public async Task StripeConnectHandler_WhenPersistedContextDiffersFromSignedEvent_Rejects(string providerMessageId, string? eventType)
     {
         const string accountId = "acct_123";
         var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
@@ -685,7 +685,7 @@ public async Task StripeConnectHandler_WhenPersistedContextDiffersFromSignedEven
     }
 
     [Test]
-public async Task StripeConnectHandler_WhenPersistedPayloadIsMalformed_RejectsPermanently()
+    public async Task StripeConnectHandler_WhenPersistedPayloadIsMalformed_RejectsPermanently()
     {
         var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
         var handler = new StripeConnectIncomingWebhookHandler(repository, StripeOptions());
@@ -700,7 +700,7 @@ public async Task StripeConnectHandler_WhenPersistedPayloadIsMalformed_RejectsPe
     }
 
     [Test]
-public async Task StripeConnectHandler_WhenPersistedEventModeMismatches_RejectsPermanentlyBeforeLookup()
+    public async Task StripeConnectHandler_WhenPersistedEventModeMismatches_RejectsPermanentlyBeforeLookup()
     {
         const string accountId = "acct_123";
         var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
@@ -718,7 +718,7 @@ public async Task StripeConnectHandler_WhenPersistedEventModeMismatches_RejectsP
     }
 
     [Test]
-public async Task StripeConnectHandler_WhenPersistedAccountUpdatedObjectModeIsMissing_RejectsPermanently()
+    public async Task StripeConnectHandler_WhenPersistedAccountUpdatedObjectModeIsMissing_RejectsPermanently()
     {
         const string accountId = "acct_123";
         var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();

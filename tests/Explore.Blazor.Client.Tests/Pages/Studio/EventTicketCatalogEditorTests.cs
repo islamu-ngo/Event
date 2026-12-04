@@ -284,9 +284,12 @@ public sealed class EventTicketCatalogEditorTests : IDisposable
         var eventId = Guid.CreateVersion7();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var old = new TaskCompletionSource<HalResourceOfEventOrganizerPaymentConnectionManagementDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HalResourceOfEventOrganizerPaymentConnectionManagementDto Connection(bool start) => new() { EventId = eventId,
+        HalResourceOfEventOrganizerPaymentConnectionManagementDto Connection(bool start) => new()
+        {
+            EventId = eventId,
             Connection = start ? new Connection2() : null,
-            _links = start ? new Dictionary<string, HalLink> { ["start-onboarding"] = new() { Method = "POST", Href = "/start" } } : [] };
+            _links = start ? new Dictionary<string, HalLink> { ["start-onboarding"] = new() { Method = "POST", Href = "/start" } } : []
+        };
         _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>()).Returns(CreatePaidCatalog(eventId, false, "payment-connection", "start-onboarding"));
         _ticketingService.GetPaymentConnectionAsync(eventId, Arg.Any<CancellationToken>()).Returns(
             _ => { entered.SetResult(); return old.Task; }, _ => Task.FromResult(Connection(currentOffersStart)));

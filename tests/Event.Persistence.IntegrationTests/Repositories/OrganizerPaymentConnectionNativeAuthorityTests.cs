@@ -73,7 +73,7 @@ public sealed class OrganizerPaymentConnectionNativeAuthorityTests(PostgreSqlCon
     [Arguments(1, 1)]
     [Arguments(2, 2)]
     [Arguments(10, 3)]
-public async Task NativeReadinessDiscoveryPreservesCrossTenantPredicatesAndBoundedOrder(int limit, int expectedCount)
+    public async Task NativeReadinessDiscoveryPreservesCrossTenantPredicatesAndBoundedOrder(int limit, int expectedCount)
     {
         await fixture.ResetAsync();
         await using var seed = fixture.CreateDbContext();
@@ -119,7 +119,7 @@ public async Task NativeReadinessDiscoveryPreservesCrossTenantPredicatesAndBound
     [Arguments("disabled")]
     [Arguments("replaced")]
     [Arguments("deleted")]
-public async Task NativeHistoricalOwnershipRetainsForeignTenantAndTerminalIdentity(string state)
+    public async Task NativeHistoricalOwnershipRetainsForeignTenantAndTerminalIdentity(string state)
     {
         await fixture.ResetAsync();
         await using var seed = fixture.CreateDbContext();
@@ -172,7 +172,7 @@ public async Task NativeHistoricalOwnershipRetainsForeignTenantAndTerminalIdenti
     }
 
     [Test]
-public async Task NativeHistoricalWebhookOwnershipReturnsTwoMatchesInsteadOfFalseUniqueTenant()
+    public async Task NativeHistoricalWebhookOwnershipReturnsTwoMatchesInsteadOfFalseUniqueTenant()
     {
         await fixture.ResetAsync();
         await using var seed = fixture.CreateDbContext();
@@ -190,11 +190,11 @@ public async Task NativeHistoricalWebhookOwnershipReturnsTwoMatchesInsteadOfFals
         var result = await router.RouteAsync("stripe", account, CancellationToken.None);
         await Assert.That(result.Kind).IsEqualTo(OrganizerRouteKind.Ambiguous);
         await Assert.That(result.TenantId).IsNull();
-        await Assert.That(await router.RouteAsync("other",account,CancellationToken.None)).IsEqualTo(OrganizerWebhookRoute.Absent);
+        await Assert.That(await router.RouteAsync("other", account, CancellationToken.None)).IsEqualTo(OrganizerWebhookRoute.Absent);
     }
 
     [Test]
-public async Task NativeReadinessApplicationUsesExactTenantAndPreservesForeignState()
+    public async Task NativeReadinessApplicationUsesExactTenantAndPreservesForeignState()
     {
         await fixture.ResetAsync();
         await using var seed = fixture.CreateDbContext();
@@ -248,7 +248,7 @@ public async Task NativeReadinessApplicationUsesExactTenantAndPreservesForeignSt
     }
 
     [Test]
-public async Task NativeActiveScopeExcludesHistoricalDeletedAndForeignOwners()
+    public async Task NativeActiveScopeExcludesHistoricalDeletedAndForeignOwners()
     {
         await fixture.ResetAsync();
         await using var seed = fixture.CreateDbContext();

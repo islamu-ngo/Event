@@ -4,9 +4,9 @@
 # Agentic Context Engineering & AI Workflow Architecture
 
 > **Audience:** Contributors | AI Agents | Platform Architects | Maintainers  
-> **Status:** Authored policy. The multi-PR programme lifecycle (Sections 2 and 5) is documented here and in its owning skill resources; it hasn't yet been exercised end to end as an operational pilot, so treat runtime behavior as unproven until a pilot records evidence.
-> **Last Updated:** 2026-11-24 Europe/Brussels<br>
-> **Source Anchors:** [`AGENTS.md`](../../AGENTS.md), [`pr-scope-contract`](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md), [`pr-execution-lifecycle`](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md), [`.agents/CONTEXT_ENGINEERING.md`](../../.agents/CONTEXT_ENGINEERING.md), [`.agents/contract/intents.yaml`](../../.agents/contract/intents.yaml), [`implementation-plan`](../../.agents/skills/implementation-plan/SKILL.md), [`senior-cto-feedback`](../../.agents/skills/senior-cto-feedback/SKILL.md), [`implement-tasks`](../../.agents/skills/implement-tasks/SKILL.md), [`conventional-commit`](../../.agents/skills/conventional-commit/SKILL.md), [`plan-tracking`](../../.agents/skills/plane-compose/resources/plan-tracking.md), [`i-vsd`](../../.agents/skills/i-vsd/SKILL.md), [`docs/QUICK_REFERENCE.md`](QUICK_REFERENCE.md)
+> **Status:** Implemented for governance: the six layers in Section 1A are enforced by the `Governance` category of `Event.Architecture.Tests` and the census in the required build (verified 2026-12-05). The multi-PR programme lifecycle (Sections 2 and 5) remains authored policy until an operational pilot records end-to-end evidence.
+> **Last Updated:** 2026-12-05 Europe/Brussels<br>
+> **Source Anchors:** [`AGENTS.md`](../../AGENTS.md), [`pr-scope-contract`](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md), [`pr-execution-lifecycle`](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md), [`.agents/CONTEXT_ENGINEERING.md`](../../.agents/CONTEXT_ENGINEERING.md), [`.agents/contract/intents.yaml`](../../.agents/contract/intents.yaml), [`implementation-plan`](../../.agents/skills/implementation-plan/SKILL.md), [`senior-cto-feedback`](../../.agents/skills/senior-cto-feedback/SKILL.md), [`implement-tasks`](../../.agents/skills/implement-tasks/SKILL.md), [`conventional-commit`](../../.agents/skills/conventional-commit/SKILL.md), [`plan-tracking`](../../.agents/skills/plane-compose/resources/plan-tracking.md), [`i-vsd`](../../.agents/skills/i-vsd/SKILL.md), [`INVARIANTS.md`](INVARIANTS.md), [`exemplars/`](exemplars/README.md)
 
 ---
 
@@ -68,6 +68,46 @@ flowchart TB
     DevDocTriad --> Verification
     EvidenceGate --> PhaseCommit
 ```
+
+## 1A. The Six-Layer Governance Model
+
+Governance is executable: a rule that matters fails something in the workflow that gates a merge. Six layers, each a
+real artifact, carry that guarantee.
+
+| Layer | Artifact | Holds | Enforced by |
+|---|---|---|---|
+| 1. Constitution | [`AGENTS.md`](../../AGENTS.md) (≤150 lines) | Prohibitions citing `INV-*` ids, authority order, verification commands | `ContextSurfaceTests` (budget, typed frontmatter, no prose-only rules), `InvariantRegistryTests` (every id reachable) |
+| 2. Gates | `Event.Architecture.Tests` (`Governance` category), `Explore.AssuranceAudit --census`, analyzers in the required build | What fails when an invariant breaks | `EnforcementParityTests` (gates run unconditionally, fail closed, analyzers execute), [`ci-gates.json`](../../eng/enforcement/ci-gates.json) |
+| 3. Inventories | [`invariants.json`](../../.agents/contract/invariants.json) → [`INVARIANTS.md`](INVARIANTS.md); allowlists and temporaries → [`DEBT_REGISTER.md`](DEBT_REGISTER.md); census history → [`DRIFT_TREND.md`](DRIFT_TREND.md); [`API_CONTRACT_INVENTORY.md`](API_CONTRACT_INVENTORY.md) | Every rule and every known deviation, machine-readable first | `InvariantRegistryTests`, `TemporariesGovernanceTests`, `CensusRatchetTests`, `GovernanceViewsTests` |
+| 4. Exemplars | [`exemplars/`](exemplars/README.md) | The correct shape to copy for controllers, seams, wire DTOs, queries, error mapping and gates | Linked from path rules and registry entries |
+| 5. Procedures | [`intents.yaml`](../../.agents/contract/intents.yaml) (surface class + preflight), [`.agents/rules/`](../../.agents/rules/README.md), skills | How to change each surface safely | `IntentContractTests`, `PathRuleContractTests`, `ContextSurfaceTests` |
+| 6. Ledgers | Plan triads, Invariant Cards, the journal | What one change promised and proved | `implement-tasks` § Reporting, `review-pr` Duplication & Authority axis |
+
+### Authority chain
+
+registry (`INVARIANTS.md`) → intent → path rule → skill → reference. `QUICK_REFERENCE.md` is an index; known
+deviations live only in the debt register; positional rule numbers are retired
+([`retired-rule-map.json`](../../eng/enforcement/retired-rule-map.json)).
+
+### Enforcement flow
+
+```mermaid
+flowchart LR
+    PR[Pull request] --> REQ["Required workflow: Build & Test (_build-test.yml)"]
+    REQ --> AN["Build with package + sdk analyzers"]
+    REQ --> GG["Governance Gates: architecture tests (Governance category)"]
+    REQ --> GC["Governance Census: shrink-only ratchet vs merge-base allowlists"]
+    GG --> EP["EnforcementParityTests: every declared gate runs, unconditionally, fail-closed"]
+    GG --> REG["InvariantRegistryTests: every enforced gate resolves"]
+    GG --> VIEW["GovernanceViewsTests: generated views and .omo twins match their sources"]
+    REG --> CARD["Execution packet: Invariant Card restates statements and gate commands"]
+    CARD --> REVIEW["review-pr: card evidence + Duplication & Authority axis"]
+```
+
+The fast-feedback `agent-context.yml` workflow duplicates the governance steps for path-filtered changes but is never
+their only home; `EnforcementParityTests` fails if it carries a governance command that matches no required gate.
+
+---
 
 ## 2. The Three-Tier Architecture: Orchestration, Phase Closure, And Domain Guardrails
 
@@ -251,7 +291,7 @@ Current adapter facts:
 - GitHub Copilot auto-injects path-scoped testing conventions via [`.github/instructions/tests.instructions.md`](../../.github/instructions/tests.instructions.md) using the `applyTo` glob pattern.
 - No additional Claude/Cursor/Copilot/Gemini twin directories are asserted or needed.
 
-Harness injection order does not change repository authority. Root [`AGENTS.md`](../../AGENTS.md) remains controlling: Critical Rules → `docs/QUICK_REFERENCE.md` → `docs/GOVERNANCE.md` → matching path-scoped rules.
+Harness injection order does not change repository authority. Root [`AGENTS.md`](../../AGENTS.md) remains controlling: invariant registry ([`INVARIANTS.md`](INVARIANTS.md)) → intent → path rule → skill → reference.
 
 ### The Twin Rules Synchronization Contract
 
@@ -876,7 +916,7 @@ gh pr create --base <target> --title "<type>(<scope>): <title>" --body "<body-wi
 
 ---
 
-## 10. Lightweight Workflow Guard
+## 10. Governance Checks
 
 The repository intentionally does not implement an “Agent OS.” There are no
 workstream manifests, concatenated plan/task/context digests, approval receipt
@@ -896,6 +936,6 @@ writes or owns workflow state.
 - [`AI_REVIEW.md`](../../AI_REVIEW.md) — Fast 30-second pre-submission self-review checklist.
 - [`.agents/CONTEXT_ENGINEERING.md`](../../.agents/CONTEXT_ENGINEERING.md) — Context budget policy and retrieval limits.
 - [`.agents/contract/intents.yaml`](../../.agents/contract/intents.yaml) — Machine-readable task and intent registry.
-- [`docs/QUICK_REFERENCE.md`](QUICK_REFERENCE.md) — Global invariant quick reference.
+- [`INVARIANTS.md`](INVARIANTS.md) — every invariant with owner, status and gate (generated); [`QUICK_REFERENCE.md`](QUICK_REFERENCE.md) is its index.
 - [`docs/GOVERNANCE.md`](GOVERNANCE.md) — Architectural governance, coding patterns, and conventions.
 - [`docs/DOCUMENTATION_ARCHITECTURE.md`](DOCUMENTATION_ARCHITECTURE.md) — Documentation structure, layout, and maintenance rules.

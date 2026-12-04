@@ -15,6 +15,7 @@
         "kind": "architecture_test",
         "ref": "ApiCompiledBoundaryTests/ControllersMustNotResolveServicesFromTheRequestContainer"
       },
+      "exemplar": "docs/internal/exemplars/controller.md",
       "sources": [
         "QR#26"
       ]
@@ -32,6 +33,7 @@
         "by": "programme:api-improvement",
         "description": "Compiled controller-capability gate delivered with the API route partitioning."
       },
+      "exemplar": "docs/internal/exemplars/controller.md",
       "sources": [
         "QR#28"
       ]
@@ -226,6 +228,7 @@
         "kind": "architecture_test",
         "ref": "ApiContractArchitectureTests/CentralProblemDetailsWriters_MustEmit_CodeExtensions"
       },
+      "exemplar": "docs/internal/exemplars/error-mapping.md",
       "sources": [
         "QR#13"
       ]
@@ -244,6 +247,7 @@
         "gate_id": "census-check"
       },
       "allowlist": "eng/enforcement/allowlists/INV-FAILURE-001.json",
+      "exemplar": "docs/internal/exemplars/error-mapping.md",
       "sources": [
         "NEW"
       ]
@@ -261,6 +265,7 @@
         "by": "programme:api-improvement",
         "description": "Explicit filter-rejection contract tests delivered with the query redesign."
       },
+      "exemplar": "docs/internal/exemplars/query-params.md",
       "sources": [
         "QR#18"
       ]
@@ -297,6 +302,7 @@
         "kind": "architecture_test",
         "ref": "InvariantRegistryTests/EveryEnforcedGateResolves"
       },
+      "exemplar": "docs/internal/exemplars/architecture-test.md",
       "sources": [
         "NEW"
       ]
@@ -564,6 +570,7 @@
         "gate_id": "census-check"
       },
       "allowlist": "eng/enforcement/allowlists/INV-LIMIT-001.json",
+      "exemplar": "docs/internal/exemplars/controller.md",
       "sources": [
         "NEW",
         "QR#14"
@@ -656,6 +663,7 @@
         "gate_id": "census-check"
       },
       "allowlist": "eng/enforcement/allowlists/INV-QUERY-001.json",
+      "exemplar": "docs/internal/exemplars/query-params.md",
       "sources": [
         "QR#17"
       ]
@@ -692,6 +700,7 @@
         "gate_id": "census-check"
       },
       "allowlist": "eng/enforcement/allowlists/INV-READ-002.json",
+      "exemplar": "docs/internal/exemplars/wire-dto.md",
       "sources": [
         "NEW"
       ]
@@ -710,6 +719,7 @@
         "gate_id": "census-check"
       },
       "allowlist": "eng/enforcement/allowlists/INV-ROUTE-001.json",
+      "exemplar": "docs/internal/exemplars/controller.md",
       "sources": [
         "QR#20"
       ]
@@ -727,6 +737,7 @@
         "by": "programme:api-improvement",
         "description": "Generated route catalogue plus compiled seam check delivered with the API programme."
       },
+      "exemplar": "docs/internal/exemplars/middleware.md",
       "sources": [
         "NEW"
       ]
@@ -745,6 +756,7 @@
         "description": "Compiled pipeline-order snapshot test."
       },
       "deferral": "Enforced by the cross-cutting-seams rule and adversarial review of seam intents.",
+      "exemplar": "docs/internal/exemplars/middleware.md",
       "sources": [
         "QR#15"
       ]
@@ -781,6 +793,7 @@
         "description": "surface-audit census of parallel mechanisms."
       },
       "deferral": "Enforced by the wire and seam intent preflight and review-pr Duplication and Authority checks.",
+      "exemplar": "docs/internal/exemplars/middleware.md",
       "sources": [
         "NEW"
       ]
@@ -872,6 +885,7 @@
         "description": "Census family for Received(1)-only assertions."
       },
       "deferral": "Enforced by the tests rule and review.",
+      "exemplar": "docs/internal/exemplars/architecture-test.md",
       "sources": [
         "AGENTS#12"
       ]
@@ -966,6 +980,7 @@
         "gate_id": "census-check"
       },
       "allowlist": "eng/enforcement/allowlists/INV-WIRE-001.json",
+      "exemplar": "docs/internal/exemplars/wire-dto.md",
       "sources": [
         "QR#11"
       ]
@@ -984,6 +999,7 @@
         "description": "Compiled check over lookup DTO shapes."
       },
       "deferral": "Enforced by the wire-contracts rule and review.",
+      "exemplar": "docs/internal/exemplars/wire-dto.md",
       "sources": [
         "QR#22"
       ]

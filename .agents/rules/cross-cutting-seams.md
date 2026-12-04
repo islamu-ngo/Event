@@ -47,6 +47,7 @@ whatever the feature tier.
 
 ## Must Read
 - [INVARIANTS.md](../../docs/internal/INVARIANTS.md) and [REQUEST_FLOWS.md](../../docs/internal/REQUEST_FLOWS.md)
+- Exemplar: [middleware and per-request seams](../../docs/internal/exemplars/middleware.md)
 - [Operations reference § API tables](../../docs/internal/OPERATIONS_REFERENCE.md#5-api-reference-tables)
 
 ## Verification

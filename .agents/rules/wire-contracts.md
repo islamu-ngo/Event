@@ -42,6 +42,7 @@ entry. Wire changes are the `wire` surface class and get adversarial invariant r
 
 ## Must Read
 - [INVARIANTS.md](../../docs/internal/INVARIANTS.md), [RECORD_CONTRACTS.md](../../docs/internal/RECORD_CONTRACTS.md)
+- Exemplars: [wire DTO](../../docs/internal/exemplars/wire-dto.md), [query parameters](../../docs/internal/exemplars/query-params.md)
 - [API_CONTRACT_INVENTORY.md](../../docs/internal/API_CONTRACT_INVENTORY.md) before adding any operation or DTO
 
 ## Verification

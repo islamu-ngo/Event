@@ -39,6 +39,7 @@ invariant_ids: [INV-API-001, INV-API-002, INV-AUTH-001, INV-AUTH-002, INV-ERROR-
 
 ## Must Read
 - [Controller-authoring checklist](../../docs/internal/OPERATIONS_REFERENCE.md#controller-authoring-checklist) and [INVARIANTS.md](../../docs/internal/INVARIANTS.md)
+- Exemplars: [controller](../../docs/internal/exemplars/controller.md), [error mapping](../../docs/internal/exemplars/error-mapping.md)
 - [docs/internal/API.md](../../docs/internal/API.md)
 
 ## Verification

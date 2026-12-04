@@ -2877,6 +2877,7 @@ intents:
       - docs/internal/INVARIANTS.md
       - docs/internal/API_CONTRACT_INVENTORY.md
       - docs/internal/RECORD_CONTRACTS.md
+      - docs/internal/exemplars/README.md
     load_skills:
       - cqrs-guidelines
       - clean-architecture-rules
@@ -2941,6 +2942,7 @@ intents:
       - AGENTS.md
       - docs/internal/INVARIANTS.md
       - docs/internal/REQUEST_FLOWS.md
+      - docs/internal/exemplars/middleware.md
     load_skills:
       - clean-architecture-rules
       - auth-patterns
@@ -2959,6 +2961,7 @@ intents:
       - Event.Architecture.Tests
     docs_to_update:
       - docs/internal/REQUEST_FLOWS.md
+      - docs/internal/exemplars/middleware.md
     unique_acceptance:
       - "Exactly one mechanism owns the capability after the change"
       - "Pipeline-order changes carry recorded flow evidence for authentication, tenancy, rate limiting and caching"
@@ -3048,6 +3051,7 @@ intents:
       - AGENTS.md
       - docs/internal/INVARIANTS.md
       - docs/internal/adr/ADR-invariant-registry.md
+      - docs/internal/exemplars/architecture-test.md
     load_skills:
       - invariant-authoring
       - gate-parity

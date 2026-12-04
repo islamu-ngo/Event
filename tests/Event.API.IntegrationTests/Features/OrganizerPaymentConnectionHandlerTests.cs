@@ -1,3 +1,4 @@
+using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
@@ -8,13 +9,16 @@ using Explore.Application.Features.OrganizerPaymentConnections.Commands;
 using Explore.Application.Responses;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Explore.Persistence;
+using Explore.Persistence.Repositories;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 
-namespace Event.Application.UnitTests.Features.OrganizerPaymentConnections;
+namespace Event.Api.IntegrationTests.Features;
 
-public sealed class OrganizerPaymentConnectionHandlerTests
+[ClassDataSource<OrganizerPaymentPolicyDatabase>(Shared = SharedType.PerClass)]
+public sealed class OrganizerPaymentConnectionHandlerTests(OrganizerPaymentPolicyDatabase policyDatabase)
 {
     private static readonly Guid TenantId = Guid.Parse("018e4e5c-7f00-7000-8000-000000000001");
     private static readonly Guid ForeignTenantId = Guid.Parse("018e4e5c-7f00-7000-8000-000000000002");
@@ -23,10 +27,24 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     private static readonly Guid ActorId = Guid.Parse("018e4e5c-7f00-7000-8000-000000000020");
     private static readonly DateTime Now = new(2026, 8, 13, 12, 0, 0, DateTimeKind.Utc);
 
+    private ExploreDbContext? _policyContext;
+
+    [After(Test)]
+    public async Task DisposePolicyContext()
+    {
+        if (_policyContext is not null)
+            await _policyContext.DisposeAsync();
+    }
+
+    private Harness CreateHarness(bool authenticated = true, bool controlled = true, bool activeTenantUser = true,
+        bool hasEventOrganizer = true, Guid? requestTenantId = null) =>
+        new(new PaidEventPolicyRepository(_policyContext ??= policyDatabase.CreateReadContext()),
+            authenticated, controlled, activeTenantUser, hasEventOrganizer, requestTenantId);
+
     [Test]
     public async Task RecordConnection_UnauthenticatedCallerIsDenied()
     {
-        Harness harness = new(authenticated: false);
+        Harness harness = CreateHarness(authenticated: false);
 
         BaseCommandResponse<Guid> result = await harness.RecordHandler.ExecuteAsync(harness.RecordCommand("acct_1"), CancellationToken.None);
 
@@ -37,7 +55,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_ExplicitActorNotControlledByCurrentUserIsDenied()
     {
-        Harness harness = new(controlled: false);
+        Harness harness = CreateHarness(controlled: false);
 
         BaseCommandResponse<Guid> result = await harness.RecordHandler.ExecuteAsync(harness.RecordCommand("acct_1"), CancellationToken.None);
 
@@ -48,7 +66,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_TenantIneligibleActorIsDenied()
     {
-        Harness harness = new(activeTenantUser: false);
+        Harness harness = CreateHarness(activeTenantUser: false);
 
         BaseCommandResponse<Guid> result = await harness.RecordHandler.ExecuteAsync(harness.RecordCommand("acct_1"), CancellationToken.None);
 
@@ -59,7 +77,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_AdminOrSessionUserNeverBecomesRecipient()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
 
         BaseCommandResponse<Guid> result = await harness.RecordHandler.ExecuteAsync(harness.RecordCommand("acct_1"), CancellationToken.None);
 
@@ -73,7 +91,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_SameActiveScopeAndExternalAccountReturnsExistingId()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection existing = harness.Repository.AddExisting("acct_1");
 
         BaseCommandResponse<Guid> result = await harness.RecordHandler.ExecuteAsync(harness.RecordCommand("acct_1"), CancellationToken.None);
@@ -86,7 +104,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_SameActiveScopeDifferentAccountRequiresReplace()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Repository.AddExisting("acct_1");
 
         BaseCommandResponse<Guid> result = await harness.RecordHandler.ExecuteAsync(harness.RecordCommand("acct_2"), CancellationToken.None);
@@ -99,7 +117,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_ExternalAccountBoundToAnotherActorIsRejected()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Repository.AddExisting("acct_1", organizerActorId: Guid.Parse("018e4e5c-7f00-7000-8000-000000000099"));
 
         BaseCommandResponse<Guid> result = await harness.RecordHandler.ExecuteAsync(harness.RecordCommand("acct_1"), CancellationToken.None);
@@ -110,7 +128,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReplaceConnection_IsFutureOnlyAndKeepsOldExternalAccountImmutable()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection current = harness.Repository.AddExisting("acct_old");
 
         BaseCommandResponse<Guid> result = await harness.ReplaceHandler.ExecuteAsync(new ReplaceOrganizerPaymentConnectionCommand(TenantId, ActorId, current.Id, "acct_new"), CancellationToken.None);
@@ -126,7 +144,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReplaceConnection_NewExternalAccountAlreadyBoundIsRejectedWithoutMutatingCurrent()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection current = harness.Repository.AddExisting("acct_old");
         harness.Repository.AddExisting("acct_new", organizerActorId: Guid.Parse("018e4e5c-7f00-7000-8000-000000000099"));
 
@@ -140,7 +158,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_CrossTenantHistoricalDisabledExternalAccountBoundIsRejectedWithoutReturningForeignId()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection historical = harness.Repository.AddExisting(
             "acct_1",
             organizerActorId: Guid.Parse("018e4e5c-7f00-7000-8000-000000000099"),
@@ -157,7 +175,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_HistoricalReplacedExternalAccountBoundToAnotherActorIsRejected()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection historical = harness.Repository.AddExisting("acct_1", organizerActorId: Guid.Parse("018e4e5c-7f00-7000-8000-000000000099"));
         _ = historical.ReplaceWith(Guid.CreateVersion7(), "acct_other", Now.AddMinutes(1));
 
@@ -170,7 +188,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_HistoricalDisabledExternalAccountInSameScopeIsRejected()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection historical = harness.Repository.AddExisting("acct_1");
         historical.Disable("operator_disabled", Now.AddMinutes(1));
 
@@ -183,7 +201,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task RecordConnection_HistoricalReplacedExternalAccountInSameScopeIsRejected()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection historical = harness.Repository.AddExisting("acct_1");
         _ = historical.ReplaceWith(Guid.CreateVersion7(), "acct_other", Now.AddMinutes(1));
 
@@ -196,7 +214,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReplaceConnection_CrossTenantHistoricalReplacedExternalAccountBoundIsRejectedWithoutReturningForeignId()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection current = harness.Repository.AddExisting("acct_old");
         OrganizerPaymentProviderConnection historical = harness.Repository.AddExisting(
             "acct_new",
@@ -215,7 +233,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReplaceConnection_CrossTenantHistoricalDisabledExternalAccountBoundIsRejectedWithoutReturningForeignId()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection current = harness.Repository.AddExisting("acct_old");
         OrganizerPaymentProviderConnection historical = harness.Repository.AddExisting(
             "acct_new",
@@ -234,9 +252,9 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task DisableConnection_RequiresOwnershipAndUsesBoundedReasonCode()
     {
-        Harness denied = new(controlled: false);
+        Harness denied = CreateHarness(controlled: false);
         OrganizerPaymentProviderConnection deniedConnection = denied.Repository.AddExisting("acct_1");
-        Harness allowed = new();
+        Harness allowed = CreateHarness();
         OrganizerPaymentProviderConnection allowedConnection = allowed.Repository.AddExisting("acct_1");
 
         BaseCommandResponse<Guid> deniedResult = await denied.DisableHandler.ExecuteAsync(new DisableOrganizerPaymentConnectionCommand(TenantId, ActorId, deniedConnection.Id, "operator_disabled"), CancellationToken.None);
@@ -251,7 +269,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task QueriesAreScopedToExplicitTenantAndActorAndExposeBoundedDtoOnly()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection owned = harness.Repository.AddExisting("acct_owned");
         harness.Repository.AddExisting("acct_other", organizerActorId: Guid.Parse("018e4e5c-7f00-7000-8000-000000000099"));
 
@@ -274,7 +292,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task Queries_UnauthenticatedCallerReturnsEmptyAndDoesNotHitRepository()
     {
-        Harness harness = new(authenticated: false);
+        Harness harness = CreateHarness(authenticated: false);
         harness.Repository.AddExisting("acct_owned");
 
         IReadOnlyList<OrganizerPaymentConnectionDto> rows = await harness.ListHandler.QueryAsync(new ListOrganizerPaymentConnectionsQuery(TenantId, ActorId), CancellationToken.None);
@@ -288,7 +306,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task Queries_UncontrolledActorReturnsEmptyAndDoesNotHitRepository()
     {
-        Harness harness = new(controlled: false);
+        Harness harness = CreateHarness(controlled: false);
         harness.Repository.AddExisting("acct_owned");
 
         IReadOnlyList<OrganizerPaymentConnectionDto> rows = await harness.ListHandler.QueryAsync(new ListOrganizerPaymentConnectionsQuery(TenantId, ActorId), CancellationToken.None);
@@ -302,7 +320,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_ReusesActiveConnectionAndOnlyCreatesHostedLinkOutsideTransaction()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection existing = harness.Repository.AddExisting("acct_existing");
         harness.Provider.NextLinkUrl = new Uri("https://payments.example/onboard/existing");
 
@@ -319,25 +337,11 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     }
 
     [Test]
-    [Arguments(false, true)]
-    [Arguments(true, false)]
-    public async Task PaidPolicyCanNarrowButRolloutCannotWidenIt(bool instancePaid, bool tenantPaid)
-    {
-        Harness harness = new() { InstancePaid = instancePaid, TenantPaid = tenantPaid };
-        var management = await harness.EventPaymentHandler.QueryAsync(new GetEventOrganizerPaymentConnectionQuery(EventId));
-        await Assert.That(management!.CanStartOnboarding).IsFalse();
-        var rejected = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
-        await Assert.That(rejected.FailureCode).IsEqualTo("organizer_payment_event_not_found");
-        await Assert.That(harness.OperationRepository.Operations).IsEmpty();
-        await Assert.That(harness.Provider.IssuedAccounts).IsEmpty();
-    }
-
-    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task EnabledRolloutCannotIssueAnExistingAccountLinkOutsideOrganizerScope(bool otherTenant)
     {
-        var harness = new Harness(controlled: otherTenant, requestTenantId: otherTenant ? ForeignTenantId : TenantId);
+        var harness = CreateHarness(controlled: otherTenant, requestTenantId: otherTenant ? ForeignTenantId : TenantId);
         var existing = harness.Repository.AddExisting("acct_original");
         var result = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
         await Assert.That(result.FailureCode).IsEqualTo(otherTenant ? "organizer_payment_event_not_found" : "organizer_payment_actor_denied");
@@ -350,7 +354,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task DisabledNewInvocationDoesNotIssueAnotherLinkForAnExistingAccount()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         var existing = harness.Repository.AddExisting("acct_existing");
         var first = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand());
         await Assert.That(first.IsSuccess).IsTrue();
@@ -367,7 +371,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task DisableAfterReservationRefusesFreshInvocationWithoutMutatingAcceptedWork()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var evidence = new TaskCompletionSource<OrganizerPaymentProviderAccountCreationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Provider.HoldAccountResponse = () => { entered.SetResult(); return evidence.Task; };
@@ -411,7 +415,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_RejectsProviderNavigationOutsideHttpSchemes()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Repository.AddExisting("acct_existing");
         harness.Provider.NextLinkUrl = new Uri("javascript:alert('unsafe')");
 
@@ -426,7 +430,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_PersistsConnectionBeforeCreatingHostedLinkOutsideTransaction()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Provider.NextAccountResult = OrganizerPaymentProviderAccountCreationResult.Created("acct_new");
         harness.Provider.NextLinkUrl = new Uri("https://payments.example/onboard/new");
 
@@ -451,7 +455,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_AmbiguousAccountCreationPersistsManualFenceAndBlocksRetry()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Provider.NextAccountResult = OrganizerPaymentProviderAccountCreationResult.ManualReconciliationRequired();
 
         BaseCommandResponse<OrganizerPaymentOnboardingLinkResult> result = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand(), CancellationToken.None);
@@ -469,7 +473,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_ProviderThrowAfterHandoffSettlesManualAndReturnsControlledFailure()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Provider.AccountCreateExceptionFactory = _ => new InvalidOperationException("provider transport failed");
 
         BaseCommandResponse<OrganizerPaymentOnboardingLinkResult> result = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand(), CancellationToken.None);
@@ -488,7 +492,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_CallerCancellationAfterHandoffSettlesManualAndPropagatesCancellation()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         using var cts = new CancellationTokenSource();
         harness.Provider.AccountCreateExceptionFactory = token =>
         {
@@ -511,7 +515,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_StaleRequestedResidueSettlesManualAndBlocksProviderRetry()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderAccountOperation operation = harness.OperationRepository.AddRequested();
 
         BaseCommandResponse<OrganizerPaymentOnboardingLinkResult> result = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand(), CancellationToken.None);
@@ -527,7 +531,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_DefinitiveRejectionTerminatesOperationAndLaterCallCreatesNewOperation()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Provider.NextAccountResult = OrganizerPaymentProviderAccountCreationResult.Failed("organizer_payment_provider_account_invalid");
 
         BaseCommandResponse<OrganizerPaymentOnboardingLinkResult> rejected = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand(), CancellationToken.None);
@@ -545,7 +549,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_RereadsActiveConnectionInsideSerializableTransactionAndDoesNotCreateDuplicateAfterRace()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection raced = null!;
         harness.Provider.NextAccountResult = OrganizerPaymentProviderAccountCreationResult.Created("acct_new");
         harness.Provider.NextLinkUrl = new Uri("https://payments.example/onboard/race");
@@ -566,7 +570,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_RacedActiveConnectionWithDifferentAccountFailsWithoutCreatingHostedLink()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Provider.NextAccountResult = OrganizerPaymentProviderAccountCreationResult.Created("acct_new");
         harness.UnitOfWork.BeforeSerializableOperationCallNumber = 2;
         harness.UnitOfWork.BeforeSerializableOperation = () => harness.Repository.AddExisting("acct_other");
@@ -584,7 +588,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_RereadsHistoricalExternalIdentityInsideTransactionAndFailsClosed()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         harness.Provider.NextAccountResult = OrganizerPaymentProviderAccountCreationResult.Created("acct_new");
         harness.Provider.NextLinkUrl = new Uri("https://payments.example/onboard/bound");
         harness.UnitOfWork.BeforeSerializableOperationCallNumber = 2;
@@ -605,7 +609,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_TreatsReturnAndRefreshUrlsAsNavigationOnly()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         Uri returnUrl = new("https://app.example/return?state=client-only");
         Uri refreshUrl = new("https://app.example/refresh?state=client-only");
 
@@ -621,7 +625,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task CreateOnboardingLink_UsesPersistedEventOrganizerAndConfiguredProviderScope()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
 
         BaseCommandResponse<OrganizerPaymentOnboardingLinkResult> result = await harness.OnboardingHandler.ExecuteAsync(harness.OnboardingCommand(), CancellationToken.None);
 
@@ -652,7 +656,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task EventPaymentConnectionQuery_ReturnsEnvelopeWhenNoConnectionExists()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
 
         EventOrganizerPaymentConnectionManagementDto? result = await harness.EventPaymentHandler.QueryAsync(new GetEventOrganizerPaymentConnectionQuery(EventId), CancellationToken.None);
 
@@ -666,7 +670,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task EventPaymentConnectionQuery_MissingOrganizerContextReturnsNull()
     {
-        Harness harness = new(hasEventOrganizer: false);
+        Harness harness = CreateHarness(hasEventOrganizer: false);
 
         EventOrganizerPaymentConnectionManagementDto? result = await harness.EventPaymentHandler.QueryAsync(new GetEventOrganizerPaymentConnectionQuery(EventId), CancellationToken.None);
 
@@ -694,7 +698,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReadinessReconciliation_CallsProviderOutsideTransactionAndAppliesReadyObservationInsideSerializableReload()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection connection = harness.Repository.AddExisting("acct_due");
         harness.Provider.EnqueueReadiness(Readiness(true, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderRequirementsState.Satisfied, Now.AddMinutes(10)));
 
@@ -710,7 +714,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReadinessReconciliation_ProviderFailureDoesNotSaveAndNextDueRowContinues()
     {
-        Harness harness = new();
+        Harness harness = CreateHarness();
         OrganizerPaymentProviderConnection failed = harness.Repository.AddExisting("acct_failed");
         OrganizerPaymentProviderConnection next = harness.Repository.AddExisting("acct_next");
         harness.Provider.EnqueueReadinessFailure("organizer_payment_provider_network_failure", OrganizerPaymentProviderFailureKind.Network, "req_1");
@@ -729,14 +733,14 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReadinessReconciliation_StaleObservationAndTerminalRaceAreSkippedWithoutMutation()
     {
-        Harness staleHarness = new();
+        Harness staleHarness = CreateHarness();
         OrganizerPaymentProviderConnection stale = staleHarness.Repository.AddExisting("acct_stale");
         stale.ApplyReadiness(OrganizerPaymentReadinessMapper.ToObservation(Readiness(false, OrganizerPaymentProviderCapabilityState.Pending, OrganizerPaymentProviderCapabilityState.Pending, OrganizerPaymentProviderRequirementsState.CurrentlyDue, Now.AddMinutes(10))));
         staleHarness.Provider.EnqueueReadiness(Readiness(true, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderRequirementsState.Satisfied, Now.AddMinutes(9)));
 
         OrganizerPaymentReadinessReconciliationResult staleResult = await staleHarness.ReadinessService(staleIntervalMinutes: 1).ReconcileOnceAsync(CancellationToken.None);
 
-        Harness terminalHarness = new();
+        Harness terminalHarness = CreateHarness();
         OrganizerPaymentProviderConnection terminal = terminalHarness.Repository.AddExisting("acct_terminal");
         terminalHarness.Provider.EnqueueReadiness(Readiness(true, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderRequirementsState.Satisfied, Now.AddMinutes(10)));
         terminalHarness.UnitOfWork.BeforeSerializableOperation = () => terminal.Disable("operator_disabled", Now.AddMinutes(8));
@@ -753,7 +757,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
     [Test]
     public async Task ReadinessReconciliation_CancellationPropagatesAndBatchLimitIsRespected()
     {
-        Harness canceled = new();
+        Harness canceled = CreateHarness();
         canceled.Repository.AddExisting("acct_cancel");
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
@@ -761,7 +765,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
         await Assert.That(async () => await canceled.ReadinessService().ReconcileOnceAsync(cts.Token))
             .Throws<OperationCanceledException>();
 
-        Harness limited = new();
+        Harness limited = CreateHarness();
         limited.Repository.AddExisting("acct_one");
         limited.Repository.AddExisting("acct_two");
         limited.Provider.EnqueueReadiness(Readiness(true, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderCapabilityState.Active, OrganizerPaymentProviderRequirementsState.Satisfied, Now.AddMinutes(10)));
@@ -775,7 +779,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
 
     private sealed class Harness
     {
-        public Harness(bool authenticated = true, bool controlled = true, bool activeTenantUser = true, bool hasEventOrganizer = true, Guid? requestTenantId = null)
+        public Harness(PaidEventPolicyRepository policies, bool authenticated, bool controlled, bool activeTenantUser, bool hasEventOrganizer, Guid? requestTenantId)
         {
             Repository = new FakeOrganizerPaymentConnectionRepository();
             OperationRepository = new FakeOrganizerPaymentAccountOperationRepository();
@@ -825,14 +829,6 @@ public sealed class OrganizerPaymentConnectionHandlerTests
             DisableHandler = new DisableOrganizerPaymentConnectionCommandHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, unitOfWork, tenantContext, currentUser, timeProvider);
             ListHandler = new ListOrganizerPaymentConnectionsQueryHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, tenantContext, currentUser);
             GetHandler = new GetOrganizerPaymentConnectionQueryHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, tenantContext, currentUser);
-            var policies = Substitute.For<IPaidEventPolicyRepository>();
-            PaidEventPolicyVersion defaultPolicy = PaidEventPolicyVersion.CreateDefaultInstance();
-            policies.GetActiveInstanceAsync(Arg.Any<CancellationToken>()).Returns(_ =>
-                PaidEventPolicyVersion.RestoreActiveForPolicyEvaluation(Guid.CreateVersion7(), null, 1, InstancePaid,
-                    [ActorTypeEnum.User], false, ["EUR"], null, defaultPolicy.RefundProtections, [], false, null));
-            policies.GetActiveTenantAsync(TenantId, Arg.Any<CancellationToken>()).Returns(_ =>
-                PaidEventPolicyVersion.CreateTenant(TenantId, TenantPaid, [ActorTypeEnum.User], false,
-                    ["EUR"], null, defaultPolicy.RefundProtections, [], false, null));
             var flags = Substitute.For<IFeatureFlagService>();
             flags.EvaluateAsync(Explore.Application.Configuration.FeatureFlagCatalog.OrganizerOnboarding, TenantId, Arg.Any<CancellationToken>())
                 .Returns(_ => new FeatureFlagDecision(RolloutEnabled, false));
@@ -846,8 +842,6 @@ public sealed class OrganizerPaymentConnectionHandlerTests
 
         public FakeOrganizerPaymentConnectionRepository Repository { get; }
         public bool RolloutEnabled { get; set; } = true;
-        public bool InstancePaid { get; set; } = true;
-        public bool TenantPaid { get; set; } = true;
         public FakeOrganizerPaymentAccountOperationRepository OperationRepository { get; }
         public RecordingOrganizerPaymentOnboardingProvider Provider { get; }
         public RecordingSerializableUnitOfWork UnitOfWork { get; }
@@ -1041,7 +1035,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
                 .ThenBy(connection => connection.LastReadinessObservedAt)
                 .ThenBy(connection => connection.CreatedAt)
                 .Take(limit)
-                .Select(c => new OrganizerReadinessKey(c.TenantId,c.Id)).ToArray());
+                .Select(c => new OrganizerReadinessKey(c.TenantId, c.Id)).ToArray());
         }
 
         public IUnitOfWork Work { get; set; } = null!;

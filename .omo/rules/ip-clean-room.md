@@ -6,18 +6,22 @@ paths:
   - "docs/internal/**/*"
   - "dev/active/**/*"
 related_skills: [ip-clean-room, agentic-research]
-related_docs: [docs/internal/legal/IP_GOVERNANCE.md, docs/internal/QUICK_REFERENCE.md, docs/internal/legal/dependencies/mapperly.md, legal/CLA.md]
+related_docs: [docs/internal/legal/IP_GOVERNANCE.md, docs/internal/INVARIANTS.md, docs/internal/legal/dependencies/mapperly.md, legal/CLA.md]
 minimum_tests: [Event.Architecture.Tests]
 related_intents: [add-get-endpoint, add-write-endpoint, add-hal-link, add-cqrs-handler, add-ef-migration, update-repository-query, blazor-component-affordance, bff-auth-bug, openapi-contract-change, ci-cd-change, external-infrastructure-bootstrap, ip-clean-room-governance, create-agent-context-skill, update-ai-context-disclosure, registration-data-collection, webhook-delivery-redesign, platform-privacy-erasure]
+doc_type: procedure
+owner: project-steward
+last_verified: 2026-12-04
+gates: [dependency-license-policy, review]
+invariant_ids: [INV-IP-001, INV-IP-002]
 ---
 
-<!-- ABOUTME: Apply when source, documentation, or active planning may be externally informed or change dependency licensing. -->
-<!-- ABOUTME: Twin copy at .agents/rules/ip-clean-room.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/ip-clean-room.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # IP Clean-Room And Outbound-License Protection
 
 > **Applies to:** implementation source, documentation, and active feature/design workstreams.
-> **Authority:** [`docs/internal/legal/IP_GOVERNANCE.md`](../../docs/internal/legal/IP_GOVERNANCE.md), [`AGENTS.md`](../../AGENTS.md) §5, and [`docs/internal/QUICK_REFERENCE.md`](../../docs/internal/QUICK_REFERENCE.md).
+> **Authority:** [`docs/internal/legal/IP_GOVERNANCE.md`](../../docs/internal/legal/IP_GOVERNANCE.md), [`AGENTS.md`](../../AGENTS.md) prohibition 5 (`INV-IP-001`, `INV-IP-002`), and [`docs/internal/QUICK_REFERENCE.md`](../../docs/internal/QUICK_REFERENCE.md).
 
 ## Rules (Correct / Wrong)
 
@@ -33,7 +37,7 @@ related_intents: [add-get-endpoint, add-write-endpoint, add-hal-link, add-cqrs-h
 ## Must-Reads for This Path
 
 - [IP Governance](../../docs/internal/legal/IP_GOVERNANCE.md)
-- [Quick Reference](../../docs/internal/QUICK_REFERENCE.md#critical-rules)
+- [INVARIANTS.md](../../docs/internal/INVARIANTS.md) (`INV-IP-001`, `INV-IP-002`)
 - [IP Clean-Room Skill](../../.agents/skills/ip-clean-room/SKILL.md)
 
 ## Anti-Patterns (Forbidden on These Paths)

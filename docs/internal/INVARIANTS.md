@@ -16,8 +16,8 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 
 | Status | Count |
 |---|---|
-| `enforced` | 16 |
-| `planned` | 33 |
+| `enforced` | 17 |
+| `planned` | 32 |
 | `ratcheted` | 7 |
 | **total** | 56 |
 
@@ -43,7 +43,7 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | `INV-GOV-003` | **Must.** Every declared governance gate is invoked by an unconditional, fail-closed step of the required workflow; a fast-feedback workflow is never its only home. | build / governance | platform-build | `enforced` | architecture test `EnforcementParityTests/GateDeclaredOnlyInAnOptionalWorkflowFails` |
 | `INV-GOV-004` | **Must.** Every architectural temporary has an owner, a removal condition and an unexpired expiry in eng/enforcement/temporaries.json. | build / governance | platform-build | `enforced` | architecture test `TemporariesGovernanceTests/CommittedTemporariesAreOwnedLiveAndPresent` |
 | `INV-GOV-005` | **Must not.** Ratcheted debt never increases, cannot be exempted in the same change that adds it, and stale or expired allowlist entries fail. | build / governance | platform-build | `enforced` | required CI gate `census-check` |
-| `INV-GOV-006` | **Must.** Generated governance views and twin rule files match their machine sources byte for byte; they are never edited by hand. | docs / governance | maintainers | `planned` | phase:8: GovernanceViewsTests proves the generated views today; the generated .omo rule twins join the same render path. |
+| `INV-GOV-006` | **Must.** Generated governance views and twin rule files match their machine sources byte for byte; they are never edited by hand. | docs / governance | maintainers | `enforced` | architecture test `GovernanceViewsTests/CommittedViewsMatchTheirSources` |
 | `INV-GOV-007` | **Must not.** Before the first public release, obsolete endpoints, DTO shapes, columns and adapters are removed rather than preserved behind compatibility shims. | docs / governance | maintainers | `planned` | backlog:shim-census: Temporaries ledger plus review of new adapter kinds. |
 | `INV-HAL-001` | **Must.** Client action affordances such as Edit and Delete are gated on the presence of the matching _links relation, never on local role or claim inspection. | wire / hal | platform-web | `planned` | backlog:hal-affordance-gate: Compiled Blazor check rejecting claim inspection in affordance components. |
 | `INV-HAL-002` | **Must.** HAL is the default response representation and Prefer: return=minimal is honored. | wire / hal | platform-api | `planned` | programme:api-improvement: Content-negotiation contract tests delivered with the representation redesign. |

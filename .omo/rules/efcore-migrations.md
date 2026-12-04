@@ -4,13 +4,17 @@ description: Apply when editing Explore.Persistence migration files or model sna
 paths:
   - "src/Explore.Persistence/Migrations/**/*.cs"
 related_skills: [dotnet-efcore-guidelines]
-related_docs: [docs/internal/CODEBASE_INSIGHTS.md, docs/internal/QUICK_REFERENCE.md, docs/internal/DOMAIN.md]
+related_docs: [docs/internal/CODEBASE_INSIGHTS.md, docs/internal/INVARIANTS.md, docs/internal/DOMAIN.md]
 minimum_tests: [Event.Persistence.IntegrationTests, Event.Architecture.Tests]
 related_intents: [add-ef-migration]
+doc_type: procedure
+owner: platform-persistence
+last_verified: 2026-12-04
+gates: [ProviderMigrationOwnershipTests]
+invariant_ids: [INV-PERSIST-001]
 ---
 
-<!-- ABOUTME: Apply when editing Explore.Persistence migration files or model snapshots. -->
-<!-- ABOUTME: Twin copy at .agents/rules/efcore-migrations.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/efcore-migrations.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # EF Core Migration Rules
 
@@ -30,7 +34,7 @@ related_intents: [add-ef-migration]
 - **Snapshot Accuracy**: Ensure the `ModelSnapshot` is updated and reflects the final intended model state.
 
 ## Must Read
-- [docs/internal/QUICK_REFERENCE.md#auditing-and-soft-delete](../../docs/internal/QUICK_REFERENCE.md#auditing-and-soft-delete)
+- [Auditing and soft delete](../../docs/internal/OPERATIONS_REFERENCE.md#4-multi-tenancy-inv-tenant-001)
 - [docs/internal/DOMAIN.md](../../docs/internal/DOMAIN.md)
 
 ## Verification

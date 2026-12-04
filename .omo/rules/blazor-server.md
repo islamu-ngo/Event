@@ -8,10 +8,14 @@ related_skills: [blazor-bff-patterns, auth-patterns]
 related_docs: [docs/internal/BLAZOR.md, docs/internal/SECURITY-MODEL.md, docs/internal/ARCHITECTURE.md]
 minimum_tests: [Explore.Blazor.IntegrationTests, Event.Architecture.Tests]
 related_intents: [bff-auth-bug]
+doc_type: procedure
+owner: platform-web
+last_verified: 2026-12-04
+gates: [BlazorIsolationArchitectureTests, EventWebBffHostingArchitectureTests]
+invariant_ids: [INV-LAYER-004, INV-ROUTE-002, INV-SECRET-001]
 ---
 
-<!-- ABOUTME: Path-scoped rules for Explore.Blazor server-side BFF, auth, proxy, and SSR code. -->
-<!-- ABOUTME: Twin copy at .agents/rules/blazor-server.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/blazor-server.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # Blazor Server / BFF Rules
 
@@ -27,7 +31,7 @@ related_intents: [bff-auth-bug]
 - **Dynamic Schemes & OAuth**: Manage OIDC/OAuth schemes via `IDynamicAuthSchemeManager`. Expose AT Protocol client metadata (`/oauth/client-metadata.json`) and JWKS (`/oauth/jwks.json`) via `AtprotoOAuthEndpointExtensions`.
 
 ## Must Read
-- [docs/internal/QUICK_REFERENCE.md#multi-tenancy-reminder](../../docs/internal/QUICK_REFERENCE.md#multi-tenancy-reminder)
+- [Multi-tenancy reference](../../docs/internal/OPERATIONS_REFERENCE.md#4-multi-tenancy-inv-tenant-001)
 - [docs/internal/BLAZOR.md](../../docs/internal/BLAZOR.md)
 - [docs/internal/SECURITY-MODEL.md](../../docs/internal/SECURITY-MODEL.md)
 

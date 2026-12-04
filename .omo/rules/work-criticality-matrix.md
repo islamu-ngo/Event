@@ -10,7 +10,7 @@ related_skills:
   - epistemic-mad-review
   - grill-me
 related_docs:
-  - docs/internal/QUICK_REFERENCE.md
+  - docs/internal/INVARIANTS.md
   - docs/internal/OPERATIONS.md
   - docs/internal/SECURITY-MODEL.md
 minimum_tests:
@@ -22,14 +22,18 @@ related_intents:
   - add-write-endpoint
   - bff-auth-bug
   - update-ai-context-disclosure
+doc_type: procedure
+owner: maintainers
+last_verified: 2026-12-04
+gates: [review]
+invariant_ids: [INV-GOV-001, INV-VERIFY-001]
 ---
-<!-- ABOUTME: Path-scoped rule defining the Dynamic Tier Execution Matrix (DTEM) and operational gates. -->
-<!-- ABOUTME: Twin copy at .agents/rules/work-criticality-matrix.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/work-criticality-matrix.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # Dynamic Work Criticality Matrix
 
 > **Applies to:** All C# backend files, Blazor components, and agent contract definitions across the solution.  
-> **Authority:** `AGENTS.md` § 3, `.agents/CONTEXT_ENGINEERING.md`, and `docs/internal/QUICK_REFERENCE.md`.
+> **Authority:** `AGENTS.md` (Work), `.agents/CONTEXT_ENGINEERING.md` (Criticality Matrix) and `docs/internal/INVARIANTS.md`.
 
 ## Rules (Correct / Wrong)
 
@@ -46,7 +50,7 @@ related_intents:
 ## Must-Reads for This Path
 
 - `AGENTS.md` — Section 3 Cold-Start Flow & Dynamic Criticality Alignment.
-- `docs/internal/QUICK_REFERENCE.md` — Authoritative hard invariants and multi-tenancy rules.
+- `docs/internal/INVARIANTS.md` — every invariant with its owner and gate; tenancy detail in `OPERATIONS_REFERENCE.md` § 4.
 - `.agents/rules/payments-commerce.md` — Tier 0 Sovereign financial invariants.
 - `.agents/skills/criticality-guardrail/resources/adversarial-archetypes.md` — Invariant-Breaker adversarial test recipes (concurrency, spoofing, replay, PII).
 - `.agents/rules/auth-trust-boundaries.md` — Tier 1 Security trust boundaries.
@@ -66,5 +70,5 @@ related_intents:
 
 ## Related
 
-- Skills: [criticality-guardrail](file:///home/amir/ISLAMU/Github/Event/.agents/skills/criticality-guardrail/SKILL.md), [epistemic-mad-review](file:///home/amir/ISLAMU/Github/Event/.agents/skills/epistemic-mad-review/SKILL.md), [grill-me](file:///home/amir/ISLAMU/Github/Event/.agents/skills/grill-me/SKILL.md)
-- Docs: [docs/internal/QUICK_REFERENCE.md](file:///home/amir/ISLAMU/Github/Event/docs/internal/QUICK_REFERENCE.md), [docs/internal/OPERATIONS.md](file:///home/amir/ISLAMU/Github/Event/docs/internal/OPERATIONS.md)
+- Skills: [criticality-guardrail](../../.agents/skills/criticality-guardrail/SKILL.md), [epistemic-mad-review](../../.agents/skills/epistemic-mad-review/SKILL.md), [grill-me](../../.agents/skills/grill-me/SKILL.md)
+- Docs: [docs/internal/INVARIANTS.md](../../docs/internal/INVARIANTS.md), [docs/internal/OPERATIONS.md](../../docs/internal/OPERATIONS.md)

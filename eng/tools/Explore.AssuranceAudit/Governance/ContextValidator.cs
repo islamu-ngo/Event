@@ -186,16 +186,13 @@ public static partial class ContextValidator
             foreach (JsonElement set in sets.EnumerateArray())
             {
                 string directory = set.GetProperty("directory").GetString()!;
-                string fullDirectory = context.Resolve(directory);
-                if (!Directory.Exists(fullDirectory))
-                {
-                    continue;
-                }
-
-                foreach (string file in Directory.EnumerateFiles(fullDirectory, set.GetProperty("pattern").GetString()!).Order(StringComparer.Ordinal))
+                var excluded = set.TryGetProperty("exclude", out JsonElement exclude)
+                    ? Strings(exclude).ToHashSet(StringComparer.Ordinal)
+                    : [];
+                foreach (string path in context.Files(directory, set.GetProperty("pattern").GetString()!).Where(path => !excluded.Contains(Path.GetFileName(path))))
                 {
                     yield return new GovernedDocument(
-                        $"{directory}/{Path.GetFileName(file)}",
+                        path,
                         set.GetProperty("doc_type").GetString()!,
                         set.TryGetProperty("max_lines", out JsonElement max) ? max.GetInt32() : null,
                         false);

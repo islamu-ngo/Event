@@ -4,13 +4,17 @@ description: Apply when editing Explore.API HAL assemblers, link policies, or re
 paths:
   - "src/Explore.API/Hateoas/**/*.cs"
 related_skills: [clean-architecture-rules, auth-patterns]
-related_docs: [docs/internal/API.md, docs/internal/AUTHORIZATION.md, docs/internal/QUICK_REFERENCE.md]
+related_docs: [docs/internal/API.md, docs/internal/AUTHORIZATION.md, docs/internal/INVARIANTS.md]
 minimum_tests: [Event.API.IntegrationTests, Explore.Blazor.Client.Tests, Event.Architecture.Tests]
 related_intents: [add-hal-link, add-get-endpoint, add-write-endpoint, blazor-component-affordance]
+doc_type: procedure
+owner: platform-api
+last_verified: 2026-12-04
+gates: [HateoasRegistrationGraphTests]
+invariant_ids: [INV-HAL-001, INV-HAL-002, INV-HAL-003]
 ---
 
-<!-- ABOUTME: Path-scoped rules for Explore.API HAL assemblers, link policies, and HATEOAS infrastructure. -->
-<!-- ABOUTME: Twin copy at .agents/rules/api-hateoas.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/api-hateoas.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # API HATEOAS Rules
 
@@ -27,7 +31,7 @@ related_intents: [add-hal-link, add-get-endpoint, add-write-endpoint, blazor-com
 - **Typed Facts Over Attribute Bags**: when a `ResourceDescriptor` publishes `IAuthorizationFacts`, `RequirePermission` deliberately omits the stringly-typed `PermissionResourceAttributes`, and `HateoasAuthorizationEvaluator` applies the same precedence. Assert and reason against the typed facts record (`EventAuthorizationFacts` and siblings), not the attribute dictionary.
 
 ## Must Read
-- [docs/internal/QUICK_REFERENCE.md#critical-rules](../../docs/internal/QUICK_REFERENCE.md#critical-rules) (Rules #16, #20, #21)
+- [INVARIANTS.md](../../docs/internal/INVARIANTS.md) (`INV-HAL-003`, `INV-ROUTE-001`, `INV-HAL-001`)
 - [docs/internal/API.md](../../docs/internal/API.md)
 
 ## Verification

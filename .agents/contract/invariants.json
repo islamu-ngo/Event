@@ -360,10 +360,10 @@
       "surface_class": "docs",
       "area": "governance",
       "owner": "maintainers",
-      "status": "planned",
-      "target": {
-        "by": "phase:8",
-        "description": "GovernanceViewsTests proves the generated views today; the generated .omo rule twins join the same render path."
+      "status": "enforced",
+      "gate": {
+        "kind": "architecture_test",
+        "ref": "GovernanceViewsTests/CommittedViewsMatchTheirSources"
       },
       "sources": [
         "NEW"

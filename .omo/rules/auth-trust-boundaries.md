@@ -8,13 +8,17 @@ paths:
   - "src/Explore.Application/Authentication/**/*.cs"
   - "cerbos/**/*.yaml"
 related_skills: [auth-patterns, blazor-bff-patterns, clean-architecture-rules]
-related_docs: [docs/internal/AUTHORIZATION.md, docs/internal/SECURITY-MODEL.md, docs/internal/MULTI_TENANCY.md, docs/internal/QUICK_REFERENCE.md]
+related_docs: [docs/internal/AUTHORIZATION.md, docs/internal/SECURITY-MODEL.md, docs/internal/MULTI_TENANCY.md, docs/internal/INVARIANTS.md]
 minimum_tests: [Event.API.IntegrationTests, Event.Architecture.Tests, Explore.Blazor.IntegrationTests]
 related_intents: [bff-auth-bug, cerbos-policy-change, add-write-endpoint]
+doc_type: procedure
+owner: platform-security
+last_verified: 2026-12-04
+gates: [AuthorizationSurfaceGuardrailTests, SecretAuthorityLeastPrivilegeArchitectureTests]
+invariant_ids: [INV-AUTH-001, INV-AUTH-002, INV-SECRET-001]
 ---
 
-<!-- ABOUTME: Path-scoped rules for Tier 1 Security & Identity Trust Boundaries. -->
-<!-- ABOUTME: Twin copy at .agents/rules/auth-trust-boundaries.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/auth-trust-boundaries.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # Auth & Trust Boundary Rules (Tier 1 — Security)
 

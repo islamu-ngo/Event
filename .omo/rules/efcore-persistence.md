@@ -5,13 +5,17 @@ paths:
   - "src/Explore.Persistence/**/*.cs"
   - "!src/Explore.Persistence/Migrations/**/*.cs"
 related_skills: [dotnet-efcore-guidelines, clean-architecture-rules]
-related_docs: [docs/internal/MULTI_TENANCY.md, docs/internal/CODEBASE_INSIGHTS.md, docs/internal/ARCHITECTURE.md, docs/internal/QUICK_REFERENCE.md]
+related_docs: [docs/internal/MULTI_TENANCY.md, docs/internal/CODEBASE_INSIGHTS.md, docs/internal/ARCHITECTURE.md, docs/internal/INVARIANTS.md]
 minimum_tests: [Event.Persistence.IntegrationTests, Event.Architecture.Tests]
 related_intents: [update-repository-query, add-ef-migration, add-cqrs-handler]
+doc_type: procedure
+owner: platform-persistence
+last_verified: 2026-12-04
+gates: [PersistenceTenantFilterArchitectureTests, PersistenceCapabilityAuditTests]
+invariant_ids: [INV-LAYER-001, INV-PERSIST-002, INV-PERSIST-003, INV-TENANT-001]
 ---
 
-<!-- ABOUTME: Apply when editing Explore.Persistence repositories, DbContext, filters, or entity configurations outside migrations. -->
-<!-- ABOUTME: Twin copy at .agents/rules/efcore-persistence.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/efcore-persistence.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # EF Core Persistence Rules
 
@@ -28,7 +32,7 @@ related_intents: [update-repository-query, add-ef-migration, add-cqrs-handler]
 - **Specification Pattern**: Use the `EventQuerySpecification` builder for all complex queries; avoid ad-hoc LINQ in repositories.
 
 ## Must Read
-- [docs/internal/QUICK_REFERENCE.md#critical-rules](../../docs/internal/QUICK_REFERENCE.md#critical-rules) (Rules #1, #12, #17)
+- [INVARIANTS.md](../../docs/internal/INVARIANTS.md) (`INV-LAYER-001`, `INV-TENANT-001`, `INV-QUERY-001`)
 - [docs/internal/MULTI_TENANCY.md](../../docs/internal/MULTI_TENANCY.md)
 
 ## Verification

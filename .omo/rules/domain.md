@@ -4,13 +4,17 @@ description: Apply when editing Explore.Domain entities, value objects, enums, o
 paths:
   - "src/Explore.Domain/**/*.cs"
 related_skills: [clean-architecture-rules]
-related_docs: [docs/internal/DOMAIN.md, docs/internal/ARCHITECTURE.md, docs/internal/QUICK_REFERENCE.md]
+related_docs: [docs/internal/DOMAIN.md, docs/internal/ARCHITECTURE.md, docs/internal/INVARIANTS.md]
 minimum_tests: [Event.Domain.UnitTests, Event.Architecture.Tests]
 related_intents: [add-ef-migration]
+doc_type: procedure
+owner: maintainers
+last_verified: 2026-12-04
+gates: [CleanArchitectureTests]
+invariant_ids: [INV-DOMAIN-001, INV-LAYER-003]
 ---
 
-<!-- ABOUTME: Path-scoped rules for Explore.Domain entities, value objects, enums, and domain services. -->
-<!-- ABOUTME: Twin copy at .agents/rules/domain.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/domain.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # Domain Rules
 
@@ -25,7 +29,7 @@ related_intents: [add-ef-migration]
 - **Published Collections**: A Domain record snapshots caller-owned collections into immutable/read-only storage. Aggregate entities may keep private mutable backing collections behind read-only views; callers never mutate navigation state directly.
 
 ## Must Read
-- [docs/internal/QUICK_REFERENCE.md#critical-rules](../../docs/internal/QUICK_REFERENCE.md#critical-rules) (Rules #3, #4, #5, #6, #10)
+- [INVARIANTS.md](../../docs/internal/INVARIANTS.md) (`INV-PERSIST-003`, `INV-LAYER-003`, `INV-DOMAIN-001`, `INV-STYLE-002`, `INV-HAL-002`)
 - [docs/internal/DOMAIN.md](../../docs/internal/DOMAIN.md)
 
 ## Verification

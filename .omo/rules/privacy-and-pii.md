@@ -11,10 +11,14 @@ related_skills: [clean-architecture-rules, dotnet-efcore-guidelines, error-track
 related_docs: [docs/internal/PRIVACY_ERASURE.md, docs/internal/AI_CONTEXT_SECURITY.md, docs/internal/SECURITY-MODEL.md, docs/internal/SECRETS.md]
 minimum_tests: [Event.Persistence.IntegrationTests, Event.Architecture.Tests, Event.Application.UnitTests]
 related_intents: [platform-privacy-erasure, update-ai-context-disclosure]
+doc_type: procedure
+owner: platform-security
+last_verified: 2026-12-04
+gates: [UserPiiInventoryArchitectureTests, SensitiveCollectionInventoryTests]
+invariant_ids: [INV-SECRET-001, INV-TENANT-001]
 ---
 
-<!-- ABOUTME: Path-scoped rules for Tier 2 Privacy & PII Compliance and GDPR Erasure Authority. -->
-<!-- ABOUTME: Twin copy at .agents/rules/privacy-and-pii.md. When modifying this file, update both paths. -->
+<!-- GENERATED from .agents/rules/privacy-and-pii.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
 
 # Privacy and PII Rules (Tier 2 — Privacy)
 

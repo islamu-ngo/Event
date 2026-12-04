@@ -1,3 +1,10 @@
+---
+doc_type: invariant
+owner: maintainers
+source_of_truth: .agents/contract/invariants.json
+last_verified: 2026-12-04
+---
+
 # AGENTS.md — Contribution Constitution
 
 The always-on contract for every AI tool and contributor. It holds only what must never happen, where authority

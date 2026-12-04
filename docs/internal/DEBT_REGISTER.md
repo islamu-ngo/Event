@@ -33,6 +33,16 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `TMP-OPENAPI-002` | parity_shim | `tests/Event.API.IntegrationTests/Features/OpenApiParityTests.cs` | platform-api | Delete together with TMP-OPENAPI-001 when the Swashbuckle pipeline is removed. | 2027-03-31 |
 | `TMP-OPENAPI-003` | escape_hatch | `.github/workflows/openapi-contract.yml` | platform-api | api-improvement replaces the changelog-presence check with a structured, reviewed breaking-change declaration. | 2027-03-31 |
 
+## Retired defect-rules (tombstones)
+
+These former rules documented a defect as if it were intended. They are not guidance.
+
+| Former rule | Title | Replaced by | Status |
+|---|---|---|---|
+| QUICK_REFERENCE.md #11 | Command envelopes and bool deletes | `INV-WIRE-001` | Was a defect described as a rule; replaced by INV-WIRE-001. Do not reintroduce. |
+| QUICK_REFERENCE.md #18 | Disabled-module filters silently ignored | `INV-FILTER-001` | Was a defect described as a rule; replaced by INV-FILTER-001. Do not reintroduce. |
+| QUICK_REFERENCE.md #19 | Weak SHA256 ETags | `INV-CONC-001` | Was a defect described as a rule; replaced by INV-CONC-001. Do not reintroduce. |
+
 ## Per-file ledger
 
 ### `INV-FAILURE-001` (100)

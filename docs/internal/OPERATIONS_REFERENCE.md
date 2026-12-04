@@ -1,10 +1,11 @@
-# Operations Reference
+---
+doc_type: reference
+owner: maintainers
+source_of_truth: AGENTS.md, .agents/contract/invariants.json, PROJECTS.md, Directory.Build.props, .github/workflows/_build-test.yml
+last_verified: 2026-12-04
+---
 
-> **Audience:** Contributors | AI agents
-> **Status:** Implemented
-> **Owner:** maintainers
-> **Last Verified:** 2026-12-04
-> **Source Anchors:** `AGENTS.md`, `.agents/contract/invariants.json`, `PROJECTS.md`, `Directory.Build.props`, `.github/workflows/_build-test.yml`
+# Operations Reference
 
 How to verify, operate and look things up. Rules live in [INVARIANTS.md](INVARIANTS.md) and are cited here by id;
 known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md). Nothing in this file adds a rule of its own.

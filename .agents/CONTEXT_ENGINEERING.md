@@ -1,77 +1,89 @@
+---
+doc_type: procedure
+owner: maintainers
+source_of_truth: .agents/CONTEXT_ENGINEERING.md
+last_verified: 2026-12-04
+---
+
 # Context Engineering Contract
 
-## 0. Repository Lifecycle & Greenfield Development Mandate
+## 0. Posture
 
-> [!IMPORTANT]
-> **Active Pre-Release Greenfield Mode**: This platform is in rapid pre-alpha development with **zero users, zero adopters, and zero production release commitments**.
-> 
-> 1. **Backward Compatibility is Explicitly Rejected**: Agents must NEVER preserve bad routes, legacy DTO shapes, deprecated schema columns, or obsolete ratchets for backward compatibility. Breaking changes are first-class, expected, and encouraged whenever they improve architecture or clean up debt.
-> 2. **Context Engineering Refactor Guarantee**: When the repository eventually transitions to a public release or adoption phase where backward compatibility becomes required, **the maintainers will comprehensively refactor this context engineering framework, testing governance, and CI rules**. Agents must NOT worry about future compatibility constraints during this development phase.
-> 3. **Strict Quality Over Quantity in Testing**:
->    - **DO Test**: Rich domain state transitions, pure business invariants, concurrency race conditions, multi-tenant isolation boundaries, and fail-closed security perimeters.
->    - **DO NOT Test**: Mock-mirroring boilerplate (`Received(1)` on internal repositories/caches), framework mechanics (e.g. EF Core cancellation tokens), raw C# or CSS source-text scraping, or ephemeral mutation test project sprawl.
->    - **Stryker Mutation Gating**: Stryker threshold gating (>85%) is disabled during active greenfield development to preserve agent speed and prevent low-value micro-test churn.
+The repository is pre-release greenfield: breaking changes are preferred over compatibility shims (`INV-GOV-007`), and
+the maintainers will refactor this framework when a public release requires compatibility. Tests guard rich domain
+state, invariants, concurrency, tenant isolation and fail-closed security; they never mirror mocks, test framework
+mechanics or scrape source text (`INV-TEST-001`). Stryker threshold gating is disabled during greenfield development.
 
-## 0.1 Human Readability vs. Agent Context Efficiency
+### Human readability versus agent context efficiency
 
-A foundational architectural distinction governs documentation and agent context:
-- **Human Readability Requires Expanded Explanation**: Documentation, architectural ADRs, I-VSD reports, commit bodies, and decision briefs must explain concrete meaning, scenarios, and causal relationships before describing technical mechanics. Never shorten human-facing explanations to meet an artificial brevity target.
-- **Agent Context Efficiency Requires Targeted Retrieval**: Comprehensive human documents must not bloat cold-start agent prompts. Skill entrypoints (`SKILL.md`) remain lightweight routers specifying essential triggers, core invariants, and just-in-time resource links. Deep templates, checklists, and reference guides live under `resources/` and are retrieved on demand only when the corresponding task executes.
-- **Principle**: *Never delete technical information to optimize tokens; instead, structure documents for bounded, symbol-level and heading-level retrieval.*
+- **Human-facing documents expand explanation.** ADRs, I-VSD reports, commit bodies and decision briefs explain
+  meaning, scenarios and causes before mechanics; never shorten them to meet a brevity target.
+- **Agent context stays targeted.** Skill entry points are lightweight routers; templates, checklists and references
+  live under `resources/` and are retrieved on demand.
+- **Principle:** never delete technical information to save tokens; structure documents for heading- and
+  symbol-level retrieval.
 
 ## Objective
 
-Give the main agent the smallest decision-complete working set. Repository context is retrieved once, summarized once, and reused until the underlying file or decision changes.
+Give the main agent the smallest decision-complete working set. Repository context is retrieved once, summarized
+once, and reused until the underlying file or decision changes.
 
 ## Context Ledger
 
-The main agent keeps a short in-session ledger of loaded evidence using `path + heading/symbol + revision`. Before retrieving anything, check the ledger and current conversation.
+The main agent keeps a short in-session ledger of loaded evidence using `path + heading/symbol + revision`. Before
+retrieving anything, check the ledger and the current conversation.
 
 - Do not reread unchanged content already present in the session.
-- A summary does not require reopening its sources unless the source changed, the summary is insufficient for a concrete decision, or contradictory evidence appears.
-- After an edit, reread only the changed symbol/section and invalidated callers or tests.
-- A handoff names evidence locations; it does not paste source, logs, plans, or previous conversation text.
+- A summary does not require reopening its sources unless the source changed, the summary is insufficient for a
+  concrete decision, or contradictory evidence appears.
+- After an edit, reread only the changed symbol or section and the invalidated callers or tests.
+- A handoff names evidence locations; it does not paste source, logs, plans or previous conversation text.
 
 ## Retrieval Order
 
 1. Resolve only the matching intent entry; never load the full intent registry as task context.
-2. Use the knowledge graph or structural outline to locate owners, symbols, callers, and tests.
-3. Retrieve only the required symbol, Markdown heading, or bounded line range.
-4. Load one sibling pattern and the directly relevant test when implementation needs precedent.
-5. Expand only when the first retrieval leaves a named decision unresolved.
+2. Resolve the invariants the intent cites (`invariant_ids`) from [`docs/internal/INVARIANTS.md`](../docs/internal/INVARIANTS.md).
+3. Use the knowledge graph or a structural outline to locate owners, symbols, callers and tests.
+4. Retrieve only the required symbol, Markdown heading or bounded line range.
+5. Load one sibling pattern (prefer [`docs/internal/exemplars/`](../docs/internal/exemplars/)) and the directly
+   relevant test when implementation needs precedent.
+6. Expand only when the first retrieval leaves a named decision unresolved.
 
-Raw full-file reads are a fallback for small files with no structural retrieval path. Never use a broad read when an outline, symbol, heading, diff, or graph query can answer the question.
+Raw full-file reads are a fallback for small files with no structural retrieval path.
 
-## Automated Blast Radius & Pre-Flight Graph Injection
+## Pre-Flight Blast Radius
 
-To achieve zero-turn dependency discovery and eliminate multi-turn manual exploration, agents utilize pre-flight blast radius analysis on Turn 1. Using the repository's `code-review-graph` MCP tools (`get_impact_radius_tool`, `get_affected_flows_tool`), the agent injects a compact, bounded ~1 KB structural context slice into the intake notes or implementation plan:
+For multi-layer or high-criticality work, run the `code-review-graph` impact tools (`get_impact_radius_tool`,
+`get_affected_flows_tool`) on turn 1 and inject a bounded structural slice (about 1 KB) into the intake notes or plan:
 
 ```yaml
 # Injected Structural Context (Pre-Flight Blast Radius)
 Target: <Namespace.ClassName.MethodName>
 Callers (Upstream):
   - <Controller.Action> (Route: <route_template>)
-  - <Blazor.Component.Handler>
 Callees (Downstream):
   - <Repository.Method>
   - <Outbox.EnqueueAsync> (Event: <DomainEventName>)
 Impacted Flows:
   - Flow: <BusinessFlowName> (Criticality: <Tier>)
 Test Coverage:
-  - <PathToUnitTests>
-  - <PathToIntegrationTests>
+  - <PathToTests>
 ```
 
-### Protocol Invariants:
-1. **Zero-Turn Context**: Map the full vertical dependency chain (API Route $\rightarrow$ Native CQS Handler $\rightarrow$ Outbox Event $\rightarrow$ DB Repository $\rightarrow$ Tests) on Turn 1 before authoring changes.
-2. **Side-Effect Prevention**: Ensure downstream side effects (Outbox events, cache invalidation, UI links) are captured upfront.
-3. **Context Budget Economy**: Replace multi-step manual file traversal with a single structured graph query.
+Map the vertical chain (route → native CQS handler → outbox event → repository → tests) before authoring changes, so
+downstream side effects (outbox events, cache invalidation, UI links) are captured up front.
 
 ## Default Budgets
 
-The machine-readable limits live once in [`benchmarks/cold-start-tasks.yaml`](benchmarks/cold-start-tasks.yaml) under `context_budget`. They cover additional repository bootstrap after already-injected `AGENTS.md`, one retrieval result, the initial discovery result, scout output, duplicate unchanged bytes, and full-registry reads.
+The machine-readable limits live once in [`benchmarks/cold-start-tasks.yaml`](benchmarks/cold-start-tasks.yaml) under
+`context_budget`: additional bootstrap after the injected `AGENTS.md`, one retrieval result, the initial discovery
+result, scout output, duplicate unchanged bytes and full-registry reads. Governance document line budgets live in
+[`eng/enforcement/context-surface.json`](../eng/enforcement/context-surface.json) and are enforced by
+`validate-context`.
 
-When a tool would exceed a budget, return a summary plus artifact/path handles and retrieve the next section only if needed. Build and test tools retain full logs outside the conversation and return exit code, counts, first actionable failures, and the artifact path.
+When a tool would exceed a budget, return a summary plus artifact or path handles and retrieve the next section only if
+needed. Build and test tools keep full logs outside the conversation and return exit code, counts, the first
+actionable failures and the artifact path.
 
 ## Model Economy And Delegation
 
@@ -83,252 +95,141 @@ Use model capability for decisions, not for bulk reading.
 | Focused implementation and deterministic verification | `balanced` |
 | Architecture synthesis, security/privacy judgement, adversarial review, unresolved multi-system debugging | `advanced` |
 
-The main agent retains goals, constraints, decisions, and synthesis. Economical read-only scouts receive one narrow question, exact scope, and the machine-readable result cap. They return findings and locations only, never raw files, command logs, or copied documentation. Escalate a scout to a stronger model only after a concrete ambiguity or failed evidence pass, not because the repository is large.
+The main agent keeps goals, constraints, decisions and synthesis. Economical read-only scouts receive one narrow
+question, exact scope and the machine-readable result cap; they return findings and locations only, never raw files,
+command logs or copied documentation. Escalate a scout only after a concrete ambiguity or failed evidence pass. Do not
+delegate an atomic lookup: each subagent pays its own bootstrap cost.
 
-Do not delegate an atomic lookup: each subagent pays its own bootstrap cost. Delegate only when the scout keeps a larger body of discovery out of the main context or when independent lanes can run in parallel.
+## Criticality Matrix
 
-## Dynamic Exploration Budget & Criticality Matrix
+Context budgets adapt to the criticality tier resolved from [`.agents/contract/intents.yaml`](contract/intents.yaml).
+The intent's `surface_class` adds a second axis: `wire`, `seam` and `build` changes get adversarial invariant review
+regardless of tier.
 
-Context budgets dynamically adapt based on the task's criticality tier resolved from [`.agents/contract/intents.yaml`](contract/intents.yaml):
-
-| Criticality Tier | Exploration Protocol | Intake & Inquiry Mode | Test Strategy | Multi-Agent Review |
+| Criticality tier | Exploration protocol | Intake and inquiry mode | Test strategy | Multi-agent review |
 |---|---|---|---|---|
-| **Tier 0: Sovereign** | Exhaustive Knowledge Graph (callers, callees, outbox, DB locks, ADRs) | Mandatory `/grill-me` (money flows, hold expiration, refund authority) | Invariant-Breaker concurrency tests + Postgres container races | Anonymized Epistemic MAD (Weighted Voting) |
-| **Tier 1: Security** | Exhaustive Graph + Policy (Cerbos, BFF, global filters, tokens) | Mandatory `/grill-me` (threat modeling, fail-closed auth, tenant spoofing) | Invariant-Breakers + multi-provider DB tests + tenant isolation | Anonymized Epistemic MAD (Weighted Voting) |
-| **Tier 2: Privacy** | Exhaustive Data Flow (all `*Pii` fields, `IAiContextGateway`, log sinks) | Mandatory `/grill-me` (erasure authority, anti-resurrection, receipt tokens) | Invariant-Breakers + log sink PII scans + purge tests | Anonymized Epistemic MAD (Weighted Voting) |
-| **Tier 3: Domain State** | Bounded caller/callee tracing of target aggregate/handler | Standard Q&A (only if requirements are ambiguous) | Pure domain invariant & CQRS contract tests | Peer Review (`backend-engineer-agent`) |
-| **Tier 4: Standard** | Local surface reading (target razor/css/doc file only) | Autonomous defaults (zero unnecessary interruptions) | HAL affordance & component render tests (`_links`) | Lightweight Self-Check (`presentation-engineer-agent`) |
+| **Tier 0: Sovereign** | Exhaustive knowledge graph (callers, callees, outbox, DB locks, ADRs) | Mandatory `/grill-me` (money flows, hold expiration, refund authority) | Invariant-breaker concurrency tests + PostgreSQL container races | Anonymized epistemic MAD (weighted voting) |
+| **Tier 1: Security** | Exhaustive graph + policy (Cerbos, BFF, global filters, tokens) | Mandatory `/grill-me` (threat modeling, fail-closed auth, tenant spoofing) | Invariant breakers + multi-provider DB tests + tenant isolation | Anonymized epistemic MAD (weighted voting) |
+| **Tier 2: Privacy** | Exhaustive data flow (all `*Pii` fields, `IAiContextGateway`, log sinks) | Mandatory `/grill-me` (erasure authority, anti-resurrection, receipt tokens) | Invariant breakers + log-sink PII scans + purge tests | Anonymized epistemic MAD (weighted voting) |
+| **Tier 3: Domain State** | Bounded caller/callee tracing of the target aggregate or handler | Standard Q&A (only if requirements are ambiguous) | Pure domain invariant and CQRS contract tests | Peer review (`backend-engineer-agent`) |
+| **Tier 4: Standard** | Local surface reading (target razor/css/doc file only) | Autonomous defaults | HAL affordance and component render tests (`_links`) | Lightweight self-check (`presentation-engineer-agent`) |
 
-## In-Session Test Economy & Clean Architecture Scoping
+## In-Session Test Economy
 
-To eliminate the 50% test diagnosis and 15% container troubleshooting bottleneck during interactive coding sessions, agents MUST adhere to Clean Architecture layer scoping and the **3-Ring Progressive Verification Model**:
+Verification follows the three-ring model and quarantine rule in
+[`OPERATIONS_REFERENCE.md` § 1](../docs/internal/OPERATIONS_REFERENCE.md#1-verification) (`INV-VERIFY-001`). Run only
+the test project that protects the modified layer:
 
-### 1. The 3-Ring Progressive Verification Model
-
-| Ring | Scope & Cadence | Target Execution Time | Permitted Suites & Infrastructure | Purpose |
-|---|---|---|---|---|
-| **Ring 1: Inner Loop** | Subtask level (every code edit) | **< 2 seconds** | Sliced in-memory TUnit (`--treenode-filter`) in `Event.Domain.UnitTests` or `Event.Application.UnitTests`. **0 Docker containers, 0 network I/O, 0 database lag**. | Instant Red/Green validation of business logic, state machines, and invariants. |
-| **Ring 2: Phase Exit Gate** | Phase boundary (before phase commit) | **< 15 seconds** | Single Release build (`dotnet build -c Release -v q`) + at most **one** selected test project against **one selected provider** (e.g. SQLite in-memory or single PostgreSQL container). | Verify project compilability and single-layer integration without matrix delays. |
-| **Ring 3: PR Acceptance / Programme Exit** | Each selected PR before merge; final cross-capability acceptance when ready | Minutes | Affected provider matrix, migrations, architecture and other scope-required checks; final programme checks after prerequisites exist. | Verify each merged outcome without deferring its first validation to a later PR. |
-
-### 2. The Yak-Shaving Quarantine Rule
-
-Agents are **strictly forbidden** from absorbing, investigating, or repairing pre-existing test suite rot or broken fixtures outside the phase-owned scope:
-1. **Detect**: If an existing test fails outside the task's path during a run.
-2. **Isolate & Verify**: Prove whether the failure reproduces in a clean authorized comparison location at the base revision; never switch or reset the shared main checkout for attribution.
-3. **Log & Quarantine**: If pre-existing/unrelated, log the exact failing command, error snippet, and path under `*-context.md` (`Validation Baseline / Pre-Existing Technical Debt`) or `dev/backlog/<slug>.md`.
-4. **Halt Yak-Shaving**: Under no circumstances modify unrelated tests or production code to "fix" the suite.
-5. **Proceed**: Continue executing the assigned scope once the phase-owned slice is green.
-
-### 3. Layer-Bounded Test Scoping
-Run ONLY the test project that directly protects the modified layer:
-
-| Modified Source Path | Permitted Test Suites | Strictly Forbidden Suites (Sprawl) |
+| Modified source path | Permitted test suites | Forbidden suites (sprawl) |
 |---|---|---|
-| `docs/**`, `.agents/**`, `dev/**`, `*.md` | **None** (Markdown/lint checks only) | All `dotnet build` & `.csproj` test runs |
-| `src/Explore.Blazor.Client/**` | `Explore.Blazor.Client.Tests`<br/>`Event.Architecture.Tests` | `Event.Application.UnitTests`, `Event.Domain.UnitTests`, `Event.Persistence.IntegrationTests`, `Event.API.IntegrationTests` |
-| `src/Explore.Blazor/**` (BFF) | `Explore.Blazor.IntegrationTests`<br/>`Event.Architecture.Tests` | Persistence, Domain, Application, Quartz integration tests |
-| `src/Explore.Application/**` | `Event.Application.UnitTests`<br/>`Event.Architecture.Tests` | Blazor Client tests, Persistence/DB container tests (unless repository port changed) |
-| `src/Explore.Domain/**` | `Event.Domain.UnitTests`<br/>`Event.Application.UnitTests` | Blazor UI tests, BFF tests, Quartz integration tests |
-| `src/Explore.Persistence/**` | `Event.Persistence.IntegrationTests`<br/>`Event.Architecture.Tests` | Blazor UI tests, BFF tests, Secrets unit tests |
-| `src/Explore.API/**` | `Event.API.IntegrationTests`<br/>`Event.Architecture.Tests` | Blazor Client UI tests, Secrets unit tests |
-| `src/Explore.Infrastructure/Secrets/**` | `Explore.Infrastructure.Tests`<br/>`Event.Architecture.Tests` | Unrelated UI or database-provider suites |
+| `docs/**`, `.agents/**`, `dev/**`, `*.md` | None (Markdown, link and schema checks only) | All `dotnet build` and test runs |
+| `src/Explore.Blazor.Client/**` | `Explore.Blazor.Client.Tests`, `Event.Architecture.Tests` | Application, Domain, Persistence and API integration suites |
+| `src/Explore.Blazor/**` (BFF) | `Explore.Blazor.IntegrationTests`, `Event.Architecture.Tests` | Persistence, Domain, Application, Quartz integration suites |
+| `src/Explore.Application/**` | `Event.Application.UnitTests`, `Event.Architecture.Tests` | Blazor client suites; persistence container suites unless a repository port changed |
+| `src/Explore.Domain/**` | `Event.Domain.UnitTests`, `Event.Application.UnitTests` | Blazor UI, BFF and Quartz integration suites |
+| `src/Explore.Persistence/**` | `Event.Persistence.IntegrationTests`, `Event.Architecture.Tests` | Blazor UI, BFF and secrets unit suites |
+| `src/Explore.API/**` | `Event.API.IntegrationTests`, `Event.Architecture.Tests` | Blazor client UI and secrets unit suites |
+| `src/Explore.Infrastructure/Secrets/**` | `Explore.Infrastructure.Tests`, `Event.Architecture.Tests` | Unrelated UI or database-provider suites |
 | `src/Explore.ServiceDefaults/Secrets/**`, `src/Explore.ServiceDefaults/DataProtection/**` | Native secret/host slices in `Explore.Infrastructure.Tests`, `Explore.Blazor.IntegrationTests`, `Event.API.IntegrationTests`, `Event.Standalone.IntegrationTests`; architecture boundaries | Unrelated business or provider-matrix suites |
+| `eng/agent-workflow/**`, `eng/enforcement/**` | `ISLAMU.AgentWorkflow.Tests`, governance slice of `Event.Architecture.Tests` | Product integration suites |
 
-### 4. Fast-Loop TUnit Slicing (`--treenode-filter`)
-During active development of a task or handler, agents must NEVER run the entire test project. Use TUnit's `--treenode-filter` to run ONLY the target test class:
-```bash
-# ✅ Fast Loop (~1.5s, clean output):
-dotnet run --project tests/Event.Application.UnitTests/Event.Application.UnitTests.csproj --no-build -- --treenode-filter "/*/*/*<TargetTestClassName>/*"
-```
-Full project-level test runs (`dotnet test --project <path>.csproj`) are reserved strictly for the **Phase Exit Gate** (Ring 2) or PR completion (Ring 3).
-
-### 5. Domain Invariants vs Persistence Queries
-Shift 90%+ of algorithmic, normalization, validation, and state-machine checks from database integration tests into fast in-memory domain tests:
-- **Domain Unit Tests (`< 50ms`)**: Unicode FormC normalization, string trimming, case-folding, regex matching, entity state machines, status transition rules.
-- **Persistence Integration Tests**: Reserved strictly for EF Core mapping annotations, foreign key cascade behaviors, and engine-specific SQL dialect peculiarities.
+During active development run only the target class with `--treenode-filter "/*/*/*<TestClass>/*"`; full project runs
+are for phase exits and PR acceptance. Shift 90 % or more of algorithmic, normalization, validation and state-machine
+checks into in-memory domain tests (under 50 ms); persistence integration tests cover EF mapping, foreign-key
+cascades and provider dialect behaviour only.
 
 ## Research Boundary
 
-Repository research stays local first. Official documentation or external research is loaded only for a named unresolved framework, protocol, dependency, standard, or advisory question. Search results are summarized into repository-relevant facts and source handles; raw external content never enters implementation context.
+Repository research stays local first. Official documentation or external research is loaded only for a named
+unresolved framework, protocol, dependency, standard or advisory question. Results are summarized into
+repository-relevant facts and source handles; raw external content never enters implementation context
+(`INV-IP-001`). Tooling stays native (`INV-TOOL-001`); secrets stay with approved authorities (`INV-SECRET-001`).
 
-## Tooling & Execution Environment Boundary
+## Human-Agent Interaction
 
-Agents and subagents must operate strictly within the repository's native environment and toolset:
-
-- **Prohibited Runtimes**: Never run or generate ad-hoc Python (`python`, `python3`, `pip`, `python -c`) or JavaScript/Node.js (`node`, `npm`, `npx`, `node -e`) scripts for file inspection, text extraction, data transformation, or scratch automation.
-- **Allowed Edit Tools**: Use native agent file manipulation tools (`apply_patch`, `replace_file_content`, `write_to_file`) or built-in IDE diff mechanisms.
-- **Allowed Shell Utilities**: Use standard POSIX Bash commands (`grep`, `sed`, `awk`, `find`, `jq`, `git`, `dotnet`).
-- **Scripting is a Last Resort (High-ROI Only)**: Do not create temporary or scratch scripts for one-off tasks. If a persistent developer automation tool provides indispensable, lasting architectural value, it MUST reside under `eng/` (e.g. `eng/scripts/` or `eng/tools/`) as a file-based C# script (`*.cs` runnable via `dotnet run`) or Bash script.
-- **CI/CD Isolation**: Scripts under `.ci/scripts/` are strictly dedicated to CI/CD pipeline automation (e.g. release bundle verification, license policy enforcement) and must never be repurposed for agent/dev scratch tasks.
-- **Secrets Source of Truth**: Secrets, connection strings, API tokens, passwords, and encryption keys must strictly reside in **Infisical** or **`.env`** (with schema/keys documented in **`.env.example`**). NEVER hard-code, define, or embed secrets in `AppHost.cs`, test fixtures, classes, or configuration files.
-- **Verification Scoping Discipline**: Documentation, agent contract, and markdown-only changes (Tier 4) must NEVER run full `dotnet build` or .NET test suites. Verification for documentation tasks is strictly scoped to file format, schema validation, and link integrity.
-
-## Human-Agent Interaction & Zero-Friction Prompts
-
-Active task artifacts (`plan.md`, `tasks.md`, `context.md` in `dev/active/<task>/`) exist exclusively to maintain deterministic, structured session memory and execution boundaries across agent context resets and worktree transitions. They are **machine and session working memory**, not the developer's user interface.
-
-- **Zero Plan-Opening Mandate**: The developer must **never** be forced to open `dev/active/<task>/` to understand what an agent is asking, reporting, or proposing.
-- **Prohibited Shorthand**: Prompts, approvals, and questions must never use bare IDs (`P01`, `P04/P06`, `T02.1`, `Gate 3`) without immediate inline functional names and plain-English explanations.
-- **Decision Brief Architecture**: Any turn pausing for developer decision or approval must present an inline Decision Brief detailing:
-  1. *Context*: Recent progress and current architectural position.
-  2. *Substance*: Human-readable component and domain names.
-  3. *Decision & Trade-offs*: Why the choice matters and what each path entails.
-  4. *Actionable Choices*: Labeled options with a recommended default.
-  5. *Next Action*: What will be executed immediately upon reply.
+Active task artifacts (`plan.md`, `tasks.md`, `context.md` in `dev/active/<task>/`) are machine and session working
+memory, not the developer's interface. Prompts, approvals and reports are self-contained Decision Briefs
+(`INV-DOC-002`); the format lives in [`implement-tasks` § Reporting](skills/implement-tasks/SKILL.md#reporting).
 
 ## Workstream And Handoff State
 
-For a substantial active programme, resume from canonical `*-context.md`, then its
-PR registry/current task and only the referenced design headings. Resolve existing
-delegation, review or finalization before selecting a new Planned candidate; mark it
-Ready only after merged/reconciled prerequisites and complete contracts are verified.
-Do not automatically load the whole triad or choose topology from historical checkboxes.
+For a substantial programme, resume from the canonical `*-context.md`, then its PR registry or current task and only
+the referenced design headings. Resolve existing delegation, review or finalization before selecting a new Planned
+candidate; mark it Ready only after merged and reconciled prerequisites and complete contracts are verified. Do not
+load the whole triad automatically or choose topology from historical checkboxes.
 
-The hierarchy is programme → PR scope → phase → task. Default to 1 multi-phase PR
-(or 2 PRs along one concrete risk, trust, or contract boundary); reserve 3+ PRs
-for genuinely multi-week or cross-surface programmes with explicit justification
+The hierarchy is programme → PR scope → phase → task. Default to one multi-phase PR (or two along one concrete risk,
+trust or contract boundary); reserve three or more PRs for genuinely multi-week or cross-surface programmes
 ([PR sizing default](skills/implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting)).
-The complete canonical triad stays in the main checkout across PRs. One delegated execution copy owns only the
-selected PR's live detailed ledger; the canonical selected checklist is a labelled
-snapshot. Explicit in-tree execution keeps that selected canonical section live.
-Extraction must include relevant shared invariants, scenarios, I-VSD constraints,
+The canonical triad stays in the main checkout across PRs. One delegated execution copy owns only the selected PR's
+live ledger; the canonical selected checklist is a labelled snapshot, and explicit in-tree execution keeps the
+canonical section live. Extraction includes the shared invariants, scenarios, I-VSD constraints,
 predecessor/downstream contracts, verification and exact commit packets.
 
-Use the [scope contract](skills/implementation-plan/resources/pr-scope-contract.md)
-and [execution lifecycle](skills/implement-tasks/resources/pr-execution-lifecycle.md).
-Before review and after merge, reconcile original intent with actual delivery,
-changed decisions, exact evidence and unmet obligations. Patch selected sections
-and justified shared decisions only; preserve independent canonical future edits.
-Required scope remains in the programme unless the user removes it.
+Use the [scope contract](skills/implementation-plan/resources/pr-scope-contract.md) and
+[execution lifecycle](skills/implement-tasks/resources/pr-execution-lifecycle.md). Before review and after merge,
+reconcile original intent with delivery, changed decisions, evidence and unmet obligations; patch selected sections
+and justified shared decisions only. Required scope remains in the programme unless the user removes it. Cleanup is
+separate from delivery: it requires current user authorization, native merge evidence and preservation of ignored and
+local work. The final step for a reviewed PR targeting `develop` is a separate user invocation of
+[`pr-cleanup #<PR number>`](skills/pr-cleanup/SKILL.md).
 
-Each merged PR has mandatory applicable acceptance checks; programme acceptance
-verifies later cross-capability promises. Retain explicit user overrides and their
-boundaries and limitations. Tier 4 document-only work never starts .NET, app,
-browser or containers. Cleanup is separate from delivery and reconciliation:
-require current user authorization, native merge/target evidence and preservation
-of ignored/local work. A clean status does not account for ignored planning files.
-Intermediate merges and interrupted cleanup cannot retire the canonical programme.
+A handoff written into the task-owned context contains only: the current outcome and next action; decisions and
+unresolved risks; modified paths; verification commands and results; evidence locations; unrelated dirty-worktree
+notes. Generic dev-directory README and handoff templates are intentionally absent because directory-context systems
+may inject them into every nested read.
 
-The final step for a reviewed PR targeting `develop` is a separate user invocation
-of [`pr-cleanup #<PR number>`](skills/pr-cleanup/SKILL.md). It inventories unfinished
-work in the main checkout's gitignored `dev/backlog/` before merge or deletion.
-Keep required acceptance visible in the canonical plan as well. Neither
-`implement-tasks` nor a review-only request invokes cleanup.
+**Rolling compaction (< 200–300 lines, < 15 KB).** `*-context.md` is ephemeral working memory, not a diary. As
+milestones complete, summarize them into one line under `## Quick Resume`, archive durable lessons to `dev/_journal/`
+or `docs/internal/adr/`, and prune session logs. Git history is the only durable record of commits.
 
-A handoff is written directly into the task-owned context and contains only:
+## Multi-Harness Rules
 
-- current outcome and next action;
-- decisions and unresolved risks;
-- modified paths;
-- verification commands and results;
-- evidence locations;
-- unrelated dirty-worktree notes.
-
-Generic dev-directory README and handoff templates are intentionally absent because directory-context systems may inject them into every nested read.
-
-### Rolling Context Compaction Invariant (< 200–300 lines / < 15KB)
-
-To prevent token budget exhaustion upon session resume, `*-context.md` must remain strictly **ephemeral working memory** (< 200–300 lines / < 15KB), not a permanent historical diary. In multi-phase or multi-cohort tasks, agents must never accumulate raw commit digests, compiler logs, or per-cohort status dumps in `context.md`. As milestones or cohorts complete:
-1. Summarize completed work into a concise 1-line checkpoint under `## Quick Resume`.
-2. Archive durable lessons, quirks, or ADRs to `dev/_journal/` or `docs/internal/adr/`.
-3. Prune old ephemeral session logs from `context.md`. The Git commit log (`git log`) is the sole durable source of truth for commits, never markdown text dumps.
-
-## Multi-Harness Rule Architecture
-
-This repository supports multiple AI agent harnesses. Each harness has its own native rule-discovery mechanism that scans specific filesystem paths on every prompt or tool execution. To ensure automatic path-scoped rule injection across all harnesses, architectural rules are maintained as identical twin copies:
-
-| Location | Consumed By | Discovery Mechanism |
+| Location | Consumed by | Discovery |
 |---|---|---|
-| `.agents/rules/*.md` | ISLAMU contract system (all agents via `AGENTS.md`), Gemini/Antigravity | Intent registry `must_read_docs` + manual load from matching `paths` |
-| `.omo/rules/*.md` | OmO (OpenCode plugin, Senpi, Codex LazyCodex) | `rules-injector` hook: picomatch glob/path matching with YAML frontmatter, distance weighting, and char-budget truncation (12K/rule, 40K total) |
-| `.claude/rules/` | Claude Code | Native Claude rules injection |
-| `.cursor/rules/` | Cursor / Windsurf | Native Cursor rules injection |
-| `.github/instructions/` | GitHub Copilot | Copilot instructions injection |
+| `.agents/rules/*.md` (authoritative) | ISLAMU contract (all agents via `AGENTS.md`), Gemini/Antigravity | Intent `must_read_docs` and matching `paths` |
+| `.omo/rules/*.md` (generated twins) | OmO (OpenCode, Senpi, Codex LazyCodex) | `rules-injector`: picomatch globs over YAML frontmatter, distance weighting, char-budget truncation (12K/rule, 40K total) |
+| `.claude/rules/`, `.cursor/rules/`, `.github/instructions/` | Claude Code, Cursor/Windsurf, GitHub Copilot | Native injection |
 
-### Twin Synchronization Contract
-
-Rules in `.agents/rules/*.md` and `.omo/rules/*.md` are identical copies. Each file's second `ABOUTME:` line documents its twin path. When modifying any rule:
-
-1. Edit the file you are working in.
-2. Apply the identical change to its twin at the path stated in the `ABOUTME:` header.
-3. Never use symlinks — OmO's `rules-engine` resolves real paths and deduplicates by `realpathSync`, which would collapse symlinked twins into a single candidate.
-
-### OmO Rule Frontmatter Compatibility
-
-OmO's `rules-engine` parses YAML frontmatter fields for automatic path matching. The ISLAMU contract rules already use compatible frontmatter. OmO's matcher accepts:
-
-- `globs:` — Picomatch glob patterns (e.g. `"src/Explore.API/Controllers/**/*.cs"`)
-- `paths:` — Same as globs, treated identically
-- `alwaysApply: true` — Inject this rule on every prompt regardless of file context
-- `description:` — Human-readable summary shown in OmO's rule list
-- Negative globs (`!pattern`) — Exclude matching paths
-
-### Authority Order With OmO
-
-When an agent runs through OmO, rule authority follows:
-
-1. **CRITICAL RULES** (`AGENTS.md` § 5)
-2. **`docs/QUICK_REFERENCE.md`** — Global project invariants
-3. **OmO-injected `.omo/rules/*.md`** — Auto-matched by edited file path (highest priority in OmO's `SOURCE_PRIORITY` map)
-4. **`docs/GOVERNANCE.md`** — Coding conventions and patterns
-5. **Matching `.agents/rules/*.md`** — Manually loaded via intent `must_read_docs`
-
-OmO-injected rules and intent-loaded rules are identical twins, so no conflict is possible.
+Twins are never symlinks: OmO's rules engine deduplicates by `realpathSync`, which would collapse symlinked twins into
+one candidate. OmO frontmatter matching accepts `globs:`, `paths:`, `alwaysApply: true`, `description:` and negative
+globs (`!pattern`). Authority with OmO follows the constitution: registry ([`INVARIANTS.md`](../docs/internal/INVARIANTS.md))
+→ intent → path rule (injected `.omo` twin or loaded `.agents` original, identical by construction) → skill →
+reference.
 
 ## QA Evidence Gate
 
-For Tier 0 (Sovereign), Tier 1 (Security), and Tier 2 (Privacy) changes, agents MUST record verification evidence as plain files under `.omo/evidence/<YYYYMMDD>-<task-slug>/` or `evidence/<YYYYMMDD>-<task-slug>/`. This evidence is reviewer-readable proof that the verification actually happened.
+For Tier 0, 1 and 2 changes, record verification evidence as plain files under `.omo/evidence/<YYYYMMDD>-<task-slug>/`
+or `evidence/<YYYYMMDD>-<task-slug>/`.
 
-### Required Evidence Artifacts (Tiers 0–2)
-
-| Artifact | Contents | When Required |
+| Artifact | Contents | When required |
 |---|---|---|
-| `test-results.txt` | Fast-loop TUnit slice output (`--treenode-filter`) or full project test output | Every code change |
-| `invariant-breaker-results.txt` | Concurrency race, tenant spoofing, double-capture, or replay adversarial test logs | Tiers 0–1 |
-| `blast-radius.yaml` | Pre-flight knowledge graph dump (callers, callees, impacted flows, tests) | Multi-layer changes |
-| `summary.md` | What was tested, what was observed, why it is sufficient, what was omitted | Always |
+| `test-results.txt` | Fast-loop slice output or full project test output | Every code change |
+| `invariant-breaker-results.txt` | Concurrency race, tenant spoofing, double-capture or replay adversarial test logs | Tiers 0–1 |
+| `blast-radius.yaml` | Pre-flight knowledge-graph dump | Multi-layer changes |
+| `summary.md` | What was tested and observed, why it suffices, what was omitted | Always |
 
-### Evidence Rules
-
-- **No evidence file == verification did not happen.** Do not claim "tests passed" without captured output.
-- Redact or summarize secret-bearing logs, tokens, connection strings, and credentials — never copy raw secrets into evidence files.
-- Evidence for Tier 3 (Domain State) and Tier 4 (Standard) changes is optional but encouraged for complex behavioral changes.
-- OmO's `work-with-pr` skill and QA skills (`opencode-qa`, `codex-qa`, `senpi-qa`) natively write evidence to `.omo/evidence/` — this aligns with the repository convention.
+No evidence file means the verification did not happen (`INV-VERIFY-002`). Redact secret-bearing logs. Evidence for
+Tiers 3–4 is optional but encouraged for complex behavioural changes; OmO QA skills write to `.omo/evidence/` natively.
 
 ## Hashline Edit Support
 
-When agents operate through OmO with `hashline_edit` enabled, every file-read operation tags output lines with content hashes (`LINE#HASH|` via xxhash32). Subsequent edits validate these hashes against the current file state — if code shifted under the agent (due to concurrent edits, rebases, or context compaction), the edit is rejected immediately rather than silently overwriting the wrong lines.
+With OmO `hashline_edit`, every read tags lines with content hashes (`LINE#HASH|`, xxhash32) and edits are rejected
+when the file shifted underneath (concurrent edits, rebases, post-compaction staleness) instead of overwriting the wrong
+lines. It matters most for large C# files and concurrent sessions. Other harnesses use their native edit tools; twin
+rules, intents and verification policy apply identically.
 
-### When Hashline Helps
+## Dual-Documentation Parity
 
-- Large C# files (>200 lines) where line-number drift causes silent overwrites.
-- Concurrent editing sessions where multiple agents or the developer modify the same file.
-- Post-compaction resumption where the agent's cached file state may be stale.
-
-### Compatibility
-
-Hashline is an OmO-specific feature. Agents running through Claude Code, Cursor, Copilot, or Gemini/Antigravity use their native edit tools and are unaffected. The twin rules, intent registry, and verification policies apply identically regardless of whether hashline is active.
-
-## Dual-Documentation Parity Protocol (Internal vs Public Website)
-
-The repository maintains two strictly separated documentation tracks:
-1. `docs/internal/`: Authoritative engineering reference for Developers & AI Agents.
-2. `docs/public/`: Curated public guides for Adopters, Operators & Integrators (synced with GitBook).
-
-### The Parity Rule
-Whenever a change modifies:
-- An environment variable or configuration option (`ConfigurationExtensions.cs`, `.env.example`)
-- A deployment manifest or service topology (`docker-compose.yml`, `Coolify`, `Dockerfile`)
-- An API endpoint or public request/response contract (`Controllers`, `OpenAPI`)
-- An administrative workflow or self-hosting runbook
-
-The agent **MUST update both documentation tracks in the same PR/turn**:
-1. Update the **Technical Anchor** in `docs/internal/` with complete invariants, types, and defaults.
-2. Update the **Public Projection** in `docs/public/` with adopter-focused instructions (avoiding internal framework/C# class details).
-
-Consult the **Documentation Twin Parity Matrix** in `docs/internal/DOCUMENTATION_ARCHITECTURE.md` to resolve the corresponding twin document. Failure to update both documentation experiences constitutes a broken acceptance contract.
+`docs/internal/` is the engineering reference; `docs/public/` holds adopter, operator and integrator guides (synced
+with GitBook). A change to configuration (`.env.example`, configuration extensions), deployment topology, a public API
+contract or an administrative runbook updates the technical anchor in `docs/internal/` and the public projection in
+`docs/public/` in the same pull request (`INV-DOC-001`); resolve the twin through the parity matrix in
+[`docs/internal/DOCUMENTATION_ARCHITECTURE.md`](../docs/internal/DOCUMENTATION_ARCHITECTURE.md).
 
 ## Measurement
 
-Cold-start benchmarks record first-turn input tokens, maximum live context, cumulative input/cache-read tokens, tool-result bytes, duplicate bytes by content hash, full-file reads, and scout result size. Correctness is required, but a scenario that exceeds its context budget is not a pass.
+Cold-start benchmarks record first-turn input tokens, maximum live context, cumulative input and cache-read tokens,
+tool-result bytes, duplicate bytes by content hash, full-file reads and scout result size. A scenario that exceeds its
+context budget is not a pass, even when correct. Governance drift is measured by the census
+([`DRIFT_TREND.md`](../docs/internal/DRIFT_TREND.md)) and the `surface-audit` skill.

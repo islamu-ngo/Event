@@ -99,6 +99,70 @@ public sealed class EventTicketCatalogEditorTests : IDisposable
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FreeToPaidTicketMutationLoadsPaymentConnectionOnlyForCurrentScope(bool changeIdentityDuringConnectionLoad)
+    {
+        var eventId = Guid.CreateVersion7();
+        var free = CreateCatalog(eventId, "create-type");
+        var paid = CreatePaidCatalog(eventId, ready: false, "payment-connection", "start-onboarding");
+        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource<HalResourceOfEventOrganizerPaymentConnectionManagementDto>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>())
+            .Returns(free, paid, paid);
+        _ticketingService.CreateTicketTypeAsync(eventId, Arg.Any<ManageEventTicketTypeDto>(), Arg.Any<CancellationToken>())
+            .Returns(new BaseCommandResponseOfGuid { Success = true });
+        _ticketingService.GetPaymentConnectionAsync(eventId, Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                entered.SetResult(call.ArgAt<CancellationToken>(1));
+                return pending.Task;
+            }, _ => Task.FromResult(new HalResourceOfEventOrganizerPaymentConnectionManagementDto { EventId = eventId }));
+
+        var cut = Render(eventId);
+        cut.WaitForElement("[data-testid='add-ticket-type']").Click();
+        var editor = cut.FindComponent<EventTicketTypeEditor>().Instance;
+        var model = TicketTypeEditModel.Create();
+        model.Name = "Paid admission";
+        model.SetPricingMode(1);
+        model.FixedPriceMinor = 1000;
+        var save = cut.InvokeAsync(() => editor.OnSave.InvokeAsync(model));
+
+        try
+        {
+            var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Assert.That(token.CanBeCanceled).IsTrue();
+            await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
+            if (changeIdentityDuringConnectionLoad)
+            {
+                await cut.InvokeAsync(() => _ctx.Services.GetRequiredService<CurrentUserState>()
+                    .NotifyUpdated(new UserDto { Id = Guid.CreateVersion7() }));
+                cut.WaitForElement("[data-testid='payment-connection-missing']");
+                await Assert.That(token.IsCancellationRequested).IsTrue();
+            }
+        }
+        finally
+        {
+            pending.TrySetResult(new HalResourceOfEventOrganizerPaymentConnectionManagementDto
+            {
+                EventId = eventId,
+                Connection = new Connection2(),
+                _links = new Dictionary<string, HalLink>
+                {
+                    ["start-onboarding"] = new() { Method = "POST", Href = "/start" }
+                }
+            });
+            await save.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        await Assert.That(cut.FindAll("[data-testid='payment-connection-present']").Count)
+            .IsEqualTo(changeIdentityDuringConnectionLoad ? 0 : 1);
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']").Count)
+            .IsEqualTo(changeIdentityDuringConnectionLoad ? 0 : 1);
+    }
+
+    [Test]
     public async Task MissingPaymentRelationDoesNotInferConnectionStateOrCallService()
     {
         var eventId = Guid.CreateVersion7();

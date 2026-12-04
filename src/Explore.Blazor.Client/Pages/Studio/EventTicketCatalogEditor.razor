@@ -267,16 +267,20 @@
 
     protected override void OnInitialized() => CurrentUser.OnChanged += OnIdentityScopeChanged;
 
-    private void OnIdentityScopeChanged() => _ = InvokeAsync(async () =>
+    private void OnIdentityScopeChanged()
     {
         if (_disposed) return;
-        _startInvalidated = true;
-        _loadedEventId = Guid.Empty;
-        var rediscovery = OnParametersSetAsync();
-        StateHasChanged(); // Render the cleared resources before waiting for scoped discovery.
-        await rediscovery;
-        if (!_disposed) StateHasChanged();
-    });
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            _startInvalidated = true;
+            _loadedEventId = Guid.Empty;
+            var rediscovery = OnParametersSetAsync();
+            StateHasChanged(); // Render the cleared resources before waiting for scoped discovery.
+            await rediscovery;
+            if (!_disposed) StateHasChanged();
+        });
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -330,7 +334,8 @@
             {
                 ApplyCatalog(catalog);
                 await LoadPaymentConnectionAsync(eventId, cancellationToken);
-                await Announcer.AnnouncePoliteAsync($"Ticket catalog loaded: {catalog.TicketTypes.Count} ticket types and {catalog.CapacityPools.Count} capacity pools.");
+                if (IsCurrentRequest(eventId, cancellationToken))
+                    await Announcer.AnnouncePoliteAsync($"Ticket catalog loaded: {catalog.TicketTypes.Count} ticket types and {catalog.CapacityPools.Count} capacity pools.");
             }
             else
             {
@@ -553,12 +558,14 @@
 
     private async Task SaveTicketTypeAsync(TicketTypeEditModel model)
     {
+        var requestEventId = EventId;
+        var requestToken = _requestCancellation?.Token ?? default;
         await MutateAsync(
             (eventId, cancellationToken) => model.Id is { } id
                 ? TicketingService.UpdateTicketTypeAsync(eventId, id, model.ToRequest(), cancellationToken)
                 : TicketingService.CreateTicketTypeAsync(eventId, model.ToRequest(), cancellationToken),
             model.Id is null ? "Ticket type created." : "Ticket type updated.");
-        if (_errorMessage is null)
+        if (IsCurrentRequest(requestEventId, requestToken) && _errorMessage is null)
         {
             _editingTicketType = null;
         }
@@ -574,12 +581,14 @@
 
     private async Task SaveCapacityPoolAsync(CapacityPoolEditModel model)
     {
+        var requestEventId = EventId;
+        var requestToken = _requestCancellation?.Token ?? default;
         await MutateAsync(
             (eventId, cancellationToken) => model.Id is { } id
                 ? TicketingService.UpdateCapacityPoolAsync(eventId, id, model.ToRequest(), cancellationToken)
                 : TicketingService.CreateCapacityPoolAsync(eventId, model.ToRequest(), cancellationToken),
             model.Id is null ? "Capacity pool created." : "Capacity pool updated.");
-        if (_errorMessage is null)
+        if (IsCurrentRequest(requestEventId, requestToken) && _errorMessage is null)
         {
             _editingCapacityPool = null;
         }
@@ -625,12 +634,10 @@
             cancellationToken.ThrowIfCancellationRequested();
             EventTicketCatalogState? catalog = await TicketingService.GetCatalogAsync(eventId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (IsCurrentRequest(eventId, cancellationToken))
+            if (IsCurrentRequest(eventId, cancellationToken) && catalog is not null)
             {
-                if (catalog is not null)
-                {
-                    ApplyCatalog(catalog);
-                }
+                ApplyCatalog(catalog);
+                await LoadPaymentConnectionAsync(eventId, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -696,6 +703,7 @@
     private async Task LoadPaymentConnectionAsync(Guid eventId, CancellationToken cancellationToken)
     {
         _paymentConnection = null;
+        _isLoadingPaymentConnection = false;
         _paymentConnectionUnavailable = false;
         if (_catalog?.PublicationPreflight?.IsPaidCatalog != true || !_catalog.HasLink("payment-connection"))
         {

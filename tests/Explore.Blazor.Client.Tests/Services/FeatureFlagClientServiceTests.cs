@@ -31,7 +31,7 @@ public sealed class FeatureFlagClientServiceTests
     }
 
     [Test]
-    public async Task LoadFlagsAsync_WithUnauthorizedResponse_LeavesExistingFlagsUnchanged()
+    public async Task LoadFlagsAsync_WithUnauthorizedResponse_ClearsExistingFlags()
     {
         var api = Substitute.For<IFeaturesClient>();
         api.GetMyFeatureFlagsAsync(
@@ -50,12 +50,12 @@ public sealed class FeatureFlagClientServiceTests
 
         await service.LoadFlagsAsync();
 
-        await Assert.That(featureState.IsEnabled("existing")).IsTrue();
-        await Assert.That(featureState.All.Count).IsEqualTo(1);
+        await Assert.That(featureState.IsEnabled("existing")).IsFalse();
+        await Assert.That(featureState.All.Count).IsEqualTo(0);
     }
 
     [Test]
-    public async Task LoadFlagsAsync_WithTransportFailure_DoesNotThrowOrClearFlags()
+    public async Task LoadFlagsAsync_WithTransportFailure_ClearsPreviousHints()
     {
         var api = Substitute.For<IFeaturesClient>();
         api.GetMyFeatureFlagsAsync(
@@ -69,8 +69,24 @@ public sealed class FeatureFlagClientServiceTests
 
         await service.LoadFlagsAsync();
 
-        await Assert.That(featureState.IsEnabled("existing")).IsTrue();
-        await Assert.That(featureState.All.Count).IsEqualTo(1);
+        await Assert.That(featureState.IsEnabled("existing")).IsFalse();
+        await Assert.That(featureState.All.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task LateResponseFromPreviousScopeCannotRestoreItsHint()
+    {
+        var old = new TaskCompletionSource<IDictionary<string, bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = Substitute.For<IFeaturesClient>();
+        api.GetMyFeatureFlagsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(old.Task, Task.FromResult<IDictionary<string, bool>>(new Dictionary<string, bool> { ["pilot"] = false }));
+        var state = new FeatureStateContainer();
+        var service = CreateService(api, state);
+        var tenantA = service.LoadFlagsAsync();
+        await service.LoadFlagsAsync();
+        old.SetResult(new Dictionary<string, bool> { ["pilot"] = true });
+        await tenantA;
+        await Assert.That(state.IsEnabled("pilot")).IsFalse();
     }
 
     private static FeatureFlagClientService CreateService(

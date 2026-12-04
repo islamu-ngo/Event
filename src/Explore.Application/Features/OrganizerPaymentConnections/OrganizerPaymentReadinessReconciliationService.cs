@@ -7,9 +7,9 @@ using Microsoft.Extensions.Options;
 namespace Explore.Application.Features.OrganizerPaymentConnections;
 
 public sealed class OrganizerPaymentReadinessReconciliationService(
-    IOrganizerPaymentProviderConnectionRepository repository,
+    IOrganizerReadinessQueue queue,
     IOrganizerPaymentOnboardingProvider provider,
-    IUnitOfWork unitOfWork,
+    IOrganizerReadinessScopes scopes,
     IOptions<OrganizerPaymentReadinessReconciliationOptions> options,
     TimeProvider timeProvider)
 {
@@ -18,7 +18,7 @@ public sealed class OrganizerPaymentReadinessReconciliationService(
     public async Task<OrganizerPaymentReadinessReconciliationResult> ReconcileOnceAsync(CancellationToken cancellationToken)
     {
         DateTime observedBefore = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(-_options.StaleIntervalMinutes);
-        IReadOnlyList<OrganizerPaymentProviderConnection> due = await repository.ListDueReadinessChecksAsync(
+        var due = await queue.ListDueAsync(
             observedBefore,
             _options.BatchSize,
             cancellationToken);
@@ -29,10 +29,20 @@ public sealed class OrganizerPaymentReadinessReconciliationService(
         var updated = 0;
         var skipped = 0;
 
-        foreach (OrganizerPaymentProviderConnection dueConnection in due)
+        foreach (var key in due)
         {
             cancellationToken.ThrowIfCancellationRequested();
             processed++;
+            OrganizerPaymentProviderConnection? dueConnection;
+            await using (var read = await scopes.OpenAsync(key.TenantId, cancellationToken))
+                dueConnection = await read.Connections.GetByTenantAndIdForUpdateAsync(key.TenantId, key.Id, cancellationToken);
+            if (dueConnection is null || dueConnection.TenantId != key.TenantId || dueConnection.Id != key.Id ||
+                dueConnection.IsDeleted || dueConnection.StatusId is not ((int)OrganizerPaymentProviderConnectionStatusEnum.PendingOnboarding or (int)OrganizerPaymentProviderConnectionStatusEnum.Restricted) ||
+                dueConnection.LastReadinessObservedAt >= observedBefore)
+            {
+                skipped++;
+                continue;
+            }
 
             OrganizerPaymentProviderReadinessResult result;
             try
@@ -85,7 +95,14 @@ public sealed class OrganizerPaymentReadinessReconciliationService(
         Guid tenantId,
         Guid connectionId,
         OrganizerPaymentProviderReadiness readiness,
-        CancellationToken cancellationToken) => await unitOfWork.ExecuteSerializableAsync(async token =>
+        CancellationToken cancellationToken)
+    {
+        // PostgreSQL round-trips microseconds. Compare and persist the same instant so a replay
+        // cannot appear newer just because the provider supplied extra 100-nanosecond ticks.
+        readiness = readiness with { ObservedAt = readiness.ObservedAt.AddTicks(-(readiness.ObservedAt.Ticks % TimeSpan.TicksPerMicrosecond)) };
+        await using var scope = await scopes.OpenAsync(tenantId, cancellationToken);
+        var repository = scope.Connections;
+        return await scope.UnitOfWork.ExecuteSerializableAsync(async token =>
         {
             OrganizerPaymentProviderConnection? connection = await repository.GetByTenantAndIdForUpdateAsync(
                 tenantId,
@@ -103,6 +120,7 @@ public sealed class OrganizerPaymentReadinessReconciliationService(
             await repository.SaveChangesAsync(token);
             return OrganizerPaymentReadinessApplyResult.Updated;
         }, cancellationToken);
+    }
 
     private static void AddFailure(
         List<OrganizerPaymentReadinessReconciliationFailure> failures,

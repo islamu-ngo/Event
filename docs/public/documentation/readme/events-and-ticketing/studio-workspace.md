@@ -4,6 +4,8 @@ description: Review a saved event and manage its current program through permitt
 
 # Studio Event Workspace
 
+**Payment connection.** Studio shows the organizer’s existing connection status separately from the action to start onboarding. If the action disappears, you can still manage tickets and view status. An old bookmark or a return from the provider does not grant permission or prove that the account is ready.
+
 After **Save draft** or a successful **Publish**, the event opens at
 `/studio/events/{eventId}`. Overview shows its current status, participation
 mode, managed program and available publication readiness. Saving does not

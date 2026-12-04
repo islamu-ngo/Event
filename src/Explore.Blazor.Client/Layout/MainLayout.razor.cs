@@ -45,6 +45,9 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
     private CancellationTokenSource? _shellSelectionAutosaveCts;
     private UiShellContextDto? _shellContext;
     private bool _shellPreferencesHydrated;
+    private long _flagScopeGeneration;
+    [Inject] private IFeatureFlagClientService FeatureFlags { get; set; } = null!;
+    [Inject] private CurrentUserState CurrentUser { get; set; } = null!;
     private readonly CancellationTokenSource _tourLifetime = new();
     private readonly HashSet<IDialogReference> _tourDialogs = [];
     private ElementReference _tourNavigation;
@@ -313,6 +316,8 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_tourDisposed) return;
+
         if (firstRender)
         {
             var isAuthenticated = false;
@@ -320,6 +325,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
             try
             {
                 var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+                if (_tourDisposed) return;
                 isAuthenticated = authState.User.Identity?.IsAuthenticated == true;
                 if (isAuthenticated)
                 {
@@ -331,16 +337,25 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
                 Logger.LogWarning(ex, "Error syncing user");
             }
 
+            if (_tourDisposed) return;
             await HydrateShellPreferencesAsync();
+            if (_tourDisposed) return;
+            AuthenticationStateProvider.AuthenticationStateChanged += OnFlagAuthenticationChanged;
+            CurrentUser.OnChanged += OnFlagScopeChanged;
+            await RefreshFlagScopeAsync(Interlocked.Increment(ref _flagScopeGeneration));
+            if (_tourDisposed) return;
             if (_shellContext?.TenantId is { } learningTenantId && learningTenantId != Guid.Empty)
                 Learning.SetTenantContext(learningTenantId);
             await HydrateShellDockLayoutAsync();
+            if (_tourDisposed) return;
             if (isAuthenticated)
                 await LoadLearningContextIfRequiredAsync();
 
+            if (_tourDisposed) return;
             try
             {
                 var settings = await PublicExperienceService.GetCachedSettingsAsync();
+                if (_tourDisposed) return;
                 if (settings is not null)
                 {
                     _showCommunityGuidelinesLink = settings.AllowUserSubmittedEvents == true
@@ -363,6 +378,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
                 Logger.LogWarning(ex, "Error loading public experience settings for sidebar");
             }
 
+            if (_tourDisposed) return;
             try
             {
                 await TenantNavLinksState.EnsureLoadedAsync(TenantNavigationService);
@@ -372,12 +388,15 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
                 Logger.LogWarning(ex, "Error loading tenant navigation links for sidebar");
             }
 
+            if (_tourDisposed) return;
             try
             {
                 var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+                if (_tourDisposed) return;
                 if (authState.User.Identity?.IsAuthenticated == true)
                 {
                     await AppearanceThemeService.InitializeAsync(_mudThemeProvider);
+                    if (_tourDisposed) return;
                     _theme = AppearanceThemeService.CreateTheme(GetAppbarHeight());
                 }
             }
@@ -386,11 +405,14 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
                 Logger.LogDebug(ex, "Could not initialize appearance theme service.");
             }
 
+            if (_tourDisposed) return;
             if (!InitialTheme.HasValue)
             {
                 try
                 {
-                    _isDarkMode = await AppearanceThemeService.ResolveEffectiveDarkModeAsync(_mudThemeProvider);
+                    var isDarkMode = await AppearanceThemeService.ResolveEffectiveDarkModeAsync(_mudThemeProvider);
+                    if (_tourDisposed) return;
+                    _isDarkMode = isDarkMode;
                     await InvokeAsync(StateHasChanged);
                 }
                 catch (Exception ex)
@@ -399,7 +421,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
                 }
             }
 
-            _isInitialized = true;
+            if (!_tourDisposed) _isInitialized = true;
         }
         else
         {
@@ -407,6 +429,38 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
         }
         PublishTourLayout();
     }
+
+    private void OnFlagAuthenticationChanged(Task<AuthenticationState> _) => OnFlagScopeChanged();
+
+    private void OnFlagScopeChanged()
+    {
+        if (_tourDisposed) return;
+        FeatureFlags.Clear();
+        var generation = Interlocked.Increment(ref _flagScopeGeneration);
+        _ = InvokeAsync(() => RefreshFlagScopeAsync(generation));
+    }
+
+    private async Task RefreshFlagScopeAsync(long generation)
+    {
+        if (!IsCurrentFlagScope(generation)) return;
+        try
+        {
+            var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (!IsCurrentFlagScope(generation) || auth.User.Identity?.IsAuthenticated != true) return;
+            var shell = await ShellContextService.GetCachedContextAsync();
+            if (IsCurrentFlagScope(generation) && shell?.TenantId is Guid id && id != Guid.Empty)
+                await FeatureFlags.LoadFlagsAsync();
+        }
+        catch (Exception)
+        {
+            if (!IsCurrentFlagScope(generation)) return;
+            FeatureFlags.Clear();
+            Logger.LogWarning("Could not hydrate feature hints for the current shell scope");
+        }
+    }
+
+    private bool IsCurrentFlagScope(long generation) =>
+        !_tourDisposed && generation == Interlocked.Read(ref _flagScopeGeneration);
 
     private async Task LoadLearningContextIfRequiredAsync()
     {
@@ -428,20 +482,27 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     private void OnAppearanceChanged(object? sender, AppearanceStateChangedEventArgs e)
     {
+        if (_tourDisposed) return;
         _theme = AppearanceThemeService.CreateTheme(GetAppbarHeight());
         var mode = e.State.ThemeMode.ToLowerInvariant();
         if (mode is "dark" or "darkhighcontrast") _isDarkMode = true;
         else if (mode is "light" or "lighthighcontrast") _isDarkMode = false;
-        InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(RenderIfActive);
     }
 
     private void OnMainContentAppearanceChanged()
     {
-        _ = InvokeAsync(StateHasChanged);
+        if (!_tourDisposed) _ = InvokeAsync(RenderIfActive);
+    }
+
+    private void RenderIfActive()
+    {
+        if (!_tourDisposed) StateHasChanged();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
+        if (_tourDisposed) return;
         ++_tourLocationGeneration;
         var path = NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0];
         if (!string.Equals(path, _tourEditedPath, StringComparison.OrdinalIgnoreCase))
@@ -454,7 +515,9 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
         SyncWorkspaceNavigationPanel();
         _ = InvokeAsync(async () =>
         {
+            if (_tourDisposed) return;
             await TourCoordinator.CancelAsync();
+            if (_tourDisposed) return;
             StateHasChanged();
             await AccessibilityFocusService.FocusOnNavigateAsync();
         });
@@ -462,10 +525,11 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     private void OnShellStateChanged()
     {
+        if (_tourDisposed) return;
         ApplyGovernedWorkspaceNavigationMode(forceDefault: false);
         SyncWorkspaceNavigationPanel();
         ScheduleShellSelectionAutosave();
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(RenderIfActive);
     }
 
     private void SyncWorkspaceNavigationPanel()
@@ -580,7 +644,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     private void OnAiAssistantStateChanged()
     {
-        if (_syncingAiAssistantState)
+        if (_tourDisposed || _syncingAiAssistantState)
         {
             return;
         }
@@ -591,6 +655,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     private void OnDockLayoutChanged()
     {
+        if (_tourDisposed) return;
         var workspaceNavigation = DockLayoutState.GetPanel(
             ShellDockPanels.WorkspaceNavId);
         if (workspaceNavigation?.State.IsOpen == true
@@ -628,7 +693,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
         {
             ScheduleShellDockLayoutAutosave();
         }
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(RenderIfActive);
     }
 
     private bool ShouldAutosaveShellDockLayout()
@@ -643,6 +708,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
         try
         {
             var snapshot = await DockLayoutPersistence.LoadAsync(ShellDockLayoutKey);
+            if (_tourDisposed) return;
             if (snapshot is not null)
             {
                 DockLayoutState.RestoreSnapshot(snapshot, ShellDockLayoutKey, DockScope.Shell);
@@ -658,8 +724,11 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
         }
         finally
         {
-            _lastPersistedShellDockLayoutSnapshot = CreateShellDockLayoutSnapshot();
-            _shellDockLayoutHydrated = true;
+            if (!_tourDisposed)
+            {
+                _lastPersistedShellDockLayoutSnapshot = CreateShellDockLayoutSnapshot();
+                _shellDockLayoutHydrated = true;
+            }
             _suppressShellDockLayoutAutosave = false;
         }
     }
@@ -763,13 +832,15 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
     {
         try
         {
-            _shellContext = await ShellContextService.GetCachedContextAsync();
-            if (_shellContext is null)
+            var shellContext = await ShellContextService.GetCachedContextAsync();
+            if (_tourDisposed || shellContext is null)
             {
                 return;
             }
 
-            var preferences = await ShellPreferencesService.LoadAsync(_shellContext);
+            _shellContext = shellContext;
+            var preferences = await ShellPreferencesService.LoadAsync(shellContext);
+            if (_tourDisposed) return;
             UiShellState.ReconcileAvailability(workspace => IsWorkspaceAvailable(workspace, _shellContext));
             UiShellState.ReconcileActiveActors(_shellContext.ManagedActors, _shellContext.PinnedActorId);
             if (!_shellContext.PinnedActorId.HasValue && preferences.LastActorId.HasValue)
@@ -790,7 +861,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
         }
         finally
         {
-            _shellPreferencesHydrated = true;
+            if (!_tourDisposed) _shellPreferencesHydrated = true;
         }
     }
 
@@ -926,6 +997,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     private void OnTenantNavLinksChanged()
     {
+        if (_tourDisposed) return;
         DockLayoutState.Refresh();
         StateHasChanged();
     }
@@ -969,6 +1041,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     private void OnAnnouncementVisibilityChanged(bool isVisible)
     {
+        if (_tourDisposed) return;
         _announcementVisible = isVisible;
         if (_theme is not null)
         {
@@ -979,6 +1052,7 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     private void OnSupportAccessBannerVisibilityChanged(bool isVisible)
     {
+        if (_tourDisposed) return;
         _supportAccessBannerVisible = isVisible;
         if (_theme is not null)
         {
@@ -997,7 +1071,12 @@ public partial class MainLayout : LayoutComponentBase, IDisposable
 
     public void Dispose()
     {
+        if (_tourDisposed) return;
         _tourDisposed = true;
+        AuthenticationStateProvider.AuthenticationStateChanged -= OnFlagAuthenticationChanged;
+        CurrentUser.OnChanged -= OnFlagScopeChanged;
+        Interlocked.Increment(ref _flagScopeGeneration);
+        FeatureFlags.Clear();
         _tourLifetime.Cancel();
         _tourLifetime.Dispose();
         Learning.Changed -= OnTourContextChanged;

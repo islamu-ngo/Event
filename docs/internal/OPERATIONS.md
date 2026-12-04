@@ -3,6 +3,17 @@
 
 # Operations
 
+## Organizer onboarding pilot
+
+The deployment owns one local capability, `payments-organizer-connections`.
+No configuration means off. A request pins its policy before evaluating the
+trusted tenant; later requests read the replacement. Treat an invalid
+manifest or provider evaluation error as unavailable, not as evidence for
+promotion. Inspect `feature_flag.evaluation.errors` separately from intentional
+dark decisions. Never log the manifest, tenant allowlist or provider message.
+See the [authority decision](adr/ADR-feature-flag-authority.md) and
+[staged rollback procedure](operations/organizer-onboarding-rollout.md).
+
 ## API Controller Assembly Ownership
 
 `AddApiHostServices` owns the MVC controller boundary: it clears inferred

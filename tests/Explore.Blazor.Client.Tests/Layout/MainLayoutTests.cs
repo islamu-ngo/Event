@@ -34,6 +34,7 @@ public class MainLayoutTests : IDisposable
     public MainLayoutTests()
     {
         _ctx = new BlazorTestContext();
+        _ctx.Services.AddSingleton(Substitute.For<IFeatureFlagClientService>());
         _ctx.JSInterop.SetupModule("./_content/GuideFlow/guideflow.module.js")
             .SetupVoid("destroy").SetVoidResult();
 
@@ -108,6 +109,83 @@ public class MainLayoutTests : IDisposable
         _ctx.Services.AddSingleton(footerClient);
         _ctx.Services.AddSingleton(TimeProvider.System);
         _ctx.Services.AddScoped<IFooterPresentationService, FooterPresentationService>();
+    }
+
+    [Test]
+    public async Task PrivateHintsCannotReturnFromOldScopeAfterTenantSwitch()
+    {
+        var old = new TaskCompletionSource<IDictionary<string, bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = Substitute.For<IFeaturesClient>();
+        api.GetMyFeatureFlagsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { entered.TrySetResult(); return old.Task; }, _ => Task.FromResult<IDictionary<string, bool>>(
+                new Dictionary<string, bool> { ["tenant-b"] = true }));
+        _ctx.Services.AddSingleton(api);
+        _ctx.Services.AddScoped<FeatureStateContainer>();
+        _ctx.Services.AddScoped<IFeatureFlagClientService, FeatureFlagClientService>();
+        var user = Guid.CreateVersion7();
+        _ctx.SetAuthenticatedUser(user, "Organizer");
+        var tenant = Guid.CreateVersion7();
+        _ctx.Services.GetRequiredService<IUiShellContextService>().GetCachedContextAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => new UiShellContextDto { TenantId = tenant });
+        var cut = RenderTrackedLayout();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        tenant = Guid.CreateVersion7();
+        await cut.InvokeAsync(() => _ctx.Services.GetRequiredService<CurrentUserState>().NotifyUpdated(new UserDto { Id = user }));
+        var state = _ctx.Services.GetRequiredService<FeatureStateContainer>();
+        cut.WaitForState(() => state.IsEnabled("tenant-b"));
+        old.SetResult(new Dictionary<string, bool> { ["tenant-a"] = true });
+        await cut.Instance.FirstRenderCompletion.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.That(state.IsEnabled("tenant-a")).IsFalse();
+        await Assert.That(state.IsEnabled("tenant-b")).IsTrue();
+    }
+
+    [Test]
+    public async Task DisposalDuringShellPreferenceHydrationDoesNotInstallFlagSubscriptionsOrLoadHints()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var preferences = new TaskCompletionSource<ShellPreferenceState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _shellPreferencesService.LoadAsync(Arg.Any<UiShellContextDto>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                entered.SetResult();
+                return preferences.Task;
+            });
+        var user = Guid.CreateVersion7();
+        var tenant = Guid.CreateVersion7();
+        _ctx.SetAuthenticatedUser(user, "Organizer");
+        _ctx.Services.GetRequiredService<IUiShellContextService>().GetCachedContextAsync(Arg.Any<CancellationToken>())
+            .Returns(new UiShellContextDto { TenantId = tenant });
+        var flags = _ctx.Services.GetRequiredService<IFeatureFlagClientService>();
+        var cut = RenderTrackedLayout();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(cut.Instance.Dispose);
+        flags.ClearReceivedCalls();
+        preferences.SetResult(new ShellPreferenceState(WorkspaceKey.Events.Value, null, "/settings/personal"));
+        await cut.Instance.FirstRenderCompletion.WaitAsync(TimeSpan.FromSeconds(10));
+        await cut.InvokeAsync(() =>
+            _ctx.Services.GetRequiredService<CurrentUserState>().NotifyUpdated(new UserDto { Id = user }));
+
+        flags.DidNotReceive().Clear();
+        await flags.DidNotReceive().LoadFlagsAsync();
+    }
+
+    private IRenderedComponent<TrackedMainLayout> RenderTrackedLayout() =>
+        _ctx.Render<TrackedMainLayout>(p =>
+            p.Add(l => l.Body, (RenderFragment)(b => b.AddContent(0, "Test body content"))));
+
+    public sealed class TrackedMainLayout : MainLayout
+    {
+        public Task FirstRenderCompletion { get; private set; } = Task.CompletedTask;
+
+        protected override Task OnAfterRenderAsync(bool firstRender)
+        {
+            var completion = base.OnAfterRenderAsync(firstRender);
+            if (firstRender)
+                FirstRenderCompletion = completion;
+            return completion;
+        }
     }
 
     private IRenderedComponent<MainLayout> RenderLayout()

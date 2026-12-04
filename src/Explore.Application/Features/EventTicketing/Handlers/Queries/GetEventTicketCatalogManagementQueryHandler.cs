@@ -1,6 +1,8 @@
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Contracts.Persistence;
+using Explore.Application.Contracts.Services;
+using Explore.Application.Features.OrganizerPaymentConnections;
 using Explore.Application.DTOs.EventTicketing;
 using Explore.Application.Features.EventTicketing.Requests.Queries;
 using Explore.Domain;
@@ -12,7 +14,9 @@ public sealed class GetEventTicketCatalogManagementQueryHandler(
     IEventRepository events,
     IEventTicketCatalogRepository catalogs,
     ITenantContext tenant,
-    Services.PaidEventPublicationPreflightService paidPreflight) : IQueryHandler<GetEventTicketCatalogManagementQuery, EventTicketCatalogManagementDto?>
+    Services.PaidEventPublicationPreflightService paidPreflight,
+    IPaidEventPolicyRepository policies,
+    IFeatureFlagService flags) : IQueryHandler<GetEventTicketCatalogManagementQuery, EventTicketCatalogManagementDto?>
 {
     public async Task<EventTicketCatalogManagementDto?> QueryAsync(
         GetEventTicketCatalogManagementQuery query,
@@ -36,7 +40,12 @@ public sealed class GetEventTicketCatalogManagementQueryHandler(
         Event? eventWithDetails = await events.GetEventWithDetails(query.EventId);
         EventCapacityPool[] pools = eventWithDetails?.CapacityPools.Where(pool => !pool.IsDeleted).ToArray() ?? [];
         PaidEventPublicationPreflightDto publicationPreflight = await paidPreflight.AssessAsync(query.EventId, eventWithDetails, catalog, cancellationToken);
-        return Map(catalog, pools, eventTarget, publicationPreflight);
+        return Map(catalog, pools, eventTarget, publicationPreflight) with
+        {
+            CanStartOnboarding = catalog.TicketCatalogStatusId == (int)TicketCatalogStatusEnum.Draft &&
+                eventTarget.OrganizerActorId.HasValue &&
+                await OrganizerOnboardingAdmission.IsAvailableAsync(eventTarget.TenantId, policies, flags, cancellationToken)
+        };
     }
 
     private static bool IsPlatformManaged(Event? eventTarget, Guid tenantId) =>

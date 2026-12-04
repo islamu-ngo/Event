@@ -1,0 +1,30 @@
+{
+  "$comment": "Governed agent-context surface. Validated by ISLAMU.AgentWorkflow validate-context; decision record: docs/internal/adr/ADR-documentation-types.md.",
+  "schema_version": 1,
+  "doc_types": ["invariant", "procedure", "reference", "debt", "decision"],
+  "banned_phrases": {
+    "applies_to": ["invariant", "procedure"],
+    "phrases": ["currently uses", "currently use", "silently ignored", "for now"],
+    "home": "docs/internal/DEBT_REGISTER.md"
+  },
+  "normative_markers": {
+    "applies_to": ["invariant"],
+    "markers": ["never", "must", "forbidden", "do not"]
+  },
+  "retired_authorities": [
+    {
+      "path": "QUICK_REFERENCE.md",
+      "replacement": "docs/internal/INVARIANTS.md",
+      "markers": ["invariant reference", "global project invariants", "authoritative rule", "hard constraints"]
+    }
+  ],
+  "documents": [
+    { "path": "AGENTS.md", "doc_type": "invariant", "owner": "maintainers", "max_lines": 150 },
+    { "path": ".agents/CONTEXT_ENGINEERING.md", "doc_type": "procedure", "owner": "maintainers", "max_lines": 250 },
+    { "path": "docs/internal/QUICK_REFERENCE.md", "doc_type": "reference", "owner": "maintainers", "max_lines": 60 },
+    { "path": "docs/internal/OPERATIONS_REFERENCE.md", "doc_type": "reference", "owner": "maintainers", "max_lines": 400 },
+    { "path": "docs/internal/INVARIANTS.md", "doc_type": "invariant", "owner": "maintainers", "generator": "render-invariants" },
+    { "path": "docs/internal/DEBT_REGISTER.md", "doc_type": "debt", "owner": "maintainers", "generator": "render-debt" },
+    { "path": "docs/internal/DRIFT_TREND.md", "doc_type": "debt", "owner": "maintainers", "generator": "render-drift-trend" }
+  ]
+}

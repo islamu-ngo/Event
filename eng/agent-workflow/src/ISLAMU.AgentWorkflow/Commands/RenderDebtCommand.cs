@@ -38,7 +38,10 @@ public sealed class RenderDebtCommand : IGovernanceCommand
             return context.Report(findings, string.Empty);
         }
 
-        string content = DebtRenderer.Render(allowlists, DebtRenderer.ReadTemporaries(context.ReadText(DebtRenderer.TemporariesPath)));
+        IReadOnlyList<Tombstone> tombstones = context.Exists(DebtRenderer.RetiredRuleMapPath)
+            ? DebtRenderer.ReadTombstones(context.ReadText(DebtRenderer.RetiredRuleMapPath))
+            : [];
+        string content = DebtRenderer.Render(allowlists, DebtRenderer.ReadTemporaries(context.ReadText(DebtRenderer.TemporariesPath)), tombstones);
         return GeneratedArtifact.WriteOrCheck(context, DebtRenderer.OutputPath, content, check: arguments.Count == 1, DebtRenderer.RegenerateCommand);
     }
 }

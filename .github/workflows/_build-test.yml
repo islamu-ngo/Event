@@ -155,6 +155,7 @@ jobs:
           set -euo pipefail
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-intents .agents/contract/intents.yaml
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-invariants .agents/contract/invariants.json
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-context
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-invariants --check
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- census --check eng/enforcement/census-baseline.json
           dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-debt --check

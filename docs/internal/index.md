@@ -55,8 +55,12 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 - [REQUEST_FLOWS.md](REQUEST_FLOWS.md) - end-to-end execution flows with detailed sequence diagrams.
 - [CONTRIBUTOR_RECIPES.md](CONTRIBUTOR_RECIPES.md) - practical blueprints for adding entities, CQRS slices, APIs, and pages.
 - [GETTING_STARTED.md](GETTING_STARTED.md) - shortest local build, run, and first-contribution path.
-- [QUICK_REFERENCE.md](QUICK_REFERENCE.md) - implementation constraints that are easy to violate.
-- [AGENTS.md](../../AGENTS.md) - contribution contract used by contributors and AI agents.
+- [INVARIANTS.md](INVARIANTS.md) - generated registry of every rule as a stable `INV-*` id with owner, status and gate.
+- [OPERATIONS_REFERENCE.md](OPERATIONS_REFERENCE.md) - verification rings, commands, execution profiles, tenancy, rate-limit, cache and timeout tables.
+- [DEBT_REGISTER.md](DEBT_REGISTER.md) - generated register of ratcheted debt, architectural temporaries and retired defect-rules.
+- [DRIFT_TREND.md](DRIFT_TREND.md) - generated trend of ratcheted debt over time.
+- [QUICK_REFERENCE.md](QUICK_REFERENCE.md) - index over invariants, operations and debt.
+- [AGENTS.md](../../AGENTS.md) - contribution constitution used by contributors and AI agents.
 
 ## Core Architecture
 - [ARCHITECTURE_OVERVIEW.md](ARCHITECTURE_OVERVIEW.md) - high-level visual architecture, C4 diagrams, and component interactions.
@@ -94,6 +98,9 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 - [CONTRIBUTING.md](CONTRIBUTING.md) - contribution workflow and validation steps.
 - [project-management/work-item-taxonomy-and-granularity-report.md](project-management/work-item-taxonomy-and-granularity-report.md) - Single-Project `EVENT` Plane taxonomy: vertical work items, Epics, Surface Labels, Version Modules, priority vs urgency, DoD vs sub-items, GitHub → Plane Intake.
 - [adr/ADR-plane-project-management-standardization.md](adr/ADR-plane-project-management-standardization.md) - binding Plane project-management decisions and the native `plane-compose` + Plane MCP tooling boundary.
+- [adr/ADR-enforcement-parity.md](adr/ADR-enforcement-parity.md) - governance gates run unconditionally in the required workflow; analyzer families, exemptions and expiry.
+- [adr/ADR-invariant-registry.md](adr/ADR-invariant-registry.md) - stable invariant identities, gate resolution, the short constitution and the governance CLI contract.
+- [adr/ADR-documentation-types.md](adr/ADR-documentation-types.md) - governance document types, budgets, generated views and banned debt phrasing.
 - [DOCUMENTATION_ARCHITECTURE.md](DOCUMENTATION_ARCHITECTURE.md) - docs architecture, ownership, metadata, source-anchor, and quality-gate policy.
 - [DOCUMENTATION_STYLE_GUIDE.md](DOCUMENTATION_STYLE_GUIDE.md) - documentation writing rules.
 - [PUBLIC_DOCS_ROADMAP.md](PUBLIC_DOCS_ROADMAP.md) - future hosted public-docs boundary and candidate pages.

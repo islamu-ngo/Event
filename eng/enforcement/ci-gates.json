@@ -57,6 +57,15 @@
       "required": true
     },
     {
+      "id": "validate-context",
+      "invariant": "INV-GOV-002",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "-- validate-context",
+      "required": true
+    },
+    {
       "id": "render-invariants",
       "invariant": "INV-GOV-006",
       "workflow": ".github/workflows/_build-test.yml",

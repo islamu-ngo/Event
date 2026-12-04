@@ -1,0 +1,77 @@
+name: "Agent Context Governance"
+
+# Fast, path-filtered feedback for governance changes. Every command here also runs in the required
+# Build & Test workflow (_build-test.yml, step "Agent Workflow Guard"); this workflow is never the only
+# place a gate runs. EnforcementParityTests fails if a command exists only here.
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "AGENTS.md"
+      - ".agents/**"
+      - ".omo/rules/**"
+      - "docs/internal/**"
+      - "eng/enforcement/**"
+      - "eng/agent-workflow/**"
+      - "schemas/invariants.schema.json"
+      - ".github/workflows/agent-context.yml"
+  push:
+    branches: [main, develop]
+    paths:
+      - "AGENTS.md"
+      - ".agents/**"
+      - ".omo/rules/**"
+      - "docs/internal/**"
+      - "eng/enforcement/**"
+      - "eng/agent-workflow/**"
+      - "schemas/invariants.schema.json"
+      - ".github/workflows/agent-context.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent-context:
+    name: Agent Context Governance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CONFIGURATION: Release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the census ratchet compares against allowlists at the merge base with origin/develop.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: "eng/agent-workflow/**/packages.lock.json"
+
+      - name: Build Governance Tool
+        run: |
+          dotnet restore eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --locked-mode
+          dotnet build eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal
+
+      - name: Governance Checks
+        run: |
+          set -euo pipefail
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-intents .agents/contract/intents.yaml
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-invariants .agents/contract/invariants.json
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-context
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-invariants --check
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-debt --check
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-drift-trend --check
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- census --check eng/enforcement/census-baseline.json
+
+      - name: Governance Tool Tests
+        run: dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --minimum-expected-tests 1

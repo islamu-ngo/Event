@@ -17,6 +17,7 @@ public static class Program
         new CensusCommand(),
         new RenderDebtCommand(),
         new RenderDriftTrendCommand(),
+        new ValidateContextCommand(),
     ];
 
     public static int Main(string[] args) =>

@@ -4,7 +4,7 @@
 > **Status:** Accepted
 > **Owner:** Contributor Experience | Agent Context
 > **Last Verified:** 2026-11-14
-> **Source Anchors:** `docs/internal/project-management/work-item-taxonomy-and-granularity-report.md`, `AGENTS.md` (Critical Rule 20), `.agents/skills/plane-compose/SKILL.md`, `.agents/skills/plane-mcp/SKILL.md`, `.agents/rules/plane-tracking.md`, `islamic-value-sensitive-design/workstreams/i-vsd-plane-project-management-standardization.md`
+> **Source Anchors:** `docs/internal/project-management/work-item-taxonomy-and-granularity-report.md`, `AGENTS.md` (`INV-TRACK-001`), `.agents/skills/plane-compose/SKILL.md`, `.agents/skills/plane-mcp/SKILL.md`, `.agents/rules/plane-tracking.md`, `islamic-value-sensitive-design/workstreams/i-vsd-plane-project-management-standardization.md`
 
 ---
 

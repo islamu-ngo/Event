@@ -95,7 +95,7 @@ This section describes the product direction for a native policy-management expe
 
 ### The Policy Designer Dashboard
 * **The Canvas:** Visual list of active moderation rules in a drag-and-drop workspace to reorder priority.
-* **Affordance Gating:** The ability to edit, create, or toggle a policy card is gated strictly by checking the resource's HAL `_links` (complying with **Rule #6** of `AGENTS.md`).
+* **Affordance Gating:** The ability to edit, create, or toggle a policy card is gated strictly by checking the resource's HAL `_links` (complying with `INV-HAL-001`).
 * **The Rule Builder:** A declarative sentence composer (e.g., `If [Title] [Contains Keyword] [X] then [LightModerate]`).
 * **Live Sandbox Simulator:** A side drawer where administrators can paste test text or media, click "Simulate", and see in real-time which rules trigger and what the final verdict would be before saving.
 

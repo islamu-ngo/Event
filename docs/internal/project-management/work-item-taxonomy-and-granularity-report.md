@@ -4,7 +4,7 @@
 > **Status:** Implemented
 > **Owner:** Contributor Experience | Agent Context
 > **Last Verified:** 2026-11-13
-> **Source Anchors:** `docs/internal/adr/ADR-plane-project-management-standardization.md`, `.agents/skills/plane-compose/SKILL.md`, `.agents/skills/plane-mcp/SKILL.md`, `.agents/rules/plane-tracking.md`, `AGENTS.md` (Critical Rule 20)
+> **Source Anchors:** `docs/internal/adr/ADR-plane-project-management-standardization.md`, `.agents/skills/plane-compose/SKILL.md`, `.agents/skills/plane-mcp/SKILL.md`, `.agents/rules/plane-tracking.md`, `AGENTS.md` (`INV-TRACK-001`)
 >
 > **Binding decision record:** [ADR — Plane Project Management Standardization](../adr/ADR-plane-project-management-standardization.md). Paths under `event/` are the gitignored local Plane Compose project; they are named in backticks rather than linked because they never exist in a clean clone.
 

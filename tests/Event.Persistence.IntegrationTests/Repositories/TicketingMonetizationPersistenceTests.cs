@@ -569,15 +569,24 @@ public sealed class TicketingMonetizationPersistenceTests
             await seed.SaveChangesAsync();
         }
 
-        await using ExploreDbContext context = CreateNamedInMemoryContext(databaseName, root, tenantId);
-        var queue = new OrganizerPaymentReadAuthority(new TestGlobalFactory(() => CreateNamedInMemoryContext(databaseName, root)));
+        var trackedConnectionIds = new List<Guid>();
+        var queue = new OrganizerPaymentReadAuthority(new TestGlobalFactory(() =>
+        {
+            var queried = CreateNamedInMemoryContext(databaseName, root);
+            queried.ChangeTracker.Tracked += (_, args) =>
+            {
+                if (args.Entry.Entity is OrganizerPaymentProviderConnection connection)
+                    trackedConnectionIds.Add(connection.Id);
+            };
+            return queried;
+        }));
 
         var due = await queue.ListDueAsync(cutoff, 2, CancellationToken.None);
 
         await Assert.That(due.Select(connection => connection.Id).SequenceEqual([neverObserved.Id, olderRestricted.Id])).IsTrue();
         await Assert.That(due.All(key => key.TenantId == tenantId)).IsTrue();
         await Assert.That(due.Any(connection => connection.Id == ready.Id || connection.Id == disabled.Id || connection.Id == deleted.Id || connection.Id == newerRestricted.Id)).IsFalse();
-        await Assert.That(context.ChangeTracker.Entries<OrganizerPaymentProviderConnection>()).IsEmpty();
+        await Assert.That(trackedConnectionIds).IsEmpty();
     }
 
     [Test]

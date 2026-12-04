@@ -5,6 +5,10 @@
 > **Owner:** Contributor Experience
 > **Source Anchors:** `docs/internal/GOVERNANCE.md`, `.agents/skills/conventional-commit/SKILL.md`, `.agents/skills/implementation-plan/resources/operational-artifacts.md`, `.agents/skills/implement-tasks/SKILL.md`
 
+## Scope
+
+This applies to commit messages, PR descriptions, plans, I-VSD reports, progress/completion reports, and feedback or decision requests, even when no writing skill is loaded. Decision requests must explain the practical consequences and technical trade-offs of each option, the recommendation, and what happens after the answer, without requiring the developer to open a plan.
+
 ## Meaning Before Mechanism
 
 Write for a developer who understands software but has not memorized this workstream's vocabulary. The reader should understand the consequence without translating a chain of internal terms.

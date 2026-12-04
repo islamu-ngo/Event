@@ -41,6 +41,17 @@ three known defects (weak ETags, silently ignored filters, `bool` deletes) were 
    `code: subject: message`, renders deterministically (ordinal sort, invariant culture, UTF-8 without BOM, LF, no
    timestamps) and never prompts.
 
+6. **A short constitution cites ids; procedures live in skills.** `AGENTS.md` keeps only prohibitions (each citing
+   its ids), the authority order, verification commands and the work loop, within a 150-line budget. Procedures it
+   used to carry moved without deletion: reporting requirements to `implement-tasks` § Reporting, operational
+   tables and harness detail to `docs/internal/OPERATIONS_REFERENCE.md`, readability guidance to the
+   `conventional-commit` reader-first resource. `eng/enforcement/retired-rule-map.json` maps every former AGENTS and
+   Quick Reference rule number to its ids (with tombstones for the three defect-rules), and
+   `InvariantRegistryTests` fails when a mapping is dropped or an invariant is reachable from neither the
+   constitution, a path rule, nor a recorded deferral.
+7. **Authority order:** registry → intent → path rule → skill → reference. The Quick Reference becomes an index;
+   it no longer ranks above path rules.
+
 ## Consequences
 
 - A rule without an id, owner and status cannot be added without failing validation; a gate that does not exist

@@ -688,7 +688,7 @@ intents:
       mandatory_reviewers:
         - platform-operations-agent
     verification_commands:
-      - "dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-intents .agents/contract/intents.yaml"
+      - "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release -- --treenode-filter \"/*/*/*/*[Category=Governance]\""
 
   - id: external-infrastructure-bootstrap
     title: "Automate external infrastructure bootstrap or onboarding"
@@ -1072,19 +1072,21 @@ intents:
       mandatory_reviewers:
         - librarian-agent
     verification_commands:
-      - "dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-intents .agents/contract/intents.yaml"
+      - "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release -- --treenode-filter \"/*/*/*/*[Category=Governance]\""
 
-  - id: agent-workflow-guard
-    title: "Maintain the lightweight repository workflow guard"
+  - id: change-governance-document
+    title: "Change the agent governance surface: constitution, registry, rules, skills, contract or tracking workflow"
     category: cross-cutting
     triggers:
-      - "agent workflow guard"
-      - "agent-workflow-guard"
-      - "agent workflow control plane"
-      - "agent-workflow-control-plane"
-      - "agent os"
-      - "validate intents yaml"
-      - "validate literal git commit paths"
+      - "change governance document"
+      - "governance document"
+      - "agent governance"
+      - "agents.md"
+      - "invariant registry"
+      - "add an invariant"
+      - "context surface"
+      - "debt register"
+      - "drift census"
       - "plane compose workflow"
       - "plane-compose workflow"
       - "plane project as code"
@@ -1094,10 +1096,10 @@ intents:
       - "backlog consolidation"
     must_read_docs:
       - AGENTS.md
-      - docs/internal/QUICK_REFERENCE.md
+      - docs/internal/INVARIANTS.md
       - docs/internal/AGENTIC_CONTEXT_ENGINEERING.md
-      - docs/internal/OPERATIONS.md
-      - docs/internal/TESTING.md
+      - docs/internal/adr/ADR-invariant-registry.md
+      - docs/internal/adr/ADR-documentation-types.md
       - docs/internal/project-management/work-item-taxonomy-and-granularity-report.md
       - docs/internal/adr/ADR-plane-project-management-standardization.md
     load_skills:
@@ -1108,35 +1110,34 @@ intents:
       - .agents/rules/plane-tracking.md
     paths_in_scope:
       - "AGENTS.md"
-      - "Explore.slnx"
-      - ".agents/contract/intents.yaml"
-      - ".agents/contract/README.md"
-      - ".agents/contract/schema.json"
+      - ".agents/CONTEXT_ENGINEERING.md"
+      - ".agents/contract/**"
       - ".agents/benchmarks/cold-start-tasks.yaml"
-      - ".agents/skills/implementation-plan/SKILL.md"
-      - ".agents/skills/implementation-plan/resources/operational-artifacts.md"
-      - ".agents/skills/implementation-plan/resources/plan-template.md"
-      - ".agents/skills/implement-tasks/SKILL.md"
-      - ".agents/skills/senior-cto-feedback/SKILL.md"
-      - ".agents/skills/senior-cto-feedback/resources/plan-rewrite-guidance.md"
-      - ".agents/skills/plane-compose/**"
-      - ".agents/skills/plane-mcp/**"
-      - ".agents/rules/plane-tracking.md"
-      - ".omo/rules/plane-tracking.md"
+      - ".agents/rules/**"
+      - ".omo/rules/**"
+      - ".agents/skills/**"
+      - "schemas/invariants.schema.json"
+      - "eng/enforcement/**"
+      - "eng/tools/Explore.AssuranceAudit/Governance/**"
+      - "eng/tools/render-governance.cs"
+      - "tests/Event.Architecture.Tests/*Governance*.cs"
+      - "tests/Event.Architecture.Tests/InvariantRegistryTests.cs"
+      - "tests/Event.Architecture.Tests/ContextSurfaceTests.cs"
+      - "tests/Event.Architecture.Tests/CensusRatchetTests.cs"
       - "docs/internal/project-management/**"
       - "docs/internal/adr/ADR-plane-project-management-standardization.md"
       - ".github/PULL_REQUEST_TEMPLATE.md"
       - ".github/ISSUE_TEMPLATE/**"
-      - "eng/agent-workflow/src/ISLAMU.AgentWorkflow/**"
-      - "eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/**"
-      - "eng/agent-context/**"
       - "docs/internal/AGENTIC_CONTEXT_ENGINEERING.md"
       - "docs/internal/QUICK_REFERENCE.md"
+      - "docs/internal/OPERATIONS_REFERENCE.md"
+      - "docs/internal/INVARIANTS.md"
+      - "docs/internal/DEBT_REGISTER.md"
+      - "docs/internal/DRIFT_TREND.md"
       - "docs/internal/GOVERNANCE.md"
       - "docs/internal/DEVELOPER_GUIDE.md"
       - "dev/_journal/domains/plane-project-management.md"
-      - "docs/internal/OPERATIONS.md"
-      - "docs/internal/TESTING.md"
+      - "dev/_journal/domains/agentic-workflow.md"
     paths_forbidden:
       - "src/**"
       - "src/**/Migrations/**"
@@ -1144,31 +1145,28 @@ intents:
       - "src/**/*.Designer.cs"
       - "deploy/**"
       - "docker/**"
-      - "schemas/**"
       - ".env"
       - ".env.*"
       - "secrets/**"
     minimum_tests:
-      - ISLAMU.AgentWorkflow.Tests
+      - Event.Architecture.Tests
     docs_to_update:
       - docs/internal/AGENTIC_CONTEXT_ENGINEERING.md
-      - docs/internal/OPERATIONS.md
-      - docs/internal/TESTING.md
-      - .agents/contract/intents.yaml
+      - docs/internal/INVARIANTS.md
       - .agents/contract/README.md
     unique_acceptance:
-      - "The guard parses `.agents/contract/intents.yaml` as one bounded UTF-8 YAML document"
-      - "The commit guard accepts only `git commit` commands with distinct literal file pathspecs after `--`"
-      - "The guard rejects `.`, directories, globs, traversal, rooted paths, pathspec magic, controls, and duplicates"
-      - "The guard never executes Git and owns no workflow state, digests, claims, locks, approvals, or context packets"
+      - "Every normative rule cites an INV id registered in .agents/contract/invariants.json with an owner, a status and a resolvable gate or delivery target"
+      - "Generated views (INVARIANTS.md, DEBT_REGISTER.md, DRIFT_TREND.md) are regenerated with dotnet run eng/tools/render-governance.cs, never edited by hand"
+      - "Governed documents keep typed frontmatter, stay within their line budgets and contain no debt phrasing or stale authority pointers"
+      - "Governance gates run unconditionally in the required workflow; agent-context.yml only duplicates them"
     pr_checklist:
-      - "Run the focused `ISLAMU.AgentWorkflow.Tests` project"
-      - "Exercise the guard against the authoritative intents YAML and a representative literal-file commit command"
-      - "Keep the implementation dependency-light and free of Git mutation"
+      - "Run the Governance category of Event.Architecture.Tests"
+      - "Run the census check when allowlists, temporaries or census code change"
+      - "Regenerate the governance views in the same change as their sources"
     forbidden_without_approval:
-      - "Changing product runtime, API, domain, persistence, migrations, generated artifacts, deployment behavior, or secret authority"
-      - "Adding workflow manifests, digest chains, claims, heartbeats, locks, approval receipts, persistent goal state, context packet compilers, hooks, CI orchestration, or Git mutation"
-      - "Accepting `.`, directories, globs, traversal, rooted paths, Git pathspec magic, control characters, or duplicate commit paths"
+      - "Changing product runtime, API, domain, persistence, migrations, generated client artifacts, deployment behavior, or secret authority"
+      - "Raising a ratchet allowlist, adding an exemption, or adding a temporary in the same change as the violation it covers"
+      - "Moving a governance gate out of the required workflow or behind continue-on-error"
     related_agents:
       - quality-verifier-agent
       - change-reviewer-agent
@@ -1176,24 +1174,23 @@ intents:
       - create-agent-context-skill
     criticality:
       tier: standard
-      required_model_tier: economical
+      required_model_tier: balanced
       verification_depth: standard
       tenancy_scope: system_level
       rollback_strategy: forward_fix_only
       intake_clarification_mode: autonomous_defaults
       exploration_protocol: local_surface_only
       testing_strategy: behavioral_unit_integration
-      review_protocol: lightweight_self_check
+      review_protocol: peer_review
       safety_gates:
-        - "intents_yaml_syntax_valid"
-        - "literal_commit_files_only"
-        - "no_git_mutation"
+        - "registry_ids_resolve"
+        - "generated_views_current"
+        - "gates_in_required_workflow"
       mandatory_reviewers:
         - quality-verifier-agent
     verification_commands:
-      - "dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration Release -- validate-intents .agents/contract/intents.yaml"
-      - "dotnet build eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration Release -m:1 -nr:false --verbosity quiet"
-      - "dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration Release --no-build --verbosity quiet"
+      - "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release -- --treenode-filter \"/*/*/*/*[Category=Governance]\""
+      - "dotnet run --project eng/tools/Explore.AssuranceAudit/Explore.AssuranceAudit.csproj --configuration Release -- . --census check eng/enforcement/census-baseline.json"
 
   - id: update-ai-context-disclosure
     title: "Update or extend the AI Context Disclosure Policy"
@@ -2298,7 +2295,7 @@ intents:
           controlling_gate: no_backward_compatibility
           resolution: "Only within a secrets-authority change, remove obsolete secret-bearing API compatibility instead of preserving aliases; all other OpenAPI gates remain additive"
     verification_commands:
-      - "dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-intents .agents/contract/intents.yaml"
+      - "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release -- --treenode-filter \"/*/*/*/*[Category=Governance]\""
       - "dotnet build --configuration Release --verbosity quiet"
       - "dotnet test --project tests/Event.Domain.UnitTests/Event.Domain.UnitTests.csproj --configuration Release --verbosity quiet"
       - "dotnet test --project tests/Event.Application.UnitTests/Event.Application.UnitTests.csproj --configuration Release --verbosity quiet"

@@ -4170,15 +4170,9 @@ gate; fixture success is not that evidence.
 
 AI-agent workflow rules are not runtime operations. Keep them in [../../AGENTS.md](../../AGENTS.md) and [the context-engineering contract](../../.agents/CONTEXT_ENGINEERING.md) so operators do not have to scan agent tooling while diagnosing production behavior.
 
-The only repository workflow utility is the read-only `eng/agent-workflow`
-guard. Use `validate-intents .agents/contract/intents.yaml` for YAML syntax and
-`validate-commit -- git commit ... -- <literal-files>` to reject broad commit
-pathspecs. It owns no state and never executes Git.
-
-```bash
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-intents .agents/contract/intents.yaml
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-commit -- git commit --only -m "message" -- src/ExactFile.cs docs/ExactFile.md
-```
+Agent governance checks run as the `Governance` category of `Event.Architecture.Tests` in the required
+build; the debt census runs through `eng/tools/Explore.AssuranceAudit -- . --census check`. See
+[OPERATIONS_REFERENCE.md](OPERATIONS_REFERENCE.md#1-verification). Neither owns runtime state.
 
 ### Verification Policy
 
@@ -4225,9 +4219,8 @@ Never run solution-wide `dotnet test`. Execute individual projects sequentially 
 11. `tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj` (Docker / Testcontainers)
 12. `tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj`
 13. `tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj`
-14. `eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj`
-15. `eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj`
-16. `eng/dependency-submission/tests/ISLAMU.DependencySubmission.Tests/ISLAMU.DependencySubmission.Tests.csproj`
+14. `eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj`
+15. `eng/dependency-submission/tests/ISLAMU.DependencySubmission.Tests/ISLAMU.DependencySubmission.Tests.csproj`
 
 
 ## Planned Capacity Work

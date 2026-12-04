@@ -8,11 +8,16 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("Usage: Explore.AssuranceAudit <repository-root> --changed-from <git-ref> | --portfolio <msbuild-json> [...] | --persistence <policy-json> <msbuild-json> [...] | <relative-test-path> [...]");
+            Console.Error.WriteLine("Usage: Explore.AssuranceAudit <repository-root> --changed-from <git-ref> | --portfolio <msbuild-json> [...] | --persistence <policy-json> <msbuild-json> [...] | --census <check|update|json> [...] | <relative-test-path> [...]");
             return 2;
         }
 
         string repositoryRoot = Path.GetFullPath(args[0]);
+        if (args[1] == "--census")
+        {
+            return Governance.CensusCli.Run(repositoryRoot, args[2..], Console.Out, Console.Error, DateOnly.FromDateTime(DateTime.UtcNow));
+        }
+
         if (args[1] == "--persistence")
         {
             if (args.Length < 4)

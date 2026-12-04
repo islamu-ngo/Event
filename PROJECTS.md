@@ -135,7 +135,7 @@ dotnet test --project <TestProject.csproj> --configuration Release --verbosity q
 dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release --verbosity quiet --no-build -- --minimum-expected-tests 1
 ```
 
-All 16 TUnit assemblies apply adaptive memory-aware concurrency via `BoundedTestDiscoveryHook` (`ISLAMU_EXECUTION_PROFILE=constrained|balanced|performance`), and Testcontainers fixtures bound RAM/JVM ceilings via `ContainerResourceBounds`. On low-RAM laptops or concurrent sessions, set `ISLAMU_EXECUTION_PROFILE=constrained`, `DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1`, `MSBUILDDISABLENODEREUSE=1`, `DOTNET_GCConserveMemory=5`, and disk-backed `TMPDIR`.
+All TUnit assemblies apply adaptive memory-aware concurrency via `BoundedTestDiscoveryHook` (`ISLAMU_EXECUTION_PROFILE=constrained|balanced|performance`), and Testcontainers fixtures bound RAM/JVM ceilings via `ContainerResourceBounds`. On low-RAM laptops or concurrent sessions, set `ISLAMU_EXECUTION_PROFILE=constrained`, `DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1`, `MSBUILDDISABLENODEREUSE=1`, `DOTNET_GCConserveMemory=5`, and disk-backed `TMPDIR`.
 
 `EventAddOnLifecycleTests` and `TicketingRecoveryInvariantTests` belong to
 `Event.Domain.UnitTests/Entities/` and execute in its existing normal CI lane.

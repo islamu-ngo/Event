@@ -2,6 +2,7 @@ namespace Event.Architecture.Tests;
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Explore.AssuranceAudit.Governance;
 
 /// <summary>
 /// Proves that every enforced or ratcheted invariant in <c>.agents/contract/invariants.json</c> names a gate that
@@ -76,6 +77,114 @@ public sealed class InvariantRegistryTests
             .Contains("Quick Reference rule 1 maps to unknown invariant INV-GHOST-001");
         await Assert.That(RetiredRuleCoverage.Validate(Read(RegistryPath), Read(RetiredRuleMapPath), withoutConstitution))
             .Contains("INV-ERROR-001 is not cited by AGENTS.md or a path rule and records no deferral or owning programme");
+    }
+
+    private const string FixtureRegistry = """
+        {
+          "schema_version": 1,
+          "invariants": [
+            {
+              "id": "INV-ALPHA-001", "title": "Alpha is enforced", "statement": "Alpha never happens in any tenant.",
+              "polarity": "must_not", "surface_class": "wire", "area": "alpha", "owner": "platform-api", "status": "enforced",
+              "gate": { "kind": "ci_step", "gate_id": "required-gate" }, "sources": ["NEW"]
+            },
+            {
+              "id": "INV-BETA-001", "title": "Beta is planned", "statement": "Beta always holds for every tenant.",
+              "polarity": "must", "surface_class": "local", "area": "beta", "owner": "maintainers", "status": "planned",
+              "target": { "by": "programme:api-improvement", "description": "Delivered with the API programme." }, "sources": ["QR#1"]
+            }
+          ]
+        }
+        """;
+
+    [Test]
+    public async Task RegistryIsStructurallyValidAndReferencesResolve()
+    {
+        var repository = new GovernanceRepository(ContextSystemHelpers.RepoRoot);
+        var (invariants, findings) = InvariantRegistry.Parse(repository.ReadText(RegistryPath));
+        GovernanceFinding[] all = [.. findings, .. InvariantRegistry.ValidateReferences(invariants, repository)];
+        foreach (GovernanceFinding finding in all)
+        {
+            Console.Error.WriteLine(finding);
+        }
+
+        await Assert.That(all).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("duplicate_id", "INV-BETA-001", "id", "INV-ALPHA-001")]
+    [Arguments("unknown_surface_class", "INV-ALPHA-001", "surface_class", "everywhere")]
+    [Arguments("missing_field", "INV-ALPHA-001", "owner", "")]
+    [Arguments("unknown_status", "INV-ALPHA-001", "status", "hoped")]
+    [Arguments("invalid_id", "INV-ALPHA-001", "id", "RULE-18")]
+    public async Task StructuralViolationsAreReported(string expectedCode, string invariantId, string field, string value)
+    {
+        JsonNode registry = JsonNode.Parse(FixtureRegistry)!;
+        registry["invariants"]!.AsArray().Single(node => node!["id"]!.GetValue<string>() == invariantId)![field] = value;
+
+        await Assert.That(InvariantRegistry.Parse(registry.ToJsonString()).Findings.Select(finding => finding.Code)).Contains(expectedCode);
+    }
+
+    [Test]
+    public async Task EnforcedWithoutGateAndPlannedWithoutTargetAreReported()
+    {
+        JsonNode registry = JsonNode.Parse(FixtureRegistry)!;
+        registry["invariants"]![0]!.AsObject().Remove("gate");
+        registry["invariants"]![1]!.AsObject().Remove("target");
+        string[] findings = InvariantRegistry.Parse(registry.ToJsonString()).Findings.Select(finding => finding.ToString()).ToArray();
+
+        await Assert.That(findings.Any(finding => finding.StartsWith("enforced_without_gate: INV-ALPHA-001", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(findings.Any(finding => finding.StartsWith("planned_without_target: INV-BETA-001", StringComparison.Ordinal))).IsTrue();
+    }
+
+    [Test]
+    public async Task GateOutsideTheRequiredWorkflowOrUndeclaredIsReported()
+    {
+        using var repository = new GovernanceTestRepository();
+        repository.Write(InvariantRegistry.PolicyPath, """{ "required_workflow": ".github/workflows/_build-test.yml" }""")
+            .Write(InvariantRegistry.CiGatesPath, """
+                { "gates": [
+                    { "id": "required-gate", "workflow": ".github/workflows/_build-test.yml", "required": true },
+                    { "id": "optional-gate", "workflow": ".github/workflows/agent-context.yml", "required": true } ] }
+                """);
+        JsonNode registry = JsonNode.Parse(FixtureRegistry)!;
+        var (valid, _) = InvariantRegistry.Parse(registry.ToJsonString());
+        await Assert.That(InvariantRegistry.ValidateReferences(valid, repository.Repository)).IsEmpty();
+
+        registry["invariants"]![0]!["gate"]!["gate_id"] = "optional-gate";
+        var (optional, _) = InvariantRegistry.Parse(registry.ToJsonString());
+        await Assert.That(InvariantRegistry.ValidateReferences(optional, repository.Repository).Select(finding => finding.Code))
+            .Contains("gate_outside_required_workflow");
+
+        registry["invariants"]![0]!["gate"]!["gate_id"] = "never-declared";
+        var (undeclared, _) = InvariantRegistry.Parse(registry.ToJsonString());
+        await Assert.That(InvariantRegistry.ValidateReferences(undeclared, repository.Repository).Select(finding => finding.Code))
+            .Contains("unknown_ci_gate");
+    }
+
+    [Test]
+    public async Task UnsortedOrMalformedRegistryIsReported()
+    {
+        JsonNode registry = JsonNode.Parse(FixtureRegistry)!;
+        JsonArray entries = registry["invariants"]!.AsArray();
+        JsonNode first = entries[0]!;
+        entries.RemoveAt(0);
+        entries.Add(first);
+
+        await Assert.That(InvariantRegistry.Parse(registry.ToJsonString()).Findings.Select(finding => finding.Code)).Contains("unsorted_registry");
+        await Assert.That(InvariantRegistry.Parse("{ \"invariants\": [ ").Findings.Select(finding => finding.Code)).Contains("invalid_registry_json");
+    }
+
+    [Test]
+    public async Task SchemaEnumsMatchTheValidator()
+    {
+        JsonNode properties = JsonNode.Parse(Read("schemas/invariants.schema.json"))!["$defs"]!["invariant"]!["properties"]!;
+
+        await Assert.That(Enum(properties["status"]!)).IsEquivalentTo(InvariantRegistry.Statuses);
+        await Assert.That(Enum(properties["surface_class"]!)).IsEquivalentTo(InvariantRegistry.SurfaceClasses);
+        await Assert.That(Enum(properties["polarity"]!)).IsEquivalentTo(InvariantRegistry.Polarities);
+
+        static string[] Enum(JsonNode node) => node["enum"]!.AsArray().Select(value => value!.GetValue<string>()).ToArray();
     }
 
     private const string RetiredRuleMapPath = "eng/enforcement/retired-rule-map.json";

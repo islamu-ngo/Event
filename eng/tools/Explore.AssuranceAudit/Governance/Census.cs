@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace ISLAMU.AgentWorkflow;
+namespace Explore.AssuranceAudit.Governance;
 
 /// <summary>One measured occurrence group: an invariant, a file, a stable code-shape fingerprint and a count.</summary>
 public sealed record CensusEntry(string Invariant, string Path, string Fingerprint, int Count);

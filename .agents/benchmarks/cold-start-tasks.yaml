@@ -634,7 +634,7 @@ scenarios:
       - "dev/zarchive/secrets-refactor-control-plane/**"
       - "islamic-value-sensitive-design/workstreams/i-vsd-secrets-refactor-control-plane.md"
     expected_verification_commands:
-      - "dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-intents .agents/contract/intents.yaml"
+      - "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release -- --treenode-filter \"/*/*/*/*[Category=Governance]\""
       - "dotnet build --configuration Release --verbosity quiet"
       - "dotnet test --project tests/Event.Domain.UnitTests/Event.Domain.UnitTests.csproj --configuration Release --verbosity quiet"
       - "dotnet test --project tests/Event.Application.UnitTests/Event.Application.UnitTests.csproj --configuration Release --verbosity quiet"
@@ -716,7 +716,7 @@ scenarios:
       This scenario exercises cross-layer typed refactoring with strict backward-compatibility rejection and invariant-first testing.
 
   - id: plane-work-item-taxonomy
-    intent_id: agent-workflow-guard
+    intent_id: change-governance-document
     summary: |
       Shape a multi-provider capability into compliant Plane work items without backlog bloat.
     prompt: |

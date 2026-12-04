@@ -1,8 +1,8 @@
 name: "Agent Context Governance"
 
-# Fast, path-filtered feedback for governance changes. Every command here also runs in the required
-# Build & Test workflow (_build-test.yml, step "Agent Workflow Guard"); this workflow is never the only
-# place a gate runs. EnforcementParityTests fails if a command exists only here.
+# Path-filtered feedback for governance changes. Both commands below also run in the required Build & Test
+# workflow (_build-test.yml, steps "Governance Gates" and "Governance Census"); this workflow is never the only
+# place a gate runs. EnforcementParityTests fails if a governance command here matches no required gate.
 
 permissions:
   contents: read
@@ -16,7 +16,8 @@ on:
       - ".omo/rules/**"
       - "docs/internal/**"
       - "eng/enforcement/**"
-      - "eng/agent-workflow/**"
+      - "eng/tools/Explore.AssuranceAudit/**"
+      - "eng/tools/render-governance.cs"
       - "schemas/invariants.schema.json"
       - ".github/workflows/agent-context.yml"
   push:
@@ -27,7 +28,8 @@ on:
       - ".omo/rules/**"
       - "docs/internal/**"
       - "eng/enforcement/**"
-      - "eng/agent-workflow/**"
+      - "eng/tools/Explore.AssuranceAudit/**"
+      - "eng/tools/render-governance.cs"
       - "schemas/invariants.schema.json"
       - ".github/workflows/agent-context.yml"
 
@@ -39,7 +41,7 @@ jobs:
   agent-context:
     name: Agent Context Governance
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     env:
       DOTNET_CONFIGURATION: Release
     steps:
@@ -55,23 +57,16 @@ jobs:
         with:
           global-json-file: global.json
           cache: true
-          cache-dependency-path: "eng/agent-workflow/**/packages.lock.json"
+          cache-dependency-path: '**/packages.lock.json'
 
-      - name: Build Governance Tool
-        run: |
-          dotnet restore eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --locked-mode
-          dotnet build eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal
-
-      - name: Governance Checks
+      - name: Build Governance Projects
         run: |
           set -euo pipefail
-          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-intents .agents/contract/intents.yaml
-          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-invariants .agents/contract/invariants.json
-          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-context
-          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-invariants --check
-          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-debt --check
-          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- render-drift-trend --check
-          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- census --check eng/enforcement/census-baseline.json
+          dotnet restore tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --locked-mode
+          dotnet build tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal
 
-      - name: Governance Tool Tests
-        run: dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --minimum-expected-tests 1
+      - name: Governance Census
+        run: dotnet run --project eng/tools/Explore.AssuranceAudit/Explore.AssuranceAudit.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- . --census check eng/enforcement/census-baseline.json
+
+      - name: Governance Gates
+        run: dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category=Governance]" --minimum-expected-tests 1

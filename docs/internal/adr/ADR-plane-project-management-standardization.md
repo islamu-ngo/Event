@@ -73,7 +73,7 @@ GitHub Discussions (ideas) and GitHub Issues (reproducible bugs, documentation d
 - **`plane-compose v0.5.2`** owns the declarative YAML truth in the gitignored `event/` project: schema, work-item fields, `EVENT-XXX` minting via `id:` write-back, offline validation, and additive push.
 - **Plane MCP server** owns remote-only operations: Version Module membership, comments, links, attachments, activity, Intake triage, PQL queries, and deletions.
 - **Ordering (amended 2026-11-13):** YAML pushes first, MCP mutations second. MCP only touches what YAML cannot hold, so routine work needs no `plane pull`; a programme's `active-*.yaml` file is folded into `work/workitems.yaml` after its final pull request is merged and reconciled. A full pull (about `items ÷ 50` minutes on `EVENT`, plus repairs before the next push) is a maintainer-scheduled resync. The same `EVENT-XXX` must never appear in two `event/work/*.yaml` files. An item created through MCP must never have its `id:` hand-written into YAML, because `plane push` tracks items through `.plane/state.json` and would create a duplicate.
-- **No bespoke tooling:** no custom Plane REST client, sync daemon, or Python/Node helper is added to `eng/`. `ISLAMU.AgentWorkflow` keeps only `validate-intents` and `validate-commit`.
+- **No bespoke tooling:** no custom Plane REST client, sync daemon, or Python/Node helper is added to `eng/`. The former `ISLAMU.AgentWorkflow` guard was removed; governance checks are `Event.Architecture.Tests` tests.
 
 ### G. Git traceability
 

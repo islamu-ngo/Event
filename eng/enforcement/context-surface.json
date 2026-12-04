@@ -1,5 +1,5 @@
 {
-  "$comment": "Governed agent-context surface. Validated by ISLAMU.AgentWorkflow validate-context; decision record: docs/internal/adr/ADR-documentation-types.md.",
+  "$comment": "Governed agent-context surface. Validated by ContextValidator (Explore.AssuranceAudit) through Event.Architecture.Tests ContextSurfaceTests; decision record: docs/internal/adr/ADR-documentation-types.md.",
   "schema_version": 1,
   "doc_types": ["invariant", "procedure", "reference", "debt", "decision"],
   "banned_phrases": {
@@ -23,8 +23,8 @@
     { "path": ".agents/CONTEXT_ENGINEERING.md", "doc_type": "procedure", "owner": "maintainers", "max_lines": 250 },
     { "path": "docs/internal/QUICK_REFERENCE.md", "doc_type": "reference", "owner": "maintainers", "max_lines": 60 },
     { "path": "docs/internal/OPERATIONS_REFERENCE.md", "doc_type": "reference", "owner": "maintainers", "max_lines": 400 },
-    { "path": "docs/internal/INVARIANTS.md", "doc_type": "invariant", "owner": "maintainers", "generator": "render-invariants" },
-    { "path": "docs/internal/DEBT_REGISTER.md", "doc_type": "debt", "owner": "maintainers", "generator": "render-debt" },
-    { "path": "docs/internal/DRIFT_TREND.md", "doc_type": "debt", "owner": "maintainers", "generator": "render-drift-trend" }
+    { "path": "docs/internal/INVARIANTS.md", "doc_type": "invariant", "owner": "maintainers", "generated": true },
+    { "path": "docs/internal/DEBT_REGISTER.md", "doc_type": "debt", "owner": "maintainers", "generated": true },
+    { "path": "docs/internal/DRIFT_TREND.md", "doc_type": "debt", "owner": "maintainers", "generated": true }
   ]
 }

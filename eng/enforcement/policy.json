@@ -136,15 +136,16 @@
     }
   ],
   "cli_contract": {
-    "tool": "eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj",
+    "census": "dotnet run --project eng/tools/Explore.AssuranceAudit -- <repository-root> --census check <baseline> [--base <revision>] | update [--expires yyyy-MM-dd] | json",
+    "generator": "dotnet run eng/tools/render-governance.cs",
     "exit_codes": {
-      "success": 0,
-      "validation_failure": 2,
-      "usage_error": 64
+      "clean": 0,
+      "findings": 1,
+      "input_error": 2
     },
     "diagnostics": "stderr, one finding per line: <code>: <subject>: <message>",
     "stdout": "deterministic: ordinal ordering, invariant culture, UTF-8 without BOM, LF line endings, no timestamps",
     "interactive_prompts": false,
-    "check_mode": "Every render-* command accepts --check, writes nothing, and exits 2 when the committed file differs from the rendered output."
+    "checks": "Every other governance check is an Event.Architecture.Tests test in the Governance category; generated views are verified by rendering them in memory (GovernanceViewsTests)."
   }
 }

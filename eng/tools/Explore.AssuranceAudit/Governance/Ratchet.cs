@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ISLAMU.AgentWorkflow.Commands;
 
-namespace ISLAMU.AgentWorkflow;
+namespace Explore.AssuranceAudit.Governance;
 
 /// <summary>One grandfathered or approved occurrence group in a ratchet allowlist.</summary>
 public sealed record AllowlistEntry(
@@ -41,7 +40,7 @@ public sealed record Allowlist(
     public string Serialize() => JsonSerializer.Serialize(this, JsonOptions) + "\n";
 
     /// <summary>Parses and validates an allowlist; structural problems become findings, never exceptions.</summary>
-    public static (Allowlist? Allowlist, IReadOnlyList<Finding> Findings) Parse(string json, string subject, string expectedInvariant)
+    public static (Allowlist? Allowlist, IReadOnlyList<GovernanceFinding> Findings) Parse(string json, string subject, string expectedInvariant)
     {
         Allowlist? allowlist;
         try
@@ -50,18 +49,18 @@ public sealed record Allowlist(
         }
         catch (JsonException exception)
         {
-            return (null, [new Finding("invalid_allowlist", subject, exception.Message)]);
+            return (null, [new GovernanceFinding("invalid_allowlist", subject, exception.Message)]);
         }
 
         if (allowlist?.Entries is null)
         {
-            return (null, [new Finding("invalid_allowlist", subject, "expected an object with invariant, schema_version and entries")]);
+            return (null, [new GovernanceFinding("invalid_allowlist", subject, "expected an object with invariant, schema_version and entries")]);
         }
 
-        var findings = new List<Finding>();
+        var findings = new List<GovernanceFinding>();
         if (allowlist.Invariant != expectedInvariant || allowlist.SchemaVersion != 1)
         {
-            findings.Add(new Finding("invalid_allowlist", subject, $"invariant must be {expectedInvariant} and schema_version 1"));
+            findings.Add(new GovernanceFinding("invalid_allowlist", subject, $"invariant must be {expectedInvariant} and schema_version 1"));
         }
 
         var keys = new HashSet<(string, string)>();
@@ -71,27 +70,27 @@ public sealed record Allowlist(
             if (string.IsNullOrWhiteSpace(entry.Path) || string.IsNullOrWhiteSpace(entry.Fingerprint)
                 || string.IsNullOrWhiteSpace(entry.Owner) || string.IsNullOrWhiteSpace(entry.Reason))
             {
-                findings.Add(new Finding("invalid_allowlist_entry", subject, $"{key}: path, fingerprint, owner and reason are required"));
+                findings.Add(new GovernanceFinding("invalid_allowlist_entry", subject, $"{key}: path, fingerprint, owner and reason are required"));
             }
 
             if (entry.Kind is null || !Kinds.Contains(entry.Kind))
             {
-                findings.Add(new Finding("invalid_allowlist_entry", subject, $"{key}: kind must be current_issue or approved_exception"));
+                findings.Add(new GovernanceFinding("invalid_allowlist_entry", subject, $"{key}: kind must be current_issue or approved_exception"));
             }
 
             if (entry.Count <= 0)
             {
-                findings.Add(new Finding("invalid_allowlist_entry", subject, $"{key}: count must be positive; delete fixed entries"));
+                findings.Add(new GovernanceFinding("invalid_allowlist_entry", subject, $"{key}: count must be positive; delete fixed entries"));
             }
 
             if (!DateOnly.TryParseExact(entry.ExpiresOn, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             {
-                findings.Add(new Finding("invalid_allowlist_entry", subject, $"{key}: expires_on must be yyyy-MM-dd"));
+                findings.Add(new GovernanceFinding("invalid_allowlist_entry", subject, $"{key}: expires_on must be yyyy-MM-dd"));
             }
 
             if (!keys.Add((entry.Path, entry.Fingerprint)))
             {
-                findings.Add(new Finding("duplicate_allowlist_entry", subject, key));
+                findings.Add(new GovernanceFinding("duplicate_allowlist_entry", subject, key));
             }
         }
 
@@ -109,14 +108,14 @@ public static class Ratchet
     /// <param name="current">Census entries for one invariant.</param>
     /// <param name="working">The allowlist in the working tree.</param>
     /// <param name="mergeBase">The allowlist at the merge base, or null when the file did not exist there (bootstrap).</param>
-    public static (IReadOnlyList<Finding> Failures, IReadOnlyList<string> Improvements) Evaluate(
+    public static (IReadOnlyList<GovernanceFinding> Failures, IReadOnlyList<string> Improvements) Evaluate(
         string invariant,
         IReadOnlyList<CensusEntry> current,
         Allowlist working,
         Allowlist? mergeBase,
         DateOnly today)
     {
-        var failures = new List<Finding>();
+        var failures = new List<GovernanceFinding>();
         var improvements = new List<string>();
         Dictionary<(string, string), int> census = current.ToDictionary(entry => (entry.Path, entry.Fingerprint), entry => entry.Count);
         Dictionary<(string, string), AllowlistEntry> allowed = working.Entries.ToDictionary(entry => (entry.Path, entry.Fingerprint));
@@ -132,29 +131,29 @@ public static class Ratchet
             if (measured > approvedAtBase)
             {
                 failures.Add(approvedAtBase == 0
-                    ? new Finding("new_violation", subject, $"{measured} occurrence(s) not allowed at the merge base; fix them (a previously fixed occurrence counts as new)")
-                    : new Finding("violation_increased", subject, $"census {measured} exceeds the merge-base allowance {approvedAtBase}"));
+                    ? new GovernanceFinding("new_violation", subject, $"{measured} occurrence(s) not allowed at the merge base; fix them (a previously fixed occurrence counts as new)")
+                    : new GovernanceFinding("violation_increased", subject, $"census {measured} exceeds the merge-base allowance {approvedAtBase}"));
             }
 
             if (allowance > approvedAtBase)
             {
-                failures.Add(new Finding("allowlist_raised", subject,
+                failures.Add(new GovernanceFinding("allowlist_raised", subject,
                     $"allowance {allowance} exceeds the merge-base allowance {approvedAtBase}; a raise in the same change exempts nothing — land an approved_exception as its own reviewed change"));
             }
 
             if (measured < allowance)
             {
-                failures.Add(new Finding("stale_entry", subject,
+                failures.Add(new GovernanceFinding("stale_entry", subject,
                     $"census is {measured} but the allowlist records {allowance}; run census --update to shrink the ledger"));
             }
             else if (measured > allowance && measured <= approvedAtBase)
             {
-                failures.Add(new Finding("allowlist_below_census", subject, $"census {measured} exceeds the working allowance {allowance}"));
+                failures.Add(new GovernanceFinding("allowlist_below_census", subject, $"census {measured} exceeds the working allowance {allowance}"));
             }
 
             if (entry is not null && DateOnly.TryParseExact(entry.ExpiresOn, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly expires) && expires < today)
             {
-                failures.Add(new Finding("entry_expired", subject, $"entry ({entry.Kind}, owner {entry.Owner}) expired on {entry.ExpiresOn}; fix the occurrences or record a renewed decision"));
+                failures.Add(new GovernanceFinding("entry_expired", subject, $"entry ({entry.Kind}, owner {entry.Owner}) expired on {entry.ExpiresOn}; fix the occurrences or record a renewed decision"));
             }
 
             if (measured < approvedAtBase && measured == allowance)

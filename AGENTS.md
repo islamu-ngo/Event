@@ -59,7 +59,7 @@ export TMPDIR="$HOME/.cache/agent-tmp" ISLAMU_EXECUTION_PROFILE=constrained \
 dotnet build <Project.csproj> --configuration Release -m:1 -nr:false --verbosity quiet
 dotnet test --project <TestProject.csproj> --configuration Release --no-build --verbosity quiet
 dotnet test --project <TestProject.csproj> --configuration Release --no-build -- --treenode-filter "/*/*/*<TestClass>/*"
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- validate-invariants
+dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release --no-build -- --treenode-filter "/*/*/*/*[Category=Governance]"
 ```
 
 ## Work

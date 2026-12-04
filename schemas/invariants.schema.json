@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.islamu.org/event/governance/invariants/v1/schema.json",
   "title": "ISLAMU Event invariant registry",
-  "description": "Machine-readable registry of governance invariants. Validated by ISLAMU.AgentWorkflow validate-invariants; rendered to docs/internal/INVARIANTS.md by render-invariants.",
+  "description": "Machine-readable registry of governance invariants. Validated by InvariantRegistryTests (Event.Architecture.Tests); rendered to docs/internal/INVARIANTS.md by eng/tools/render-governance.cs.",
   "type": "object",
   "additionalProperties": false,
   "required": ["$schema", "schema_version", "invariants"],

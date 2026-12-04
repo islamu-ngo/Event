@@ -30,75 +30,12 @@
       "required": true
     },
     {
-      "id": "validate-intents",
-      "invariant": "INV-GOV-003",
-      "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "-- validate-intents .agents/contract/intents.yaml",
-      "required": true
-    },
-    {
-      "id": "agent-workflow-tests",
-      "invariant": "INV-GOV-003",
-      "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj",
-      "required": true
-    },
-    {
-      "id": "validate-invariants",
-      "invariant": "INV-GOV-002",
-      "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "-- validate-invariants .agents/contract/invariants.json",
-      "required": true
-    },
-    {
-      "id": "validate-context",
-      "invariant": "INV-GOV-002",
-      "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "-- validate-context",
-      "required": true
-    },
-    {
-      "id": "render-invariants",
-      "invariant": "INV-GOV-006",
-      "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "-- render-invariants --check",
-      "required": true
-    },
-    {
       "id": "census-check",
       "invariant": "INV-GOV-005",
       "workflow": ".github/workflows/_build-test.yml",
       "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "-- census --check eng/enforcement/census-baseline.json",
-      "required": true
-    },
-    {
-      "id": "render-debt",
-      "invariant": "INV-GOV-006",
-      "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "-- render-debt --check",
-      "required": true
-    },
-    {
-      "id": "render-drift-trend",
-      "invariant": "INV-GOV-006",
-      "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
-      "step": "Agent Workflow Guard",
-      "command": "-- render-drift-trend --check",
+      "step": "Governance Census",
+      "command": "-- . --census check eng/enforcement/census-baseline.json",
       "required": true
     }
   ]

@@ -9,8 +9,8 @@ paths:
   - ".github/ISSUE_TEMPLATE/*"
 related_skills: [plane-compose, plane-mcp]
 related_docs: [docs/internal/project-management/work-item-taxonomy-and-granularity-report.md, docs/internal/adr/ADR-plane-project-management-standardization.md, docs/internal/AGENTIC_CONTEXT_ENGINEERING.md, docs/internal/QUICK_REFERENCE.md]
-minimum_tests: [Event.Architecture.Tests, ISLAMU.AgentWorkflow.Tests]
-related_intents: [agent-workflow-guard, create-agent-context-skill]
+minimum_tests: [Event.Architecture.Tests]
+related_intents: [change-governance-document, create-agent-context-skill]
 ---
 
 <!-- ABOUTME: Apply when editing Plane project-management standards, Plane skills, or GitHub templates feeding Plane traceability. -->

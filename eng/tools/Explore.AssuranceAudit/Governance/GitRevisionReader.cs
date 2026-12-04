@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace ISLAMU.AgentWorkflow;
+namespace Explore.AssuranceAudit.Governance;
 
 /// <summary>Reads repository files as they were at another revision.</summary>
 public interface IRevisionReader

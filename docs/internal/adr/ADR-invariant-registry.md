@@ -4,7 +4,7 @@
 > **Status:** Accepted
 > **Owner:** maintainers
 > **Last Verified:** 2026-12-04
-> **Source Anchors:** `.agents/contract/invariants.json`, `schemas/invariants.schema.json`, `eng/agent-workflow/src/ISLAMU.AgentWorkflow/InvariantRegistry.cs`, `eng/agent-workflow/src/ISLAMU.AgentWorkflow/InvariantRenderer.cs`, `tests/Event.Architecture.Tests/InvariantRegistryTests.cs`, `docs/internal/INVARIANTS.md`
+> **Source Anchors:** `.agents/contract/invariants.json`, `schemas/invariants.schema.json`, `eng/tools/Explore.AssuranceAudit/Governance/InvariantRegistry.cs`, `eng/tools/Explore.AssuranceAudit/Governance/InvariantRenderer.cs`, `eng/tools/render-governance.cs`, `tests/Event.Architecture.Tests/InvariantRegistryTests.cs`, `docs/internal/INVARIANTS.md`
 
 ## Context
 
@@ -18,7 +18,7 @@ three known defects (weak ETags, silently ignored filters, `bool` deletes) were 
 1. **One registry, JSON, generated view.** `.agents/contract/invariants.json` is the single source of normative
    rules, validated against `schemas/invariants.schema.json`. `docs/internal/INVARIANTS.md` is rendered from it and
    CI fails when the committed view differs from the rendered bytes. JSON was chosen over YAML because every
-   consumer (`Event.Architecture.Tests`, `ISLAMU.AgentWorkflow`, review tooling) already has `System.Text.Json`;
+   consumer (`Event.Architecture.Tests`, `Explore.AssuranceAudit`, review tooling) already has `System.Text.Json`;
    YAML would add a package to the architecture-test project for no expressive gain.
 2. **Stable ids.** Ids match `^INV-[A-Z]+-[0-9]{3}$`, are cited everywhere (documents, rules, skills, plans and the
    optional `Inv-Refs:` commit trailer) and are never reused. Positional rule numbers are retired outright; there is
@@ -36,10 +36,16 @@ three known defects (weak ETags, silently ignored filters, `bool` deletes) were 
    | `analyzer` | diagnostic id | `.editorconfig` reachability in `EnforcementParityTests` |
    | `external_test` | project + `TypeName/MethodName` + gate id | project existence plus the CI gate that runs it |
 
-5. **One CLI contract.** `ISLAMU.AgentWorkflow` dispatches each command to its own handler. Every command exits `0`
-   on success, `2` on a validation failure and `64` on a usage error, writes findings to stderr as
-   `code: subject: message`, renders deterministically (ordinal sort, invariant culture, UTF-8 without BOM, LF, no
-   timestamps) and never prompts.
+5. **Checks are architecture tests; generation is one script.** Registry validation, gate resolution, context
+   validation and view freshness are `Event.Architecture.Tests` tests in the `Governance` category, which the
+   required build already runs. The governance model (registry parser, renderers, context validator, census and
+   ratchet) lives in `eng/tools/Explore.AssuranceAudit/Governance/`, which the architecture tests already reference.
+   `eng/tools/render-governance.cs` writes the views through the same `GovernanceViews.RenderAll` path the tests
+   compare against; rendering is deterministic (ordinal sort, invariant culture, UTF-8 without BOM, LF, no
+   timestamps). The census is the only CLI (`Explore.AssuranceAudit -- <root> --census`), because it reads
+   allowlists at the merge base through git and rewrites them. A dedicated governance tool
+   (`ISLAMU.AgentWorkflow`) was tried and removed: its checks duplicated what architecture tests do natively, and
+   its commit guard ran only when someone remembered to call it.
 
 6. **A short constitution cites ids; procedures live in skills.** `AGENTS.md` keeps only prohibitions (each citing
    its ids), the authority order, verification commands and the work loop, within a 150-line budget. Procedures it

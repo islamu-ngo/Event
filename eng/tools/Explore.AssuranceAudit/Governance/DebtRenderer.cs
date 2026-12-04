@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using ISLAMU.AgentWorkflow.Commands;
 
-namespace ISLAMU.AgentWorkflow;
+namespace Explore.AssuranceAudit.Governance;
 
 /// <summary>An architectural temporary from <c>eng/enforcement/temporaries.json</c>.</summary>
 public sealed record Temporary(string Id, string Kind, string Path, string Owner, string RemovalCondition, string ExpiresOn);
@@ -34,7 +33,6 @@ public static class DebtRenderer
             .ThenBy(tombstone => tombstone.Number)
             .ToArray();
     }
-    public const string RegenerateCommand = "dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-debt";
 
     public static IReadOnlyList<Temporary> ReadTemporaries(string json)
     {
@@ -54,11 +52,11 @@ public static class DebtRenderer
     public static string Render(IReadOnlyList<Allowlist> allowlists, IReadOnlyList<Temporary> temporaries, IReadOnlyList<Tombstone> tombstones)
     {
         var builder = new StringBuilder();
-        builder.Append(GeneratedArtifact.MarkdownHeader("debt", "maintainers", "eng/enforcement/allowlists/*.json, eng/enforcement/temporaries.json", RegenerateCommand, "Debt Register"));
+        builder.Append(GeneratedArtifact.MarkdownHeader("debt", "maintainers", "eng/enforcement/allowlists/*.json, eng/enforcement/temporaries.json", "Debt Register"));
         builder.Append("""
 
             What is still wrong, and who removes it. Nothing here is guidance: every row is a known deviation from an
-            invariant in [INVARIANTS.md](INVARIANTS.md). Ratcheted debt may only shrink (`census --check` compares against
+            invariant in [INVARIANTS.md](INVARIANTS.md). Ratcheted debt may only shrink (the census check compares against
             the allowlists at the merge base); temporaries fail CI once they expire.
 
             ## Ratcheted debt

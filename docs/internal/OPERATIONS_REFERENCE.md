@@ -41,13 +41,15 @@ dotnet test --project <TestProject.csproj> --configuration Release --no-build --
 dotnet format whitespace --verify-no-changes --verbosity minimal
 ```
 
-Governance commands (exit `0` pass, `2` validation failure, `64` usage error):
+Governance commands. Checks are architecture tests; the census is a CLI (exit `0` clean, `1` findings, `2` input
+error) because it reads allowlists at the merge base through git; one script regenerates every view:
 
 ```bash
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- validate-invariants
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- census --check eng/enforcement/census-baseline.json
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- census --update        # after fixing debt: shrinks allowlists
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-invariants      # also render-debt, render-drift-trend
+dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release \
+  -- --treenode-filter "/*/*/*/*[Category=Governance]"                                     # all governance checks
+dotnet run --project eng/tools/Explore.AssuranceAudit -- . --census check eng/enforcement/census-baseline.json
+dotnet run --project eng/tools/Explore.AssuranceAudit -- . --census update                # after fixing debt: shrinks allowlists
+dotnet run eng/tools/render-governance.cs                                                 # regenerate INVARIANTS, DEBT_REGISTER, DRIFT_TREND
 ```
 
 ### Execution profiles

@@ -20,7 +20,7 @@ behavior instead of requiring it. The failure modes this decision closes are:
 | Failure mode | What it looks like | Consequence |
 |---|---|---|
 | Prose-only rule | A document states a rule; nothing fails when it is broken | Agents and humans treat the rule as advisory |
-| Orphan gate | A guard exists (for example `ISLAMU.AgentWorkflow`) but no workflow invokes it | False assurance: the gate looks rigorous and never runs |
+| Orphan gate | A guard exists (the former `ISLAMU.AgentWorkflow` tool was one) but no workflow invokes it | False assurance: the gate looks rigorous and never runs |
 | Optional-workflow bypass | The only copy of a gate lives in a workflow that branch protection does not require | A pull request can merge while that gate fails |
 | Conditional skip | A gate step is guarded by a lane input that some change classes leave `false` | GitHub reports a skipped step or job as success, so the gate passes vacuously |
 | Silent failure | A gate step sets `continue-on-error: true` | The gate can never block a merge |
@@ -55,9 +55,11 @@ behavior instead of requiring it. The failure modes this decision closes are:
    least one required-workflow build executes. `dotnet_naming_rule.*` entries are
    a separate class: they need `EnforceCodeStyleInBuild=true` or a declared,
    expiring non-enforcing entry in `policy.json` that names its compensating gate.
-6. **The CLI contract is fixed.** Governance commands of `ISLAMU.AgentWorkflow`
-   exit `0` on success, `2` on validation failure and `64` on usage errors; they
-   write findings to stderr, produce deterministic stdout and never prompt.
+6. **Checks are tests; only the census is a CLI.** Every governance check is an
+   `Event.Architecture.Tests` test in the `Governance` category. The debt census runs as
+   `Explore.AssuranceAudit -- <root> --census check` because it reads allowlists at the merge base
+   through git; it exits `0` clean, `1` with findings and `2` on input errors, writes findings to
+   stderr and never prompts.
 
 The parity test reads the committed workflow, the policy, the exemptions and the
 gate inventory. It does not run CI; it proves the configuration that CI will run.

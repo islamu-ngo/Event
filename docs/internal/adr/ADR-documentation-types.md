@@ -4,7 +4,7 @@
 > **Status:** Accepted
 > **Owner:** maintainers
 > **Last Verified:** 2026-12-04
-> **Source Anchors:** `eng/enforcement/context-surface.json`, `eng/agent-workflow/src/ISLAMU.AgentWorkflow/ContextValidator.cs`, `.github/workflows/_build-test.yml`, `.github/workflows/agent-context.yml`
+> **Source Anchors:** `eng/enforcement/context-surface.json`, `eng/tools/Explore.AssuranceAudit/Governance/ContextValidator.cs`, `tests/Event.Architecture.Tests/ContextSurfaceTests.cs`, `.github/workflows/_build-test.yml`, `.github/workflows/agent-context.yml`
 
 ## Context
 
@@ -29,16 +29,18 @@ lines before an agent read any code.
    documents (`AGENTS.md` 150, `.agents/CONTEXT_ENGINEERING.md` 250, `QUICK_REFERENCE.md` 60, each path rule 80).
    Exceeding a budget means deleting or demoting content to a skill or reference, never raising the budget silently.
 3. **Generated views are never hand-edited.** `INVARIANTS.md`, `DEBT_REGISTER.md` and `DRIFT_TREND.md` are rendered
-   from machine sources with `generated: true` and `source_of_truth` frontmatter; `validate-context` runs each
-   generator in check mode and fails on drift.
+   from machine sources with `generated: true` and `source_of_truth` frontmatter by
+   `dotnet run eng/tools/render-governance.cs`; `GovernanceViewsTests` renders the same views in memory and fails
+   when a committed file differs.
 4. **Truthful rule documents.** In `invariant` and `procedure` documents, the phrases `currently uses`,
    `currently use`, `silently ignored` and `for now` fail validation: they describe present behaviour, which belongs
    in the debt register. In `invariant` documents, a normative list item (`never`, `must`, `forbidden`, `do not`)
    without an `INV-*` id fails as a prose-only rule. Unknown `INV-*` ids fail everywhere in the surface.
 5. **Truthful authority pointers.** A governed line that names a retired authority (the Quick Reference) together
    with an authority marker such as "invariant reference" fails and names the replacement (`INVARIANTS.md`).
-6. **Where it runs.** `validate-context` runs in the required `Build & Test` workflow and, as faster duplicate
-   feedback, in the path-filtered `agent-context.yml` workflow, which is never the only place a gate runs.
+6. **Where it runs.** `ContextSurfaceTests` (the `Governance` category of `Event.Architecture.Tests`) runs in the
+   required `Build & Test` workflow and, as duplicate feedback, in the path-filtered `agent-context.yml` workflow,
+   which is never the only place a gate runs.
 
 ## Rationale for the banned phrases
 

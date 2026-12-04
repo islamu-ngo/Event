@@ -52,13 +52,14 @@ Rules for editing:
 - Mark an entry `enforced` only after reading the gate and confirming it fails when the invariant is broken.
 
 ```bash
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- validate-invariants
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-invariants          # regenerate the view
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-invariants --check  # what CI runs
+dotnet run eng/tools/render-governance.cs   # regenerate INVARIANTS.md, DEBT_REGISTER.md and DRIFT_TREND.md
+dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release \
+  -- --treenode-filter "/*/*/*/*[Category=Governance]"   # what CI runs
 ```
 
-`Event.Architecture.Tests/InvariantRegistryTests` additionally proves by reflection that every `architecture_test`
-reference resolves to a real test. The decision record is
+`InvariantRegistryTests` validates the registry's structure and cross-file references and proves by reflection that
+every `architecture_test` reference resolves to a real test; `GovernanceViewsTests` fails when a generated view
+differs from its rendering. The decision record is
 [`ADR-invariant-registry.md`](../../docs/internal/adr/ADR-invariant-registry.md).
 
 ## How to use this contract
@@ -73,18 +74,22 @@ reference resolves to a real test. The decision record is
    and update every `docs_to_update` entry in the same pull request.
 5. **Escalate.** If anything in `forbidden_without_approval` is required, stop and ask.
 
-## The governance tool
+## Governance checks and tools
 
-`eng/agent-workflow/src/ISLAMU.AgentWorkflow` is the single repository governance tool. Every command shares one
-contract: exit `0` on success, `2` on a validation failure, `64` on a usage error; findings go to stderr as
-`code: subject: message`; output is deterministic; nothing prompts. `validate-commit` rejects `git commit`
-invocations with broad or non-literal pathspecs. Run `--help` for the full command list. The tool never executes
-Git writes, owns approvals or orchestrates CI; the required workflow invokes it.
+- **Checks are architecture tests.** Registry, context surface, intents, enforcement parity, temporaries and
+  generated-view freshness live in the `Governance` category of `Event.Architecture.Tests`, which the required
+  `Build & Test` workflow runs in its `Governance Gates` step.
+- **The debt census is a CLI** in `eng/tools/Explore.AssuranceAudit` because it reads allowlists at the merge base
+  through git and rewrites them: `dotnet run --project eng/tools/Explore.AssuranceAudit -- . --census check
+  eng/enforcement/census-baseline.json` (CI) and `-- . --census update` after fixing debt. Exit `0` clean, `1`
+  findings, `2` input error; findings go to stderr as `code: subject: message`.
+- **Generated views have one generator:** `dotnet run eng/tools/render-governance.cs`, which writes the same
+  rendering the tests compare against.
 
 ## Adding an intent or a schema field
 
 1. Add the entry to `intents.yaml` (or the property to `schema.json`, backfilling every intent in the same change).
-2. Run `dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- validate-intents .agents/contract/intents.yaml`.
+2. Run the `Governance` category of `Event.Architecture.Tests`.
 3. Exercise a new intent with one scenario in `.agents/benchmarks/cold-start-tasks.yaml`.
 
 ## What this contract does not do

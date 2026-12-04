@@ -1,18 +1,17 @@
 using System.Globalization;
 using System.Text;
 
-namespace ISLAMU.AgentWorkflow;
+namespace Explore.AssuranceAudit.Governance;
 
 /// <summary>Renders the invariant registry to <c>docs/internal/INVARIANTS.md</c> deterministically.</summary>
 public static class InvariantRenderer
 {
     public const string OutputPath = "docs/internal/INVARIANTS.md";
-    public const string RegenerateCommand = "dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-invariants";
 
     public static string Render(IReadOnlyList<Invariant> invariants)
     {
         var builder = new StringBuilder();
-        builder.Append(GeneratedArtifact.MarkdownHeader("invariant", "maintainers", InvariantRegistry.DefaultPath, RegenerateCommand, "Invariants"));
+        builder.Append(GeneratedArtifact.MarkdownHeader("invariant", "maintainers", InvariantRegistry.DefaultPath, "Invariants"));
         builder.Append(CultureInfo.InvariantCulture, $"""
 
             What must never happen in this repository. Each invariant has a stable id that documents, rules, skills,

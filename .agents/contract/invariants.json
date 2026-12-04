@@ -169,7 +169,7 @@
       "status": "planned",
       "target": {
         "by": "backlog:dual-documentation-gate",
-        "description": "Path-pair check in validate-context once the public documentation map is machine-readable."
+        "description": "Path-pair check in ContextSurfaceTests once the public documentation map is machine-readable."
       },
       "deferral": "Enforced by review through the change-governance-document intent and review-pr.",
       "sources": [
@@ -363,7 +363,7 @@
       "status": "planned",
       "target": {
         "by": "phase:8",
-        "description": "render-* --check commands in the required workflow."
+        "description": "GovernanceViewsTests proves the generated views today; the generated .omo rule twins join the same render path."
       },
       "sources": [
         "NEW"

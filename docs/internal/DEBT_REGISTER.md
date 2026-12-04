@@ -5,12 +5,12 @@ source_of_truth: eng/enforcement/allowlists/*.json, eng/enforcement/temporaries.
 generated: true
 ---
 
-<!-- GENERATED FILE. Do not edit. Source: eng/enforcement/allowlists/*.json, eng/enforcement/temporaries.json. Regenerate: dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-debt -->
+<!-- GENERATED FILE. Do not edit. Source: eng/enforcement/allowlists/*.json, eng/enforcement/temporaries.json. Regenerate: dotnet run eng/tools/render-governance.cs -->
 
 # Debt Register
 
 What is still wrong, and who removes it. Nothing here is guidance: every row is a known deviation from an
-invariant in [INVARIANTS.md](INVARIANTS.md). Ratcheted debt may only shrink (`census --check` compares against
+invariant in [INVARIANTS.md](INVARIANTS.md). Ratcheted debt may only shrink (the census check compares against
 the allowlists at the merge base); temporaries fail CI once they expire.
 
 ## Ratcheted debt

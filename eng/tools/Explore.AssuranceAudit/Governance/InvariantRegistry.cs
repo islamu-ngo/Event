@@ -1,8 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using ISLAMU.AgentWorkflow.Commands;
 
-namespace ISLAMU.AgentWorkflow;
+namespace Explore.AssuranceAudit.Governance;
 
 /// <summary>A gate reference; which properties are set depends on <see cref="Kind"/>.</summary>
 public sealed record InvariantGate(string Kind, string? Ref, string? GateId, string? Diagnostic, string? Project)
@@ -54,9 +53,9 @@ public static partial class InvariantRegistry
     private static readonly string[] RequiredFields = ["id", "title", "statement", "polarity", "surface_class", "area", "owner", "status"];
 
     /// <summary>Parses the registry and reports structural findings; never throws on malformed JSON.</summary>
-    public static (IReadOnlyList<Invariant> Invariants, IReadOnlyList<Finding> Findings) Parse(string json, string subject = DefaultPath)
+    public static (IReadOnlyList<Invariant> Invariants, IReadOnlyList<GovernanceFinding> Findings) Parse(string json, string subject = DefaultPath)
     {
-        var findings = new List<Finding>();
+        var findings = new List<GovernanceFinding>();
         var invariants = new List<Invariant>();
         JsonDocument document;
         try
@@ -65,7 +64,7 @@ public static partial class InvariantRegistry
         }
         catch (JsonException exception)
         {
-            return ([], [new Finding("invalid_registry_json", subject, exception.Message)]);
+            return ([], [new GovernanceFinding("invalid_registry_json", subject, exception.Message)]);
         }
 
         using (document)
@@ -75,12 +74,12 @@ public static partial class InvariantRegistry
                 || !root.TryGetProperty("invariants", out JsonElement entries)
                 || entries.ValueKind != JsonValueKind.Array)
             {
-                return ([], [new Finding("invalid_registry_shape", subject, "expected an object with an 'invariants' array")]);
+                return ([], [new GovernanceFinding("invalid_registry_shape", subject, "expected an object with an 'invariants' array")]);
             }
 
             if (!root.TryGetProperty("schema_version", out JsonElement version) || version.ValueKind != JsonValueKind.Number || version.GetInt32() != 1)
             {
-                findings.Add(new Finding("invalid_registry_shape", subject, "schema_version must be 1"));
+                findings.Add(new GovernanceFinding("invalid_registry_shape", subject, "schema_version must be 1"));
             }
 
             foreach (JsonElement entry in entries.EnumerateArray())
@@ -94,9 +93,9 @@ public static partial class InvariantRegistry
     }
 
     /// <summary>Validates cross-file references against the repository the context points at.</summary>
-    public static IReadOnlyList<Finding> ValidateReferences(IReadOnlyList<Invariant> invariants, CommandContext context)
+    public static IReadOnlyList<GovernanceFinding> ValidateReferences(IReadOnlyList<Invariant> invariants, GovernanceRepository context)
     {
-        var findings = new List<Finding>();
+        var findings = new List<GovernanceFinding>();
         Dictionary<string, (string Workflow, bool Required)> gates = ReadCiGates(context, findings);
         string requiredWorkflow = ReadRequiredWorkflow(context, findings);
 
@@ -106,34 +105,34 @@ public static partial class InvariantRegistry
             {
                 if (!gates.TryGetValue(gateId, out var gate))
                 {
-                    findings.Add(new Finding("unknown_ci_gate", invariant.Id, $"gate '{gateId}' is not declared in {CiGatesPath}"));
+                    findings.Add(new GovernanceFinding("unknown_ci_gate", invariant.Id, $"gate '{gateId}' is not declared in {CiGatesPath}"));
                 }
                 else if (!gate.Required || !string.Equals(gate.Workflow, requiredWorkflow, StringComparison.Ordinal))
                 {
-                    findings.Add(new Finding("gate_outside_required_workflow", invariant.Id, $"gate '{gateId}' must be required: true and run in {requiredWorkflow}"));
+                    findings.Add(new GovernanceFinding("gate_outside_required_workflow", invariant.Id, $"gate '{gateId}' must be required: true and run in {requiredWorkflow}"));
                 }
             }
 
             if (invariant.Gate is { Kind: "external_test", Project: string project } && !context.Exists(project))
             {
-                findings.Add(new Finding("unknown_test_project", invariant.Id, $"project '{project}' does not exist"));
+                findings.Add(new GovernanceFinding("unknown_test_project", invariant.Id, $"project '{project}' does not exist"));
             }
 
             if (invariant.Allowlist is string allowlist && !context.Exists(allowlist))
             {
-                findings.Add(new Finding("missing_allowlist", invariant.Id, $"allowlist '{allowlist}' does not exist"));
+                findings.Add(new GovernanceFinding("missing_allowlist", invariant.Id, $"allowlist '{allowlist}' does not exist"));
             }
 
             if (invariant.Exemplar is string exemplar && !context.Exists(exemplar))
             {
-                findings.Add(new Finding("missing_exemplar", invariant.Id, $"exemplar '{exemplar}' does not exist"));
+                findings.Add(new GovernanceFinding("missing_exemplar", invariant.Id, $"exemplar '{exemplar}' does not exist"));
             }
         }
 
         return findings;
     }
 
-    private static Invariant ParseEntry(JsonElement entry, List<Finding> findings)
+    private static Invariant ParseEntry(JsonElement entry, List<GovernanceFinding> findings)
     {
         string String(JsonElement element, string name) =>
             element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
@@ -146,7 +145,7 @@ public static partial class InvariantRegistry
         string subject = id.Length > 0 ? id : "<missing id>";
         foreach (string field in RequiredFields.Where(field => String(entry, field).Length == 0))
         {
-            findings.Add(new Finding("missing_field", subject, $"'{field}' is required"));
+            findings.Add(new GovernanceFinding("missing_field", subject, $"'{field}' is required"));
         }
 
         InvariantGate? gate = null;
@@ -171,7 +170,7 @@ public static partial class InvariantRegistry
             gate, Optional(entry, "allowlist"), target, Optional(entry, "deferral"), Optional(entry, "exemplar"), sources);
     }
 
-    private static void ValidateStructure(List<Invariant> invariants, List<Finding> findings)
+    private static void ValidateStructure(List<Invariant> invariants, List<GovernanceFinding> findings)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         string? previous = null;
@@ -180,17 +179,17 @@ public static partial class InvariantRegistry
             string id = invariant.Id.Length > 0 ? invariant.Id : "<missing id>";
             if (invariant.Id.Length > 0 && !IdPattern().IsMatch(invariant.Id))
             {
-                findings.Add(new Finding("invalid_id", id, "ids match ^INV-[A-Z]+-[0-9]{3}$"));
+                findings.Add(new GovernanceFinding("invalid_id", id, "ids match ^INV-[A-Z]+-[0-9]{3}$"));
             }
 
             if (invariant.Id.Length > 0 && !seen.Add(invariant.Id))
             {
-                findings.Add(new Finding("duplicate_id", id, "id is declared more than once"));
+                findings.Add(new GovernanceFinding("duplicate_id", id, "id is declared more than once"));
             }
 
             if (previous is not null && string.CompareOrdinal(previous, invariant.Id) > 0)
             {
-                findings.Add(new Finding("unsorted_registry", id, $"entries must be in ordinal id order; '{id}' follows '{previous}'"));
+                findings.Add(new GovernanceFinding("unsorted_registry", id, $"entries must be in ordinal id order; '{id}' follows '{previous}'"));
             }
 
             previous = invariant.Id;
@@ -199,12 +198,12 @@ public static partial class InvariantRegistry
             CheckEnum(id, "polarity", invariant.Polarity, Polarities, findings);
             if (invariant.Owner.Length > 0 && !OwnerPattern().IsMatch(invariant.Owner))
             {
-                findings.Add(new Finding("invalid_owner", id, "owner is a lowercase team slug"));
+                findings.Add(new GovernanceFinding("invalid_owner", id, "owner is a lowercase team slug"));
             }
 
             if (invariant.Sources.Count == 0 || invariant.Sources.Any(source => !SourcePattern().IsMatch(source)))
             {
-                findings.Add(new Finding("invalid_sources", id, "sources lists AGENTS#N, QR#N or NEW"));
+                findings.Add(new GovernanceFinding("invalid_sources", id, "sources lists AGENTS#N, QR#N or NEW"));
             }
 
             ValidateStatusContract(id, invariant, findings);
@@ -212,36 +211,36 @@ public static partial class InvariantRegistry
         }
     }
 
-    private static void ValidateStatusContract(string id, Invariant invariant, List<Finding> findings)
+    private static void ValidateStatusContract(string id, Invariant invariant, List<GovernanceFinding> findings)
     {
         switch (invariant.Status)
         {
             case "enforced" when invariant.Gate is null:
-                findings.Add(new Finding("enforced_without_gate", id, "an enforced invariant names the gate that fails when it is broken"));
+                findings.Add(new GovernanceFinding("enforced_without_gate", id, "an enforced invariant names the gate that fails when it is broken"));
                 break;
             case "ratcheted" when invariant.Gate is null || invariant.Allowlist is null:
-                findings.Add(new Finding("ratcheted_without_allowlist", id, "a ratcheted invariant names its gate and allowlist"));
+                findings.Add(new GovernanceFinding("ratcheted_without_allowlist", id, "a ratcheted invariant names its gate and allowlist"));
                 break;
             case "planned" or "exception" when invariant.Target is null || invariant.Target.By.Length == 0 || invariant.Target.Description.Length == 0:
-                findings.Add(new Finding("planned_without_target", id, "a planned invariant names who delivers its gate (target.by) and how (target.description)"));
+                findings.Add(new GovernanceFinding("planned_without_target", id, "a planned invariant names who delivers its gate (target.by) and how (target.description)"));
                 break;
             case "exception" when invariant.Deferral is null:
-                findings.Add(new Finding("exception_without_deferral", id, "an exception records its deferral rationale"));
+                findings.Add(new GovernanceFinding("exception_without_deferral", id, "an exception records its deferral rationale"));
                 break;
         }
 
         if (invariant.Target is { By: string by } && by.Length > 0 && !TargetPattern().IsMatch(by))
         {
-            findings.Add(new Finding("invalid_target", id, "target.by is programme:<slug>, phase:<n> or backlog:<slug>"));
+            findings.Add(new GovernanceFinding("invalid_target", id, "target.by is programme:<slug>, phase:<n> or backlog:<slug>"));
         }
 
         if (invariant.Allowlist is string allowlist && allowlist != $"eng/enforcement/allowlists/{invariant.Id}.json")
         {
-            findings.Add(new Finding("invalid_allowlist_path", id, $"allowlist must be eng/enforcement/allowlists/{invariant.Id}.json"));
+            findings.Add(new GovernanceFinding("invalid_allowlist_path", id, $"allowlist must be eng/enforcement/allowlists/{invariant.Id}.json"));
         }
     }
 
-    private static void ValidateGateShape(string id, InvariantGate? gate, List<Finding> findings)
+    private static void ValidateGateShape(string id, InvariantGate? gate, List<GovernanceFinding> findings)
     {
         if (gate is null)
         {
@@ -258,24 +257,24 @@ public static partial class InvariantRegistry
         };
         if (!valid)
         {
-            findings.Add(new Finding("invalid_gate", id, $"gate kind '{gate.Kind}' is unknown or missing its required reference"));
+            findings.Add(new GovernanceFinding("invalid_gate", id, $"gate kind '{gate.Kind}' is unknown or missing its required reference"));
         }
     }
 
-    private static void CheckEnum(string id, string field, string value, IReadOnlySet<string> allowed, List<Finding> findings)
+    private static void CheckEnum(string id, string field, string value, IReadOnlySet<string> allowed, List<GovernanceFinding> findings)
     {
         if (value.Length > 0 && !allowed.Contains(value))
         {
-            findings.Add(new Finding($"unknown_{field}", id, $"'{value}' is not one of {string.Join(", ", allowed.Order(StringComparer.Ordinal))}"));
+            findings.Add(new GovernanceFinding($"unknown_{field}", id, $"'{value}' is not one of {string.Join(", ", allowed.Order(StringComparer.Ordinal))}"));
         }
     }
 
-    private static Dictionary<string, (string Workflow, bool Required)> ReadCiGates(CommandContext context, List<Finding> findings)
+    private static Dictionary<string, (string Workflow, bool Required)> ReadCiGates(GovernanceRepository context, List<GovernanceFinding> findings)
     {
         var gates = new Dictionary<string, (string, bool)>(StringComparer.Ordinal);
         if (!context.Exists(CiGatesPath))
         {
-            findings.Add(new Finding("missing_ci_gates", CiGatesPath, "gate inventory does not exist"));
+            findings.Add(new GovernanceFinding("missing_ci_gates", CiGatesPath, "gate inventory does not exist"));
             return gates;
         }
 
@@ -290,11 +289,11 @@ public static partial class InvariantRegistry
         return gates;
     }
 
-    private static string ReadRequiredWorkflow(CommandContext context, List<Finding> findings)
+    private static string ReadRequiredWorkflow(GovernanceRepository context, List<GovernanceFinding> findings)
     {
         if (!context.Exists(PolicyPath))
         {
-            findings.Add(new Finding("missing_policy", PolicyPath, "enforcement policy does not exist"));
+            findings.Add(new GovernanceFinding("missing_policy", PolicyPath, "enforcement policy does not exist"));
             return string.Empty;
         }
 

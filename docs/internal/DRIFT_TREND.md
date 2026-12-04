@@ -5,11 +5,11 @@ source_of_truth: eng/enforcement/census/history
 generated: true
 ---
 
-<!-- GENERATED FILE. Do not edit. Source: eng/enforcement/census/history. Regenerate: dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-drift-trend -->
+<!-- GENERATED FILE. Do not edit. Source: eng/enforcement/census/history. Regenerate: dotnet run eng/tools/render-governance.cs -->
 
 # Drift Trend
 
-How ratcheted debt moves over time. Each row comes from a dated snapshot that `census --update` records
+How ratcheted debt moves over time. Each row comes from a dated snapshot that the census update records
 whenever an allowlist shrinks; the delta compares with the previous snapshot of the same invariant.
 
 | Date | Invariant | Files | Occurrences | Delta |

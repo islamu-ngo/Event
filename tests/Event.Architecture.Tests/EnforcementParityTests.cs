@@ -62,6 +62,21 @@ public sealed class EnforcementParityTests
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = removedStep }, Today),
             "gate 'governance-architecture-tests' has no step 'Governance Gates' in job 'build-and-test'");
+
+        const string FastFeedbackPath = ".github/workflows/agent-context.yml";
+        await Assert.That(inputs.FastFeedbackWorkflows.ContainsKey(FastFeedbackPath)).IsTrue();
+        var optionalOnly = new Dictionary<string, string>(inputs.FastFeedbackWorkflows, StringComparer.Ordinal)
+        {
+            [FastFeedbackPath] = inputs.FastFeedbackWorkflows[FastFeedbackPath] + """
+
+                      - name: Optional Only Audit
+                        run: dotnet run --project eng/tools/Explore.AssuranceAudit/Explore.AssuranceAudit.csproj -- . --census json
+
+                """,
+        };
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { FastFeedbackWorkflows = optionalOnly }, Today),
+            "step 'Optional Only Audit' matches no required gate in ci-gates.json");
     }
 
     [Test]
@@ -252,7 +267,7 @@ internal static partial class EnforcementParity
         ValidateJobCoverage(policy, required, defaults, families, exemptions, violations);
         ValidateGates(gates, required, allowedConditions, violations);
         ValidateReachability(policy, inputs.EditorConfig, required, gates, defaults, families, today, violations);
-        ValidateFastFeedback(inputs.FastFeedbackWorkflows, inputs.RequiredWorkflow, violations);
+        ValidateFastFeedback(inputs.FastFeedbackWorkflows, gates, violations);
 
         foreach (Exemption unused in exemptions.Where(exemption => !exemption.Used))
         {
@@ -548,23 +563,28 @@ internal static partial class EnforcementParity
         }
     }
 
-    private static void ValidateFastFeedback(IReadOnlyDictionary<string, string> fastFeedback, string requiredWorkflow, List<string> violations)
+    /// <summary>
+    /// Every governance invocation in an optional workflow must correspond to a declared required gate, so fast
+    /// feedback can duplicate a gate but never be its only home.
+    /// </summary>
+    private static void ValidateFastFeedback(IReadOnlyDictionary<string, string> fastFeedback, IReadOnlyList<Gate> gates, List<string> violations)
     {
-        var requiredCommands = GovernanceSubcommandPattern().Matches(requiredWorkflow)
-            .Select(match => match.Groups["command"].Value).ToHashSet(StringComparer.Ordinal);
         foreach ((string path, string text) in fastFeedback)
         {
             WorkflowModel workflow = WorkflowModel.Parse(text);
-            foreach (WorkflowStep step in workflow.Jobs.SelectMany(job => job.Steps).Where(step => step.ContinueOnError))
+            foreach (WorkflowStep step in workflow.Jobs.SelectMany(job => job.Steps))
             {
-                violations.Add($"step '{step.Name}' in '{path}' sets continue-on-error; governance feedback must fail closed");
-            }
-
-            foreach (string command in GovernanceSubcommandPattern().Matches(text).Select(match => match.Groups["command"].Value).Distinct(StringComparer.Ordinal))
-            {
-                if (!requiredCommands.Contains(command))
+                if (step.ContinueOnError)
                 {
-                    violations.Add($"governance command '{command}' runs in '{path}' but not in the required workflow; fast feedback may never be the only gate");
+                    violations.Add($"step '{step.Name}' in '{path}' sets continue-on-error; governance feedback must fail closed");
+                }
+
+                foreach (string line in step.Run.Split('\n').Select(line => line.Trim()).Where(line => GovernanceInvocationPattern().IsMatch(line) && !line.StartsWith("dotnet build", StringComparison.Ordinal) && !line.StartsWith("dotnet restore", StringComparison.Ordinal)))
+                {
+                    if (!gates.Any(gate => gate.Required && line.Contains(gate.Command, StringComparison.Ordinal)))
+                    {
+                        violations.Add($"governance command in '{path}' step '{step.Name}' matches no required gate in ci-gates.json; fast feedback may never be the only gate: {line}");
+                    }
                 }
             }
         }
@@ -590,8 +610,8 @@ internal static partial class EnforcementParity
     [GeneratedRegex(@"^\s*dotnet_naming_rule\.(?<rule>[A-Za-z0-9_]+)\.severity\s*=\s*error\b", RegexOptions.Multiline)]
     private static partial Regex NamingErrorPattern();
 
-    [GeneratedRegex(@"ISLAMU\.AgentWorkflow\.csproj[^\n]*?\s--\s+(?<command>[a-z][a-z-]+)")]
-    private static partial Regex GovernanceSubcommandPattern();
+    [GeneratedRegex(@"\bdotnet\b.*(Explore\.AssuranceAudit|Event\.Architecture\.Tests)")]
+    private static partial Regex GovernanceInvocationPattern();
 
     private sealed record Family(string Id, IReadOnlyDictionary<string, string> EnabledWhen, string[] Prefixes)
     {

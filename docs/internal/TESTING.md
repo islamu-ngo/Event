@@ -7,7 +7,7 @@ ABOUTME: Covers 3 host profiles, fixture model, builders/seeds, database lifecyc
 > **Status:** Implemented
 > **Owner:** Contributor Experience
 > **Last Verified:** 2026-09-03
-> **Source Anchors:** `tests/`, `eng/agent-workflow/tests/`, `eng/release/tests/`, `.github/workflows/`
+> **Source Anchors:** `tests/`, `eng/release/tests/`, `.github/workflows/`
 
 ## Codebase Test Metrics & Guardrail Scale (2026-09-03 Checkpoint)
 
@@ -104,7 +104,7 @@ race, distributed exactly-once effect or production authentication boundary.
 
 ## Execution Profiles & Resource Governance
 
-All 16 TUnit assemblies in `tests/` and `eng/` share `tests/Shared/Execution/TestExecutionProfile.cs` and `tests/Shared/Execution/BoundedTestDiscoveryHook.cs` to replace TUnit's unconstrained `4 * CPU cores` concurrency default with memory-aware parallelism:
+All TUnit assemblies in `tests/` and `eng/` (the set registered in `Explore.slnx`, proven equal to the discovered set by `TestExecutionGovernanceArchitectureTests`) share `tests/Shared/Execution/TestExecutionProfile.cs` and `tests/Shared/Execution/BoundedTestDiscoveryHook.cs` to replace TUnit's unconstrained `4 * CPU cores` concurrency default with memory-aware parallelism:
 
 | Profile (`ISLAMU_EXECUTION_PROFILE`) | `UnitPure` | `IntegrationContainer` | `Distributed` | MSBuild / Roslyn (`Directory.Build.props`) |
 |---|---|---|---|---|
@@ -209,7 +209,6 @@ Each project has a specific role. Run individually — never use solution-level 
 | `Explore.Blazor.Client.Tests` | UI | Component rendering, service behavior | No |
 | `Event.Wire.Contracts.UnitTests` | Wire contracts | Parsed/serialized protocol values and redacted bearer semantics | No |
 | `Explore.Diagnostic.UnitTests` | Diagnostic tooling | Doctor exit codes, bounded command evidence, and redaction | No |
-| `ISLAMU.AgentWorkflow.Tests` | Repository tooling | Intents YAML syntax and literal-file commit guard | No |
 | `Event.Standalone.IntegrationTests` | Standalone host | In-process transport, combined host graph, configuration, and API parity | No |
 | `Event.Distributed.IntegrationTests` | Real AppHost, browser and load | Owned resources/authorities, topology/lifecycle, actual browser scripts/journeys and bounded process/workload profiles | No host for Harness; selected real profiles require their documented runtime/browser/k6 tools |
 | External `Configurator.Terminal.Tests` | Offline terminal (Configurator repository) | Definition workspace, localization and native secret/protected-save boundaries | No |
@@ -359,7 +358,6 @@ dotnet test --project tests/Explore.Infrastructure.Tests/Explore.Infrastructure.
 dotnet test --project tests/Event.Wire.Contracts.UnitTests/Event.Wire.Contracts.UnitTests.csproj --configuration Release --verbosity quiet
 dotnet test --project tests/Explore.Diagnostic.UnitTests/Explore.Diagnostic.UnitTests.csproj --configuration Release --verbosity quiet
 dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration Release --verbosity quiet
-dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration Release --verbosity quiet
 
 # Release engineering (no infrastructure needed — builds disposable Git repositories)
 dotnet test --project eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj --configuration Release --verbosity quiet

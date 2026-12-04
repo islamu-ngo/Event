@@ -79,7 +79,7 @@ The machine-readable limits live once in [`benchmarks/cold-start-tasks.yaml`](be
 `context_budget`: additional bootstrap after the injected `AGENTS.md`, one retrieval result, the initial discovery
 result, scout output, duplicate unchanged bytes and full-registry reads. Governance document line budgets live in
 [`eng/enforcement/context-surface.json`](../eng/enforcement/context-surface.json) and are enforced by
-`validate-context`.
+the `ContextSurfaceTests` architecture tests.
 
 When a tool would exceed a budget, return a summary plus artifact or path handles and retrieve the next section only if
 needed. Build and test tools keep full logs outside the conversation and return exit code, counts, the first
@@ -131,7 +131,7 @@ the test project that protects the modified layer:
 | `src/Explore.API/**` | `Event.API.IntegrationTests`, `Event.Architecture.Tests` | Blazor client UI and secrets unit suites |
 | `src/Explore.Infrastructure/Secrets/**` | `Explore.Infrastructure.Tests`, `Event.Architecture.Tests` | Unrelated UI or database-provider suites |
 | `src/Explore.ServiceDefaults/Secrets/**`, `src/Explore.ServiceDefaults/DataProtection/**` | Native secret/host slices in `Explore.Infrastructure.Tests`, `Explore.Blazor.IntegrationTests`, `Event.API.IntegrationTests`, `Event.Standalone.IntegrationTests`; architecture boundaries | Unrelated business or provider-matrix suites |
-| `eng/agent-workflow/**`, `eng/enforcement/**` | `ISLAMU.AgentWorkflow.Tests`, governance slice of `Event.Architecture.Tests` | Product integration suites |
+| `eng/tools/Explore.AssuranceAudit/**`, `eng/enforcement/**` | Governance slice of `Event.Architecture.Tests` (`[Category=Governance]`) | Product integration suites |
 
 During active development run only the target class with `--treenode-filter "/*/*/*<TestClass>/*"`; full project runs
 are for phase exits and PR acceptance. Shift 90 % or more of algorithmic, normalization, validation and state-machine

@@ -884,18 +884,10 @@ chains, file claims, heartbeats, lock daemons, persistent goal state machines,
 custom context packet compilers, or harness-wide orchestration authority. Git
 commits provide provenance; branches and worktrees provide concurrency.
 
-`eng/agent-workflow` is a small, read-only guard with two commands:
-
-```bash
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-intents .agents/contract/intents.yaml
-dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-commit -- git commit --only -m "message" -- src/ExactFile.cs docs/ExactFile.md
-```
-
-The first command checks that the authoritative intents catalog is one bounded,
-valid UTF-8 YAML document. The second checks only that a described `git commit`
-uses distinct literal file pathspecs after `--`; it rejects `.`, directories,
-globs, traversal, rooted paths, Git pathspec magic, controls, and duplicates.
-The guard never executes Git or mutates repository state.
+Governance is checked, not orchestrated: the `Governance` category of `Event.Architecture.Tests` validates the
+invariant registry, the context surface, enforcement parity and generated-view freshness in the required build, and
+`eng/tools/Explore.AssuranceAudit -- . --census check` enforces the shrink-only debt ratchet. Neither executes Git
+writes or owns workflow state.
 
 ## 11. Related Documentation & Authoritative Anchors
 

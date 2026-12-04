@@ -147,6 +147,13 @@ jobs:
         if: ${{ inputs.run-fast-tests }}
         run: dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category=Governance]" --minimum-expected-tests 1 --report-trx --report-trx-filename Event.Architecture.Governance.trx
 
+      - name: Agent Workflow Guard
+        if: ${{ inputs.run-fast-tests }}
+        run: |
+          set -euo pipefail
+          dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- validate-intents .agents/contract/intents.yaml
+          dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --minimum-expected-tests 1 --report-trx --report-trx-filename ISLAMU.AgentWorkflow.Tests.trx
+
       - name: Prepare coverage output
         if: ${{ inputs.run-fast-tests && inputs.collect-coverage }}
         run: mkdir -p artifacts/coverage

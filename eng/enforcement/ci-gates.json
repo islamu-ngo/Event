@@ -28,6 +28,24 @@
       "step": "Governance Gates",
       "command": "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj",
       "required": true
+    },
+    {
+      "id": "validate-intents",
+      "invariant": "INV-GOV-003",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "-- validate-intents .agents/contract/intents.yaml",
+      "required": true
+    },
+    {
+      "id": "agent-workflow-tests",
+      "invariant": "INV-GOV-003",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj",
+      "required": true
     }
   ]
 }

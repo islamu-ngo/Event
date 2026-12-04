@@ -8,7 +8,16 @@
       "workflow": ".github/workflows/_build-test.yml",
       "job": "build-and-test",
       "step": "Build",
-      "command": "dotnet build --configuration \"$DOTNET_CONFIGURATION\" --no-restore",
+      "command": "dotnet build --configuration \"$DOTNET_CONFIGURATION\" --no-restore --verbosity minimal -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true -p:EnableNETAnalyzers=true",
+      "required": true
+    },
+    {
+      "id": "dependency-license-policy",
+      "invariant": "INV-IP-002",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Dependency License Policy Audit",
+      "command": "dotnet run .ci/scripts/validate-dependency-license-policy.cs -- .",
       "required": true
     },
     {

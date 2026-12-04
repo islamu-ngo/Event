@@ -141,7 +141,11 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts/build
-          dotnet build --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false 2>&1 | tee artifacts/build/fast-build.log
+          dotnet build --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true -p:EnableNETAnalyzers=true 2>&1 | tee artifacts/build/fast-build.log
+
+      - name: Governance Gates
+        if: ${{ inputs.run-fast-tests }}
+        run: dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category=Governance]" --minimum-expected-tests 1 --report-trx --report-trx-filename Event.Architecture.Governance.trx
 
       - name: Prepare coverage output
         if: ${{ inputs.run-fast-tests && inputs.collect-coverage }}

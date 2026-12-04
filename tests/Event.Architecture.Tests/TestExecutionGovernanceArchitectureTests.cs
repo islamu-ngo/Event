@@ -7,17 +7,33 @@ using TUnit.Core.Interfaces;
 
 namespace Event.Architecture.Tests;
 
+[Category("Governance")]
 public sealed class TestExecutionGovernanceArchitectureTests
 {
-    private const int ExpectedTUnitTestProjectCount = 16;
+    [Test]
+    public async Task DiscoveredTUnitProjects_EqualTheSolutionRegisteredSet()
+    {
+        string[] discovered = DiscoverTUnitProjects().Select(ToRepositoryPath).ToArray();
+        string[] registered = SolutionRegisteredTUnitProjects();
+        string[] violations = CompareProjectSets(discovered, registered);
+        foreach (string violation in violations)
+        {
+            Console.Error.WriteLine(violation);
+        }
+
+        await Assert.That(violations).IsEmpty();
+        await Assert.That(discovered).IsNotEmpty();
+
+        await Assert.That(CompareProjectSets([.. discovered, "tests/Orphan.Tests/Orphan.Tests.csproj"], registered))
+            .Contains("TUnit project 'tests/Orphan.Tests/Orphan.Tests.csproj' exists on disk but is not registered in Explore.slnx; CI builds the solution, so it would never run");
+        await Assert.That(CompareProjectSets(discovered, [.. registered, "tests/Ghost.Tests/Ghost.Tests.csproj"]))
+            .Contains("TUnit project 'tests/Ghost.Tests/Ghost.Tests.csproj' is registered in Explore.slnx but is not a governed TUnit project under tests/ or eng/");
+    }
 
     [Test]
     public async Task AllTUnitTestProjects_LinkBoundedDiscoveryHookAndSuiteKind()
     {
         var tunitProjects = DiscoverTUnitProjects();
-
-        await Assert.That(tunitProjects.Count).IsEqualTo(ExpectedTUnitTestProjectCount)
-            .Because("every TUnit test assembly under tests/ (13) and eng/ (3) must be governed");
 
         var missingHook = new List<string>();
         var missingProfile = new List<string>();
@@ -129,6 +145,31 @@ public sealed class TestExecutionGovernanceArchitectureTests
         await Assert.That(staticLimitViolations).IsEmpty()
             .Because("static ParallelLimiter attributes/implementations override or fight CLI --maximum-parallel-tests precedence");
     }
+
+    private static string[] CompareProjectSets(IReadOnlyCollection<string> discovered, IReadOnlyCollection<string> registered) =>
+        discovered.Except(registered, StringComparer.Ordinal)
+            .Select(path => $"TUnit project '{path}' exists on disk but is not registered in Explore.slnx; CI builds the solution, so it would never run")
+            .Concat(registered.Except(discovered, StringComparer.Ordinal)
+                .Select(path => $"TUnit project '{path}' is registered in Explore.slnx but is not a governed TUnit project under tests/ or eng/"))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+    private static string[] SolutionRegisteredTUnitProjects() =>
+        XDocument.Load(ContextSystemHelpers.RepoPath("Explore.slnx"))
+            .Descendants("Project")
+            .Select(project => project.Attribute("Path")?.Value.Replace('\\', '/'))
+            .OfType<string>()
+            .Where(path => IsTUnitProject(ContextSystemHelpers.RepoPath(path.Split('/'))))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+    private static bool IsTUnitProject(string projectPath) =>
+        File.Exists(projectPath)
+        && XDocument.Load(projectPath).Descendants("PackageReference")
+            .Any(pkg => string.Equals(pkg.Attribute("Include")?.Value, "TUnit", StringComparison.Ordinal));
+
+    private static string ToRepositoryPath(string fullPath) =>
+        Path.GetRelativePath(ContextSystemHelpers.RepoRoot, fullPath).Replace('\\', '/');
 
     private static IReadOnlyList<string> DiscoverTUnitProjects()
     {

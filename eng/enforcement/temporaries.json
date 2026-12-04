@@ -1,0 +1,43 @@
+{
+  "$comment": "Ledger of architectural temporaries: shims, dual subsystems, escape hatches and skipped contract tests that must disappear. Enforced by tests/Event.Architecture.Tests/TemporariesGovernanceTests.cs. An expired entry fails CI even when nothing changed; the change that removes the temporary removes its entry.",
+  "schema_version": 1,
+  "kinds": [
+    "adapter",
+    "dual_subsystem",
+    "escape_hatch",
+    "parity_shim",
+    "skipped_contract_test"
+  ],
+  "temporaries": [
+    {
+      "id": "TMP-OPENAPI-001",
+      "kind": "dual_subsystem",
+      "path": "src/Explore.API/Extensions/ServiceCollectionExtensions.cs",
+      "owner": "platform-api",
+      "reason": "Swashbuckle remains registered beside the native ASP.NET Core OpenAPI document as a transition baseline, so two OpenAPI pipelines describe one API.",
+      "removal_condition": "api-improvement retires the Swashbuckle registration after native OpenAPI parity is proven; the same change deletes this entry.",
+      "invariant": "INV-OAS-001",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "id": "TMP-OPENAPI-002",
+      "kind": "parity_shim",
+      "path": "tests/Event.API.IntegrationTests/Features/OpenApiParityTests.cs",
+      "owner": "platform-api",
+      "reason": "Parity tests compare the Swashbuckle and native documents only while both pipelines exist.",
+      "removal_condition": "Delete together with TMP-OPENAPI-001 when the Swashbuckle pipeline is removed.",
+      "invariant": "INV-OAS-001",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "id": "TMP-OPENAPI-003",
+      "kind": "escape_hatch",
+      "path": ".github/workflows/openapi-contract.yml",
+      "owner": "platform-api",
+      "reason": "A detected OpenAPI breaking change passes whenever docs/internal/API_CHANGELOG.md changes in the same diff, without a structured approval record.",
+      "removal_condition": "api-improvement replaces the changelog-presence check with a structured, reviewed breaking-change declaration.",
+      "invariant": "INV-OAS-001",
+      "expires_on": "2027-03-31"
+    }
+  ]
+}

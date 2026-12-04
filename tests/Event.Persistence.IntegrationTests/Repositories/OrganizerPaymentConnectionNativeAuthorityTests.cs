@@ -20,6 +20,56 @@ public sealed class OrganizerPaymentConnectionNativeAuthorityTests(PostgreSqlCon
     private static readonly DateTime Cutoff = Now.AddMinutes(-30);
 
     [Test]
+    public async Task NativeRuntimeReplacementPreservesOriginalBindingAndCommitsBothLineageLinks()
+    {
+        await fixture.ResetAsync();
+        await using var seed = fixture.CreateDbContext();
+        Scope scope = await SeedScopeAsync(seed);
+        OrganizerPaymentProviderConnection original = Connection(scope, "replacement-platform", Now.AddDays(-1));
+        seed.Add(original);
+        await seed.SaveChangesAsync();
+
+        var tenants = new TenantExploreDbContextFactory(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime));
+        Guid replacementId = Guid.CreateVersion7();
+        string replacementAccount = $"acct_{Guid.CreateVersion7():N}";
+        await using (var runtime = await tenants.CreateDbContextAsync(scope.TenantId))
+        {
+            var repository = new OrganizerPaymentProviderConnectionRepository(runtime);
+            await new EfCoreUnitOfWork(runtime).ExecuteSerializableAsync(async token =>
+            {
+                var current = await repository.GetByTenantAndIdForUpdateAsync(scope.TenantId, original.Id, token);
+                await Assert.That(current).IsNotNull();
+                await Assert.That(await repository.HasHistoricalConflictAsync(
+                    original.ProviderCode, original.ConnectPlatformId, replacementAccount, null, token)).IsFalse();
+
+                var replacement = current!.ReplaceWith(replacementId, replacementAccount, Now);
+                await repository.SaveChangesAsync(token);
+                await repository.CreateAsync(replacement, token);
+                await repository.SaveChangesAsync(token);
+                current.MarkReplacedBy(replacement.Id);
+                await repository.SaveChangesAsync(token);
+                return replacement.Id;
+            });
+        }
+
+        await using var verify = await tenants.CreateDbContextAsync(scope.TenantId);
+        var reader = new OrganizerPaymentProviderConnectionRepository(verify);
+        var history = await reader.ListByTenantAndActorAsync(scope.TenantId, scope.ActorId, CancellationToken.None);
+        var retired = history.Single(connection => connection.Id == original.Id);
+        var active = await reader.GetActiveByScopeAsync(
+            scope.TenantId, scope.ActorId, original.ProviderCode, original.ConnectPlatformId, CancellationToken.None);
+        await Assert.That(retired.ExternalAccountId).IsEqualTo(original.ExternalAccountId);
+        await Assert.That(retired.StatusId).IsEqualTo((int)OrganizerPaymentProviderConnectionStatusEnum.Replaced);
+        await Assert.That(retired.ReplacedAt).IsEqualTo(Now);
+        await Assert.That(retired.ReplacedByConnectionId).IsEqualTo(replacementId);
+        await Assert.That(retired.ConcurrencyStamp).IsNotEqualTo(original.ConcurrencyStamp);
+        await Assert.That(active).IsNotNull();
+        await Assert.That(active!.Id).IsEqualTo(replacementId);
+        await Assert.That(active.ExternalAccountId).IsEqualTo(replacementAccount);
+        await Assert.That(active.ReplacesConnectionId).IsEqualTo(original.Id);
+    }
+
+    [Test]
     [Arguments(1, 1)]
     [Arguments(2, 2)]
     [Arguments(10, 3)]

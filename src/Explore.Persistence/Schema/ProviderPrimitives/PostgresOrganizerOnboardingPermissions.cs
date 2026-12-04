@@ -25,7 +25,11 @@ public static class PostgresOrganizerOnboardingPermissions
             $" AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname={role} AND rolcanlogin AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))", token))
             throw new InvalidOperationException("onboarding_permission_identity_mismatch");
 
-        await Grant(typeof(OrganizerPaymentProviderConnection), insert: true, []);
+        await Grant(typeof(OrganizerPaymentProviderConnection), insert: true,
+            [nameof(OrganizerPaymentProviderConnection.ActiveUniquenessSlot), nameof(OrganizerPaymentProviderConnection.StatusId),
+             nameof(OrganizerPaymentProviderConnection.ReplacedAt), nameof(OrganizerPaymentProviderConnection.ReplacedByConnectionId),
+             nameof(OrganizerPaymentProviderConnection.ConcurrencyStamp), nameof(OrganizerPaymentProviderConnection.UpdatedAt),
+             nameof(OrganizerPaymentProviderConnection.UpdatedBy)]);
         await Grant(typeof(OrganizerPaymentProviderConnectionSupportedCurrency), insert: false, []);
         await Grant(typeof(OrganizerPaymentProviderAccountOperation), insert: true,
             [nameof(OrganizerPaymentProviderAccountOperation.StatusId), nameof(OrganizerPaymentProviderAccountOperation.ActiveUniquenessSlot),

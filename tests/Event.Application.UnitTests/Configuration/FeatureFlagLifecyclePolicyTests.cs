@@ -10,7 +10,7 @@ public sealed class FeatureFlagLifecyclePolicyTests
     [Test]
     public async Task CompiledCatalogRejectsInvalidIntroductionAndKeyIdentity()
     {
-        await Assert.That(FeatureFlagCatalog.Inspect(FeatureFlagCatalog.All, DateOnly.FromDateTime(DateTime.UtcNow)).ToArray()).IsEmpty();
+        await Assert.That(FeatureFlagCatalog.Inspect(FeatureFlagCatalog.All, Today).ToArray()).IsEmpty();
         foreach (var invalid in new[] { Pilot with { Introduced = default }, Pilot with { Key = "  " + Pilot.Key } })
             await Assert.That(FeatureFlagCatalog.Inspect([invalid], Today).Any()).IsTrue();
     }

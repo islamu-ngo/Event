@@ -46,6 +46,24 @@
       "step": "Agent Workflow Guard",
       "command": "dotnet test --project eng/agent-workflow/tests/ISLAMU.AgentWorkflow.Tests/ISLAMU.AgentWorkflow.Tests.csproj",
       "required": true
+    },
+    {
+      "id": "validate-invariants",
+      "invariant": "INV-GOV-002",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "-- validate-invariants .agents/contract/invariants.json",
+      "required": true
+    },
+    {
+      "id": "render-invariants",
+      "invariant": "INV-GOV-006",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Agent Workflow Guard",
+      "command": "-- render-invariants --check",
+      "required": true
     }
   ]
 }

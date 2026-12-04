@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.islamu.org/event/governance/invariants/v1/schema.json",
+  "title": "ISLAMU Event invariant registry",
+  "description": "Machine-readable registry of governance invariants. Validated by ISLAMU.AgentWorkflow validate-invariants; rendered to docs/internal/INVARIANTS.md by render-invariants.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "invariants"],
+  "properties": {
+    "$schema": { "const": "../../schemas/invariants.schema.json" },
+    "schema_version": { "const": 1 },
+    "invariants": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/invariant" }
+    }
+  },
+  "$defs": {
+    "invariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "statement", "polarity", "surface_class", "area", "owner", "status", "sources"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^INV-[A-Z]+-[0-9]{3}$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "statement": { "type": "string", "minLength": 10 },
+        "polarity": { "enum": ["must", "must_not"] },
+        "surface_class": { "enum": ["wire", "seam", "build", "local", "docs"] },
+        "area": { "type": "string", "pattern": "^[a-z]+$" },
+        "owner": { "type": "string", "pattern": "^[a-z][a-z-]+$" },
+        "status": { "enum": ["enforced", "ratcheted", "planned", "exception"] },
+        "gate": { "$ref": "#/$defs/gate" },
+        "allowlist": { "type": "string", "pattern": "^eng/enforcement/allowlists/INV-[A-Z]+-[0-9]{3}\\.json$" },
+        "target": { "$ref": "#/$defs/target" },
+        "deferral": { "type": "string", "minLength": 10 },
+        "exemplar": { "type": "string", "pattern": "^docs/internal/exemplars/[a-z-]+\\.md$" },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(AGENTS|QR|NEW)(#[0-9]+)?$" },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "enforced" } } },
+          "then": { "required": ["gate"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "ratcheted" } } },
+          "then": { "required": ["gate", "allowlist"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "planned" } } },
+          "then": { "required": ["target"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "exception" } } },
+          "then": { "required": ["deferral", "target"] }
+        }
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "description"],
+      "properties": {
+        "by": { "type": "string", "pattern": "^(programme:[a-z0-9-]+|phase:[0-9]+|backlog:[a-z0-9-]+)$" },
+        "description": { "type": "string", "minLength": 10 }
+      }
+    },
+    "gate": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "ref"],
+          "properties": {
+            "kind": { "const": "architecture_test" },
+            "ref": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "gate_id"],
+          "properties": {
+            "kind": { "enum": ["ci_step", "lint"] },
+            "gate_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]+$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "diagnostic"],
+          "properties": {
+            "kind": { "const": "analyzer" },
+            "diagnostic": { "type": "string", "pattern": "^[A-Z]+[0-9]+$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "project", "ref", "gate_id"],
+          "properties": {
+            "kind": { "const": "external_test" },
+            "project": { "type": "string", "pattern": "^[A-Za-z0-9_./-]+\\.csproj$" },
+            "ref": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*$" },
+            "gate_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]+$" }
+          }
+        }
+      ]
+    }
+  }
+}

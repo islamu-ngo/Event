@@ -1,77 +1,96 @@
-ABOUTME: Root of the Contribution Contract — the machine-readable routing layer that maps intents to context.
-ABOUTME: Any AI agent or contributor starts HERE, classifies the change, then loads only the files the intent requires.
-
 # Contribution Contract
 
-Intent prerequisites and benchmark expectations must point to committed source
-anchors. Keep ignored workstream plans out of required reads and documentation
-updates so the same contract works in a fresh clone or isolated worktree.
+The **Contribution Contract** is the machine-readable routing layer for AI-assisted and human contribution. It
+answers, before any code is written, what kind of change is being made, which invariants govern it, what may be
+touched, and what must pass. Every source anchor it names is committed, so the same contract works in a fresh clone
+or an isolated worktree.
 
-The **Contribution Contract** is this repository's operating model for AI-assisted contribution. It answers — deterministically, before any code is written — the eight questions every safe change must resolve:
-
-| # | Question | Source of Truth |
+| # | Question | Source of truth |
 |---|---|---|
 | 1 | What kind of change is this? | `intents.yaml` → matched `id` |
-| 2 | Which rules are authoritative? | `intents.yaml` → `load_rules` + `docs/QUICK_REFERENCE.md` + `docs/GOVERNANCE.md` |
+| 2 | Which invariants are authoritative? | `invariants.json` (rendered to [`docs/internal/INVARIANTS.md`](../../docs/internal/INVARIANTS.md)) |
 | 3 | Which files must be read first? | `intents.yaml` → `must_read_docs` + `load_skills` |
 | 4 | Which files may be changed? | `intents.yaml` → `paths_in_scope` (allow-list) |
 | 5 | Which tests must run at minimum? | `intents.yaml` → `minimum_tests` |
 | 6 | Which docs must be updated? | `intents.yaml` → `docs_to_update` |
 | 7 | Which PR checklist applies? | `intents.yaml` → `pr_checklist` |
-| 8 | Which things are forbidden without explicit approval? | `intents.yaml` → `forbidden_without_approval` + root `AGENTS.md` critical rules |
+| 8 | What is forbidden without explicit approval? | `intents.yaml` → `forbidden_without_approval` + the prohibitions in root `AGENTS.md` |
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `intents.yaml` | The authoritative intent catalog. Each entry is a machine-readable contract for one category of change. |
-| `schema.json` | JSON Schema describing the structure of `intents.yaml` for compatible editors and tools. |
-| `README.md` | This file. Human-facing explanation and usage. |
+| `invariants.json` | The invariant registry: every normative rule as a stable `INV-*` id with statement, polarity, surface class, owner, status and gate. Validated against [`schemas/invariants.schema.json`](../../schemas/invariants.schema.json). |
+| `intents.yaml` | The intent catalogue. Each entry is a machine-readable contract for one category of change. |
+| `schema.json` | JSON Schema for `intents.yaml`. |
+| `README.md` | This file. |
 
-## How to use this contract (AI agent or contributor)
+## The invariant registry
 
-1. **Classify**. Read the incoming request and resolve only the matching intent entry from `intents.yaml`; the full registry is an index, not task context. If an intent has `routing`, it is primary and matching `secondary` intents add their rules, tests, docs, acceptance, and prohibitions. Primary constraints control only conflicts named in `conflict_overrides`; every other secondary obligation remains additive. If no match, either ask one material clarification or use the `AGENTS.md` generic flow.
-2. **Load once**. Retrieve only the headings or symbols needed from `must_read_docs`, activate only matching skill routers, and load only rules matching the paths being changed. Reuse the context ledger from [Context Engineering](../CONTEXT_ENGINEERING.md); do not reread unchanged content or preload every linked resource.
-3. **Edit**. Touch only files matching `paths_in_scope`. Reject changes proposed outside the allow-list unless the user explicitly widens scope.
-4. **Verify**. Run every command in `verification_commands`. Run every test project in `minimum_tests`. Satisfy every item in `pr_checklist`. Update every doc in `docs_to_update` in the same PR.
-5. **Escalate**. If any item in `forbidden_without_approval` is required for the change, stop and ask the user. Do not infer consent.
+An invariant is a property the repository must keep. Its entry answers *what must never happen* (`statement`,
+`polarity`), *where it applies* (`surface_class`, `area`), *who owns it* (`owner`) and *what fails when it is
+broken* (`status` and `gate`).
 
-The default bootstrap packet is the resolved intent, matching rules, selected skill routers, and exact evidence locations. Keep it under the repository budget; expand one named uncertainty at a time.
+| Status | Meaning | Required fields |
+|---|---|---|
+| `enforced` | A gate fails when the invariant is broken | `gate` |
+| `ratcheted` | Existing violations are frozen in a shrink-only allowlist; new ones fail | `gate`, `allowlist` |
+| `planned` | No gate yet; the entry names who delivers it | `target` (`by`, `description`) |
+| `exception` | A recorded, reviewed decision not to gate | `target`, `deferral` |
 
-### Lightweight agent workflow guard
+Gate kinds are `architecture_test` (`Type/Method` in `Event.Architecture.Tests`), `ci_step` and `lint` (an id in
+[`eng/enforcement/ci-gates.json`](../../eng/enforcement/ci-gates.json), which must run in the required workflow),
+`analyzer` (a diagnostic id reachable under [`eng/enforcement/policy.json`](../../eng/enforcement/policy.json)) and
+`external_test` (a test in another TUnit project plus the CI gate that runs it).
 
-`agent-workflow-guard` deliberately has two responsibilities: parse this intents
-catalog as one bounded UTF-8 YAML document, and reject `git commit` command
-descriptions that use broad or non-literal pathspecs. It does not execute Git or
-own workflow manifests, artifact digests, approvals, claims, locks, persistent
-goals, context packets, hooks, or CI orchestration. Git history provides
-provenance, while branches and worktrees provide native concurrency isolation.
+Rules for editing:
 
-## Adding a new intent
+- Cite ids (`INV-WIRE-001`), never positional rule numbers. Ids are permanent; a retired invariant keeps its id out
+  of circulation.
+- Keep entries in ordinal id order. Never edit `docs/internal/INVARIANTS.md` by hand; edit the registry and
+  regenerate the view.
+- Mark an entry `enforced` only after reading the gate and confirming it fails when the invariant is broken.
 
-1. Add a new entry to `intents.yaml`.
-2. Run `dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj -- validate-intents .agents/contract/intents.yaml` to validate YAML syntax. Review intent semantics and referenced paths normally in the change.
-3. Link the new intent from `docs/GOVERNANCE.md` → "Decision Framework" if it introduces a new decision point.
-4. Exercise the new intent with at least one scenario in `.agents/benchmarks/cold-start-tasks.yaml` before it is considered production-ready.
+```bash
+dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- validate-invariants
+dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-invariants          # regenerate the view
+dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- render-invariants --check  # what CI runs
+```
 
-## Adding a new field to the schema
+`Event.Architecture.Tests/InvariantRegistryTests` additionally proves by reflection that every `architecture_test`
+reference resolves to a real test. The decision record is
+[`ADR-invariant-registry.md`](../../docs/internal/adr/ADR-invariant-registry.md).
 
-1. Update `schema.json` with the new property (`required` if it is mandatory).
-2. Backfill every existing intent in `intents.yaml` with the new field.
-3. Update this README's table if the field maps to one of the eight contract questions.
+## How to use this contract
 
-## What this contract does **not** do
+1. **Classify.** Resolve only the matching intent from `intents.yaml`; the full catalogue is an index, not task
+   context. With `routing`, the primary intent controls only the conflicts named in `conflict_overrides`; every
+   secondary obligation stays additive. With no match, ask one material clarification or follow `AGENTS.md`.
+2. **Load once.** Retrieve only the needed headings from `must_read_docs`, the matching skill routers and the rules
+   matching the changed paths. Reuse the ledger from [Context Engineering](../CONTEXT_ENGINEERING.md).
+3. **Edit** only files matching `paths_in_scope`.
+4. **Verify.** Run every `verification_commands` entry and every `minimum_tests` project, satisfy `pr_checklist`
+   and update every `docs_to_update` entry in the same pull request.
+5. **Escalate.** If anything in `forbidden_without_approval` is required, stop and ask.
 
-| Out-of-scope | Where to look instead |
+## The governance tool
+
+`eng/agent-workflow/src/ISLAMU.AgentWorkflow` is the single repository governance tool. Every command shares one
+contract: exit `0` on success, `2` on a validation failure, `64` on a usage error; findings go to stderr as
+`code: subject: message`; output is deterministic; nothing prompts. `validate-commit` rejects `git commit`
+invocations with broad or non-literal pathspecs. Run `--help` for the full command list. The tool never executes
+Git writes, owns approvals or orchestrates CI; the required workflow invokes it.
+
+## Adding an intent or a schema field
+
+1. Add the entry to `intents.yaml` (or the property to `schema.json`, backfilling every intent in the same change).
+2. Run `dotnet run --project eng/agent-workflow/src/ISLAMU.AgentWorkflow -- validate-intents .agents/contract/intents.yaml`.
+3. Exercise a new intent with one scenario in `.agents/benchmarks/cold-start-tasks.yaml`.
+
+## What this contract does not do
+
+| Out of scope | Where to look instead |
 |---|---|
-| Describe the architecture | `docs/ARCHITECTURE.md`, `docs/GOVERNANCE.md` |
-| Enumerate every rule | `docs/QUICK_REFERENCE.md` |
-| Tell you how to *implement* a pattern | `.agents/skills/*/SKILL.md` |
-| Handle totally novel changes | Fall back to `AGENTS.md` and ask the user |
-
-## Related
-
-- `AGENTS.md` — tool-neutral root entrypoint for any AI agent or contributor
-- `docs/index.md` — documentation navigation root for the docs tree
-- `.agents/rules/` — path-scoped rule files, referenced from `intents.yaml`
-- `.agents/benchmarks/cold-start-tasks.yaml` — evaluation harness validating cold-start agent performance against these intents
+| Describe the architecture | `docs/internal/ARCHITECTURE.md`, `docs/internal/GOVERNANCE.md` |
+| Explain how to implement a pattern | `.agents/skills/*/SKILL.md` |
+| Record known deviations | `docs/internal/DEBT_REGISTER.md` (generated) |

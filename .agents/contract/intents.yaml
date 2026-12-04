@@ -36,16 +36,20 @@ intents:
       - presentation-engineer-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: wire
+    invariant_ids: [INV-AUTH-001, INV-HAL-002, INV-ROUTE-001, INV-ROUTE-002, INV-SEAM-003, INV-WIRE-001, INV-WIRE-002, INV-WIRE-003]
+    preflight:
+      - "Search docs/internal/API_CONTRACT_INVENTORY.md and schemas/openapi_islamu-event.json for an existing route family, pagination grammar, error mapping and HAL relation; extend it or record an approved exception before editing (INV-SEAM-003)"
     criticality:
       tier: standard
-      required_model_tier: economical
+      required_model_tier: advanced
       verification_depth: standard
       tenancy_scope: tenant_isolated
       rollback_strategy: forward_fix_only
       intake_clarification_mode: autonomous_defaults
       exploration_protocol: local_surface_only
       testing_strategy: behavioral_unit_integration
-      review_protocol: lightweight_self_check
+      review_protocol: adversarial_invariant_check
       safety_gates:
         - "output_cache_policy_applied"
         - "hal_self_link_present"
@@ -90,6 +94,10 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: wire
+    invariant_ids: [INV-AUTH-001, INV-ERROR-001, INV-FAILURE-001, INV-LIMIT-001, INV-ROUTE-001, INV-SEAM-003, INV-WIRE-001, INV-WIRE-003]
+    preflight:
+      - "Search docs/internal/API_CONTRACT_INVENTORY.md and schemas/openapi_islamu-event.json for an existing route family, pagination grammar, error mapping and HAL relation; extend it or record an approved exception before editing (INV-SEAM-003)"
     criticality:
       tier: security
       required_model_tier: advanced
@@ -138,16 +146,20 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: wire
+    invariant_ids: [INV-HAL-001, INV-HAL-002, INV-HAL-003, INV-ROUTE-001]
+    preflight:
+      - "Search docs/internal/API_CONTRACT_INVENTORY.md and schemas/openapi_islamu-event.json for an existing route family, pagination grammar, error mapping and HAL relation; extend it or record an approved exception before editing (INV-SEAM-003)"
     criticality:
       tier: standard
-      required_model_tier: economical
+      required_model_tier: advanced
       verification_depth: standard
       tenancy_scope: tenant_isolated
       rollback_strategy: forward_fix_only
       intake_clarification_mode: autonomous_defaults
       exploration_protocol: local_surface_only
       testing_strategy: affordance_render_only
-      review_protocol: lightweight_self_check
+      review_protocol: adversarial_invariant_check
       safety_gates:
         - "gated_by_hal_presence_not_role_inspection"
         - "separate_detail_and_collection_policies"
@@ -181,6 +193,9 @@ intents:
       - backend-engineer-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-LAYER-001, INV-LAYER-002, INV-PERSIST-002, INV-READ-001]
+    preflight: []
     criticality:
       tier: domain_state
       required_model_tier: balanced
@@ -237,6 +252,9 @@ intents:
       - platform-operations-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-PERSIST-001, INV-TENANT-001]
+    preflight: []
     criticality:
       tier: security
       required_model_tier: advanced
@@ -284,6 +302,9 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-LAYER-001, INV-QUERY-001, INV-TENANT-001]
+    preflight: []
     criticality:
       tier: domain_state
       required_model_tier: balanced
@@ -388,6 +409,9 @@ intents:
       - architect-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-TEST-001, INV-VERIFY-001]
+    preflight: []
     criticality:
       tier: domain_state
       required_model_tier: balanced
@@ -437,6 +461,9 @@ intents:
       - presentation-engineer-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-HAL-001, INV-LAYER-004]
+    preflight: []
     criticality:
       tier: standard
       required_model_tier: economical
@@ -481,6 +508,10 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: seam
+    invariant_ids: [INV-AUTH-002, INV-ROUTE-002, INV-SEAM-001, INV-SECRET-001]
+    preflight:
+      - "List the existing mechanisms for this capability (middleware, filters, transformers, exception handlers, sweep jobs) and extend the one that exists; record flow evidence for any pipeline-order change (INV-SEAM-001, INV-SEAM-003)"
     criticality:
       tier: security
       required_model_tier: advanced
@@ -526,6 +557,9 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-AUTH-001, INV-HAL-001]
+    preflight: []
     criticality:
       tier: security
       required_model_tier: advanced
@@ -571,16 +605,20 @@ intents:
       - librarian-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: wire
+    invariant_ids: [INV-OAS-001, INV-SEAM-003, INV-WIRE-001, INV-WIRE-003]
+    preflight:
+      - "Search docs/internal/API_CONTRACT_INVENTORY.md and schemas/openapi_islamu-event.json for an existing route family, pagination grammar, error mapping and HAL relation; extend it or record an approved exception before editing (INV-SEAM-003)"
     criticality:
       tier: standard
-      required_model_tier: balanced
+      required_model_tier: advanced
       verification_depth: extended
       tenancy_scope: system_level
       rollback_strategy: forward_fix_only
       intake_clarification_mode: standard_qa
       exploration_protocol: bounded_caller_callee
       testing_strategy: behavioral_unit_integration
-      review_protocol: peer_review
+      review_protocol: adversarial_invariant_check
       safety_gates:
         - "nswag_client_regenerated"
         - "backward_compatibility_preserved"
@@ -672,16 +710,20 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: build
+    invariant_ids: [INV-BUILD-003, INV-GOV-003, INV-SECRET-001]
+    preflight:
+      - "Read eng/enforcement/policy.json and eng/enforcement/ci-gates.json; keep every gate unconditional in the required workflow and declare any exemption with an owner and expiry (INV-BUILD-003, INV-GOV-003)"
     criticality:
       tier: domain_state
-      required_model_tier: balanced
+      required_model_tier: advanced
       verification_depth: extended
       tenancy_scope: system_level
       rollback_strategy: forward_fix_only
       intake_clarification_mode: standard_qa
       exploration_protocol: bounded_caller_callee
       testing_strategy: behavioral_unit_integration
-      review_protocol: peer_review
+      review_protocol: adversarial_invariant_check
       safety_gates:
         - "release_policy_preservation"
         - "clean_room_tool_bootstrap"
@@ -806,6 +848,10 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: build
+    invariant_ids: [INV-SECRET-001, INV-TOOL-001]
+    preflight:
+      - "Read eng/enforcement/policy.json and eng/enforcement/ci-gates.json; keep every gate unconditional in the required workflow and declare any exemption with an owner and expiry (INV-BUILD-003, INV-GOV-003)"
     criticality:
       tier: security
       required_model_tier: advanced
@@ -898,16 +944,20 @@ intents:
       - platform-operations-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: seam
+    invariant_ids: [INV-SEAM-002, INV-SEAM-003]
+    preflight:
+      - "List the existing mechanisms for this capability (middleware, filters, transformers, exception handlers, sweep jobs) and extend the one that exists; record flow evidence for any pipeline-order change (INV-SEAM-001, INV-SEAM-003)"
     criticality:
       tier: domain_state
-      required_model_tier: balanced
+      required_model_tier: advanced
       verification_depth: extended
       tenancy_scope: tenant_isolated
       rollback_strategy: forward_fix_only
       intake_clarification_mode: standard_qa
       exploration_protocol: bounded_caller_callee
       testing_strategy: behavioral_unit_integration
-      review_protocol: peer_review
+      review_protocol: adversarial_invariant_check
       safety_gates:
         - "quartz_job_bounded_sweep"
         - "outbox_drain_idempotency"
@@ -982,6 +1032,9 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: docs
+    invariant_ids: [INV-IP-001, INV-IP-002]
+    preflight: []
     criticality:
       tier: security
       required_model_tier: advanced
@@ -1056,6 +1109,9 @@ intents:
       - librarian-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: docs
+    invariant_ids: [INV-DOC-002, INV-GOV-002]
+    preflight: []
     criticality:
       tier: standard
       required_model_tier: economical
@@ -1172,6 +1228,9 @@ intents:
       - change-reviewer-agent
     related_intents:
       - create-agent-context-skill
+    surface_class: docs
+    invariant_ids: [INV-DOC-002, INV-GOV-002, INV-GOV-003, INV-GOV-006]
+    preflight: []
     criticality:
       tier: standard
       required_model_tier: balanced
@@ -1260,6 +1319,9 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-SECRET-001, INV-TENANT-001]
+    preflight: []
     criticality:
       tier: privacy
       required_model_tier: advanced
@@ -1428,6 +1490,9 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-AUTH-001, INV-PERSIST-002]
+    preflight: []
     criticality:
       tier: sovereign
       required_model_tier: advanced
@@ -1779,6 +1844,9 @@ intents:
       - "Allowing Stripe SDK types outside Infrastructure, using preview or undocumented Stripe APIs, or introducing a speculative payment-provider factory before a second provider is approved"
       - "Copying code, SQL, migrations, snippets, or assets from Hi.Events; only the approved clean-room behavior report may be used"
       - "Deleting or rewriting migration history, hand-editing generated EF designer/snapshot files, or bypassing the migration-baseline ordering decision"
+    surface_class: local
+    invariant_ids: [INV-TENANT-001, INV-WIRE-001]
+    preflight: []
     criticality:
       tier: sovereign
       required_model_tier: advanced
@@ -2000,6 +2068,10 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: wire
+    invariant_ids: [INV-SECRET-001, INV-SEAM-003, INV-WIRE-003]
+    preflight:
+      - "Search docs/internal/API_CONTRACT_INVENTORY.md and schemas/openapi_islamu-event.json for an existing route family, pagination grammar, error mapping and HAL relation; extend it or record an approved exception before editing (INV-SEAM-003)"
     criticality:
       tier: sovereign
       required_model_tier: advanced
@@ -2216,6 +2288,10 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: seam
+    invariant_ids: [INV-SECRET-001, INV-SEAM-003]
+    preflight:
+      - "List the existing mechanisms for this capability (middleware, filters, transformers, exception handlers, sweep jobs) and extend the one that exists; record flow evidence for any pipeline-order change (INV-SEAM-001, INV-SEAM-003)"
     criticality:
       tier: security
       required_model_tier: advanced
@@ -2353,6 +2429,9 @@ intents:
       - "Weakening tenant, caller, source, transaction or recovery ownership guards"
       - "Reminting a bearer after unknown completion or fabricating native receipts"
       - "Editing product owners outside the two admitted source files"
+    surface_class: local
+    invariant_ids: [INV-PERSIST-002, INV-SECRET-001]
+    preflight: []
     criticality:
       tier: security
       required_model_tier: advanced
@@ -2430,6 +2509,9 @@ intents:
       - "Changing private birth-date values, wire contracts or erasure semantics"
       - "Bypassing native creation admission, ignoring defaults or broadening purpose permissions"
       - "Changing provider topology or applying DDL to an unrelated database"
+    surface_class: local
+    invariant_ids: [INV-SECRET-001, INV-TENANT-001]
+    preflight: []
     criticality:
       tier: security
       required_model_tier: advanced
@@ -2495,6 +2577,9 @@ intents:
       - "Replaying ambiguous completion or borrowing replacement ownership"
       - "Collapsing independent database transactions or changing authority facts"
       - "Editing recognition methods outside the admitted expiry operation"
+    surface_class: local
+    invariant_ids: [INV-PERSIST-002]
+    preflight: []
     criticality:
       tier: privacy
       required_model_tier: advanced
@@ -2621,6 +2706,9 @@ intents:
       - security-privacy-agent
       - quality-verifier-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-PERSIST-002, INV-TENANT-001]
+    preflight: []
     criticality:
       tier: privacy
       required_model_tier: advanced
@@ -2750,6 +2838,9 @@ intents:
       - backend-engineer-agent
       - presentation-engineer-agent
       - change-reviewer-agent
+    surface_class: local
+    invariant_ids: [INV-READ-001, INV-READ-002]
+    preflight: []
     criticality:
       tier: security
       required_model_tier: advanced
@@ -2772,3 +2863,431 @@ intents:
       - "dotnet run --project eng/tools/Explore.AssuranceAudit/Explore.AssuranceAudit.csproj --configuration Release -- . --changed-from HEAD"
       - "dotnet build --configuration Release --verbosity quiet"
       - "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release --verbosity quiet"
+
+  - id: add-public-wire-contract
+    title: "Create a new externally visible operation or wire shape"
+    category: api
+    triggers:
+      - "new public api operation"
+      - "new external operation"
+      - "publish a new resource on the api"
+      - "new wire contract"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/INVARIANTS.md
+      - docs/internal/API_CONTRACT_INVENTORY.md
+      - docs/internal/RECORD_CONTRACTS.md
+    load_skills:
+      - cqrs-guidelines
+      - clean-architecture-rules
+    load_rules:
+      - .agents/rules/wire-contracts.md
+      - .agents/rules/api-controllers.md
+      - .agents/rules/api-hateoas.md
+    paths_in_scope:
+      - "src/Explore.API/Controllers/**"
+      - "src/Explore.API/Hateoas/**"
+      - "src/Explore.Application/**"
+      - "src/Event.Wire.Contracts/**"
+      - "schemas/openapi_islamu-event.json"
+      - "src/Explore.Blazor.Client/Clients/**"
+      - "tests/**"
+      - "docs/internal/API_CHANGELOG.md"
+      - "docs/public/**"
+    minimum_tests:
+      - Event.API.IntegrationTests
+      - Explore.GeneratedContracts.Tests
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/API_CHANGELOG.md
+      - docs/internal/API_CONTRACT_INVENTORY.md
+    unique_acceptance:
+      - "The inventory search found no existing capability, or the change extends the existing one"
+      - "Route template, route name, status codes, required headers and HAL relations are declared once and covered by contract tests"
+      - "The OpenAPI document and the generated client regenerate in the same change"
+    forbidden_without_approval:
+      - "Creating a second route family, pagination grammar, error mapping or OpenAPI pipeline"
+      - "Returning an internal envelope or a bare bool on the wire"
+    surface_class: wire
+    invariant_ids: [INV-AUTH-001, INV-ERROR-001, INV-HAL-002, INV-OAS-001, INV-ROUTE-001, INV-ROUTE-002, INV-SEAM-003, INV-WIRE-001, INV-WIRE-002, INV-WIRE-003]
+    preflight:
+      - "Search docs/internal/API_CONTRACT_INVENTORY.md and schemas/openapi_islamu-event.json for an existing route family, pagination grammar, error mapping and HAL relation; extend it or record an approved exception before editing (INV-SEAM-003)"
+    criticality:
+      tier: domain_state
+      required_model_tier: advanced
+      verification_depth: extended
+      tenancy_scope: tenant_isolated
+      rollback_strategy: expand_contract
+      intake_clarification_mode: standard_qa
+      exploration_protocol: bounded_caller_callee
+      testing_strategy: behavioral_unit_integration
+      review_protocol: adversarial_invariant_check
+      safety_gates:
+        - "inventory_preflight_recorded"
+        - "atomic_contract_regeneration"
+    verification_commands:
+      - "dotnet msbuild src/Explore.Blazor.Client/Explore.Blazor.Client.csproj -target:GenerateApiClient -property:Configuration=Release"
+      - "dotnet test --project tests/Explore.GeneratedContracts.Tests/Explore.GeneratedContracts.Tests.csproj --configuration Release --verbosity quiet"
+
+  - id: introduce-cross-cutting-convention
+    title: "Introduce or change a convention that applies to every request or component"
+    category: cross-cutting
+    triggers:
+      - "new cross-cutting convention"
+      - "add middleware"
+      - "change the request pipeline"
+      - "global filter"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/INVARIANTS.md
+      - docs/internal/REQUEST_FLOWS.md
+    load_skills:
+      - clean-architecture-rules
+      - auth-patterns
+    load_rules:
+      - .agents/rules/cross-cutting-seams.md
+    paths_in_scope:
+      - "src/Explore.API/Middleware/**"
+      - "src/Explore.API/Hosting/**"
+      - "src/Explore.API/Extensions/**"
+      - "src/Explore.API/Filters/**"
+      - "src/Explore.API/Program.cs"
+      - "src/Event.Web.BffHosting/**"
+      - "tests/**"
+    minimum_tests:
+      - Event.API.IntegrationTests
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/REQUEST_FLOWS.md
+    unique_acceptance:
+      - "Exactly one mechanism owns the capability after the change"
+      - "Pipeline-order changes carry recorded flow evidence for authentication, tenancy, rate limiting and caching"
+    forbidden_without_approval:
+      - "Adding a parallel mechanism beside an existing one"
+      - "Hard-coding API routes in middleware or the BFF"
+    surface_class: seam
+    invariant_ids: [INV-CACHE-001, INV-CONC-001, INV-ROUTE-002, INV-SEAM-001, INV-SEAM-003, INV-TENANT-001]
+    preflight:
+      - "List the existing mechanisms for this capability (middleware, filters, transformers, exception handlers, sweep jobs) and extend the one that exists; record flow evidence for any pipeline-order change (INV-SEAM-001, INV-SEAM-003)"
+    criticality:
+      tier: domain_state
+      required_model_tier: advanced
+      verification_depth: extended
+      tenancy_scope: system_level
+      rollback_strategy: atomic_revert
+      intake_clarification_mode: standard_qa
+      exploration_protocol: exhaustive_graph_blast_radius
+      testing_strategy: behavioral_unit_integration
+      review_protocol: adversarial_invariant_check
+      safety_gates:
+        - "single_mechanism"
+        - "pipeline_flow_evidence"
+
+  - id: change-build-or-ci-enforcement
+    title: "Change analyzers, compiler policy, or how CI enforces governance"
+    category: infrastructure
+    triggers:
+      - "change analyzer policy"
+      - "editorconfig severity"
+      - "directory.build.props"
+      - "analyzer exemption"
+      - "ci enforcement"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/adr/ADR-enforcement-parity.md
+      - docs/internal/OPERATIONS_REFERENCE.md
+    load_skills:
+      - conventional-commit
+    load_rules:
+      - .agents/rules/governance-gates.md
+    paths_in_scope:
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - ".editorconfig"
+      - ".github/workflows/_build-test.yml"
+      - ".github/workflows/agent-context.yml"
+      - "eng/enforcement/**"
+      - "tests/Event.Architecture.Tests/EnforcementParityTests.cs"
+    minimum_tests:
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/adr/ADR-enforcement-parity.md
+      - docs/internal/OPERATIONS_REFERENCE.md
+    unique_acceptance:
+      - "Every code-building job executes its analyzer families or carries an owned, unexpired exemption"
+      - "Every .editorconfig error rule stays reachable by an executing family"
+    forbidden_without_approval:
+      - "Disabling analyzers or moving a gate behind continue-on-error or a narrower lane condition"
+      - "Suppressing diagnostics to force a build through"
+    surface_class: build
+    invariant_ids: [INV-BUILD-001, INV-BUILD-003, INV-GOV-003]
+    preflight:
+      - "Read eng/enforcement/policy.json and eng/enforcement/ci-gates.json; keep every gate unconditional in the required workflow and declare any exemption with an owner and expiry (INV-BUILD-003, INV-GOV-003)"
+    criticality:
+      tier: security
+      required_model_tier: advanced
+      verification_depth: extended
+      tenancy_scope: system_level
+      rollback_strategy: atomic_revert
+      intake_clarification_mode: standard_qa
+      exploration_protocol: bounded_caller_callee
+      testing_strategy: behavioral_unit_integration
+      review_protocol: adversarial_invariant_check
+      safety_gates:
+        - "enforcement_parity_green"
+
+  - id: add-analyzer-or-architecture-gate
+    title: "Add an analyzer, architecture test, or CI gate that enforces an invariant"
+    category: cross-cutting
+    triggers:
+      - "add an architecture test"
+      - "add a governance gate"
+      - "enforce an invariant"
+      - "new analyzer rule"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/INVARIANTS.md
+      - docs/internal/adr/ADR-invariant-registry.md
+    load_skills:
+      - review-pr
+    load_rules:
+      - .agents/rules/governance-gates.md
+      - .agents/rules/tests.md
+    paths_in_scope:
+      - "tests/Event.Architecture.Tests/**"
+      - ".agents/contract/invariants.json"
+      - "eng/enforcement/**"
+      - ".github/workflows/_build-test.yml"
+      - "docs/internal/INVARIANTS.md"
+    minimum_tests:
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/INVARIANTS.md
+    unique_acceptance:
+      - "The gate ships with a negative fixture that proves the specific failure"
+      - "The registry entry becomes enforced only after the gate resolves and runs in the required workflow"
+    forbidden_without_approval:
+      - "Marking an invariant enforced without a resolvable gate"
+      - "Asserting on source text where a compiled or manifest contract exists"
+    surface_class: build
+    invariant_ids: [INV-GOV-002, INV-GOV-003, INV-TEST-001]
+    preflight:
+      - "Read eng/enforcement/policy.json and eng/enforcement/ci-gates.json; keep every gate unconditional in the required workflow and declare any exemption with an owner and expiry (INV-BUILD-003, INV-GOV-003)"
+    criticality:
+      tier: standard
+      required_model_tier: advanced
+      verification_depth: extended
+      tenancy_scope: system_level
+      rollback_strategy: atomic_revert
+      intake_clarification_mode: autonomous_defaults
+      exploration_protocol: bounded_caller_callee
+      testing_strategy: behavioral_unit_integration
+      review_protocol: adversarial_invariant_check
+      safety_gates:
+        - "negative_fixture_present"
+
+  - id: add-generated-artifact
+    title: "Add or change a generated artifact and its generator"
+    category: cross-cutting
+    triggers:
+      - "add a generated file"
+      - "change a generator"
+      - "generated view"
+      - "regenerate artifact"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/adr/ADR-documentation-types.md
+    load_skills:
+      - clean-architecture-rules
+    load_rules:
+      - .agents/rules/governance-gates.md
+    paths_in_scope:
+      - "eng/tools/**"
+      - "tests/Event.Architecture.Tests/**"
+      - "docs/internal/**"
+      - ".omo/rules/**"
+    minimum_tests:
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/adr/ADR-documentation-types.md
+    unique_acceptance:
+      - "Generation is deterministic and a test compares the committed file with its in-memory rendering"
+      - "The generated file carries a header naming its source and regeneration command"
+    forbidden_without_approval:
+      - "Hand-editing a generated file"
+      - "A generator that only runs on one operating system"
+    surface_class: build
+    invariant_ids: [INV-GOV-006, INV-OAS-001, INV-TOOL-001]
+    preflight:
+      - "Read eng/enforcement/policy.json and eng/enforcement/ci-gates.json; keep every gate unconditional in the required workflow and declare any exemption with an owner and expiry (INV-BUILD-003, INV-GOV-003)"
+    criticality:
+      tier: standard
+      required_model_tier: advanced
+      verification_depth: standard
+      tenancy_scope: system_level
+      rollback_strategy: atomic_revert
+      intake_clarification_mode: autonomous_defaults
+      exploration_protocol: local_surface_only
+      testing_strategy: behavioral_unit_integration
+      review_protocol: adversarial_invariant_check
+      safety_gates:
+        - "freshness_test_present"
+
+  - id: retire-pattern
+    title: "Burn down a ratcheted pattern or retire a temporary"
+    category: cross-cutting
+    triggers:
+      - "retire a pattern"
+      - "burn down debt"
+      - "shrink the allowlist"
+      - "remove a temporary shim"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/DEBT_REGISTER.md
+      - docs/internal/OPERATIONS_REFERENCE.md
+    load_skills:
+      - refactor-safely
+    load_rules:
+      - .agents/rules/governance-gates.md
+      - .agents/rules/tests.md
+    paths_in_scope:
+      - "src/**"
+      - "tests/**"
+      - "eng/enforcement/allowlists/**"
+      - "eng/enforcement/temporaries.json"
+      - "eng/enforcement/census-baseline.json"
+      - "eng/enforcement/census/history/**"
+      - "docs/internal/DEBT_REGISTER.md"
+      - "docs/internal/DRIFT_TREND.md"
+    minimum_tests:
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/DEBT_REGISTER.md
+      - docs/internal/DRIFT_TREND.md
+    unique_acceptance:
+      - "The census update shrinks the allowlist and records a dated snapshot in the same change"
+      - "A retired temporary removes its ledger entry in the same change"
+    forbidden_without_approval:
+      - "Raising any allowlist entry"
+      - "Leaving a fixed occurrence in the ledger"
+    surface_class: local
+    invariant_ids: [INV-GOV-004, INV-GOV-005]
+    preflight: []
+    criticality:
+      tier: standard
+      required_model_tier: balanced
+      verification_depth: standard
+      tenancy_scope: system_level
+      rollback_strategy: atomic_revert
+      intake_clarification_mode: autonomous_defaults
+      exploration_protocol: local_surface_only
+      testing_strategy: behavioral_unit_integration
+      review_protocol: peer_review
+      safety_gates:
+        - "census_check_green"
+    verification_commands:
+      - "dotnet run --project eng/tools/Explore.AssuranceAudit/Explore.AssuranceAudit.csproj --configuration Release -- . --census update"
+      - "dotnet run eng/tools/render-governance.cs"
+
+  - id: add-database-migration-with-authority
+    title: "Change database authority: row-level security, roles, permissions, or storage primitives"
+    category: persistence
+    triggers:
+      - "row level security"
+      - "database role permissions"
+      - "migration authority"
+      - "storage primitive"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/adr/ADR-application-owned-persistence.md
+      - docs/internal/OPERATIONS_REFERENCE.md
+    load_skills:
+      - dotnet-efcore-guidelines
+    load_rules:
+      - .agents/rules/efcore-migrations.md
+      - .agents/rules/efcore-persistence.md
+    paths_in_scope:
+      - "src/Explore.Persistence/**"
+      - "src/Explore.Persistence.Migrations.*/**"
+      - "src/Event.MigrationService/**"
+      - "tests/Event.Persistence.IntegrationTests/**"
+    minimum_tests:
+      - Event.Persistence.IntegrationTests
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/MULTI_TENANCY.md
+    unique_acceptance:
+      - "Authority stays in C#; the database supplies constraints, isolation and narrowly scoped permissions"
+      - "Migrations are regenerated, never hand-edited, and proven on the provider matrix"
+    forbidden_without_approval:
+      - "Moving business authority into stored procedures or privileged routines"
+      - "Granting BYPASSRLS or SUPERUSER to runtime roles"
+    surface_class: seam
+    invariant_ids: [INV-PERSIST-001, INV-PERSIST-002, INV-TENANT-001]
+    preflight:
+      - "List the existing mechanisms for this capability (middleware, filters, transformers, exception handlers, sweep jobs) and extend the one that exists; record flow evidence for any pipeline-order change (INV-SEAM-001, INV-SEAM-003)"
+    criticality:
+      tier: security
+      required_model_tier: advanced
+      verification_depth: exhaustive
+      tenancy_scope: cross_tenant_admin
+      rollback_strategy: expand_contract
+      intake_clarification_mode: mandatory_grill_me
+      exploration_protocol: exhaustive_graph_blast_radius
+      testing_strategy: adversarial_concurrency_invariant_breakers
+      review_protocol: anonymized_epistemic_mad
+      safety_gates:
+        - "tenant_isolation_proven"
+
+  - id: change-external-integration-contract
+    title: "Change a contract with an external system: provider APIs, inbound callbacks, or outbound payloads"
+    category: infrastructure
+    triggers:
+      - "external integration contract"
+      - "third-party provider api"
+      - "inbound callback"
+      - "outbound payload"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/INVARIANTS.md
+      - docs/internal/INTEGRATIONS.md
+    load_skills:
+      - outbox-pattern
+      - ip-clean-room
+    load_rules:
+      - .agents/rules/wire-contracts.md
+      - .agents/rules/ip-clean-room.md
+    paths_in_scope:
+      - "src/Explore.Infrastructure/**"
+      - "src/Explore.Application/**"
+      - "src/Explore.API/Controllers/**"
+      - "tests/**"
+      - "docs/internal/INTEGRATIONS.md"
+      - "docs/public/**"
+    minimum_tests:
+      - Explore.Infrastructure.Tests
+      - Event.Architecture.Tests
+    docs_to_update:
+      - docs/internal/INTEGRATIONS.md
+    unique_acceptance:
+      - "Payloads, signatures and retry semantics are covered by contract tests against controlled transports"
+      - "Secrets come only from approved authorities"
+    forbidden_without_approval:
+      - "Copying third-party SDK source or schemas into the repository"
+      - "Adding a dependency that blocks an outbound licensing path"
+    surface_class: wire
+    invariant_ids: [INV-IP-001, INV-IP-002, INV-SECRET-001, INV-WIRE-003]
+    preflight:
+      - "Search docs/internal/API_CONTRACT_INVENTORY.md and schemas/openapi_islamu-event.json for an existing route family, pagination grammar, error mapping and HAL relation; extend it or record an approved exception before editing (INV-SEAM-003)"
+    criticality:
+      tier: security
+      required_model_tier: advanced
+      verification_depth: extended
+      tenancy_scope: tenant_isolated
+      rollback_strategy: expand_contract
+      intake_clarification_mode: standard_qa
+      exploration_protocol: bounded_caller_callee
+      testing_strategy: behavioral_unit_integration
+      review_protocol: adversarial_invariant_check
+      safety_gates:
+        - "contract_tests_present"

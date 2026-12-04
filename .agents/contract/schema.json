@@ -4,7 +4,10 @@
   "title": "Contribution Contract Intents",
   "description": "Schema for intents.yaml. Structure and references are checked by the Governance category of Event.Architecture.Tests.",
   "type": "object",
-  "required": ["version", "intents"],
+  "required": [
+    "version",
+    "intents"
+  ],
   "additionalProperties": false,
   "properties": {
     "version": {
@@ -15,7 +18,9 @@
     "intents": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/intent" }
+      "items": {
+        "$ref": "#/$defs/intent"
+      }
     }
   },
   "$defs": {
@@ -34,7 +39,10 @@
         "docs_to_update",
         "unique_acceptance",
         "forbidden_without_approval",
-        "criticality"
+        "criticality",
+        "surface_class",
+        "invariant_ids",
+        "preflight"
       ],
       "additionalProperties": false,
       "properties": {
@@ -67,7 +75,10 @@
         "triggers": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "string", "minLength": 3 },
+          "items": {
+            "type": "string",
+            "minLength": 3
+          },
           "description": "Phrase patterns used to classify an incoming request to this intent."
         },
         "must_read_docs": {
@@ -80,7 +91,10 @@
         },
         "load_skills": {
           "type": "array",
-          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
           "description": "Skill slugs under .agents/skills/."
         },
         "load_rules": {
@@ -128,23 +142,35 @@
         "unique_acceptance": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "string", "minLength": 8 },
+          "items": {
+            "type": "string",
+            "minLength": 8
+          },
           "description": "Intent-specific acceptance criteria that distinguish this change from related intents."
         },
         "pr_checklist": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "string", "minLength": 8 },
+          "items": {
+            "type": "string",
+            "minLength": 8
+          },
           "description": "Concrete, verifiable PR checklist items specific to this intent."
         },
         "forbidden_without_approval": {
           "type": "array",
-          "items": { "type": "string", "minLength": 8 },
+          "items": {
+            "type": "string",
+            "minLength": 8
+          },
           "description": "Actions that require explicit user approval. If the change requires one of these, stop and ask."
         },
         "related_agents": {
           "type": "array",
-          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
           "description": "Agents under .agents/agents/ that may be invoked for this intent."
         },
         "related_intents": {
@@ -157,19 +183,28 @@
         },
         "routing": {
           "type": "object",
-          "required": ["precedence", "secondary", "conflict_overrides"],
+          "required": [
+            "precedence",
+            "secondary",
+            "conflict_overrides"
+          ],
           "additionalProperties": false,
           "properties": {
             "precedence": {
               "type": "string",
-              "enum": ["primary_then_secondary"]
+              "enum": [
+                "primary_then_secondary"
+              ]
             },
             "secondary": {
               "type": "array",
               "minItems": 1,
               "items": {
                 "type": "object",
-                "required": ["intent", "when_paths"],
+                "required": [
+                  "intent",
+                  "when_paths"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "intent": {
@@ -192,13 +227,30 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["secondary_intent", "secondary_gate", "controlling_gate", "resolution"],
+                "required": [
+                  "secondary_intent",
+                  "secondary_gate",
+                  "controlling_gate",
+                  "resolution"
+                ],
                 "additionalProperties": false,
                 "properties": {
-                  "secondary_intent": { "type": "string", "minLength": 3 },
-                  "secondary_gate": { "type": "string", "minLength": 3 },
-                  "controlling_gate": { "type": "string", "minLength": 3 },
-                  "resolution": { "type": "string", "minLength": 8 }
+                  "secondary_intent": {
+                    "type": "string",
+                    "minLength": 3
+                  },
+                  "secondary_gate": {
+                    "type": "string",
+                    "minLength": 3
+                  },
+                  "controlling_gate": {
+                    "type": "string",
+                    "minLength": 3
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "minLength": 8
+                  }
                 }
               }
             }
@@ -208,7 +260,10 @@
         "verification_commands": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "string", "minLength": 8 },
+          "items": {
+            "type": "string",
+            "minLength": 8
+          },
           "description": "Shell commands the agent must run before declaring the change complete."
         },
         "criticality": {
@@ -306,21 +361,56 @@
               "enum": [
                 "anonymized_epistemic_mad",
                 "peer_review",
-                "lightweight_self_check"
+                "lightweight_self_check",
+                "adversarial_invariant_check"
               ],
               "description": "Multi-agent review and deliberation protocol."
             },
             "safety_gates": {
               "type": "array",
               "minItems": 1,
-              "items": { "type": "string", "minLength": 3 },
+              "items": {
+                "type": "string",
+                "minLength": 3
+              },
               "description": "Mandatory safety invariants and gates required for this intent."
             },
             "mandatory_reviewers": {
               "type": "array",
-              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
               "description": "Required specialist subagents that must review or verify before completion."
             }
+          }
+        },
+        "surface_class": {
+          "description": "Blast radius of the change, independent of functional criticality. wire, seam and build require adversarial invariant review and an advanced model tier.",
+          "enum": [
+            "wire",
+            "seam",
+            "build",
+            "local",
+            "docs"
+          ]
+        },
+        "invariant_ids": {
+          "description": "Invariants from .agents/contract/invariants.json that govern this change class.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^INV-[A-Z]+-[0-9]{3}$"
+          }
+        },
+        "preflight": {
+          "description": "Checks performed before editing, such as an inventory search for an existing capability. Required (non-empty) for wire, seam and build; may be empty for local and docs.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 10
           }
         }
       }

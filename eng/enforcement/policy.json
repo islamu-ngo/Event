@@ -1,0 +1,150 @@
+{
+  "$comment": "Analyzer enforcement policy. Read by tests/Event.Architecture.Tests/EnforcementParityTests.cs. Decision record: docs/internal/adr/ADR-enforcement-parity.md.",
+  "schema_version": 1,
+  "required_workflow": ".github/workflows/_build-test.yml",
+  "fast_feedback_workflows": [
+    ".github/workflows/agent-context.yml"
+  ],
+  "allowed_gate_conditions": [
+    "${{ inputs.run-fast-tests }}"
+  ],
+  "repository_defaults": {
+    "source": "Directory.Build.props",
+    "msbuild_properties": {
+      "RunAnalyzers": "true",
+      "RunAnalyzersDuringBuild": "true",
+      "EnableNETAnalyzers": "true",
+      "AnalysisMode": "Recommended",
+      "EnforceCodeStyleInBuild": "false",
+      "CodeAnalysisTreatWarningsAsErrors": "false"
+    }
+  },
+  "analyzer_families": [
+    {
+      "id": "package",
+      "description": "Analyzers delivered by NuGet package references. EnableNETAnalyzers=false does not disable them; only RunAnalyzers=false or RunAnalyzersDuringBuild=false does.",
+      "enabled_when": {
+        "RunAnalyzers": "true",
+        "RunAnalyzersDuringBuild": "true"
+      },
+      "authorities": [
+        "Riok.Mapperly",
+        "SonarAnalyzer.CSharp"
+      ],
+      "diagnostic_prefixes": [
+        "RMG",
+        "S"
+      ]
+    },
+    {
+      "id": "sdk",
+      "description": "Built-in .NET SDK code-quality analyzers (CA*) under AnalysisMode=Recommended.",
+      "enabled_when": {
+        "RunAnalyzers": "true",
+        "RunAnalyzersDuringBuild": "true",
+        "EnableNETAnalyzers": "true"
+      },
+      "authorities": [
+        "Microsoft.CodeAnalysis.NetAnalyzers (SDK)"
+      ],
+      "diagnostic_prefixes": [
+        "CA"
+      ]
+    },
+    {
+      "id": "compiler",
+      "description": "C# compiler diagnostics. Always reported by a build; no MSBuild switch disables them.",
+      "enabled_when": {},
+      "authorities": [
+        "Roslyn C# compiler"
+      ],
+      "diagnostic_prefixes": [
+        "CS"
+      ]
+    }
+  ],
+  "editorconfig": {
+    "path": ".editorconfig",
+    "diagnostic_prefix": "dotnet_diagnostic.",
+    "naming_rule_prefix": "dotnet_naming_rule.",
+    "naming_rules_require": {
+      "EnforceCodeStyleInBuild": "true"
+    },
+    "non_enforcing_naming_rules": [
+      {
+        "rule": "interface_should_be_begins_with_i",
+        "owner": "platform-build",
+        "reason": "EnforceCodeStyleInBuild stays false because enabling every IDE* style rule in CI is a separate decision with its own cost measurement. The compiled architecture test enforces the same naming property on every build.",
+        "compensating_coverage": "NamingConventionTests/Interfaces_ShouldStartWith_I",
+        "expires_on": "2027-03-31"
+      }
+    ]
+  },
+  "sdk_fallback": {
+    "budget_minutes": 10,
+    "fallback": "If a full-solution sdk-family build exceeds the budget on the CI runner, run the sdk family over changed projects only and declare a nightly full-solution run here. The parity test still requires every job to be covered or exempted.",
+    "active": false
+  },
+  "exemption_entry_schema": {
+    "required": [
+      "workflow",
+      "job",
+      "step",
+      "families",
+      "owner",
+      "reason",
+      "compensating_coverage",
+      "expires_on"
+    ],
+    "expires_on_format": "yyyy-MM-dd",
+    "rule": "An exemption is valid only while expires_on is today or later. An expired exemption fails the parity gate even when nothing else changed."
+  },
+  "jobs": [
+    {
+      "job": "build-and-test",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "integration-tests",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "upload-fast-coverage",
+      "builds_code": false,
+      "required_families": []
+    },
+    {
+      "job": "upload-runtime-coverage",
+      "builds_code": false,
+      "required_families": []
+    },
+    {
+      "job": "database-provider-matrix",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    }
+  ],
+  "cli_contract": {
+    "tool": "eng/agent-workflow/src/ISLAMU.AgentWorkflow/ISLAMU.AgentWorkflow.csproj",
+    "exit_codes": {
+      "success": 0,
+      "validation_failure": 2,
+      "usage_error": 64
+    },
+    "diagnostics": "stderr, one finding per line: <code>: <subject>: <message>",
+    "stdout": "deterministic: ordinal ordering, invariant culture, UTF-8 without BOM, LF line endings, no timestamps",
+    "interactive_prompts": false,
+    "check_mode": "Every render-* command accepts --check, writes nothing, and exits 2 when the committed file differs from the rendered output."
+  }
+}

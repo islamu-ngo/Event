@@ -1,0 +1,24 @@
+{
+  "$comment": "Inventory of governance gates. Every entry must be invoked by a step of the required workflow, guarded only by an allowed condition from policy.json, and never continue-on-error. Enforced by EnforcementParityTests.",
+  "schema_version": 1,
+  "gates": [
+    {
+      "id": "analyzer-build",
+      "invariant": "INV-BUILD-003",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Build",
+      "command": "dotnet build --configuration \"$DOTNET_CONFIGURATION\" --no-restore",
+      "required": true
+    },
+    {
+      "id": "governance-architecture-tests",
+      "invariant": "INV-GOV-003",
+      "workflow": ".github/workflows/_build-test.yml",
+      "job": "build-and-test",
+      "step": "Governance Gates",
+      "command": "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj",
+      "required": true
+    }
+  ]
+}

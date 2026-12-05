@@ -57,7 +57,7 @@ jobs:
           fi
 
           changed_files="$(git diff --name-only "$base_sha" "${GITHUB_SHA:-HEAD}" || true)"
-          relevant_files="$(printf '%s\n' "$changed_files" | grep -E '^(src/Explore\.API/.*\.(cs|csproj|json)$|src/Explore\.Application/.*\.cs$|src/Explore\.Domain/.*\.cs$|tests/Event\.API\.IntegrationTests/.*\.(cs|csproj)$|tests/Explore\.GeneratedContracts\.Tests/.*\.(cs|csproj)$|eng/tools/Explore\.GeneratedContracts/.*|eng/tools/Explore\.ApiContractInventory/.*|src/Explore\.Blazor\.Client/(nswag\.json|Explore\.Blazor\.Client\.csproj|Clients/EventApiClient\.g\.cs)$|schemas/openapi_islamu-event\.json$|docs/(internal/)?API_CONTRACT_INVENTORY\.md$|docs/(internal/)?API_CONTRACT_TEST_DEBT\.md$|docs/(internal/)?API_CHANGELOG\.md$|Directory\.Packages\.props$|dotnet-tools\.json$|global\.json$|\.ci/spectral\.yaml$|\.ci/scripts/validate-api-contract-skip-inventory\.cs$|\.github/workflows/openapi-contract\.yml$)' || true)"
+          relevant_files="$(printf '%s\n' "$changed_files" | grep -E '^(src/Explore\.API/.*\.(cs|csproj|json)$|src/Explore\.Application/.*\.cs$|src/Explore\.Domain/.*\.cs$|src/Event\.Wire\.Contracts/.*\.(cs|csproj)$|tests/Event\.API\.IntegrationTests/.*\.(cs|csproj)$|tests/Event\.Architecture\.Tests/ApiContractArchitectureTests\.cs$|tests/Explore\.GeneratedContracts\.Tests/.*\.(cs|csproj)$|eng/tools/Explore\.GeneratedContracts/.*|eng/tools/Explore\.ApiContractInventory/.*|src/Explore\.Blazor\.Client/(nswag\.pertag\.json|Explore\.Blazor\.Client\.csproj|Clients/EventApiTagClients\.g\.cs)$|schemas/openapi_(islamu-event|public-v0\.1|operator-v0\.1)\.json$|schemas/api-support-catalogue\.v1\.json$|schemas/api-problem-codes\.v1\.json$|docs/internal/API_CONTRACT_INVENTORY\.md$|docs/internal/API_CONTRACT_TEST_DEBT\.md$|docs/internal/API_CHANGELOG\.md$|Directory\.Packages\.props$|dotnet-tools\.json$|global\.json$|\.ci/spectral\.yaml$|\.ci/scripts/validate-api-contract-skip-inventory\.cs$|\.github/workflows/openapi-contract\.yml$)' || true)"
 
           if [ -n "$relevant_files" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
@@ -144,13 +144,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts/openapi-contract
-          inventory_path="docs/API_CONTRACT_INVENTORY.md"
-          if [ -f "docs/internal/API_CONTRACT_INVENTORY.md" ]; then
-            inventory_path="docs/internal/API_CONTRACT_INVENTORY.md"
-          fi
+          inventory_path="docs/internal/API_CONTRACT_INVENTORY.md"
 
-          git diff -- schemas/openapi_islamu-event.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/generated-contract.diff
+          git diff -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/generated-contract.diff
           cp schemas/openapi_islamu-event.json artifacts/openapi-contract/openapi.json
+          cp schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json artifacts/openapi-contract/
           cp "$inventory_path" artifacts/openapi-contract/API_CONTRACT_INVENTORY.md
           cp src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs artifacts/openapi-contract/EventApiTagClients.g.cs
 
@@ -159,7 +157,7 @@ jobs:
             exit 1
           fi
 
-          if git diff --quiet -- schemas/openapi_islamu-event.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
+          if git diff --quiet -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
             {
               echo "## OpenAPI Contract Drift"
               echo
@@ -171,7 +169,8 @@ jobs:
               echo
               echo "Generated OpenAPI artifacts are stale. Build Explore.API and Explore.Blazor.Client locally, then commit:"
               echo
-              echo "- \`schemas/openapi_islamu-event.json\`"
+              echo "- \`schemas/openapi_islamu-event.json\`, \`schemas/openapi_public-v0.1.json\`, \`schemas/openapi_operator-v0.1.json\`"
+              echo "- \`schemas/api-support-catalogue.v1.json\`"
               echo "- \`$inventory_path\`"
               echo "- \`src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs\`"
             } >> "$GITHUB_STEP_SUMMARY"
@@ -225,7 +224,7 @@ jobs:
 
           changed_files="$(git diff --name-only "$base_sha" "$GITHUB_SHA" || true)"
           changelog_changed=false
-          if grep -E -qx 'docs/(internal/)?API_CHANGELOG.md' <<< "$changed_files"; then
+          if grep -E -qx 'docs/internal/API_CHANGELOG\.md' <<< "$changed_files"; then
             changelog_changed=true
           fi
 
@@ -343,19 +342,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          inventory_path="docs/API_CONTRACT_INVENTORY.md"
-          if [ -f "docs/internal/API_CONTRACT_INVENTORY.md" ]; then
-            inventory_path="docs/internal/API_CONTRACT_INVENTORY.md"
-          fi
+          inventory_path="docs/internal/API_CONTRACT_INVENTORY.md"
 
-          git diff -- schemas/openapi_islamu-event.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/determinism.diff
+          git diff -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/determinism.diff
 
           if [ -e schemas/openapi.json ] || [ -e src/schemas/openapi_event-api.json ]; then
             echo "Unexpected legacy OpenAPI artifacts exist after deterministic rebuild: schemas/openapi.json or src/schemas/openapi_event-api.json" >&2
             exit 1
           fi
 
-          if git diff --quiet -- schemas/openapi_islamu-event.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
+          if git diff --quiet -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
             {
               echo "## OpenAPI Determinism"
               echo

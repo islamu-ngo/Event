@@ -35,6 +35,8 @@ Before any mutating call, and before reporting an item's status, run the [sync-s
 - Request sparse `fields` (for example `id,name,state,updated_at`) on reads; full payloads waste context.
 - Derive state from evidence (merged PR, CI run, ADR), never from description text alone.
 - An Epic is a work item whose `type_id` is the `Epic` type. An Epic never gets a `parent`; a Sub-item (child of a Work Item) never gets children.
+- Epics are committed, bounded programs (`INV-TRACK-002`, [Epic quality bar](../plane-compose/resources/work-item-authoring.md#epic-quality-bar)). A `parent` is optional: never attach an item to a legacy area Epic or to the nearest Epic just to give it a home.
+- New items use the types `Feature`, `Bug`, `Security` or `Chore`; `Refactor`, `Test`, `Docs`, `CI/CD` and `Config` are retired types, replaced by kind labels on a `Chore`.
 - Items you create in an unstarted state (`Candidate`, `Backlog`, `Waiting Dependency`, `Todo`) carry `assignees=[]`. Never strip assignments a maintainer made on existing items. `priority` encodes functional criticality, not deadline.
 - Touch only the items the active plan creates or binds ([plan-tracking](../plane-compose/resources/plan-tracking.md)). No opportunistic backlog clean-up; bulk changes are separate, explicitly requested tasks.
 - Deletion, bulk mutation, or ambiguous targets need explicit maintainer confirmation of the exact ID set first. Never delete an ID cited in Git history, `docs/`, `.agents/`, or an ADR; mark it `Replaced` instead.
@@ -52,6 +54,7 @@ Before any mutating call, and before reporting an item's status, run the [sync-s
 | Delete / archive | `workitem` `delete` (irreversible) / `archive` (completed or cancelled only) |
 | Version Module membership | `module` `manage_workitems` (`add_ids`, `remove_ids`), read back with `list_workitems` |
 | Epic type / children | `workitem_type` `resolve` (`name="Epic"`); children via PQL `childOf("EVENT-NNN")` |
+| Epic audit (read-only) | `list` with `pql: type = "<Epic type UUID>"`, `fields: sequence_id,name,state,created_at`; flag titles with `&`/`and`/comma lists, open longer than a quarter, more than 3 started; then `count` `childOf("EVENT-NNN")` per open Epic and flag more than 12 |
 | Comments / links / files | `workitem_comment`, `workitem_link`, `workitem_attachment` |
 | History / relations | `workitem_activity` (per-field `old_value`/`new_value`: drift check and overwrite recovery), `workitem_relation` |
 | Community intake | `intake` |

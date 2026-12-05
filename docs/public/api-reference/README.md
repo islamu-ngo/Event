@@ -10,7 +10,7 @@ ISLAMU Event exposes a versioned HAL/REST API backed by explicitly authorized ap
 
 Development/Testing commonly uses `https://localhost:7039`. Docker Compose runs the API in Production at `http://localhost:7039` behind the adopter's reverse proxy/TLS boundary.
 
-Swagger, Scalar, and `/openapi/islamu-event.json` are Development/Testing descriptions. They are not exposed by default in Production Compose and must not be presented as an unrestricted public integrator contract.
+The Scalar reference (`/scalar`) and the live `/openapi/{document}.json` endpoints are Development/Testing descriptions. They are not exposed by default in Production Compose. The same three documents are versioned in the repository under `schemas/` and are the contract to generate clients from.
 
 ## Response contracts
 
@@ -98,6 +98,37 @@ can also contain a null `postcode`. The schema and generated clients acknowledge
 those existing values when address data is absent. Missing address text is not an
 erasure-status signal and does not grant access to private location data.
 
+## Discovery root
+
+`GET /api` is an anonymous HAL entry point. Its `_links` name the canonical collections (`events`, `actors`) and the signed-in user (`current-user`), and, where the host serves them, the contract documents (`openapi-public`, `openapi-operator`, `openapi-first-party`). Every link is generated from a registered route; follow relations instead of hard-coding paths.
+
+## Contract documents and support classes
+
+The API publishes three OpenAPI 3.1 documents generated from one pipeline:
+
+| Document | Audience | Contents |
+|---|---|---|
+| `openapi_public-v0.1.json` | Independent integrators and SDKs | Supported (`core`, `optional`) public operations only |
+| `openapi_operator-v0.1.json` | Instance operators and self-hosters | Supported operator, onboarding and configuration-transfer operations |
+| `openapi_islamu-event.json` | First-party clients | Every operation, including `preview` and `private` |
+
+Every operation carries `x-api-support`, `x-api-audience`, `x-api-owner` and `x-api-since`:
+
+* `core` — a building block of the core event, organizer, registration and ticketing workflows; breaking changes follow the retirement policy.
+* `optional` — a supported capability outside the core workflows, with the same stability promise.
+* `preview` — published for evaluation; it may change without notice and never appears in the public or operator document.
+* `private` — serves first-party clients only (browser relays, BFF helpers, sign-in ceremonies); never build on it.
+
+`schemas/api-support-catalogue.v1.json` lists every non-private operation with its support class, audience, owner, introduction line and workflow group. Generate SDKs from the public document, not the first-party one.
+
+## Problem codes
+
+Every error body is an RFC 9457 problem document served as `application/problem+json`. Branch on its stable `code` extension, never on `title` or `detail`. `schemas/api-problem-codes.v1.json` lists the central codes and problem `type` URIs; codes are only ever added within a contract line.
+
+## Stable identities
+
+An operation's `operationId` is its stable identity and matches the route name used to generate HAL links; generated clients and the support catalogue key on it. Resource identifiers are opaque; do not parse them. The current user is reached through the `current-user` relation rather than a client-supplied user identifier.
+
 ## Version negotiation
 
 Use one of:
@@ -114,7 +145,7 @@ or `?api-version=0.1`. Requests without an explicit version default to `0.1`. UR
 * HAL is the default where available.
 * `Prefer: return=minimal` suppresses generated links when affordances are not needed.
 * Pagination is 1-based: page `1`, size `20`, maximum size `100`.
-* Failures use RFC 7807 ProblemDetails with stable problem codes and bounded tracing metadata.
+* Failures use RFC 9457 problem documents (`application/problem+json`) with stable problem codes and bounded tracing metadata.
 * Retryable documented writes use a stable per-operation UUIDv7 `Idempotency-Key`.
 * Operational `/alive`, `/health`, and `/metrics` endpoints are outside generated controller operations.
 

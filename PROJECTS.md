@@ -100,7 +100,7 @@ The following paths represent sensitive boundaries or generated artifacts. **Age
 | Protected Path | Nature of Protection | Authorized Procedure |
 |---|---|---|
 | `src/Explore.Persistence.Migrations.*/**` | EF Core migrations & model snapshots | Generated artifacts. Fix entity/configuration or generator, then delete unapplied migration and rerun `dotnet ef migrations add`. Never hand-edit. |
-| `src/Explore.Blazor.Client/Clients/EventApiClient.g.cs` | Generated NSwag API client | Generated artifact. Update API controller/DTO and regenerate via the NSwag Roslyn build target. Never hand-edit. |
+| `src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs` | Generated per-tag NSwag API clients (`nswag.pertag.json`) | Generated artifact. Update API controller/DTO and regenerate via the NSwag Roslyn build target. Never hand-edit. |
 | `.ci/**` | CI/CD pipeline workflows & scripts | Infrastructure automation. Only modify when explicitly assigned CI/CD or release engineering tasks. |
 | `eng/release/**` | Release engineering & packaging | Protected release automation. Changes require explicit release engineering intent. |
 | `legal/**`, `docs/legal/**` | Outbound licensing, CLA, IP governance | Project Steward authority only. Changes require formal legal/governance review. |

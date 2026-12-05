@@ -1393,12 +1393,44 @@ The client compiles its captured intermediate source. Architecture builds embed 
 
 See [RECORD_CONTRACTS.md](RECORD_CONTRACTS.md) for exact eligibility, privacy-safe diagnostics, generation steps, and focused tests.
 
+## Contract Documents, Support Catalogue And Problem Registry
+
+One native ASP.NET Core OpenAPI pipeline (`ApiHostServiceCollectionExtensions.ConfigureOpenApiDocument`) builds three documents with the same transformer chain. `AudienceDocumentSelection` decides membership from each operation's effective `[ApiSupport]`:
+
+| Document | Selection | Consumers |
+|---|---|---|
+| `islamu-event` | every operation | `Explore.Blazor.Client` (NSwag per-tag clients), first-party tools |
+| `public-v0.1` | `core`/`optional` with audience `public` | third-party SDKs and integrators |
+| `operator-v0.1` | `core`/`optional` with audience `operator` | self-hosters, onboarding and configuration-transfer tooling |
+
+`[ApiSupport(ApiSupportLevel, ApiAudience, ApiContractOwners.*)]` is declared on every controller (an action-level attribute overrides it) and is the single source of the support catalogue. `EndpointClassificationTransformer` emits `x-api-support`, `x-api-audience`, `x-api-owner` and `x-api-since`. An undeclared operation fails closed: it is excluded from both scoped documents, `ApiContractArchitectureTests.EveryControllerAction_MustDeclareAnEffectiveApiSupport` fails, and `Explore.ApiContractInventory` refuses to export. `UnreferencedComponentSchemaPruningTransformer` removes component schemas that a scoped document's operations cannot reach; the first-party document keeps the full catalogue because the generated client compiles from it.
+
+The initial declarations were seeded per controller with these rules and are now owned in code; owners change a classification by editing the attribute:
+
+| Rule | Support / audience / owner |
+|---|---|
+| Browser relays, BFF helpers, UI composition, first-party setup and assistant (`AnalyticsRelay`, `UiShell`, `Studio`, `Learning`, `Features`, `Footer`, `UserAppearance`, `Notification`, `Translation`, `PublicExperience`, `Sitemap`, `Geocoding`, `Setup Live`, `AiAssistant`, `EmailUnsubscribe`, ATProto session helpers) | `private` / `first-party` / `platform-web` |
+| Sign-in ceremonies and provider callbacks (`Local*` auth, `VerifiedAccountContinuation`, `VerifiedTenantJoin`, `UserAuthenticationToken`, `IncomingWebhooks`, `RegistrationProviderCallback`) | `private` / `first-party` / `platform-security` |
+| Instance operation and self-hosting (`Instance*`, admin consoles, `Management`, onboarding, configuration import/transfer, operator identity, deployment capabilities, platform monetization, paid-checkout governance) | `optional` / `operator` / `platform-operations` |
+| `SupportAccess` | `preview` / `operator` / `platform-security` |
+| Trust and safety (`Moderation*`, `EventModeration`, `EventReports`, tenant reporting, organization tenant evidence) | `preview` / `public` / `platform-security` |
+| Tenant administration (`Settings`, `Tenant*` settings, role grants, registration-provider management, Listmonk, registration answer files) | `preview` / `public` / `platform-api` |
+| Events, sessions, schedules, people, places, registration, ticketing, admission and lookups | `core` / `public` / `platform-api` |
+| `PrivacyErasure`, `ExternalApiKey` | `optional` / `public` / `platform-security` |
+| Every other public capability (webhooks, templates, add-ons, promotions, forms, storage, announcements, custom properties) | `optional` / `public` / `platform-api` |
+
+`ProblemCatalogueDocumentTransformer` publishes `ApiProblemCodes` and `ApiProblemTypes` as the document-level `x-problem-codes` and `x-problem-types` extensions. `Explore.ApiContractInventory` exports `schemas/api-support-catalogue.v1.json` (non-private operations, ordered by `operationId`) and `schemas/api-problem-codes.v1.json`, and both are covered by the OpenAPI Contract Guard's drift and determinism checks. `ApiContractArchitectureTests.CommittedProblemRegistry_MustMatchTheCentralCatalogue` pins the registry to the constants.
+
+Media types: `ProblemDetailsMediaTypeOperationTransformer` declares every `4xx`/`5xx` body as `application/problem+json` and removes problem documents from success responses. `ApiMediaTypeFormatterSetup` removes the legacy `text/json` alias from the JSON formatters and restricts `text/plain` to `string` results, so runtime negotiation and the documents agree. `.ci/spectral.yaml` enforces both as blocking rules on all three documents.
+
+`GET /api` (`ApiDiscoveryController`, `core`/`public`, anonymous) returns an `ApiRootResource` whose `_links` are generated from `RouteNames` and, when `MapOpenApi` serves them, the three contract documents. It never links private administration surfaces.
+
 ## Runtime Endpoints
 ### Development And Testing
 - API: `https://localhost:7039`
-- Swagger UI: `https://localhost:7039/swagger`
-- Scalar API reference: mapped by `MapScalarApiReference()` in Development and Testing.
-- OpenAPI document: `https://localhost:7039/openapi/islamu-event.json`
+- Scalar API reference: `https://localhost:7039/scalar`, mapped by `MapScalarApiReference()` in Development and Testing. Swashbuckle and `/swagger` are retired; the native ASP.NET Core OpenAPI pipeline is the only contract source.
+- OpenAPI documents: `https://localhost:7039/openapi/islamu-event.json`, `/openapi/public-v0.1.json`, `/openapi/operator-v0.1.json`
+- HAL discovery root: `https://localhost:7039/api`
 
 ### Docker Compose
 - API: `http://localhost:7039`
@@ -3430,10 +3462,10 @@ is the only supported repeat-operation record.
 ## OpenAPI Export And Client Generation
 
 1. Building `Explore.API/Explore.API.csproj` in `Release` runs ASP.NET Core build-time OpenAPI generation and refreshes the checked-in `schemas/openapi_islamu-event.json` contract.
-2. Contract invariant and parity tests assert the runtime `/openapi/islamu-event.json` shape without writing generated files.
+2. Contract invariant tests (`OpenApiDocumentContractTests`, `ContractInvariantsTests`) assert the runtime `/openapi/islamu-event.json` shape without writing generated files.
 3. `Explore.ApiContractInventory` writes the committed endpoint inventory to [API_CONTRACT_INVENTORY.md](API_CONTRACT_INVENTORY.md).
 4. HAL schema transformers shape OpenAPI schemas so generated clients preserve HAL extension data.
-5. `Explore.Blazor.Client/Explore.Blazor.Client.csproj` uses `schemas/openapi_islamu-event.json` as NSwag input and regenerates `Explore.Blazor.Client/Clients/EventApiClient.g.cs` before `CoreCompile`.
+5. `Explore.Blazor.Client/Explore.Blazor.Client.csproj` uses `schemas/openapi_islamu-event.json` as NSwag input and regenerates the per-tag clients in `Explore.Blazor.Client/Clients/EventApiTagClients.g.cs` (configured by `nswag.pertag.json`) before `CoreCompile`.
 6. DTO changes should follow API-first regeneration workflow (see `docs/CONTRIBUTING.md`).
 
 Public HAL detail wrappers must be registered in `Explore.API/OpenApi/HalOpenApiSchemaCatalog.cs`. If a new `HalResourceOf*Dto` wrapper is omitted, OpenAPI can emit an empty wrapper schema and generated clients lose the DTO fields even though runtime HAL responses are correct.
@@ -3446,7 +3478,7 @@ dotnet run --project eng/tools/Explore.ApiContractInventory/Explore.ApiContractI
 dotnet msbuild src/Explore.Blazor.Client/Explore.Blazor.Client.csproj /t:GenerateApiClient /p:Configuration=Release /p:Restore=false /m:1 /v:minimal
 ```
 
-The API build is the provenance for `schemas/openapi_islamu-event.json`; the named integration test generates `docs/API_CONTRACT_INVENTORY.md`; the NSwag target consumes that schema and generates `Clients/EventApiClient.g.cs`. These artifacts are never hand-edited.
+The API build is the provenance for `schemas/openapi_islamu-event.json`; `Explore.ApiContractInventory` generates `docs/internal/API_CONTRACT_INVENTORY.md`; the NSwag target consumes that schema and generates `Clients/EventApiTagClients.g.cs`. These artifacts are never hand-edited.
 
 The generated contract now includes `ImportEvent`, `CreateDraftEventSession`, `ScheduleEventSession`, `PublishEventSession`, `CancelEventSession`, `CompleteEventSession`, and `ArchiveEventSession` operations. NSwag emits nullable client properties for draft-capable session schedule fields, so callers must handle `DateTimeOffset?` and `TimeSpan?` for session schedule/local projections.
 
@@ -3476,7 +3508,7 @@ The JSON request can select access mode and actor context where applicable. It c
 
 Both routes use write/public-transactional rate limits, require the HTTP idempotency header, return private/no-store responses, and expose stable `400`/`403`/`404`/`409`/`503` shapes. A successful HAL resource publishes `supportsHardCrossOrderCeiling` and `enforcementScopeCode`; name-only mode reports order scope rather than claiming cross-order person identity.
 
-`RegistrationOrder` HAL resources publish `reserve-purchase-authority` only while the order is currently payable. OpenAPI and `EventApiClient.g.cs` are generated artifacts; the purchase request, result, enum, and flattened `HalResourceOfTicketPurchaseGovernanceResource` schemas are covered by generated-contract tests.
+`RegistrationOrder` HAL resources publish `reserve-purchase-authority` only while the order is currently payable. OpenAPI and `EventApiTagClients.g.cs` are generated artifacts; the purchase request, result, enum, and flattened `HalResourceOfTicketPurchaseGovernanceResource` schemas are covered by generated-contract tests.
 
 ## Fair Return Waitlist API
 

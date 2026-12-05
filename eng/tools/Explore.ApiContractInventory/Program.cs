@@ -71,6 +71,10 @@ internal static class Program
             Path.Combine(repoRoot, "schemas", "api-support-catalogue.v1.json"),
             OperationSupportCatalogue.Export(supportEntries),
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        await File.WriteAllTextAsync(
+            Path.Combine(repoRoot, "schemas", "api-problem-codes.v1.json"),
+            ProblemCodeRegistryExporter.Export(doc),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         var markdown = RenderMarkdown(operations);
 

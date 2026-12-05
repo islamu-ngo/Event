@@ -28,6 +28,12 @@ Source: API routes and generated OpenAPI contracts.
   `schemas/api-support-catalogue.v1.json` lists every non-private operation;
   `private` and `preview` operations never appear in the scoped documents.
 
+- **Discovery root and problem registry.** Anonymous `GET /api`
+  (`GetApiRoot`) returns a HAL root linking `events`, `actors`,
+  `current-user` and, where served, the three contract documents.
+  `schemas/api-problem-codes.v1.json` lists the central RFC 9457 `code`
+  values and problem `type` URIs, generated from the full contract.
+
 ## 2026-12-02
 
 - **Breaking: instance and onboarding authentication settings.**

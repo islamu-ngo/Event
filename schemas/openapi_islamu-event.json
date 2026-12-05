@@ -6620,6 +6620,56 @@
         "x-idempotency-key-required": true
       }
     },
+    "/api": {
+      "get": {
+        "tags": [
+          "ApiDiscovery"
+        ],
+        "summary": "Discover canonical API entry points and contract documents",
+        "description": "Anonymous HAL root. Links are generated from registered routes; contract documents are linked only when this host serves them.",
+        "operationId": "GetApiRoot",
+        "parameters": [
+          {
+            "name": "api-version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json; v=0.1": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRootResource"
+                }
+              },
+              "application/hal+json; v=0.1": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRootResource"
+                }
+              },
+              "application/json": { },
+              "application/hal+json": { }
+            }
+          }
+        },
+        "x-api-support": "core",
+        "x-api-audience": "public",
+        "x-api-owner": "platform-api",
+        "x-api-since": "0.1",
+        "x-endpoint-class": "Public"
+      }
+    },
     "/api/approvalstatus": {
       "get": {
         "tags": [
@@ -114665,6 +114715,28 @@
           }
         }
       },
+      "ApiRootResource": {
+        "required": [
+          "name",
+          "version",
+          "_links"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "_links": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HalLink"
+            }
+          }
+        }
+      },
       "AppearanceCapabilitiesDto": {
         "type": "object",
         "properties": {
@@ -199642,6 +199714,9 @@
       "name": "AnonymousRegistrationChallenge"
     },
     {
+      "name": "ApiDiscovery"
+    },
+    {
       "name": "ApprovalStatus"
     },
     {
@@ -200276,6 +200351,82 @@
     },
     {
       "name": "Webhooks"
+    }
+  ],
+  "x-problem-codes": [
+    "admission_check_in_unavailable",
+    "analytics_relay_rejected",
+    "authentication_required",
+    "authorization_policy_package_unavailable",
+    "authorization_provider_unavailable",
+    "concurrency_conflict",
+    "discovery_cursor_expired",
+    "discovery_cursor_invalid",
+    "discovery_restart_required",
+    "discovery_unavailable",
+    "duplicate_request",
+    "forbidden",
+    "provider_gateway",
+    "rate_limited",
+    "resource_conflict",
+    "resource_not_found",
+    "setup_already_completed",
+    "tenant_required",
+    "unexpected_error",
+    "validation_failed"
+  ],
+  "x-problem-types": [
+    {
+      "name": "BadGateway",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.3"
+    },
+    {
+      "name": "BadRequest",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+    },
+    {
+      "name": "Conflict",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10"
+    },
+    {
+      "name": "Forbidden",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+    },
+    {
+      "name": "Gone",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.11"
+    },
+    {
+      "name": "InternalServerError",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.1"
+    },
+    {
+      "name": "NotFound",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+    },
+    {
+      "name": "PayloadTooLarge",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.14"
+    },
+    {
+      "name": "ServiceUnavailable",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4"
+    },
+    {
+      "name": "TooManyRequests",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.30"
+    },
+    {
+      "name": "Unauthorized",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+    },
+    {
+      "name": "UnprocessableEntity",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.21"
+    },
+    {
+      "name": "UnsupportedMediaType",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.16"
     }
   ]
 }

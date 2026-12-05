@@ -146,9 +146,9 @@ jobs:
           mkdir -p artifacts/openapi-contract
           inventory_path="docs/internal/API_CONTRACT_INVENTORY.md"
 
-          git diff -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/generated-contract.diff
+          git diff -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json schemas/api-problem-codes.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/generated-contract.diff
           cp schemas/openapi_islamu-event.json artifacts/openapi-contract/openapi.json
-          cp schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json artifacts/openapi-contract/
+          cp schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json schemas/api-problem-codes.v1.json artifacts/openapi-contract/
           cp "$inventory_path" artifacts/openapi-contract/API_CONTRACT_INVENTORY.md
           cp src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs artifacts/openapi-contract/EventApiTagClients.g.cs
 
@@ -157,7 +157,7 @@ jobs:
             exit 1
           fi
 
-          if git diff --quiet -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
+          if git diff --quiet -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json schemas/api-problem-codes.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
             {
               echo "## OpenAPI Contract Drift"
               echo
@@ -170,7 +170,7 @@ jobs:
               echo "Generated OpenAPI artifacts are stale. Build Explore.API and Explore.Blazor.Client locally, then commit:"
               echo
               echo "- \`schemas/openapi_islamu-event.json\`, \`schemas/openapi_public-v0.1.json\`, \`schemas/openapi_operator-v0.1.json\`"
-              echo "- \`schemas/api-support-catalogue.v1.json\`"
+              echo "- \`schemas/api-support-catalogue.v1.json\`, \`schemas/api-problem-codes.v1.json\`"
               echo "- \`$inventory_path\`"
               echo "- \`src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs\`"
             } >> "$GITHUB_STEP_SUMMARY"
@@ -280,7 +280,7 @@ jobs:
             exit 1
           fi
 
-      - name: Generate Advisory OpenAPI Spectral Lint Report
+      - name: Lint OpenAPI Documents
         if: steps.changes.outputs.relevant == 'true'
         shell: bash
         env:
@@ -291,39 +291,34 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts/openapi-contract
 
-          if npx --yes "@stoplight/spectral-cli@${SPECTRAL_VERSION}" lint \
-            schemas/openapi_islamu-event.json \
-            --quiet \
-            --ruleset .ci/spectral.yaml \
-            --format json \
-            --output artifacts/openapi-contract/spectral-openapi.json; then
-            json_exit=0
-          else
-            json_exit=$?
-          fi
-
-          if npx --yes "@stoplight/spectral-cli@${SPECTRAL_VERSION}" lint \
-            schemas/openapi_islamu-event.json \
-            --quiet \
-            --ruleset .ci/spectral.yaml \
-            --format markdown \
-            --output artifacts/openapi-contract/spectral-openapi.md; then
-            markdown_exit=0
-          else
-            markdown_exit=$?
-          fi
-
+          failed=0
           {
-            echo "## Advisory OpenAPI Spectral Lint"
+            echo "## OpenAPI Spectral Lint"
             echo
-            echo "Generated advisory Spectral reports using \`@stoplight/spectral-cli@${SPECTRAL_VERSION}\`."
+            echo "Blocking \`.ci/spectral.yaml\` rules via \`@stoplight/spectral-cli@${SPECTRAL_VERSION}\`."
             echo
-            echo "- Ruleset: \`.ci/spectral.yaml\`"
-            echo "- JSON: \`artifacts/openapi-contract/spectral-openapi.json\` (exit ${json_exit})"
-            echo "- Markdown: \`artifacts/openapi-contract/spectral-openapi.md\` (exit ${markdown_exit})"
-            echo
-            echo "Findings are retained for review but are not blocking until the lint policy is promoted."
           } >> "$GITHUB_STEP_SUMMARY"
+
+          for document in islamu-event public-v0.1 operator-v0.1; do
+            if npx --yes "@stoplight/spectral-cli@${SPECTRAL_VERSION}" lint \
+              "schemas/openapi_${document}.json" \
+              --quiet \
+              --ruleset .ci/spectral.yaml \
+              --fail-severity error \
+              --format json \
+              --output "artifacts/openapi-contract/spectral-${document}.json"; then
+              exit_code=0
+            else
+              exit_code=$?
+              failed=1
+            fi
+            echo "- \`openapi_${document}.json\`: exit ${exit_code} (\`artifacts/openapi-contract/spectral-${document}.json\`)" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          if [ "$failed" -ne 0 ]; then
+            echo "Spectral reported error-severity OpenAPI lint findings." >&2
+            exit 1
+          fi
 
       - name: Verify OpenAPI Determinism
         if: steps.changes.outputs.relevant == 'true'
@@ -344,14 +339,14 @@ jobs:
           set -euo pipefail
           inventory_path="docs/internal/API_CONTRACT_INVENTORY.md"
 
-          git diff -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/determinism.diff
+          git diff -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json schemas/api-problem-codes.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs > artifacts/openapi-contract/determinism.diff
 
           if [ -e schemas/openapi.json ] || [ -e src/schemas/openapi_event-api.json ]; then
             echo "Unexpected legacy OpenAPI artifacts exist after deterministic rebuild: schemas/openapi.json or src/schemas/openapi_event-api.json" >&2
             exit 1
           fi
 
-          if git diff --quiet -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
+          if git diff --quiet -- schemas/openapi_islamu-event.json schemas/openapi_public-v0.1.json schemas/openapi_operator-v0.1.json schemas/api-support-catalogue.v1.json schemas/api-problem-codes.v1.json "$inventory_path" src/Explore.Blazor.Client/Clients/EventApiTagClients.g.cs; then
             {
               echo "## OpenAPI Determinism"
               echo

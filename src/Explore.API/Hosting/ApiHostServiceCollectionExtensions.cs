@@ -654,6 +654,7 @@ public static class ApiHostServiceCollectionExtensions
         options.AddDocumentTransformer<OperatorIdentityManifestSchemaTransformer>();
         options.AddDocumentTransformer<SetupLiveRequestBodyTransformer>();
         options.AddDocumentTransformer<OperationIdInvariantTransformer>();
+        options.AddDocumentTransformer<ProblemCatalogueDocumentTransformer>();
         // Last document pass: scoped documents keep only schemas their own operations reach.
         options.AddDocumentTransformer<UnreferencedComponentSchemaPruningTransformer>();
         options.AddOperationTransformer<EndpointClassificationTransformer>();

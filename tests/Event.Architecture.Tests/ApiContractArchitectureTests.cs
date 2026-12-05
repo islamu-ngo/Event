@@ -653,6 +653,68 @@ public class ApiContractArchitectureTests
                 + string.Join("; ", violations.Take(10)));
     }
 
+    [Test]
+    [DisplayName("The committed problem registry must match the central ApiProblemCodes and ApiProblemTypes catalogue")]
+    public async Task CommittedProblemRegistry_MustMatchTheCentralCatalogue()
+    {
+        string[] expectedCodes = ReadStringConstants("Explore.API.ExceptionHandling.ApiProblemCodes")
+            .Select(constant => constant.Value).Order(StringComparer.Ordinal).ToArray();
+        string[] expectedTypes = ReadStringConstants("Explore.API.ExceptionHandling.ApiProblemTypes")
+            .Select(constant => $"{constant.Name}={constant.Value}").Order(StringComparer.Ordinal).ToArray();
+
+        string registryPath = Path.Combine(LocateSourceRoot(), "schemas", "api-problem-codes.v1.json");
+        using var registry = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(registryPath));
+        string[] codes = registry.RootElement.GetProperty("codes").EnumerateArray()
+            .Select(code => code.GetString()!).ToArray();
+        string[] types = registry.RootElement.GetProperty("types").EnumerateArray()
+            .Select(type => $"{type.GetProperty("name").GetString()}={type.GetProperty("type").GetString()}")
+            .Order(StringComparer.Ordinal).ToArray();
+
+        await Assert.That(codes).IsEquivalentTo(expectedCodes)
+            .Because("clients branch on the registry's stable codes; regenerate with Explore.ApiContractInventory");
+        await Assert.That(types).IsEquivalentTo(expectedTypes);
+    }
+
+    [Test]
+    [Arguments("openapi_islamu-event.json")]
+    [Arguments("openapi_public-v0.1.json")]
+    [Arguments("openapi_operator-v0.1.json")]
+    [DisplayName("Committed OpenAPI documents must carry unique operation ids, tags and response descriptions")]
+    public async Task CommittedOpenApi_Operations_MustBeLintClean(string document)
+    {
+        string schemaPath = Path.Combine(LocateSourceRoot(), "schemas", document);
+        using var contract = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(schemaPath));
+        var violations = new List<string>();
+        var operationIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in contract.RootElement.GetProperty("paths").EnumerateObject())
+        foreach (var operation in path.Value.EnumerateObject())
+        {
+            if (operation.Value.ValueKind != System.Text.Json.JsonValueKind.Object)
+                continue;
+            string label = $"{operation.Name.ToUpperInvariant()} {path.Name}";
+            string? operationId = operation.Value.TryGetProperty("operationId", out var id) ? id.GetString() : null;
+            if (string.IsNullOrWhiteSpace(operationId) || !operationIds.Add(operationId))
+                violations.Add($"{label}: missing or duplicate operationId '{operationId}'");
+            if (!operation.Value.TryGetProperty("tags", out var tags) || tags.GetArrayLength() == 0)
+                violations.Add($"{label}: no tags");
+            foreach (var response in operation.Value.GetProperty("responses").EnumerateObject())
+            {
+                if (!response.Value.TryGetProperty("description", out var description)
+                    || string.IsNullOrWhiteSpace(description.GetString()))
+                    violations.Add($"{label} {response.Name}: no response description");
+            }
+        }
+
+        await Assert.That(violations).IsEmpty()
+            .Because($"{document} must satisfy the blocking OpenAPI lint rules; " + string.Join("; ", violations.Take(10)));
+    }
+
+    private static IEnumerable<(string Name, string Value)> ReadStringConstants(string typeName) =>
+        (ApiAssembly.GetType(typeName) ?? throw new InvalidOperationException($"{typeName} not found."))
+            .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+            .Where(field => field is { IsLiteral: true, IsInitOnly: false } && field.FieldType == typeof(string))
+            .Select(field => (field.Name, (string)field.GetRawConstantValue()!));
+
     private static IEnumerable<(string Operation, string StatusCode, string[] MediaTypes)> EnumerateCommittedResponses()
     {
         string schemaPath = Path.Combine(LocateSourceRoot(), "schemas", "openapi_islamu-event.json");

@@ -2553,6 +2553,16 @@
       "workflowGroup": "AdmissionCheckIn"
     },
     {
+      "operationId": "GetApiRoot",
+      "method": "GET",
+      "path": "/api",
+      "support": "core",
+      "audience": "public",
+      "owner": "platform-api",
+      "since": "0.1",
+      "workflowGroup": "ApiDiscovery"
+    },
+    {
       "operationId": "GetApprovalStatusOptions",
       "method": "GET",
       "path": "/api/approvalstatus",

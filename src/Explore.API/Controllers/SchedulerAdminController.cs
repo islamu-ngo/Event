@@ -29,6 +29,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class SchedulerAdminController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor SchedulerSurfaceDisabledProblem = new(

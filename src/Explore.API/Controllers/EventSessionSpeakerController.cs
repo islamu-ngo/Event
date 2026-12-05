@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventSessionSpeakerController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor EventSessionNotFoundProblem = new(

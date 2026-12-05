@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class IncomingWebhookEffectsAdminController(
     IQueryHandler<GetIncomingWebhookEffectStatusQuery, BaseCommandResponse<IReadOnlyList<IncomingWebhookEffectStatusDto>>> getStatusHandler,
     ICommandHandler<RedriveIncomingWebhookEffectCommand, BaseCommandResponse<Guid>> redriveHandler,

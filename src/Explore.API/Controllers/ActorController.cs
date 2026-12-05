@@ -29,6 +29,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class ActorController : ControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor ActorNotFoundProblem = new(

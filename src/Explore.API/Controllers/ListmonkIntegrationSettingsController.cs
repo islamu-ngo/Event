@@ -16,6 +16,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/integrations/listmonk")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class ListmonkIntegrationSettingsController(
     IQueryHandler<GetListmonkIntegrationSettingsQuery, ListmonkIntegrationSettingsDto> settingsQuery,
     IQueryHandler<TestListmonkConnectionQuery, BaseCommandResponse<Guid>> connectionQuery,

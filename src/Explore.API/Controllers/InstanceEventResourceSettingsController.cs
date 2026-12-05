@@ -25,6 +25,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
 [Tags("Settings")]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class InstanceEventResourceSettingsController(
     IAdminContext adminContext,
     IQueryHandler<ResolveSettingGroupQuery, SettingGroupResponseDto> resolveSettings,

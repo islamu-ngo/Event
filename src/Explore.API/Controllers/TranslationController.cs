@@ -13,6 +13,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public class TranslationController(
     IQueryHandler<GetTranslationsQuery, Dictionary<string, string>> translationsQuery,
     IQueryHandler<GetAvailableLanguagesQuery, List<string>> languagesQuery) : ControllerBase

@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/events/{eventId:guid}/locations")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventLocationController(
     IQueryHandler<GetPublicEventLocationsRequest, IReadOnlyList<EventLocationPublicDto>?> getPublicLocationsHandler,
     IQueryHandler<GetAttendeeEventLocationsRequest, IReadOnlyList<EventLocationAttendeeDto>?> getAttendeeLocationsHandler,

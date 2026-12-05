@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public class ExternalApiKeyController(
     IQueryHandler<GetExternalApiKeyListRequest, List<ExternalApiKeyListDto>> getExternalApiKeyListHandler,
     IQueryHandler<GetExternalApiKeyDetailsRequest, ExternalApiKeyListDto?> getExternalApiKeyDetailsHandler,

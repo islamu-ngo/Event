@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [Route("api/events/{eventId:guid}/registration-orders")]
 [ApiController]
 [Tags("GuestRegistrationOrder")]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class GuestRegistrationOrderParticipantsController(
     IQueryHandler<GetGuestRegistrationOrderParticipantsQuery, RegistrationOrderParticipantsDto?> participantsQueryHandler,
     ICommandHandler<MutateGuestRegistrationParticipantsCommand, BaseCommandResponse<Guid>> mutateCommandHandler) : RegistrationOrderControllerBase

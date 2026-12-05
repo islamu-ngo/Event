@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class GroupMemberController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor AddValidationProblem = new(

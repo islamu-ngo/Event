@@ -58,6 +58,20 @@ internal static class Program
                 "The OpenAPI contract does not expose any operations.");
         }
 
+        IReadOnlyList<OperationSupportEntry> supportEntries = OperationSupportCatalogue.Read(doc);
+        IReadOnlyList<string> supportViolations = OperationSupportCatalogue.Validate(supportEntries);
+        if (supportViolations.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The operation support catalogue is incomplete ({supportViolations.Count} defects):{Environment.NewLine}"
+                + string.Join(Environment.NewLine, supportViolations.Take(50)));
+        }
+
+        await File.WriteAllTextAsync(
+            Path.Combine(repoRoot, "schemas", "api-support-catalogue.v1.json"),
+            OperationSupportCatalogue.Export(supportEntries),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
         var markdown = RenderMarkdown(operations);
 
         var outputPath = Path.Combine(
@@ -119,6 +133,12 @@ internal static class Program
                 var cachePolicy = op.TryGetProperty("x-output-cache-policy", out var cache) && cache.ValueKind == JsonValueKind.String
                     ? cache.GetString()
                     : null;
+                var support = op.TryGetProperty("x-api-support", out var supportValue) && supportValue.ValueKind == JsonValueKind.String
+                    ? supportValue.GetString()
+                    : null;
+                var audience = op.TryGetProperty("x-api-audience", out var audienceValue) && audienceValue.ValueKind == JsonValueKind.String
+                    ? audienceValue.GetString()
+                    : null;
 
                 yield return new OperationRow(
                     Path: path,
@@ -130,7 +150,9 @@ internal static class Program
                     HasAuth: hasAuth,
                     TenantMode: tenantMode,
                     RateLimitPolicy: rateLimitPolicy,
-                    CachePolicy: cachePolicy);
+                    CachePolicy: cachePolicy,
+                    Support: support,
+                    Audience: audience);
             }
         }
     }
@@ -201,6 +223,21 @@ internal static class Program
         {
             sb.Append(CultureInfo.InvariantCulture, $"- Classification breakdown: {string.Join(", ", classificationCounts)}").AppendLine();
         }
+        foreach ((string label, Func<OperationRow, string?> selector) in new (string, Func<OperationRow, string?>)[]
+        {
+            ("Support breakdown", row => row.Support),
+            ("Audience breakdown", row => row.Audience)
+        })
+        {
+            string[] counts = sorted
+                .Where(row => !string.IsNullOrWhiteSpace(selector(row)))
+                .GroupBy(row => selector(row)!, StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => $"`{group.Key}`={group.Count()}")
+                .ToArray();
+            if (counts.Length > 0)
+                sb.Append(CultureInfo.InvariantCulture, $"- {label}: {string.Join(", ", counts)}").AppendLine();
+        }
         if (tenantModeCounts.Count > 0)
         {
             sb.Append(CultureInfo.InvariantCulture, $"- Tenant-mode extension breakdown: {string.Join(", ", tenantModeCounts)}").AppendLine();
@@ -216,8 +253,8 @@ internal static class Program
         sb.AppendLine();
         sb.AppendLine("## Operations");
         sb.AppendLine();
-        sb.AppendLine("| # | Path | Method | OperationId | Summary | Tags | RouteName | Classification | Has Auth? | TenantMode | RateLimitPolicy | CachePolicy |");
-        sb.AppendLine("|---:|---|---|---|---|---|---|---|---|---|---|---|");
+        sb.AppendLine("| # | Path | Method | OperationId | Summary | Tags | RouteName | Classification | Has Auth? | TenantMode | RateLimitPolicy | CachePolicy | Support | Audience |");
+        sb.AppendLine("|---:|---|---|---|---|---|---|---|---|---|---|---|---|---|");
 
         for (var i = 0; i < sorted.Count; i++)
         {
@@ -234,6 +271,8 @@ internal static class Program
             sb.Append("| ").Append(string.IsNullOrWhiteSpace(row.TenantMode) ? "_(none)_" : $"`{Escape(row.TenantMode!)}`").Append(' ');
             sb.Append("| ").Append(string.IsNullOrWhiteSpace(row.RateLimitPolicy) ? "_(none)_" : $"`{Escape(row.RateLimitPolicy!)}`").Append(' ');
             sb.Append("| ").Append(string.IsNullOrWhiteSpace(row.CachePolicy) ? "_(none)_" : $"`{Escape(row.CachePolicy!)}`").Append(' ');
+            sb.Append("| ").Append(string.IsNullOrWhiteSpace(row.Support) ? "_(missing)_" : $"`{Escape(row.Support!)}`").Append(' ');
+            sb.Append("| ").Append(string.IsNullOrWhiteSpace(row.Audience) ? "_(missing)_" : $"`{Escape(row.Audience!)}`").Append(' ');
             sb.AppendLine("|");
         }
 
@@ -251,6 +290,8 @@ internal static class Program
         sb.AppendLine("- **TenantMode** — sourced from the `x-tenant-mode` OpenAPI extension when the endpoint declares explicit tenant posture.");
         sb.AppendLine("- **RateLimitPolicy** — sourced from the `x-rate-limit-policy` OpenAPI extension when the endpoint declares a named rate-limit policy.");
         sb.AppendLine("- **CachePolicy** — sourced from the `x-output-cache-policy` OpenAPI extension when the endpoint declares a named output-cache policy.");
+        sb.AppendLine("- **Support** — `core` / `optional` / `preview` / `private`, sourced from the `x-api-support` extension emitted from `[ApiSupport]`; only `core` and `optional` operations appear in the audience-scoped documents.");
+        sb.AppendLine("- **Audience** — `public` / `operator` / `first-party`, sourced from the `x-api-audience` extension; selects `openapi_public-v0.1.json` or `openapi_operator-v0.1.json`.");
 
         return sb.ToString();
     }
@@ -289,5 +330,7 @@ internal static class Program
         bool HasAuth,
         string? TenantMode,
         string? RateLimitPolicy,
-        string? CachePolicy);
+        string? CachePolicy,
+        string? Support,
+        string? Audience);
 }

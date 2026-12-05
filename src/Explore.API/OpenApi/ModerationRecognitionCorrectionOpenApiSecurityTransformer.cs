@@ -3,12 +3,11 @@ using Explore.API.Hateoas;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
 public sealed class ModerationRecognitionCorrectionOpenApiSecurityTransformer :
-    IOpenApiDocumentTransformer, IOpenApiOperationTransformer, IOperationFilter
+    IOpenApiDocumentTransformer, IOpenApiOperationTransformer
 {
     public const string SecuritySchemeName = ModerationRecognitionCorrectionReceiptAuthenticationHandler.SchemeName;
 
@@ -27,9 +26,6 @@ public sealed class ModerationRecognitionCorrectionOpenApiSecurityTransformer :
         Apply(operation, context.Description.ActionDescriptor, context.Document!);
         return Task.CompletedTask;
     }
-
-    public void Apply(OpenApiOperation operation, OperationFilterContext context) =>
-        Apply(operation, context.ApiDescription.ActionDescriptor, context.Document);
 
     internal static OpenApiSecurityScheme CreateSecurityScheme() => new()
     {

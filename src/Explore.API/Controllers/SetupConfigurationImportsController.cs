@@ -36,6 +36,7 @@ using Microsoft.AspNetCore.RateLimiting;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status504GatewayTimeout)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class SetupConfigurationImportsController(
     SetupLiveApplicationService enrollment,
     SetupConfigurationImportApplicationService imports,

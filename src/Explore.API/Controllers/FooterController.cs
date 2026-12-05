@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public class FooterController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor LinkGroupValidationProblem = new(

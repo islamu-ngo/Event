@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.OutputCaching;
 [Route("api/legal-documents")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class LegalDocumentsController(
     IQueryHandler<GetPublicLegalDocumentQuery, PublicLegalDocumentQueryResult> query) : ControllerBase
 {

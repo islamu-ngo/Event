@@ -34,7 +34,6 @@ using ISLAMU.Moderation.Domain;
 using ISLAMU.Moderation.Domain.Policies;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
@@ -377,17 +376,3 @@ internal sealed class OpenApiStringEnumDocumentTransformer : IOpenApiDocumentTra
     }
 }
 
-/// <summary>
-/// Swashbuckle schema filter that mirrors native string-enum schema normalization.
-/// </summary>
-internal sealed class OpenApiStringEnumSchemaFilter : ISchemaFilter
-{
-    public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
-    {
-        if (schema is OpenApiSchema openApiSchema
-            && OpenApiStringEnumSchemaCatalog.IsStringEnum(context.Type))
-        {
-            OpenApiStringEnumSchemaMutator.Apply(openApiSchema, context.Type);
-        }
-    }
-}

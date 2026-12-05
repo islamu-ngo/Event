@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public class UserAppearanceController : ControllerBase
 {
     private static readonly ApiValidationProblemDescriptor UpdatePreferencesValidationProblem = new(

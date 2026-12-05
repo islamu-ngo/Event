@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/events/{eventId:guid}/refund-campaigns")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class RefundCampaignController(
     IQueryHandler<GetRefundCampaignsQuery, IReadOnlyList<RefundCampaignDto>> getListQueryHandler,
     IQueryHandler<GetRefundCampaignQuery, RefundCampaignDto?> getQueryHandler,

@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [ApiController]
 [Route("api/events/{eventId:guid}/guest-registration-orders/{orderId:guid}")]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class GuestRegistrationStatusController(
     ICommandHandler<CancelConfirmedGuestRegistrationCommand, BaseCommandResponse<Guid>> cancelCommandHandler,
     IQueryHandler<GetGuestRegistrationStatusQuery, GuestRegistrationStatusDto?> getStatusQueryHandler,

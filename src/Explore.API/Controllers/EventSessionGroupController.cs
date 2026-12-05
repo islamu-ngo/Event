@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType, "application/problem+json")]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class EventSessionGroupController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor EventSessionGroupNotFoundProblem = new(

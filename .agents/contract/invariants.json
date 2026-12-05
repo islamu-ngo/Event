@@ -587,7 +587,7 @@
       "status": "planned",
       "target": {
         "by": "programme:api-improvement",
-        "description": "Move the OpenAPI drift check into the required workflow and retire the Swashbuckle baseline (TMP-OPENAPI-001..003)."
+        "description": "Move the OpenAPI drift check into the required workflow and replace the changelog-presence escape hatch (TMP-OPENAPI-003); the Swashbuckle baseline is retired."
       },
       "sources": [
         "NEW"

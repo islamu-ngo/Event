@@ -405,6 +405,9 @@ public static class ApiHostServiceCollectionExtensions
                 options.JsonSerializerOptions.Converters.Add(
                     new System.Text.Json.Serialization.JsonStringEnumConverter());
             });
+        builder.Services.AddSingleton<
+            IConfigureOptions<Microsoft.AspNetCore.Mvc.MvcOptions>,
+            Explore.API.Serialization.ApiMediaTypeFormatterSetup>();
         builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options =>
         {
             options.InvalidModelStateResponseFactory =
@@ -434,50 +437,10 @@ public static class ApiHostServiceCollectionExtensions
         });
 
         builder.Services.AddEndpointsApiExplorer();
-        builder.Services.AddSwaggerGenWithAuth(builder.Configuration);
-        builder.Services.AddOpenApi("islamu-event", options =>
+        foreach (string documentName in AudienceDocumentSelection.Documents)
         {
-            options.CreateSchemaReferenceId = type => ModerationIntentSchemaTransformer.IsIntent(type.Type)
-                ? type.Type.Name : OpenApiOptions.CreateDefaultSchemaReferenceId(type);
-            options.ShouldInclude = description => true;
-            options.AddDocumentTransformer((document, _, _) =>
-            {
-                document.Info.Title = "Event API";
-                document.Info.Version = "v0.1";
-                return Task.CompletedTask;
-            });
-            options.AddDocumentTransformer<KeycloakOpenApiSecurityTransformer>();
-            options.AddDocumentTransformer<ManagedControlPlaneOpenApiSecurityTransformer>();
-            options.AddDocumentTransformer<PrivacyErasureReceiptOpenApiSecurityTransformer>();
-            options.AddDocumentTransformer<ModerationRecognitionCorrectionOpenApiSecurityTransformer>();
-            options.AddDocumentTransformer<LocalCredentialReplacementOpenApiSecurityTransformer>();
-            options.AddDocumentTransformer<AdmissionScannerOpenApiSecurityTransformer>();
-            options.AddDocumentTransformer<HalDtoSchemaTransformer>();
-            options.AddSchemaTransformer<ExternalApiKeyIssuanceSchemaTransformer>();
-            options.AddSchemaTransformer<ModerationIntentSchemaTransformer>();
-            options.AddSchemaTransformer<LocalizationImportSchemaTransformer>();
-            options.AddSchemaTransformer<LearningRequestSchemaTransformer>();
-            options.AddDocumentTransformer<QuotaExceededDetailsOpenApiTransformer>();
-            options.AddDocumentTransformer<OpenApiStringEnumDocumentTransformer>();
-            options.AddDocumentTransformer<ModerationIntentSchemaTransformer>();
-            options.AddDocumentTransformer<OperatorIdentityManifestSchemaTransformer>();
-            options.AddDocumentTransformer<SetupLiveRequestBodyTransformer>();
-            options.AddDocumentTransformer<OperationIdInvariantTransformer>();
-            options.AddOperationTransformer<EndpointClassificationTransformer>();
-            options.AddOperationTransformer<KeycloakOpenApiSecurityTransformer>();
-            options.AddOperationTransformer<ManagedControlPlaneOpenApiSecurityTransformer>();
-            options.AddOperationTransformer<PrivacyErasureReceiptOpenApiSecurityTransformer>();
-            options.AddOperationTransformer<ModerationRecognitionCorrectionOpenApiSecurityTransformer>();
-            options.AddOperationTransformer<ModerationNoticeOpenApiSecurityTransformer>();
-            options.AddOperationTransformer<LocalCredentialReplacementOpenApiSecurityTransformer>();
-            options.AddOperationTransformer<AdmissionScannerOpenApiSecurityTransformer>();
-            options.AddOperationTransformer<StorageUploadRequestBodyTransformer>();
-            options.AddOperationTransformer<SetupLiveRequestBodyTransformer>();
-            options.AddOperationTransformer<ConfigurationImportRequestBodyTransformer>();
-            options.AddOperationTransformer<EventOpenGraphImageResponseTransformer>();
-            options.AddOperationTransformer<EventResourceContentResponseTransformer>();
-            options.AddOperationTransformer<ConfigurationManifestExportResponseTransformer>();
-        });
+            builder.Services.AddOpenApi(documentName, options => ConfigureOpenApiDocument(options, documentName));
+        }
 
         builder.AddApiBackgroundProcessing(
             isOpenApiGeneration,
@@ -653,6 +616,63 @@ public static class ApiHostServiceCollectionExtensions
             ownsConfigurationManifestStartup);
     }
 
+
+    /// <summary>
+    /// Configures one audience-scoped OpenAPI document. Every document shares the same schema identities and
+    /// transformer chain; only the operation selection and the title differ.
+    /// </summary>
+    private static void ConfigureOpenApiDocument(OpenApiOptions options, string documentName)
+    {
+        options.CreateSchemaReferenceId = type => ModerationIntentSchemaTransformer.IsIntent(type.Type)
+            ? type.Type.Name : OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+        options.ShouldInclude = description => AudienceDocumentSelection.ShouldInclude(documentName, description);
+        options.AddDocumentTransformer((document, _, _) =>
+        {
+            document.Info.Title = documentName switch
+            {
+                AudienceDocumentSelection.PublicDocument => "Event Public API",
+                AudienceDocumentSelection.OperatorDocument => "Event Operator API",
+                _ => "Event API"
+            };
+            document.Info.Version = "v0.1";
+            return Task.CompletedTask;
+        });
+        options.AddDocumentTransformer<KeycloakOpenApiSecurityTransformer>();
+        options.AddDocumentTransformer<ManagedControlPlaneOpenApiSecurityTransformer>();
+        options.AddDocumentTransformer<PrivacyErasureReceiptOpenApiSecurityTransformer>();
+        options.AddDocumentTransformer<ModerationRecognitionCorrectionOpenApiSecurityTransformer>();
+        options.AddDocumentTransformer<LocalCredentialReplacementOpenApiSecurityTransformer>();
+        options.AddDocumentTransformer<AdmissionScannerOpenApiSecurityTransformer>();
+        options.AddDocumentTransformer<HalDtoSchemaTransformer>();
+        options.AddSchemaTransformer<ExternalApiKeyIssuanceSchemaTransformer>();
+        options.AddSchemaTransformer<ModerationIntentSchemaTransformer>();
+        options.AddSchemaTransformer<LocalizationImportSchemaTransformer>();
+        options.AddSchemaTransformer<LearningRequestSchemaTransformer>();
+        options.AddDocumentTransformer<QuotaExceededDetailsOpenApiTransformer>();
+        options.AddDocumentTransformer<OpenApiStringEnumDocumentTransformer>();
+        options.AddDocumentTransformer<ModerationIntentSchemaTransformer>();
+        options.AddDocumentTransformer<OperatorIdentityManifestSchemaTransformer>();
+        options.AddDocumentTransformer<SetupLiveRequestBodyTransformer>();
+        options.AddDocumentTransformer<OperationIdInvariantTransformer>();
+        // Last document pass: scoped documents keep only schemas their own operations reach.
+        options.AddDocumentTransformer<UnreferencedComponentSchemaPruningTransformer>();
+        options.AddOperationTransformer<EndpointClassificationTransformer>();
+        options.AddOperationTransformer<KeycloakOpenApiSecurityTransformer>();
+        options.AddOperationTransformer<ManagedControlPlaneOpenApiSecurityTransformer>();
+        options.AddOperationTransformer<PrivacyErasureReceiptOpenApiSecurityTransformer>();
+        options.AddOperationTransformer<ModerationRecognitionCorrectionOpenApiSecurityTransformer>();
+        options.AddOperationTransformer<ModerationNoticeOpenApiSecurityTransformer>();
+        options.AddOperationTransformer<LocalCredentialReplacementOpenApiSecurityTransformer>();
+        options.AddOperationTransformer<AdmissionScannerOpenApiSecurityTransformer>();
+        options.AddOperationTransformer<StorageUploadRequestBodyTransformer>();
+        options.AddOperationTransformer<SetupLiveRequestBodyTransformer>();
+        options.AddOperationTransformer<ConfigurationImportRequestBodyTransformer>();
+        options.AddOperationTransformer<EventOpenGraphImageResponseTransformer>();
+        options.AddOperationTransformer<EventResourceContentResponseTransformer>();
+        options.AddOperationTransformer<ConfigurationManifestExportResponseTransformer>();
+        // Runs last so every response-content transformer above has settled its media types first.
+        options.AddOperationTransformer<ProblemDetailsMediaTypeOperationTransformer>();
+    }
 
     /// <summary>
     /// Registers every long-running in-process worker the API host owns, in one place, with its enablement

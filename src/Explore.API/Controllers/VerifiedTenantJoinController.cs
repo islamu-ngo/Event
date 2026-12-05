@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class VerifiedTenantJoinController(
     ICommandHandler<JoinVerifiedTenantCommand, BaseCommandResponse<Guid>> joining,
     ITenantLookupSource tenantLookup) : ControllerBase

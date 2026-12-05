@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/auth/local/email-verifications")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class LocalEmailVerificationController(
     ICommandHandler<RequestLocalEmailVerificationCommand, BaseCommandResponse<Guid>> requestHandler,
     ICommandHandler<ConfirmLocalEmailCommand, BaseCommandResponse<Guid>> confirmHandler) : ControllerBase

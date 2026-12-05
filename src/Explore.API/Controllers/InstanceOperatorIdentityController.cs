@@ -32,6 +32,7 @@ using Microsoft.AspNetCore.RateLimiting;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceOperatorIdentityController : EventControllerBase
 {
     private const string SetupSecretHeader = "X-Setup-Secret";

@@ -577,6 +577,106 @@ public class ApiContractArchitectureTests
         }
     }
 
+    [Test]
+    [DisplayName("Explore.API must describe its contract through the single native OpenAPI pipeline")]
+    public async Task ApiAssembly_MustNotReference_ASecondOpenApiPipeline()
+    {
+        string[] secondPipelines = ApiAssembly.GetReferencedAssemblies()
+            .Select(reference => reference.Name ?? string.Empty)
+            .Where(name => name.StartsWith("Swashbuckle", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("NSwag.AspNetCore", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        await Assert.That(secondPipelines).IsEmpty()
+            .Because("one OpenAPI pipeline describes the API (INV-OAS-001); found: " + string.Join(", ", secondPipelines));
+    }
+
+    [Test]
+    [DisplayName("Committed OpenAPI error responses must declare only application/problem+json")]
+    public async Task CommittedOpenApi_ErrorResponses_MustDeclareOnlyProblemJson()
+    {
+        string[] violations = EnumerateCommittedResponses()
+            .Where(response => response.StatusCode.Length == 3 && response.StatusCode[0] is '4' or '5')
+            .Where(response => response.MediaTypes.Length > 0
+                && !response.MediaTypes.SequenceEqual(["application/problem+json"], StringComparer.Ordinal))
+            .Select(response => $"{response.Operation} {response.StatusCode}: {string.Join(", ", response.MediaTypes)}")
+            .ToArray();
+
+        await Assert.That(violations).IsEmpty()
+            .Because("central RFC 9457 writers send every error body as application/problem+json; "
+                + string.Join("; ", violations.Take(10)));
+    }
+
+    [Test]
+    [DisplayName("Committed OpenAPI success responses must not advertise text/json or problem documents")]
+    public async Task CommittedOpenApi_SuccessResponses_MustNotAdvertiseLegacyJsonOrProblemDocuments()
+    {
+        string[] violations = EnumerateCommittedResponses()
+            .Where(response => response.StatusCode.StartsWith('2'))
+            .SelectMany(response => response.MediaTypes
+                .Where(mediaType => mediaType.StartsWith("text/json", StringComparison.Ordinal)
+                    || mediaType.StartsWith("application/problem+json", StringComparison.Ordinal))
+                .Select(mediaType => $"{response.Operation} {response.StatusCode}: {mediaType}"))
+            .ToArray();
+
+        await Assert.That(violations).IsEmpty()
+            .Because("the JSON formatters no longer negotiate text/json and a success is never a problem document; "
+                + string.Join("; ", violations.Take(10)));
+    }
+
+    [Test]
+    [DisplayName("Every controller action must declare an effective [ApiSupport] with a known owner")]
+    public async Task EveryControllerAction_MustDeclareAnEffectiveApiSupport()
+    {
+        var violations = new List<string>();
+        foreach (Type controller in ApiAssembly.GetTypes()
+            .Where(type => typeof(ControllerBase).IsAssignableFrom(type) && type is { IsAbstract: false, IsClass: true }))
+        {
+            var controllerSupport = controller.GetCustomAttribute<Explore.API.Attributes.ApiSupportAttribute>(inherit: true);
+            foreach (MethodInfo action in controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(method => method.GetCustomAttributes().Any(attribute => HttpVerbAttributes.Contains(attribute.GetType()))))
+            {
+                var support = action.GetCustomAttribute<Explore.API.Attributes.ApiSupportAttribute>() ?? controllerSupport;
+                string name = $"{controller.Name}.{action.Name}";
+                if (support is null)
+                    violations.Add($"{name}: no [ApiSupport] on the action or controller");
+                else if (!Explore.API.Attributes.ApiContractOwners.All.Contains(support.Owner))
+                    violations.Add($"{name}: unknown owner '{support.Owner}'");
+                else if (support.Support == Explore.API.Attributes.ApiSupportLevel.Private
+                    && support.Audience != Explore.API.Attributes.ApiAudience.FirstParty)
+                    violations.Add($"{name}: a private operation must target first-party clients");
+            }
+        }
+
+        await Assert.That(violations).IsEmpty()
+            .Because("the support catalogue and audience-scoped documents fail closed on undeclared operations; "
+                + string.Join("; ", violations.Take(10)));
+    }
+
+    private static IEnumerable<(string Operation, string StatusCode, string[] MediaTypes)> EnumerateCommittedResponses()
+    {
+        string schemaPath = Path.Combine(LocateSourceRoot(), "schemas", "openapi_islamu-event.json");
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(schemaPath));
+        var responses = new List<(string, string, string[])>();
+        foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
+        foreach (var operation in path.Value.EnumerateObject())
+        {
+            if (operation.Value.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !operation.Value.TryGetProperty("responses", out var operationResponses))
+                continue;
+
+            foreach (var response in operationResponses.EnumerateObject())
+            {
+                string[] mediaTypes = response.Value.TryGetProperty("content", out var content)
+                    ? content.EnumerateObject().Select(media => media.Name).ToArray()
+                    : [];
+                responses.Add(($"{operation.Name.ToUpperInvariant()} {path.Name}", response.Name, mediaTypes));
+            }
+        }
+
+        return responses;
+    }
+
     private static bool IsPublicDtoContractType(Type type)
         => type.Namespace?.StartsWith("Explore.Application.DTOs", StringComparison.Ordinal) == true
            && !type.Namespace.Contains(".Validators", StringComparison.Ordinal)

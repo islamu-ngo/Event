@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
     "api/events/{eventId:guid}/admission-tickets/" +
     "{admissionTicketId:guid}/transfers")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class TicketTransferController(
     IQueryHandler<GetTicketTransferQuery, TicketTransferDto?> getTransferQuery,
     ICommandHandler<OfferTicketTransferCommand, TicketTransferOfferDto?> offerCommand,

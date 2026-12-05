@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [Route("api/instance/keycloak")]
 [EndpointClassification(EndpointClass.Admin)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceKeycloakOperationsController(
     IQueryHandler<GetKeycloakConnectionQuery, KeycloakConnectionDto> connection,
     IQueryHandler<InspectKeycloakOperationQuery, KeycloakInspectionDto> inspect,

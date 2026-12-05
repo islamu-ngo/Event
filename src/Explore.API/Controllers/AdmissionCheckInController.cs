@@ -31,6 +31,7 @@ namespace Explore.API.Controllers;
 [Route("api/events/{eventId:guid}/admission/check-ins")]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AdmissionCheckInController(
     AdmissionCheckInService service,
     AdmissionCheckInReportingService reportingService,
@@ -393,6 +394,7 @@ public sealed class AdmissionCheckInController(
 [Route("api/admission/scanner/check-ins")]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AdmissionScannerCheckInController(AdmissionCheckInService service) : ControllerBase
 {
     [HttpPost("", Name = RouteNames.ScannerCheckInAdmission)]

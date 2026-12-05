@@ -3,6 +3,31 @@ Source: API routes and generated OpenAPI contracts.
 
 # API Changelog
 
+## 2026-12-05
+
+- **Breaking: one native OpenAPI pipeline; Swashbuckle is retired.**
+  `/swagger/v0.1/swagger.json` and the Swagger UI are removed. The native
+  ASP.NET Core pipeline serves `/openapi/islamu-event.json` (complete
+  first-party contract), `/openapi/public-v0.1.json` (supported public
+  operations) and `/openapi/operator-v0.1.json` (supported operator and
+  self-hosting operations), all listed in the Scalar reference at `/scalar`.
+  The same three documents are committed under `schemas/`.
+
+- **Breaking: error and success media types match the wire.** Every
+  documented `4xx`/`5xx` body is `application/problem+json` (RFC 9457), the
+  media type the central ProblemDetails writers already send. JSON success
+  responses no longer advertise `text/plain` or the legacy `text/json` alias,
+  and success responses never advertise `application/problem+json`. At runtime
+  the JSON formatters no longer accept or negotiate `text/json`; `text/plain`
+  is negotiated only for actions that return a `string`. Generated clients now
+  send `Accept: application/json; v=0.1` instead of `text/plain; v=0.1`.
+
+- **Support catalogue.** Every operation declares `x-api-support`
+  (`core`, `optional`, `preview`, `private`), `x-api-audience` (`public`,
+  `operator`, `first-party`), `x-api-owner` and `x-api-since`.
+  `schemas/api-support-catalogue.v1.json` lists every non-private operation;
+  `private` and `preview` operations never appear in the scoped documents.
+
 ## 2026-12-02
 
 - **Breaking: instance and onboarding authentication settings.**

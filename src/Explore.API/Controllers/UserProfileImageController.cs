@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class UserProfileImageController(ICommandHandler<UpdateUserProfileImageCommand, BaseCommandResponse<Guid>> update)
     : EventControllerBase
 {

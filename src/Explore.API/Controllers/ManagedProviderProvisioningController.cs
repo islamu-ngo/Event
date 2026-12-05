@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public class ManagedProviderProvisioningController : ControllerBase
 {
     private static readonly ApiValidationProblemDescriptor ProvisioningValidationProblem = new(

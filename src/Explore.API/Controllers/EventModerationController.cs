@@ -39,6 +39,7 @@ namespace Explore.API.Controllers;
 [Route("api/Event")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public class EventModerationController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor StatusValidationProblem = new(

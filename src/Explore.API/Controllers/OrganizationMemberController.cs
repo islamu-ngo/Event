@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class OrganizationMemberController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor OrganizationMemberNotFoundProblem = new(

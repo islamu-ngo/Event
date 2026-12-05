@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationRecognitionRecoveryCorrectionController(
     IQueryHandler<GetRecognitionCorrectionProofsQuery, RecognitionRecoveryReadResponse<IReadOnlyList<RecognitionCorrectionProofDto>>> read,
     IResourceAssembler<RecognitionCorrectionProofDto, RecognitionCorrectionProofDto> proofs) : ControllerBase

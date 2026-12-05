@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [EndpointClassification(EndpointClass.Authenticated)]
 [Route("api/events/{eventId:guid}/admission/check-ins")]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AdmissionCheckInOperationsController(
     AdmissionCheckInOperationsService service,
     IAuthorizationProvider authorization,

@@ -25,6 +25,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public class NotificationController : ControllerBase
 {
     private const string NotificationRefreshEventType = "notification-refresh";

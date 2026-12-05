@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/events/{eventId:guid}/registration-orders")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AuthenticatedRegistrationOrderPaymentController(
     ICommandHandler<StartAuthenticatedRegistrationPaymentCommand, RegistrationPaymentCommandResultDto> startCommandHandler,
     IQueryHandler<GetAuthenticatedPaidOrderAcceptanceQuery, PaidOrderAcceptanceDisclosureDto?> acceptanceQueryHandler,

@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceDeploymentModeController(
     IQueryHandler<GetInstanceDeploymentModeRunbookQuery, InstanceDeploymentModeRunbookDto> runbookQuery,
     ICommandHandler<TransitionInstanceDeploymentModeCommand, BaseCommandResponse<InstanceDeploymentModeTransitionDto>> transitionMode,

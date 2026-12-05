@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public class UiThemeAdminController(
     IQueryHandler<GetUiThemeCatalogQuery, IReadOnlyList<UiThemeListItemDto>> catalogQuery,
     IQueryHandler<GetUiThemeDetailsQuery, UiThemeDetailsDto?> detailsQuery,

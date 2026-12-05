@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/[controller]")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class ModuleController : ControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor ModuleSchemaNotFoundProblem = new(

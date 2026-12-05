@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [Route("api/events/{eventId:guid}/organizer-claims")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventOrganizerClaimController(
     IQueryHandler<GetEventOrganizerClaimsRequest, IReadOnlyList<EventOrganizerClaimDto>> getEventOrganizerClaimsHandler,
     IQueryHandler<GetEventOrganizerClaimRequest, EventOrganizerClaimDto?> getEventOrganizerClaimHandler,

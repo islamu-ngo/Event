@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [Route("api/events/{eventId:guid}/registration-orders")]
 [ApiController]
 [Tags("GuestRegistrationOrder")]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class GuestRegistrationOrderPromotionsController(
     ICommandHandler<ApplyGuestPromotionCodeToRegistrationOrderCommand, PromotionRedemptionResponseDto> applyGuestPromotionHandler,
     ICommandHandler<RemoveGuestPromotionFromRegistrationOrderCommand, PromotionRedemptionResponseDto> removeGuestPromotionHandler) : RegistrationOrderControllerBase

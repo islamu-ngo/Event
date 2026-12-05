@@ -17,9 +17,9 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | Status | Count |
 |---|---|
 | `enforced` | 17 |
-| `planned` | 32 |
+| `planned` | 33 |
 | `ratcheted` | 7 |
-| **total** | 56 |
+| **total** | 57 |
 
 | ID | Invariant | Surface | Owner | Status | Gate or target |
 |---|---|---|---|---|---|
@@ -74,6 +74,7 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | `INV-TEST-001` | **Must.** Tests guard business invariants, state machines, concurrency, tenant isolation and fail-closed security; they never mirror mocks, test the framework or scrape source text. | local / testing | maintainers | `planned` | backlog:mock-mirroring-census: Census family for Received(1)-only assertions. |
 | `INV-TOOL-001` | **Must not.** Agents never author or run ad-hoc Python or JavaScript scripts; persistent tools live in eng/ as C# or Bash. | build / tooling | platform-build | `planned` | backlog:script-language-gate: Census of .py and .js files outside approved front-end paths. |
 | `INV-TRACK-001` | **Must.** Each separately merged pull request owns one Plane item whose id is minted by plane push, never through MCP. | docs / tracking | maintainers | `planned` | backlog:plane-offline-validation: Run plane validate --offline in CI once event/ is committed. |
+| `INV-TRACK-002` | **Must.** An Epic exists only for a committed program with one outcome, a Done-when, about 3 to 12 children and at most one quarter of life, and it closes when done; product areas are labels, and no item is forced under an Epic. | docs / tracking | maintainers | `planned` | backlog:plane-epic-audit: Run the read-only Epic audit (size, age, Done-when, title) at every Version Module boundary. |
 | `INV-VERIFY-001` | **Must.** Verification follows the three rings, and unrelated pre-existing test failures are quarantined with evidence rather than repaired inside feature work. | docs / verification | maintainers | `planned` | backlog:verification-evidence-lint: Lint PR descriptions for the verification evidence section. |
 | `INV-VERIFY-002` | **Must not.** Reports record the exact commands executed and their outcomes; a check that was not run is never stated or implied to have passed. | docs / verification | maintainers | `planned` | backlog:verification-evidence-lint: Lint PR descriptions for the verification evidence section. |
 | `INV-WIRE-001` | **Must not.** Controllers never expose the internal BaseCommandResponse envelope or a bare bool delete result on the wire. | wire / wire | platform-api | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-WIRE-001.json` |

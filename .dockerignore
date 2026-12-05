@@ -38,7 +38,6 @@ dev
 **/obj
 **/secrets.dev.yaml
 **/values.dev.yaml
-LICENSE
 README.md
 !**/.gitignore
 !.git/HEAD
@@ -46,6 +45,8 @@ README.md
 !.git/packed-refs
 !.git/refs/heads/**
 
-# Keep the verified local feed, metadata and notices in every Docker build context.
+# Keep root legal notices and the verified local feed, metadata and notices in every Docker build context.
+!LICENSE
+!THIRD-PARTY-NOTICES.md
 !vendor/secretkit/
 !vendor/secretkit/**

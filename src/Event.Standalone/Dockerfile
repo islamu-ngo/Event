@@ -52,6 +52,8 @@ ENV HttpsRedirection__HttpsPort=
 ENV SETUP_SECRET_FILE=/app/data/setup-secret
 EXPOSE 8080
 COPY --from=build /app/publish .
+COPY --from=build /src/LICENSE /app/LICENSE
+COPY --from=build /src/THIRD-PARTY-NOTICES.md /app/THIRD-PARTY-NOTICES.md
 COPY --from=build /src/vendor/secretkit /app/vendor/secretkit
 COPY --chown=$APP_UID:$APP_UID --from=build /app/data /app/data
 COPY --chown=$APP_UID:$APP_UID --from=build /src/deploy/bootstrap/README.md /etc/islamu-event/bootstrap/README.md

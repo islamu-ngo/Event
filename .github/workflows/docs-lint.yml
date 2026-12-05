@@ -9,12 +9,14 @@ on:
     paths:
       - 'docs/**'
       - 'README.md'
+      - 'THIRD-PARTY-NOTICES.md'
       - '.github/workflows/docs-lint.yml'
   pull_request:
     branches: [main, develop]
     paths:
       - 'docs/**'
       - 'README.md'
+      - 'THIRD-PARTY-NOTICES.md'
       - '.github/workflows/docs-lint.yml'
   workflow_dispatch:
 
@@ -79,6 +81,7 @@ jobs:
 
           mapfile -t target_files < <(
             echo "README.md"
+            echo "THIRD-PARTY-NOTICES.md"
             find docs/public -type f -name "*.md"
           )
 

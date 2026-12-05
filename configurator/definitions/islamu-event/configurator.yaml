@@ -1,7 +1,7 @@
 # Canonical Configurator 0.0.1 definition for ISLAMU Event.
 "$schema": "urn:islamu:configurator:authoring:v0.0.1"
 applicationVersions:
-  - "0.0.0-development"
+  - "v0.1"
 configuration:
   $defs:
     postgresRoleName:
@@ -1274,6 +1274,29 @@ configuration:
             emailPolicyInstanceMutationPassword: {$ref: "#/$defs/postgresRolePassword"}
             emailPolicyTenantMutationUsername: {$ref: "#/$defs/postgresRoleName"}
             emailPolicyTenantMutationPassword: {$ref: "#/$defs/postgresRolePassword"}
+            tenantRetirementUsername:
+              title: "Tenant retirement login"
+              description: "Use the dedicated PostgreSQL login for tenant retirement. Migration enrollment uses this name without the password."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "public"
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            tenantRetirementPassword:
+              title: "Tenant retirement password"
+              description: "Use the existing password for the dedicated tenant retirement login. Only the API or combined host consumes it."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "secret"
+                secret: {kind: "password", acquisition: "existing"}
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
         host:
           type: "string"
           x-configurator:
@@ -6838,7 +6861,7 @@ entryPoints:
   - "legal-drafts"
 identity:
   familyId: "f79259e8-af23-49b0-8d8d-6e371cc96080"
-  revision: 9
+  revision: 1
 localization:
   defaultLocale: "en"
   translations:
@@ -7226,6 +7249,10 @@ localization:
         "/configuration/properties/cerbos/properties/usePolicyScope/description": "لا تستخدم نطاقات السياسات إلا إذا كانت حزمة سياسات Cerbos المثبّتة تعرّفها."
         "/configuration/properties/cerbos/properties/usePolicyScope/title": "استخدام نطاق سياسات Cerbos"
         "/configuration/properties/database/properties/postgresRoles/title": "أدوار PostgreSQL المتخصصة"
+        "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementUsername/title": "اسم حساب إنهاء المستأجر"
+        "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementUsername/description": "استخدم حساب PostgreSQL المخصص لإنهاء المستأجر. تستخدم خدمة ترحيل قاعدة البيانات هذا الاسم دون كلمة المرور."
+        "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementPassword/title": "كلمة مرور حساب إنهاء المستأجر"
+        "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementPassword/description": "استخدم كلمة المرور الحالية لحساب إنهاء المستأجر المخصص. لا يستخدمها إلا مضيف API أو المضيف الموحّد."
         "/configuration/properties/identity/properties/database/properties/localIdentityWriter/title": "دور مخصص للكتابة في قاعدة بيانات الهوية المحلية"
         "/configuration/properties/identity/properties/database/properties/serverVersion/title": "إصدار خادم قاعدة بيانات الهوية الخارجية"
         "/configuration/properties/integrations/properties/ai/properties/anthropicCompatibleApiKey/title": "بيانات اعتماد واجهة API المتوافقة مع Anthropic"
@@ -8009,6 +8036,8 @@ outputs:
       DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyTenantMutationPassword"
       DATABASE_SCHEMA: "/database/schema"
       DATABASE_SERVER_VERSION: "/databaseServer/version"
+      DATABASE_TENANT_RETIREMENT_USERNAME: "/database/postgresRoles/tenantRetirementUsername"
+      DATABASE_TENANT_RETIREMENT_PASSWORD: "/database/postgresRoles/tenantRetirementPassword"
       DATABASE_TLS_MODE: "/database/tlsMode"
       DATABASE_TRUST_SERVER_CERTIFICATE: "/database/trustServerCertificate"
       DEPLOYMENT_MODE: "/hosting/deploymentMode"
@@ -8404,6 +8433,8 @@ outputs:
       DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyTenantMutationPassword"
       DATABASE_SCHEMA: "/database/schema"
       DATABASE_SERVER_VERSION: "/databaseServer/version"
+      DATABASE_TENANT_RETIREMENT_USERNAME: "/database/postgresRoles/tenantRetirementUsername"
+      DATABASE_TENANT_RETIREMENT_PASSWORD: "/database/postgresRoles/tenantRetirementPassword"
       DATABASE_TLS_MODE: "/database/tlsMode"
       DATABASE_TRUST_SERVER_CERTIFICATE: "/database/trustServerCertificate"
       DEPLOYMENT_MODE: "/hosting/deploymentMode"
@@ -8882,6 +8913,8 @@ outputs:
       DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD: "/database/postgresRoles/emailPolicyTenantMutationPassword"
       DATABASE_SCHEMA: "/database/schema"
       DATABASE_SERVER_VERSION: "/databaseServer/version"
+      DATABASE_TENANT_RETIREMENT_USERNAME: "/database/postgresRoles/tenantRetirementUsername"
+      DATABASE_TENANT_RETIREMENT_PASSWORD: "/database/postgresRoles/tenantRetirementPassword"
       DATABASE_TLS_MODE: "/database/tlsMode"
       DATABASE_TRUST_SERVER_CERTIFICATE: "/database/trustServerCertificate"
       DEPLOYMENT_MODE: "/hosting/deploymentMode"

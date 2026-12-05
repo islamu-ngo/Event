@@ -51,8 +51,10 @@ USER root
 WORKDIR /app
 RUN mkdir -p /app/bootstrap && chown $APP_UID:$APP_UID /app/bootstrap
 
-# Copy published application
+# Copy published application and legal notices
 COPY --from=publish /app/publish .
+COPY --from=build /src/LICENSE /app/LICENSE
+COPY --from=build /src/THIRD-PARTY-NOTICES.md /app/THIRD-PARTY-NOTICES.md
 COPY --from=build /src/vendor/secretkit /app/vendor/secretkit
 
 # Bundle Cerbos policy package assets for manual download and boot sync fallback.

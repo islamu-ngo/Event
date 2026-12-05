@@ -29,6 +29,7 @@ To safeguard the sovereign open-source nature of the project and protect outboun
 Before introducing a new NuGet package or external library:
 * Verify the package uses an approved permissive open-source license (MIT, Apache 2.0, BSD).
 * Incompatible licenses (GPLv2-only, SSPL, BSL) are strictly forbidden.
+* Keep the repository-wide attribution and license inventory in [`THIRD-PARTY-NOTICES.md`](https://github.com/islamu-ngo/Event/blob/develop/THIRD-PARTY-NOTICES.md) updated whenever dependencies, fonts, or third-party assets change.
 
 ---
 

@@ -8,10 +8,12 @@ var root = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
 var failures = new List<string>();
 var followUps = new List<string>();
 
-var packages = CollectNuGetPackages(root);
-ValidateNuGetLicenses(packages, failures, followUps);
+var inventory = CollectNuGetPackages(root);
+ValidateNuGetLicenses(inventory.All, failures, followUps);
+ValidateThirdPartyNotices(root, inventory, failures);
 ValidateProductNpmManifests(root, failures);
 ValidateContainerPackageManagers(root, failures);
+var validatedDockerfileCount = ValidateContainerLegalNotices(root, failures);
 
 if (failures.Count > 0)
 {
@@ -24,7 +26,10 @@ if (failures.Count > 0)
     return 1;
 }
 
-Console.WriteLine($"Dependency license policy passed for {packages.Count} unique NuGet package/version pairs.");
+Console.WriteLine(
+    $"Dependency license policy passed for {inventory.All.Count} unique NuGet package/version pairs " +
+    $"({inventory.Shipped.Count} shipped, {inventory.DevTestOnly.Count} dev/tooling/test across {inventory.LockFileCount} lockfiles), " +
+    $"THIRD-PARTY-NOTICES.md in sync, and {validatedDockerfileCount} deployable Dockerfiles embedding LICENSE + THIRD-PARTY-NOTICES.md.");
 if (followUps.Count > 0)
 {
     Console.WriteLine("Temporary or metadata-based license exceptions that remain visible for maintainer review:");
@@ -34,16 +39,28 @@ if (followUps.Count > 0)
     }
 }
 
-WriteStepSummary(packages.Count, followUps);
+WriteStepSummary(inventory, validatedDockerfileCount, followUps);
 return 0;
 
-static HashSet<NuGetPackage> CollectNuGetPackages(string root)
+static NuGetInventory CollectNuGetPackages(string root)
 {
-    var packages = new HashSet<NuGetPackage>();
+    var allPackages = new HashSet<NuGetPackage>();
+    var shippedPackages = new HashSet<NuGetPackage>();
+    var lockFileCount = 0;
+    var shippedLockFileCount = 0;
+
     foreach (var lockFile in Directory.EnumerateFiles(root, "packages.lock.json", SearchOption.AllDirectories)
                  .Where(path => IsProductDependencyFile(root, path))
                  .Order(StringComparer.Ordinal))
     {
+        var relativePath = Path.GetRelativePath(root, lockFile).Replace('\\', '/');
+        var isShipped = IsShippedProductLockFile(relativePath);
+        lockFileCount++;
+        if (isShipped)
+        {
+            shippedLockFileCount++;
+        }
+
         var node = JsonNode.Parse(File.ReadAllText(lockFile))?.AsObject();
         if (node?["dependencies"] is not JsonObject targetFrameworks)
         {
@@ -70,12 +87,32 @@ static HashSet<NuGetPackage> CollectNuGetPackages(string root)
                     continue;
                 }
 
-                packages.Add(new NuGetPackage(dependency.Key, version));
+                var package = new NuGetPackage(dependency.Key, version);
+                allPackages.Add(package);
+                if (isShipped)
+                {
+                    shippedPackages.Add(package);
+                }
             }
         }
     }
 
-    return packages;
+    var devTestOnlyPackages = new HashSet<NuGetPackage>(allPackages);
+    devTestOnlyPackages.ExceptWith(shippedPackages);
+
+    return new NuGetInventory(allPackages, shippedPackages, devTestOnlyPackages, lockFileCount, shippedLockFileCount);
+}
+
+static bool IsShippedProductLockFile(string relativePath)
+{
+    if (!relativePath.StartsWith("src/", StringComparison.OrdinalIgnoreCase))
+    {
+        return false;
+    }
+
+    // Explore.AppHost (Aspire local orchestrator) and Explore.Diagnostic (developer CLI) are non-shipped tooling.
+    return !relativePath.StartsWith("src/Explore.AppHost/", StringComparison.OrdinalIgnoreCase)
+        && !relativePath.StartsWith("src/Explore.Diagnostic/", StringComparison.OrdinalIgnoreCase);
 }
 
 static void ValidateNuGetLicenses(IReadOnlyCollection<NuGetPackage> packages, List<string> failures, List<string> followUps)
@@ -286,6 +323,246 @@ static void ValidateContainerPackageManagers(string root, List<string> failures)
     }
 }
 
+static void ValidateThirdPartyNotices(string root, NuGetInventory inventory, List<string> failures)
+{
+    var noticesPath = Path.Combine(root, "THIRD-PARTY-NOTICES.md");
+    if (!File.Exists(noticesPath))
+    {
+        failures.Add("THIRD-PARTY-NOTICES.md is missing from repository root");
+        return;
+    }
+
+    var lines = File.ReadAllLines(noticesPath);
+    var documentedShipped = ParseNoticeTableSection(lines, "### 3.2 ", "THIRD-PARTY-NOTICES.md §3.2", failures);
+    var documentedDevTest = ParseNoticeTableSection(lines, "### 7.4 ", "THIRD-PARTY-NOTICES.md §7.4", failures);
+
+    if (documentedShipped is null || documentedDevTest is null)
+    {
+        return;
+    }
+
+    ReportNoticeDrift(
+        "THIRD-PARTY-NOTICES.md §3.2 (shipped src/ NuGet packages)",
+        inventory.Shipped,
+        documentedShipped,
+        failures);
+
+    ReportNoticeDrift(
+        "THIRD-PARTY-NOTICES.md §7.4 (additional dev/tooling/test NuGet packages)",
+        inventory.DevTestOnly,
+        documentedDevTest,
+        failures);
+}
+
+static HashSet<NuGetPackage>? ParseNoticeTableSection(
+    string[] lines,
+    string headingPrefix,
+    string sectionLabel,
+    List<string> failures)
+{
+    var rowPattern = new Regex(@"^\|\s*`(?<id>[^`]+)`\s*\|\s*`(?<version>[^`]+)`\s*\|", RegexOptions.Compiled);
+    var sectionStart = -1;
+    for (var index = 0; index < lines.Length; index++)
+    {
+        if (lines[index].TrimStart().StartsWith(headingPrefix, StringComparison.Ordinal))
+        {
+            sectionStart = index;
+            break;
+        }
+    }
+
+    if (sectionStart < 0)
+    {
+        failures.Add($"{sectionLabel}: expected heading starting with '{headingPrefix}' was not found");
+        return null;
+    }
+
+    var documented = new HashSet<NuGetPackage>(NuGetPackageComparer.Instance);
+    for (var index = sectionStart + 1; index < lines.Length; index++)
+    {
+        var trimmed = lines[index].Trim();
+        if (trimmed.StartsWith("## ", StringComparison.Ordinal)
+            || trimmed.StartsWith("### ", StringComparison.Ordinal)
+            || trimmed.Equals("---", StringComparison.Ordinal))
+        {
+            break;
+        }
+
+        var match = rowPattern.Match(trimmed);
+        if (!match.Success)
+        {
+            continue;
+        }
+
+        var package = new NuGetPackage(match.Groups["id"].Value.Trim(), match.Groups["version"].Value.Trim());
+        if (!documented.Add(package))
+        {
+            failures.Add($"{sectionLabel}: duplicate package entry '{package.Id} {package.Version}'");
+        }
+    }
+
+    if (documented.Count == 0)
+    {
+        failures.Add($"{sectionLabel}: table contains no package entries");
+        return null;
+    }
+
+    return documented;
+}
+
+static void ReportNoticeDrift(
+    string sectionLabel,
+    IReadOnlySet<NuGetPackage> expected,
+    HashSet<NuGetPackage> documented,
+    List<string> failures)
+{
+    var expectedSet = new HashSet<NuGetPackage>(expected, NuGetPackageComparer.Instance);
+
+    var missing = expectedSet
+        .Where(package => !documented.Contains(package))
+        .OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(package => package.Version, StringComparer.OrdinalIgnoreCase)
+        .Select(package => $"{package.Id} {package.Version}")
+        .ToArray();
+
+    if (missing.Length > 0)
+    {
+        failures.Add(
+            $"{sectionLabel} is out of sync — missing {missing.Length} resolved package(s) from packages.lock.json: " +
+            FormatPackageList(missing));
+    }
+
+    var stale = documented
+        .Where(package => !expectedSet.Contains(package))
+        .OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(package => package.Version, StringComparer.OrdinalIgnoreCase)
+        .Select(package => $"{package.Id} {package.Version}")
+        .ToArray();
+
+    if (stale.Length > 0)
+    {
+        failures.Add(
+            $"{sectionLabel} is out of sync — contains {stale.Length} stale or misplaced package(s) absent from its packages.lock.json scope: " +
+            FormatPackageList(stale));
+    }
+}
+
+static string FormatPackageList(string[] packages)
+{
+    const int maxItems = 15;
+    if (packages.Length <= maxItems)
+    {
+        return string.Join(", ", packages);
+    }
+
+    return $"{string.Join(", ", packages.Take(maxItems))}, ... (+{packages.Length - maxItems} more)";
+}
+
+static int ValidateContainerLegalNotices(string root, List<string> failures)
+{
+    var dockerignorePath = Path.Combine(root, ".dockerignore");
+    if (!File.Exists(dockerignorePath))
+    {
+        failures.Add(".dockerignore is missing from repository root");
+    }
+    else
+    {
+        var licenseIgnored = false;
+        var noticesIgnored = false;
+        var hasExplicitLicenseKeep = false;
+        var hasExplicitNoticesKeep = false;
+
+        foreach (var rawLine in File.ReadLines(dockerignorePath))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (line.Equals("LICENSE", StringComparison.Ordinal)
+                || line.Equals("**/LICENSE", StringComparison.Ordinal))
+            {
+                licenseIgnored = true;
+            }
+            else if (line.Equals("!LICENSE", StringComparison.Ordinal))
+            {
+                licenseIgnored = false;
+                hasExplicitLicenseKeep = true;
+            }
+            else if (line.Equals("THIRD-PARTY-NOTICES.md", StringComparison.Ordinal)
+                     || line.Equals("**/THIRD-PARTY-NOTICES.md", StringComparison.Ordinal)
+                     || line.Equals("*.md", StringComparison.Ordinal)
+                     || line.Equals("**/*.md", StringComparison.Ordinal))
+            {
+                noticesIgnored = true;
+            }
+            else if (line.Equals("!THIRD-PARTY-NOTICES.md", StringComparison.Ordinal))
+            {
+                noticesIgnored = false;
+                hasExplicitNoticesKeep = true;
+            }
+        }
+
+        if (licenseIgnored || !hasExplicitLicenseKeep)
+        {
+            failures.Add(".dockerignore must retain root LICENSE in the Docker build context via '!LICENSE'");
+        }
+
+        if (noticesIgnored || !hasExplicitNoticesKeep)
+        {
+            failures.Add(".dockerignore must retain root THIRD-PARTY-NOTICES.md in the Docker build context via '!THIRD-PARTY-NOTICES.md'");
+        }
+    }
+
+    var dockerfiles = Directory.EnumerateFiles(root, "Dockerfile", SearchOption.AllDirectories)
+        .Where(path => IsProductDependencyFile(root, path))
+        .Order(StringComparer.Ordinal)
+        .ToArray();
+
+    var fromPattern = new Regex(@"^\s*FROM\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    var copyLicensePattern = new Regex(
+        @"^\s*COPY\s+.*--from=build\s+/src/LICENSE\s+/app/LICENSE\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    var copyNoticesPattern = new Regex(
+        @"^\s*COPY\s+.*--from=build\s+/src/THIRD-PARTY-NOTICES\.md\s+/app/THIRD-PARTY-NOTICES\.md\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    foreach (var dockerfile in dockerfiles)
+    {
+        var relativePath = Path.GetRelativePath(root, dockerfile).Replace('\\', '/');
+        var lines = File.ReadAllLines(dockerfile);
+
+        var finalStageStart = -1;
+        for (var index = 0; index < lines.Length; index++)
+        {
+            if (fromPattern.IsMatch(lines[index]))
+            {
+                finalStageStart = index;
+            }
+        }
+
+        if (finalStageStart < 0)
+        {
+            failures.Add($"{relativePath}: contains no FROM stage");
+            continue;
+        }
+
+        var finalStageLines = lines.Skip(finalStageStart + 1).ToArray();
+        if (!finalStageLines.Any(line => copyLicensePattern.IsMatch(line)))
+        {
+            failures.Add($"{relativePath}: final stage must embed root LICENSE via 'COPY --from=build /src/LICENSE /app/LICENSE'");
+        }
+
+        if (!finalStageLines.Any(line => copyNoticesPattern.IsMatch(line)))
+        {
+            failures.Add($"{relativePath}: final stage must embed root THIRD-PARTY-NOTICES.md via 'COPY --from=build /src/THIRD-PARTY-NOTICES.md /app/THIRD-PARTY-NOTICES.md'");
+        }
+    }
+
+    return dockerfiles.Length;
+}
+
 static bool IsProductDependencyFile(string root, string path)
 {
     var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -296,6 +573,14 @@ static bool IsProductDependencyFile(string root, string path)
         ".tmp",
         ".claude",
         ".opencode",
+        ".omo",
+        ".worktrees",
+        ".artifacts",
+        "artifacts",
+        "BenchmarkDotNet.Artifacts",
+        "StrykerOutput",
+        "TestResults",
+        "dev",
         "bin",
         "obj",
         "node_modules",
@@ -314,7 +599,7 @@ static bool IsProductDependencyFile(string root, string path)
     return !relative.StartsWith(".ci/scripts/", StringComparison.OrdinalIgnoreCase);
 }
 
-static void WriteStepSummary(int packageCount, IReadOnlyCollection<string> followUps)
+static void WriteStepSummary(NuGetInventory inventory, int validatedDockerfileCount, IReadOnlyCollection<string> followUps)
 {
     var summaryPath = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
     if (string.IsNullOrWhiteSpace(summaryPath))
@@ -325,7 +610,9 @@ static void WriteStepSummary(int packageCount, IReadOnlyCollection<string> follo
     using var writer = File.AppendText(summaryPath);
     writer.WriteLine("## Dependency License Policy");
     writer.WriteLine();
-    writer.WriteLine($"- Unique NuGet package/version pairs checked: `{packageCount}`");
+    writer.WriteLine($"- Unique NuGet package/version pairs checked: `{inventory.All.Count}` (`{inventory.Shipped.Count}` shipped, `{inventory.DevTestOnly.Count}` dev/tooling/test across `{inventory.LockFileCount}` lockfiles)");
+    writer.WriteLine("- `THIRD-PARTY-NOTICES.md` lockfile sync: `passed`");
+    writer.WriteLine($"- Deployable Dockerfiles embedding `/app/LICENSE` and `/app/THIRD-PARTY-NOTICES.md`: `{validatedDockerfileCount}`");
     writer.WriteLine($"- Temporary or metadata-based exceptions requiring visibility: `{followUps.Count}`");
     writer.WriteLine("- Product npm lock files outside excluded tooling directories: `0`");
     writer.WriteLine("- Container OS package-manager installs without license scan: `0`");
@@ -412,5 +699,28 @@ static class LicensePolicy
 }
 
 readonly record struct NuGetPackage(string Id, string Version);
+readonly record struct NuGetInventory(
+    HashSet<NuGetPackage> All,
+    HashSet<NuGetPackage> Shipped,
+    HashSet<NuGetPackage> DevTestOnly,
+    int LockFileCount,
+    int ShippedLockFileCount);
 readonly record struct LicenseMetadata(string? Expression, string? Url, string DisplayValue);
 readonly record struct LicenseOverride(string LicenseId, string Rationale, bool RequiresFollowUp, string? Version = null);
+
+sealed class NuGetPackageComparer : IEqualityComparer<NuGetPackage>
+{
+    internal static readonly NuGetPackageComparer Instance = new();
+
+    public bool Equals(NuGetPackage x, NuGetPackage y) =>
+        string.Equals(x.Id, y.Id, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(x.Version, y.Version, StringComparison.OrdinalIgnoreCase);
+
+    public int GetHashCode(NuGetPackage obj)
+    {
+        var hash = new HashCode();
+        hash.Add(obj.Id, StringComparer.OrdinalIgnoreCase);
+        hash.Add(obj.Version, StringComparer.OrdinalIgnoreCase);
+        return hash.ToHashCode();
+    }
+}

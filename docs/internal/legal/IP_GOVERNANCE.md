@@ -7,7 +7,7 @@
 > **Status:** Operational policy; legal conclusions and exceptions require qualified legal review
 > **Owner:** Project Steward | Contributor Experience
 > **Last Verified:** 2026-11-17
-> **Source Anchors:** `legal/CLA.md`, `LICENSE`, `Directory.Packages.props`, `Directory.Build.props`, `.ci/scripts/validate-dependency-license-policy.cs`, `.github/workflows/_build-test.yml`, `docs/internal/legal/dependencies/mapperly.md`
+> **Source Anchors:** `legal/CLA.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `Directory.Packages.props`, `Directory.Build.props`, `.ci/scripts/validate-dependency-license-policy.cs`, `.github/workflows/_build-test.yml`, `docs/internal/legal/dependencies/mapperly.md`
 
 This is the repository's source of truth for externally informed implementation, third-party material, dependency-license compatibility, and provenance evidence. It is an engineering control, not legal advice or a guarantee that a court, regulator, or licensor will agree with a project classification.
 
@@ -169,6 +169,7 @@ Stop and request qualified legal review when rights, access terms, protectable e
 ## Related Repository Sources
 
 - [CLA](../../../legal/CLA.md)
+- [Third-Party Software Notices](../../../THIRD-PARTY-NOTICES.md)
 - [Contribution Legal Governance](CONTRIBUTION_GOVERNANCE.md)
 - [Mapperly Dependency And Projection Contract](dependencies/mapperly.md)
 - [CI/CD Governance](../CI_CD_GOVERNANCE.md)

@@ -9,6 +9,8 @@ using ISLAMU.Wire.Contracts.Identity;
 
 public sealed class ConfiguratorDefinitionArtifactTests
 {
+    private const string EventDevelopmentVersion = "v0.1";
+
     [Test]
     public async Task CanonicalDefinitionHasExpectedIdentityAndNoEmbeddedPrivateAnswers()
     {
@@ -20,13 +22,18 @@ public sealed class ConfiguratorDefinitionArtifactTests
         await Assert.That(native.RootElement.GetProperty("profile").GetString()).IsEqualTo("bounded-v0.0.1");
         await Assert.That(native.RootElement.GetProperty("familyId").GetGuid())
             .IsEqualTo(Guid.Parse("f79259e8-af23-49b0-8d8d-6e371cc96080"));
-        await Assert.That(native.RootElement.GetProperty("revision").GetInt64()).IsEqualTo(9);
+        JsonElement applicationVersions = native.RootElement.GetProperty("applicationVersions");
+        await Assert.That(applicationVersions.GetArrayLength()).IsEqualTo(1);
+        await Assert.That(applicationVersions[0].GetString()).IsEqualTo(EventDevelopmentVersion);
+        await Assert.That(native.RootElement.GetProperty("revision").GetInt64()).IsEqualTo(1);
         await Assert.That(release.RootElement.GetProperty("receiptContractVersion").GetString()).IsEqualTo("0.0.1");
         await Assert.That(release.RootElement.GetProperty("trustBoundary").GetString())
             .IsEqualTo("unsigned-local-verification-only");
         await Assert.That(release.RootElement.GetProperty("signatureStatus").GetString()).IsEqualTo("unsigned");
         await Assert.That(release.RootElement.GetProperty("revision").GetInt64())
             .IsEqualTo(native.RootElement.GetProperty("revision").GetInt64());
+        await Assert.That(release.RootElement.GetProperty("applicationVersion").GetString())
+            .IsEqualTo(EventDevelopmentVersion);
         await Assert.That(release.RootElement.GetProperty("definitionDigest").GetString())
             .IsEqualTo(Convert.ToHexStringLower(SHA256.HashData(nativeBytes)));
         await Assert.That(Directory.EnumerateFiles(directory).Select(path => Path.GetFileName(path)))
@@ -38,7 +45,7 @@ public sealed class ConfiguratorDefinitionArtifactTests
         await Assert.That(selectors.Keys).IsEquivalentTo(["src", "digest", "appVersion", "entry", "locale"]);
         await Assert.That(selectors["digest"]).IsEqualTo(release.RootElement.GetProperty("definitionDigest").GetString());
         await Assert.That(selectors["src"]).IsEqualTo(release.RootElement.GetProperty("sourceUrl").GetString());
-        await Assert.That(selectors["appVersion"]).IsEqualTo("0.0.0-development");
+        await Assert.That(selectors["appVersion"]).IsEqualTo(EventDevelopmentVersion);
         await Assert.That(selectors["entry"]).IsEqualTo("configuration-manifest");
         await Assert.That(selectors["locale"]).IsEqualTo("en");
         JsonElement artifacts = native.RootElement.GetProperty("artifacts");
@@ -52,6 +59,24 @@ public sealed class ConfiguratorDefinitionArtifactTests
         }
         await AssertNoProtectedDefaultsAsync(native.RootElement.GetProperty("configuration"), inheritedProtected: false);
         await Assert.That(native.RootElement.TryGetProperty("answers", out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task TenantRetirementCredentialsAreBoundOnlyToAuthorizedEnvironmentOutputs()
+    {
+        using JsonDocument definition = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(
+            Root(), "configurator", "definitions", "islamu-event", "definition.json")));
+        JsonElement[] dotenv = definition.RootElement.GetProperty("artifacts").EnumerateArray()
+            .Where(artifact => artifact.GetProperty("format").GetString() == "dotenv").ToArray();
+        string[] authorized = ["environment-api", "environment-compose-api", "environment-compose", "environment-standalone"];
+
+        foreach (string key in new[] { "DATABASE_TENANT_RETIREMENT_USERNAME", "DATABASE_TENANT_RETIREMENT_PASSWORD" })
+        {
+            string[] recipients = dotenv
+                .Where(artifact => artifact.GetProperty("projection").GetProperty("members").TryGetProperty(key, out _))
+                .Select(artifact => artifact.GetProperty("id").GetString()!).ToArray();
+            await Assert.That(recipients).IsEquivalentTo(authorized).Because(key);
+        }
     }
 
     private static async Task AssertNoProtectedDefaultsAsync(JsonElement node, bool inheritedProtected)

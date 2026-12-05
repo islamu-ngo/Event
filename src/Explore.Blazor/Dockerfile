@@ -50,8 +50,10 @@ RUN dotnet publish "./Explore.Blazor.csproj" -c $BUILD_CONFIGURATION -o /app/pub
 FROM base AS final
 WORKDIR /app
 
-# Copy published application
+# Copy published application and legal notices
 COPY --from=publish /app/publish .
+COPY --from=build /src/LICENSE /app/LICENSE
+COPY --from=build /src/THIRD-PARTY-NOTICES.md /app/THIRD-PARTY-NOTICES.md
 COPY --from=build /src/vendor/secretkit /app/vendor/secretkit
 
 # Startup requires one explicit secret authority with no fallback.

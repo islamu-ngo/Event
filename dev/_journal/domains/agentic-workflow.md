@@ -58,6 +58,53 @@ where its ignored knowledge now lives; a passing merge says nothing about it.
 - [x] Candidate for ADR / `MAJOR_DECISIONS.md` (recorded in the multi-PR workflow ADR)
 - [ ] Stays in journal only (one-off debugging lesson)
 
+## [2026-12-05 Europe/Brussels] — Split preconditions were read as split reasons
+
+**Context:** The `api-improvement` programme (pre-release API contract overhaul)
+was planned and CTO-reviewed as five serial pull requests: OpenAPI foundation,
+routes, HTTP core, envelopes/DX, release. The maintainer judged it excessive
+after the first PR (#99) was already open.
+
+**Symptom / Observation:** The plan's "4-Point PR Right-Sizing Justification"
+listed zero double-churn, independent review boundaries, standalone shipping
+value and zero unwired code. Every reason held, yet three of the scopes rewrote
+the same controllers, DTOs, integration tests and generated client. That would
+have meant four serial readiness gates and rebase cycles, six Plane items, and
+reviewers each seeing a third of one contract, with no reduction in total work.
+
+**Root Cause:** The sizing rule allowed 3+ PRs for "multi-week **or
+cross-surface**" programmes, and almost every change in this repository crosses
+API, BFF and UI. The listed reasons were conditions every split must meet, not
+reasons a split is needed. Nothing asked for a boundary-by-boundary reason or
+counted a boundary's cost.
+
+**Resolution:** The [boundary test](../../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#boundary-test)
+requires a forcing reason per boundary (external blocker, separate approval or
+trust gate, deploy/soak, rollback story, real multi-week drift, already
+published, live defect). It names preconditions, review convenience, size and
+"cross-surface" as non-reasons, and it records a per-boundary PR Count
+Justification in `plan.md` §0. The CTO rubric audits that table, and the
+4-point check now decides structure (phases, commit packets), not PR count. The
+programme was consolidated to three PRs: the published foundation (#99), one
+API-contract PR (phases 4–12), and a release PR blocked on unmerged upstream
+`EVENT-6898` and protected supply-chain paths.
+
+**Why This Matters for Future Work:** Ask "what stops one pull request from
+carrying both sides?" for each boundary, not "can these sides merge
+separately?". The second question is almost always yes, so it cannot justify a
+split. Justified 3+ plans remain normal; only boundaries without a forcing
+reason are merged.
+
+**References:**
+- `.agents/skills/implementation-plan/resources/pr-scope-contract.md` § Boundary Test
+- `.agents/skills/senior-cto-feedback/resources/review-rubric.md` § 11
+- `docs/internal/adr/ADR-multi-pr-agentic-workflow.md` (2026-12-05 amendment)
+
+**Promotion Consideration:**
+- [x] Candidate for skill update: `implementation-plan`, `senior-cto-feedback`
+- [x] Candidate for ADR / `MAJOR_DECISIONS.md` (amendment to the multi-PR workflow ADR)
+- [ ] Stays in journal only
+
 ## [2026-12-05 Europe/Brussels] — Governance that describes instead of requiring drifts silently
 
 **Context:** Two XL refactor programmes (`api-improvement`,

@@ -10,23 +10,24 @@ Last Updated: 2026-12-05
 - Report status: current
 - Disposition: plan-aligned
 - Evidence cutoff: 2026-12-05 (planning triad as unified by the 2026-12-04 Senior CTO review; `develop` commits `cead6dcf1d`..`f57262b7bf` delivering `PR-FOUNDATION`; source lines listed under Evidence Reviewed)
-- Reviewed input: `dev/active/api-improvement/api-improvement-plan.md` §3 (`R1`–`R20`), §6 (5 PR scopes, Phases 1–14), §9.1–§9.2, §10, §17; `dev/active/api-improvement/api-improvement-tasks.md` I-VSD trace table and `PR-FOUNDATION Delivery Reconciliation`; Git commits `cead6dcf1d`, `0b6d169a43`, `3dab51daa4`, `8a04ed04f7`, `f57262b7bf`; `UserController.cs`; `GetUserOrganizationsRequestHandler.cs`; `IdempotencyMiddleware.cs`; `RateLimitingExtensions.cs`
+- Reviewed input: `dev/active/api-improvement/api-improvement-plan.md` §3 (`R1`–`R20`), §6 (3 PR scopes since the 2026-12-05 re-scope, previously 5; Phases 1–14), §9.1–§9.2, §10, §17; `dev/active/api-improvement/api-improvement-tasks.md` I-VSD trace table and `PR-FOUNDATION Delivery Reconciliation`; Git commits `cead6dcf1d`, `0b6d169a43`, `3dab51daa4`, `8a04ed04f7`, `f57262b7bf`; `UserController.cs`; `GetUserOrganizationsRequestHandler.cs`; `IdempotencyMiddleware.cs`; `RateLimitingExtensions.cs`
 - Supersedes: this report's 2026-12-03 `current` revision (Wave 1 only), stale since 2026-12-04
 
-Final design binding: [plan](../../dev/active/api-improvement/api-improvement-plan.md) §3 and §9, [ledger](../../dev/active/api-improvement/api-improvement-tasks.md) phases 1–14 and the steward decision of December 3. The plan uses these IDs exactly: findings `IVSD-F001` to `IVSD-F004`, mitigations `IVSD-M001` to `IVSD-M004`, requirements `R1` to `R20`, and phases 1 to 14 grouped into five serial pull requests.
+Final design binding: [plan](../../dev/active/api-improvement/api-improvement-plan.md) §3 and §9, [ledger](../../dev/active/api-improvement/api-improvement-tasks.md) phases 1–14 and the steward decision of December 3. The plan uses these IDs exactly: findings `IVSD-F001` to `IVSD-F004`, mitigations `IVSD-M001` to `IVSD-M004`, requirements `R1` to `R20`, and phases 1 to 14 grouped into three pull requests (five until the 2026-12-05 re-scope).
 
 ---
 
 ## Executive Summary
 
-**Recommendation: the unified Waves 1–3 plan is plan-aligned. The four existing findings still hold, no new finding is needed, and the remaining four PR scopes may proceed one at a time under the escalation gates below.**
+**Recommendation: the unified Waves 1–3 plan is plan-aligned. The four existing findings still hold, no new finding is needed, and the remaining two PR scopes may proceed one at a time under the escalation gates below.**
 
-The api-improvement programme turns the pre-release API into a core contract that independent adopters can build on. On December 4 a Senior CTO review expanded it from three to five serial pull requests:
+The api-improvement programme turns the pre-release API into a core contract that independent adopters can build on. On December 4 a Senior CTO review expanded it from three to five serial pull requests. On December 5 the user consolidated the remaining four into two, without changing any phase, requirement, mitigation or gate:
 
-- **`PR-FOUNDATION`** (Phases 1–3, delivered locally on 2026-12-05): one native OpenAPI pipeline, error media types that match the server, three audience-scoped documents, a per-operation support declaration, `GET /api` discovery, a problem-code registry and blocking lint.
-- **`PR-ROUTES`** (Phases 4–5): canonical plural `kebab-case` URLs, `/api/users/me/...` for self-service, and synchronized route matchers in the BFF and API middleware.
-- **`PR-HTTP-CORE`** (Phases 6–9): strong `ETag`↔`If-Match`, one platform-wide failure policy (`400`/`404`/`409`/`412`/`422`), required-header parity, erasure receipt isolation, bounded actor paging, fail-closed filters, the draft-session `Location`, and IETF rate-limit headers.
-- **`PR-ENVELOPES-DX`** (Phases 10–12): `camelCase` query parameters, unified pagination, clean wire envelopes, PATCH presence semantics and open response enums.
+- **`PR-FOUNDATION`** (Phases 1–3, open as PR #99): one native OpenAPI pipeline, error media types that match the server, three audience-scoped documents, a per-operation support declaration, `GET /api` discovery, a problem-code registry and blocking lint.
+- **`PR-CONTRACT`** (Phases 4–12, formerly `PR-ROUTES`, `PR-HTTP-CORE` and `PR-ENVELOPES-DX`):
+  - Phases 4–5: canonical plural `kebab-case` URLs, `/api/users/me/...` for self-service, and synchronized route matchers in the BFF and API middleware.
+  - Phases 6–9: strong `ETag`↔`If-Match`, one platform-wide failure policy (`400`/`404`/`409`/`412`/`422`), required-header parity, erasure receipt isolation, bounded actor paging, fail-closed filters, the draft-session `Location`, and IETF rate-limit headers.
+  - Phases 10–12: `camelCase` query parameters, unified pagination, clean wire envelopes, PATCH presence semantics and open response enums.
 - **`PR-RELEASE`** (Phases 13–14): conditional availability from the merged `EVENT-6898` pilot, version pinning, cache isolation, immutable release baselines and retirement notices.
 
 The expansion was material because it touches privacy (erasure receipts), trust boundaries (path-matched authentication and tenant bypasses), recovery semantics (failure categories) and adopter continuity (URL renames). This revalidation re-read the expanded design against the same four provider responsibilities:
@@ -39,7 +40,7 @@ The expansion was material because it touches privacy (erasure receipts), trust 
 Every new mechanism maps to one of those findings, its mitigation, named requirements and owning phases (plan §9.1). The review also re-read source and found evidence that strengthens two findings:
 
 - **The membership read is subject-bound today.** `GetUserOrganizationsRequestHandler` rejects any `userId` that isn't the caller's. The 2026-12-03 report listed this trace as missing evidence.
-- **The erasure receipt is stored in plaintext today.** `DELETE /api/user` has neither `[SuppressIdempotencyResponseStorage]` nor `[ProtectIdempotencyReplay]`. `IdempotencyMiddleware` therefore persists the `202` body, including the one-time erasure `Receipt`, in plaintext in `IdempotencyRecords` until the record expires. Plan `R6` and Phase 7 (`WB-1`) already require zero rows for this route, so the plan is right. Until `PR-HTTP-CORE` lands, though, this is a live privacy defect, not a hypothetical one.
+- **The erasure receipt is stored in plaintext today.** `DELETE /api/user` has neither `[SuppressIdempotencyResponseStorage]` nor `[ProtectIdempotencyReplay]`. `IdempotencyMiddleware` therefore persists the `202` body, including the one-time erasure `Receipt`, in plaintext in `IdempotencyRecords` until the record expires. Plan `R6` and Phase 7 (`WB-1`) already require zero rows for this route, so the plan is right. Until `PR-CONTRACT` (Phase 7) lands, though, this is a live privacy defect, not a hypothetical one.
 
 `PR-FOUNDATION` evidence (seven-artifact determinism, 783 architecture tests, 57 generated-contract tests, 56 OpenAPI integration tests) shows part of `IVSD-M001` and `IVSD-M002` implemented. The public document contains no `private` operations, every error is declared `application/problem+json`, and every controller carries a typed support declaration. Three gaps remain open:
 
@@ -277,7 +278,7 @@ Remaining risks:
 
 Additional recommendations from this revalidation:
 
-1. **Treat the erasure receipt storage as a live defect in `PR-HTTP-CORE`.** Phase 7 already owns the fix. Its red-phase test should assert zero `IdempotencyRecords` rows for `DELETE /api/users/me`, on the first call and on a replay. It should also assert that the receipt never appears in logs. Owner: `platform-security`.
+1. **Treat the erasure receipt storage as a live defect in `PR-CONTRACT`.** Phase 7 already owns the fix. Since the December 5 consolidation, the fix reaches `develop` when `PR-CONTRACT` merges, after Phases 10–12, rather than with a separate HTTP-core pull request. Under the pre-release posture (no deployment and no user data) nobody is exposed meanwhile. If anyone deploys before then, ship Phase 7's erasure packet ahead as its own pull request. Its red-phase test should assert zero `IdempotencyRecords` rows for `DELETE /api/users/me`, on the first call and on a replay. It should also assert that the receipt never appears in logs. Owner: `platform-security`.
 2. **Before the first supported tag**, record the owners' confirmation of every `core` classification. Also implement the `R1` check that no `core` workflow depends on a `private` or `preview` operation. Owner: `platform-api` (catalogue), with each controller owner.
 3. **Before the first supported tag**, either serve the support catalogue and problem registry and link them from `GET /api`, or narrow `R20` explicitly. Owner: `platform-api`.
 
@@ -388,13 +389,14 @@ Domains: API contracts, privacy, trust boundaries, UX and defaults, release gove
 | 2026-12-03 | draft | current | Plan-aligned; all four mitigation mappings reviewed against `R1`–`R13` and the PR ledger; no operational certification | Root triad and steward intake |
 | 2026-12-04 | current | stale | The Senior CTO review unified Waves 1–3 into 5 PR scopes (Phases 1–14, `R1`–`R20`) with material privacy, routing, BFF, ETag, error-contract, envelope, OpenAPI-isolation and rate-limit changes | Updated root triad (`dev/active/api-improvement/`) |
 | 2026-12-05 | stale | current | Planning-mode revalidation of the unified triad. All four findings re-evaluated against `R1`–`R20` and Phases 1–14. Membership subject binding verified in source. Erasure receipt plaintext storage verified as a live defect already owned by Phase 7. `PR-FOUNDATION` delivery evidence bound. No new finding; disposition `plan-aligned`. | This revision; `develop` `f57262b7bf` |
+| 2026-12-05 | current | current | User re-scope of PR boundaries only (five scopes to three: `PR-FOUNDATION`, `PR-CONTRACT` = Phases 4–12, `PR-RELEASE`). No phase, requirement, mitigation, owner or gate changed. Re-evaluated the one timing-sensitive item: the Phase 7 erasure-receipt fix now lands after Phases 10–12. No exposure under pre-release posture; an earlier hotfix pull request is the fallback if a deployment appears first. Not material. | Re-scoped triad (`dev/active/api-improvement/`, 2026-12-05) |
 
 **Refresh and revalidation.** The December 3 revision covered Wave 1. The December 4 expansion made it stale. This December 5 revision re-evaluated every finding against the expanded design, rather than only changing `Last Updated`. It also records which mitigations `PR-FOUNDATION` has delivered.
 
 ## Planning Handoff
 - **Workstream:** api-improvement
 - **Status:** current / plan-aligned
-- **Reviewed input:** the unified Waves 1–3 plan (`R1`–`R20`, Phases 1–14, five serial PR scopes), the task ledger trace table, and the `PR-FOUNDATION` commits `cead6dcf1d`..`f57262b7bf`.
+- **Reviewed input:** the unified Waves 1–3 plan (`R1`–`R20`, Phases 1–14, three PR scopes after the 2026-12-05 re-scope), the task ledger trace table, and the `PR-FOUNDATION` commits `cead6dcf1d`..`f57262b7bf`.
 - **Findings and mitigations:** IVSD-F001 -> IVSD-M001; IVSD-F002 -> IVSD-M002; IVSD-F003 -> IVSD-M003; IVSD-F004 -> IVSD-M004
 - **Required plan mappings (verified present in plan §9.1 and the tasks trace table):**
 

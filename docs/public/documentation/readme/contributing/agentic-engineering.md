@@ -56,7 +56,7 @@ The planning phase is strictly analytical and architectural:
 ### Stage 3: Adversarial Architectural Audit (`senior-cto-feedback`)
 Before coding begins, the plan undergoes a simulated Senior CTO review:
 * Evaluates the design across three dimensions: **Completeness**, **Correctness**, and **Coherence** (Clean Architecture, HAL link affordance gating, tenant isolation).
-* Applies the **4-Point Right-Sizing Rule** to enforce PR splits before implementation starts.
+* Right-sizes pull requests before implementation starts. A plan has one or two pull requests; three or more are kept only when every split has a concrete reason one pull request cannot carry both sides, such as waiting on unmerged upstream work, needing a separate release approval, or a migration that must deploy first. Over-split plans are merged back together.
 * Stresstests edge cases using "The Worst Break" catastrophic scenario.
 * Directly updates and refines the dev-doc triad (`plan.md`, `context.md`, `tasks.md`) in place with zero review file clutter, outputting a high-signal summary to chat.
 

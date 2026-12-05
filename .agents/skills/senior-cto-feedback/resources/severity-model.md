@@ -76,6 +76,7 @@ Use for:
 - inefficient data access likely to matter later,
 - duplicated logic that will drift,
 - over-splitting a 1–2 PR workstream into 3+ serial PRs that treat phases as PRs, merge unwired interfaces/commands, or introduce throwaway transitional work,
+- a PR boundary whose only justification is a precondition (standalone value, no unwired code, no double churn), review convenience, size or "cross-surface", with no forcing reason from the boundary test,
 - tasks that lack atomic verification criteria or are too vague for another agent to execute safely.
 
 Required wording:
@@ -164,6 +165,7 @@ Use strong language when warranted:
 - “This is a platform integrity issue, not a polish issue.”
 - “Divide this implementation into reviewable phases while retaining all requested scope.”
 - “Consolidate these phases into 1–2 multi-phase PRs; these intermediate PR boundaries create unwired code and serial merge overhead without real risk isolation.”
+- “This boundary has no forcing reason. Standalone value and a cleaner review make a split allowed, not necessary; merge these scopes.”
 - “This is the wrong layer for this responsibility.”
 - “Because breaking changes are allowed, keeping this compatibility layer is unjustified.”
 - “This is acceptable for a prototype, not for an enterprise self-hostable platform.”

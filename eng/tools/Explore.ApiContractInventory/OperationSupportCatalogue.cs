@@ -39,21 +39,21 @@ public static class OperationSupportCatalogue
             return entries;
 
         foreach (JsonProperty path in paths.EnumerateObject())
-        foreach (JsonProperty operation in path.Value.EnumerateObject())
-        {
-            if (operation.Value.ValueKind != JsonValueKind.Object || !IsHttpMethod(operation.Name))
-                continue;
+            foreach (JsonProperty operation in path.Value.EnumerateObject())
+            {
+                if (operation.Value.ValueKind != JsonValueKind.Object || !IsHttpMethod(operation.Name))
+                    continue;
 
-            entries.Add(new OperationSupportEntry(
-                OperationId: ReadString(operation.Value, "operationId"),
-                Method: operation.Name.ToUpperInvariant(),
-                Path: path.Name,
-                Support: ReadString(operation.Value, "x-api-support"),
-                Audience: ReadString(operation.Value, "x-api-audience"),
-                Owner: ReadString(operation.Value, "x-api-owner"),
-                Since: ReadString(operation.Value, "x-api-since"),
-                WorkflowGroup: ReadFirstTag(operation.Value)));
-        }
+                entries.Add(new OperationSupportEntry(
+                    OperationId: ReadString(operation.Value, "operationId"),
+                    Method: operation.Name.ToUpperInvariant(),
+                    Path: path.Name,
+                    Support: ReadString(operation.Value, "x-api-support"),
+                    Audience: ReadString(operation.Value, "x-api-audience"),
+                    Owner: ReadString(operation.Value, "x-api-owner"),
+                    Since: ReadString(operation.Value, "x-api-since"),
+                    WorkflowGroup: ReadFirstTag(operation.Value)));
+            }
 
         return entries;
     }

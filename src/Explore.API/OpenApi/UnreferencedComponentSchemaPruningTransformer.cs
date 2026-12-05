@@ -50,8 +50,8 @@ public sealed class UnreferencedComponentSchemaPruningTransformer : IOpenApiDocu
         foreach (IOpenApiPathItem pathItem in document.Paths.Values)
         {
             foreach (IOpenApiParameter parameter in pathItem.Parameters ?? [])
-            foreach (IOpenApiSchema schema in ParameterSchemas(parameter))
-                yield return schema;
+                foreach (IOpenApiSchema schema in ParameterSchemas(parameter))
+                    yield return schema;
 
             if (pathItem.Operations is null)
                 continue;
@@ -59,8 +59,8 @@ public sealed class UnreferencedComponentSchemaPruningTransformer : IOpenApiDocu
             foreach (OpenApiOperation operation in pathItem.Operations.Values)
             {
                 foreach (IOpenApiParameter parameter in operation.Parameters ?? [])
-                foreach (IOpenApiSchema schema in ParameterSchemas(parameter))
-                    yield return schema;
+                    foreach (IOpenApiSchema schema in ParameterSchemas(parameter))
+                        yield return schema;
 
                 foreach (IOpenApiSchema schema in ContentSchemas(operation.RequestBody?.Content))
                     yield return schema;

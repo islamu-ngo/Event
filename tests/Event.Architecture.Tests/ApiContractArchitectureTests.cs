@@ -687,23 +687,23 @@ public class ApiContractArchitectureTests
         var violations = new List<string>();
         var operationIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in contract.RootElement.GetProperty("paths").EnumerateObject())
-        foreach (var operation in path.Value.EnumerateObject())
-        {
-            if (operation.Value.ValueKind != System.Text.Json.JsonValueKind.Object)
-                continue;
-            string label = $"{operation.Name.ToUpperInvariant()} {path.Name}";
-            string? operationId = operation.Value.TryGetProperty("operationId", out var id) ? id.GetString() : null;
-            if (string.IsNullOrWhiteSpace(operationId) || !operationIds.Add(operationId))
-                violations.Add($"{label}: missing or duplicate operationId '{operationId}'");
-            if (!operation.Value.TryGetProperty("tags", out var tags) || tags.GetArrayLength() == 0)
-                violations.Add($"{label}: no tags");
-            foreach (var response in operation.Value.GetProperty("responses").EnumerateObject())
+            foreach (var operation in path.Value.EnumerateObject())
             {
-                if (!response.Value.TryGetProperty("description", out var description)
-                    || string.IsNullOrWhiteSpace(description.GetString()))
-                    violations.Add($"{label} {response.Name}: no response description");
+                if (operation.Value.ValueKind != System.Text.Json.JsonValueKind.Object)
+                    continue;
+                string label = $"{operation.Name.ToUpperInvariant()} {path.Name}";
+                string? operationId = operation.Value.TryGetProperty("operationId", out var id) ? id.GetString() : null;
+                if (string.IsNullOrWhiteSpace(operationId) || !operationIds.Add(operationId))
+                    violations.Add($"{label}: missing or duplicate operationId '{operationId}'");
+                if (!operation.Value.TryGetProperty("tags", out var tags) || tags.GetArrayLength() == 0)
+                    violations.Add($"{label}: no tags");
+                foreach (var response in operation.Value.GetProperty("responses").EnumerateObject())
+                {
+                    if (!response.Value.TryGetProperty("description", out var description)
+                        || string.IsNullOrWhiteSpace(description.GetString()))
+                        violations.Add($"{label} {response.Name}: no response description");
+                }
             }
-        }
 
         await Assert.That(violations).IsEmpty()
             .Because($"{document} must satisfy the blocking OpenAPI lint rules; " + string.Join("; ", violations.Take(10)));
@@ -721,20 +721,20 @@ public class ApiContractArchitectureTests
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(schemaPath));
         var responses = new List<(string, string, string[])>();
         foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
-        foreach (var operation in path.Value.EnumerateObject())
-        {
-            if (operation.Value.ValueKind != System.Text.Json.JsonValueKind.Object
-                || !operation.Value.TryGetProperty("responses", out var operationResponses))
-                continue;
-
-            foreach (var response in operationResponses.EnumerateObject())
+            foreach (var operation in path.Value.EnumerateObject())
             {
-                string[] mediaTypes = response.Value.TryGetProperty("content", out var content)
-                    ? content.EnumerateObject().Select(media => media.Name).ToArray()
-                    : [];
-                responses.Add(($"{operation.Name.ToUpperInvariant()} {path.Name}", response.Name, mediaTypes));
+                if (operation.Value.ValueKind != System.Text.Json.JsonValueKind.Object
+                    || !operation.Value.TryGetProperty("responses", out var operationResponses))
+                    continue;
+
+                foreach (var response in operationResponses.EnumerateObject())
+                {
+                    string[] mediaTypes = response.Value.TryGetProperty("content", out var content)
+                        ? content.EnumerateObject().Select(media => media.Name).ToArray()
+                        : [];
+                    responses.Add(($"{operation.Name.ToUpperInvariant()} {path.Name}", response.Name, mediaTypes));
+                }
             }
-        }
 
         return responses;
     }

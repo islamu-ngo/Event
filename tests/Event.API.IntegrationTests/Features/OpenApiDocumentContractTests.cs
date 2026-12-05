@@ -367,24 +367,24 @@ public sealed class OpenApiDocumentContractTests
     private static IEnumerable<ResponseDescription> EnumerateResponses(JsonDocument document)
     {
         foreach (JsonProperty path in document.RootElement.GetProperty("paths").EnumerateObject())
-        foreach (JsonProperty operation in path.Value.EnumerateObject())
-        {
-            if (operation.Value.ValueKind != JsonValueKind.Object
-                || !operation.Value.TryGetProperty("responses", out JsonElement responses))
-                continue;
-
-            foreach (JsonProperty response in responses.EnumerateObject())
+            foreach (JsonProperty operation in path.Value.EnumerateObject())
             {
-                JsonElement content = response.Value.TryGetProperty("content", out JsonElement value)
-                    && value.ValueKind == JsonValueKind.Object ? value : default;
-                JsonProperty[] media = content.ValueKind == JsonValueKind.Object ? content.EnumerateObject().ToArray() : [];
-                yield return new ResponseDescription(
-                    new OperationSelector(path.Name, operation.Name),
-                    response.Name,
-                    media,
-                    media.Select(entry => entry.Name).ToArray());
+                if (operation.Value.ValueKind != JsonValueKind.Object
+                    || !operation.Value.TryGetProperty("responses", out JsonElement responses))
+                    continue;
+
+                foreach (JsonProperty response in responses.EnumerateObject())
+                {
+                    JsonElement content = response.Value.TryGetProperty("content", out JsonElement value)
+                        && value.ValueKind == JsonValueKind.Object ? value : default;
+                    JsonProperty[] media = content.ValueKind == JsonValueKind.Object ? content.EnumerateObject().ToArray() : [];
+                    yield return new ResponseDescription(
+                        new OperationSelector(path.Name, operation.Name),
+                        response.Name,
+                        media,
+                        media.Select(entry => entry.Name).ToArray());
+                }
             }
-        }
     }
 
     private static IEnumerable<string> EnumerateReferences(JsonElement element)
@@ -402,8 +402,8 @@ public sealed class OpenApiDocumentContractTests
         else if (element.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement item in element.EnumerateArray())
-            foreach (string nested in EnumerateReferences(item))
-                yield return nested;
+                foreach (string nested in EnumerateReferences(item))
+                    yield return nested;
         }
     }
 
@@ -427,12 +427,12 @@ public sealed class OpenApiDocumentContractTests
         if (document.RootElement.TryGetProperty("security", out JsonElement documentSecurity))
             references.UnionWith(GetSecurityRequirementSchemeNames(documentSecurity));
         foreach (JsonProperty path in document.RootElement.GetProperty("paths").EnumerateObject())
-        foreach (JsonProperty operation in path.Value.EnumerateObject())
-        {
-            if (operation.Value.ValueKind == JsonValueKind.Object
-                && operation.Value.TryGetProperty("security", out JsonElement operationSecurity))
-                references.UnionWith(GetSecurityRequirementSchemeNames(operationSecurity));
-        }
+            foreach (JsonProperty operation in path.Value.EnumerateObject())
+            {
+                if (operation.Value.ValueKind == JsonValueKind.Object
+                    && operation.Value.TryGetProperty("security", out JsonElement operationSecurity))
+                    references.UnionWith(GetSecurityRequirementSchemeNames(operationSecurity));
+            }
 
         return references.Where(reference => !definitions.Contains(reference)).ToArray();
     }

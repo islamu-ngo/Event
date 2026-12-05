@@ -113,22 +113,22 @@ public sealed class OpenApiAudienceIsolationTests
         else if (element.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement item in element.EnumerateArray())
-            foreach (string nested in EnumerateReferences(item))
-                yield return nested;
+                foreach (string nested in EnumerateReferences(item))
+                    yield return nested;
         }
     }
 
     private static IEnumerable<string> EnumerateSecurityRequirementNames(JsonElement root)
     {
         foreach (JsonProperty path in root.GetProperty("paths").EnumerateObject())
-        foreach (JsonProperty operation in path.Value.EnumerateObject())
-        {
-            if (operation.Value.ValueKind != JsonValueKind.Object
-                || !operation.Value.TryGetProperty("security", out JsonElement security))
-                continue;
-            foreach (JsonElement requirement in security.EnumerateArray())
-            foreach (JsonProperty scheme in requirement.EnumerateObject())
-                yield return scheme.Name;
-        }
+            foreach (JsonProperty operation in path.Value.EnumerateObject())
+            {
+                if (operation.Value.ValueKind != JsonValueKind.Object
+                    || !operation.Value.TryGetProperty("security", out JsonElement security))
+                    continue;
+                foreach (JsonElement requirement in security.EnumerateArray())
+                    foreach (JsonProperty scheme in requirement.EnumerateObject())
+                        yield return scheme.Name;
+            }
     }
 }

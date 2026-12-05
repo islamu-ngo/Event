@@ -28,8 +28,8 @@ Use **progressive disclosure**: this entrypoint is the operating contract; read 
 1. Find the repository root and candidate `plane.yaml` files. Distinguish `type: project` from `type: workspace`. If there are several, determine the project covering the affected code; never silently choose the first.
 2. Check `git status --short` and existing YAML before making changes. Preserve uncommitted edits by other people/agents. Check `plane --version` and `plane auth list-connections` if CLI/remote access is required; never display tokens.
 3. Inspect `workspace:`, `connection:`, `api_url:` and `project.key` in the selected `plane.yaml`. Do not guess which Plane server a write will reach.
-4. Establish a **local baseline** (`plane status`, `plane validate --offline`, `plane schema validate`) and, when remote freshness matters, a **remote comparison** (`plane diff`, `plane schema diff`). `status` is offline; `diff` does **not** discover remote-only work items.
-5. Identify task scope and write policy. If the user delegated ongoing Plane management for this repo, routine **additive work-item** synchronization may proceed after checks. Otherwise prepare local YAML and ask before publishing remote changes. Structural, destructive, or conflict-overriding operations always need explicit approval.
+4. **Run the [sync-state gate](resources/sync-state-gate.md) before every Plane write (CLI or MCP) and every status report:** local state (`plane status`, validate, `plane push --work-only --dry-run`), ownership of each pushed item, and Cloud state through Plane MCP. Push only your own items; hold foreign files back.
+5. Write policy: delegated Plane management allows routine **additive** sync of your own items after the gate; otherwise ask before publishing. Structural, destructive or conflict-overriding operations need explicit approval; a general go-ahead ("do what's best") never covers them.
 
 For detailed discovery, connection selection, version behavior and project setup read [environment-and-targets](resources/environment-and-targets.md) and [project-bootstrap](resources/project-bootstrap.md).
 
@@ -59,6 +59,7 @@ For execution details read [implementation-loop](resources/implementation-loop.m
 | Intake requirements, dedupe, break down, assess urgency / priority | [backlog-triage](resources/backlog-triage.md) |
 | Implement code and maintain accurate ticket lifecycle | [implementation-loop](resources/implementation-loop.md) |
 | "What remains?", blockers, status, progress, project health | [progress-reporting](resources/progress-reporting.md) |
+| **Before any push or MCP write:** local vs Cloud sync state, item ownership | [sync-state-gate](resources/sync-state-gate.md) |
 | Push/pull, validate, drift, MCP batch order | [sync-protocol](resources/sync-protocol.md) |
 | Conflicting local and remote edits | [conflict-resolution](resources/conflict-resolution.md) |
 | Lost `.plane/`, duplicates, partial pushes and CLI errors | [state-recovery](resources/state-recovery.md) |
@@ -78,8 +79,8 @@ For execution details read [implementation-loop](resources/implementation-loop.m
 - **Native Git linking:** uppercase IDs in branch (`feat/PROJ-N-...`), `Refs: PROJ-N` trailers, and PR `[PROJ-N]`; never paste commit/PR logs into `description:` or invent fields absent in v0.5.2 (`links`, `comments`, `audiences`, `cascading`, module `work_items`).
 - **No unsupported fields:** use top-level work items plus `parent` (UUID in v0.5.2); `children` and `watchers` fail validation. Match existing state/type/label names and project feature flags.
 - **Preflight local validity:** `plane schema validate` and `plane validate` before push. `plane push` may already have changed the remote schema by the time work-item validation fails.
-- **Preview before publishing:** `plane diff` (on smaller/filtered sets), `plane schema diff` if relevant, and `plane push --dry-run`. Do not treat `plane diff` as a full remote inventory.
-- **No silent destructive or conflict bypass:** no `schema sync`, `--prune`, `state reset`, `ws state reset`, `--no-conflict-check`, `push --all`, `push --json`, or write with `--force` without explicit high-risk authorization. `push --json` *implies* `--force` in v0.5.2. Never use such modes merely to avoid interaction.
+- **Gate before publishing:** the [sync-state gate](resources/sync-state-gate.md), every time; never push foreign items.
+- **No silent destructive or conflict bypass:** no `schema sync`, `--prune`, `state reset`, `ws state reset`, `--no-conflict-check`, `push --all`, `push --json` (implies `--force`), or `--force` beyond the gate's step 5. Never use them to avoid a prompt.
 - **'Dry run' can lie:** `plane upgrade --dry-run` and `plane ws upgrade --dry-run` modify local schema unless also given `--skip-pull`.
 - **State is local and ephemeral:** commit `plane.yaml`, `schema/`, `work/` as appropriate; never commit `.plane/`, API tokens, secrets or debug logs. After a fresh checkout with no state, use `plane schema import` and reconcile before pushing.
 - **No fictional progress:** never mark work completed based only on intention, generated code, assumed tests or unverified remote synchronization.

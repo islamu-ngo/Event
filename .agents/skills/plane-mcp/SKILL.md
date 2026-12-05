@@ -12,6 +12,15 @@ priority: high
 
 Read [ISLAMU Event project IDs](resources/islamu-event-project.md) before the first mutating call in a turn. It holds the project, state, label, type, and Version Module UUIDs; never copy them into this router. Sizing and hierarchy rules come from the [work-item taxonomy standard](../../../docs/internal/project-management/work-item-taxonomy-and-granularity-report.md).
 
+## Sync state first
+
+Before any mutating call, and before reporting an item's status, run the [sync-state gate](../plane-compose/resources/sync-state-gate.md). Plane MCP is its Cloud reader: whenever this server is available, use it, not `plane diff` or `plane pull`.
+
+- Read the item with `retrieve_by_identifier` (sparse `fields`, always including `updated_at`). Compare it with its `.plane/state.json` baseline (`last_synced`) and the local YAML.
+- If Cloud is newer, list the changes with `workitem_activity` before you edit anything.
+- Touch only items the active plan owns. An item from another programme is read-only to you, whatever its local draft says.
+- A general go-ahead ("do what's best", "you are free") never authorizes overwriting a Cloud edit or acting on foreign items.
+
 ## Boundary with plane-compose
 
 - `plane-compose` owns YAML truth: fields, schema, and `EVENT-XXX` minting through `id:` write-back. MCP owns what YAML cannot express: Version Module membership, comments, links, attachments, activity, Intake, PQL, deletions.
@@ -44,7 +53,7 @@ Read [ISLAMU Event project IDs](resources/islamu-event-project.md) before the fi
 | Version Module membership | `module` `manage_workitems` (`add_ids`, `remove_ids`), read back with `list_workitems` |
 | Epic type / children | `workitem_type` `resolve` (`name="Epic"`); children via PQL `childOf("EVENT-NNN")` |
 | Comments / links / files | `workitem_comment`, `workitem_link`, `workitem_attachment` |
-| History / relations | `workitem_activity`, `workitem_relation` |
+| History / relations | `workitem_activity` (per-field `old_value`/`new_value`: drift check and overwrite recovery), `workitem_relation` |
 | Community intake | `intake` |
 | Schema reads | `state`, `label`, `workitem_type`, `module`, `milestone` |
 
@@ -52,7 +61,7 @@ Read [ISLAMU Event project IDs](resources/islamu-event-project.md) before the fi
 
 ### Single item
 
-1. Search or retrieve; compare any match.
+1. Search or retrieve; compare any match and its `updated_at` with the local baseline (sync-state gate step 3).
 2. Create or update only the requested fields.
 3. For release scope, add the item to its Version Module.
 4. Read back and report `EVENT-NNN`, title, state, labels, priority, and module.

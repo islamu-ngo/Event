@@ -56,7 +56,7 @@ plane push --work-only                    # interactive; v0.5.2 has no --yes; ke
 
 Run the push interactively and read each prompt before you answer it. Confirm only when the prompt shows exactly the reviewed dry-run plan. Never answer a conflict prompt or any prompt you didn't expect: decline, then follow [conflict resolution](conflict-resolution.md). Don't pipe input into the push, because an unexpected leading prompt would consume it before anyone could stop. Existing receipts from earlier create-only pushes stay as they are.
 
-1. If the dry run lists another task's pending file, hold that file back (move it out of `work/`, push, restore it unchanged). Never edit another task's file.
+1. Run the [sync-state gate](sync-state-gate.md) first. If the dry run lists another task's pending file, hold that file back (move it out of `work/`, push, restore it unchanged). Never edit or push another task's file. If your shell can't answer the push prompts, ask the user to run the push; add `--force` only with all three proofs of gate step 5.
 2. Read the minted ID from the active file and its UUID with `jq -r '.work_items["id:EVENT-N"].remote_id' .plane/state.json`.
 3. **M plans:** append the Sub-items to the active file with `parent: <parent UUID>`, `state: Todo`, no assignees, then dry-run and push again.
 4. Set the S item or parent to `state: In Progress` with `assignees:` = the developer driving the plan (member UUID via Plane MCP `member`), then push.

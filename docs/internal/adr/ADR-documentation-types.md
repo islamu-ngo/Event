@@ -35,7 +35,10 @@ lines before an agent read any code.
 4. **Truthful rule documents.** In `invariant` and `procedure` documents, the phrases `currently uses`,
    `currently use`, `silently ignored` and `for now` fail validation: they describe present behaviour, which belongs
    in the debt register. In `invariant` documents, a normative list item (`never`, `must`, `forbidden`, `do not`)
-   without an `INV-*` id fails as a prose-only rule. Unknown `INV-*` ids fail everywhere in the surface.
+   without an `INV-*` id fails as a prose-only rule. A document entry may name `guidance_sections`: headings whose
+   section (down to the next heading of the same or a higher level) holds communication or tooling procedure rather
+   than invariants, so their list items are exempt from the prose-only check and from nothing else. `AGENTS.md`
+   declares "Readable Technical Communication" this way. Unknown `INV-*` ids fail everywhere in the surface.
 5. **Truthful authority pointers.** A governed line that names a retired authority (the Quick Reference) together
    with an authority marker such as "invariant reference" fails and names the replacement (`INVARIANTS.md`).
 6. **Where it runs.** `ContextSurfaceTests` (the `Governance` category of `Event.Architecture.Tests`) runs in the

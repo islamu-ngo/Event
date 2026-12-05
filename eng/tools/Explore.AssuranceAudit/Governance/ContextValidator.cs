@@ -70,9 +70,11 @@ public static partial class ContextValidator
             if (!document.Generated && Strings(normative.GetProperty("applies_to")).Contains(document.DocType, StringComparer.Ordinal))
             {
                 string[] markers = Strings(normative.GetProperty("markers")).ToArray();
+                bool[] guidance = GuidanceLines(lines, document.GuidanceSections);
                 foreach ((string line, int number) in lines.Select((line, index) => (line, index + 1)))
                 {
-                    if (ListItemPattern().IsMatch(line)
+                    if (!guidance[number - 1]
+                        && ListItemPattern().IsMatch(line)
                         && markers.Any(marker => Regex.IsMatch(line, $@"\b{Regex.Escape(marker)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                         && !InvariantIdPattern().IsMatch(line))
                     {
@@ -170,6 +172,38 @@ public static partial class ContextValidator
         return fields;
     }
 
+    /// <summary>
+    /// Marks the lines that sit inside a declared guidance section: the heading whose text matches a declared title,
+    /// and everything below it until the next heading of the same or a higher level. Guidance sections hold
+    /// communication or tooling procedure inside an invariant document, so their list items are not prose-only rules.
+    /// </summary>
+    private static bool[] GuidanceLines(string[] lines, IReadOnlySet<string> sections)
+    {
+        var guidance = new bool[lines.Length];
+        int? openLevel = null;
+        for (int index = 0; index < lines.Length; index++)
+        {
+            Match heading = HeadingPattern().Match(lines[index]);
+            if (heading.Success)
+            {
+                int level = heading.Groups["hashes"].Value.Length;
+                if (openLevel is int open && level <= open)
+                {
+                    openLevel = null;
+                }
+
+                if (openLevel is null && sections.Contains(heading.Groups["title"].Value.Trim()))
+                {
+                    openLevel = level;
+                }
+            }
+
+            guidance[index] = openLevel is not null;
+        }
+
+        return guidance;
+    }
+
     private static IEnumerable<GovernedDocument> ExpandDocuments(GovernanceRepository context, JsonElement manifest)
     {
         foreach (JsonElement entry in manifest.GetProperty("documents").EnumerateArray())
@@ -178,7 +212,10 @@ public static partial class ContextValidator
                 entry.GetProperty("path").GetString()!,
                 entry.GetProperty("doc_type").GetString()!,
                 entry.TryGetProperty("max_lines", out JsonElement max) ? max.GetInt32() : null,
-                entry.TryGetProperty("generated", out JsonElement generated) && generated.GetBoolean());
+                entry.TryGetProperty("generated", out JsonElement generated) && generated.GetBoolean(),
+                entry.TryGetProperty("guidance_sections", out JsonElement sections)
+                    ? Strings(sections).ToHashSet(StringComparer.Ordinal)
+                    : new HashSet<string>(StringComparer.Ordinal));
         }
 
         if (manifest.TryGetProperty("document_sets", out JsonElement sets))
@@ -195,7 +232,8 @@ public static partial class ContextValidator
                         path,
                         set.GetProperty("doc_type").GetString()!,
                         set.TryGetProperty("max_lines", out JsonElement max) ? max.GetInt32() : null,
-                        false);
+                        false,
+                        new HashSet<string>(StringComparer.Ordinal));
                 }
             }
         }
@@ -222,5 +260,8 @@ public static partial class ContextValidator
     [GeneratedRegex(@"^\s*(?:[-*+]|[0-9]+\.)\s")]
     private static partial Regex ListItemPattern();
 
-    private sealed record GovernedDocument(string Path, string DocType, int? MaxLines, bool Generated);
+    [GeneratedRegex(@"^(?<hashes>#{1,6})\s+(?<title>.+)$")]
+    private static partial Regex HeadingPattern();
+
+    private sealed record GovernedDocument(string Path, string DocType, int? MaxLines, bool Generated, IReadOnlySet<string> GuidanceSections);
 }

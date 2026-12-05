@@ -49,7 +49,10 @@
       "path": "AGENTS.md",
       "doc_type": "invariant",
       "owner": "maintainers",
-      "max_lines": 150
+      "max_lines": 175,
+      "guidance_sections": [
+        "Readable Technical Communication"
+      ]
     },
     {
       "path": ".agents/CONTEXT_ENGINEERING.md",

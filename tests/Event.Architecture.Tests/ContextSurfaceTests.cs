@@ -87,6 +87,36 @@ public sealed class ContextSurfaceTests
         await Assert.That(ContextValidator.Validate(repository.Repository).Select(finding => finding.Code)).Contains(expectedCode);
     }
 
+    [Test]
+    public async Task GuidanceSectionExemptsOnlyItsOwnListItems()
+    {
+        string manifest = Manifest.Replace("\"max_lines\": 12 }", "\"max_lines\": 40, \"guidance_sections\": [\"Writing\"] }", StringComparison.Ordinal);
+        string constitution = Constitution + """
+
+            ## Writing
+
+            - Decision requests must explain each option.
+
+            ### Detail
+
+            - Summaries do not replace the analysis.
+
+            ## Prohibitions
+
+            2. Never skip the beta check.
+
+            """;
+        using GovernanceTestRepository repository = new GovernanceTestRepository()
+            .Write(InvariantRegistry.DefaultPath, Registry)
+            .Write(ContextValidator.ManifestPath, manifest)
+            .Write("AGENTS.md", constitution);
+
+        IReadOnlyList<GovernanceFinding> findings = ContextValidator.Validate(repository.Repository);
+
+        await Assert.That(findings.Select(finding => finding.Code)).IsEquivalentTo(["prose_only_rule"]);
+        await Assert.That(findings[0].Subject).IsEqualTo("AGENTS.md:21");
+    }
+
     private static GovernanceTestRepository Seed(string constitution) =>
         new GovernanceTestRepository()
             .Write(InvariantRegistry.DefaultPath, Registry)

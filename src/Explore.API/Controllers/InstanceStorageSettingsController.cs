@@ -31,6 +31,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceStorageSettingsController : InstanceSettingsControllerBase
 {
     private readonly IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?> _identityQuery;

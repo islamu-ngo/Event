@@ -34,6 +34,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/events/{eventId:guid}/registration-orders")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AuthenticatedRegistrationOrderController(
     ICommandHandler<StartAuthenticatedRegistrationOrderCommand, BaseCommandResponse<Guid>> startHandler,
     ICommandHandler<LaunchAuthenticatedNativeRegistrationAttemptCommand, NativeRegistrationAttemptResult> launchAttemptHandler,

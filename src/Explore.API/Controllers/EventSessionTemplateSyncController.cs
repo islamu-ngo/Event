@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventSessionTemplateSyncController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor DiffValidationProblem = new(

@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class OperatorIdentityMetadataController(
     IQueryHandler<GetOperatorIdentityFormOptionsQuery, OperatorIdentityFormOptionsDto> query,
     IResourceAssembler<OperatorIdentityFormOptionsDto, OperatorIdentityFormOptionsDto> assembler) : EventControllerBase

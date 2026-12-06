@@ -15,6 +15,7 @@ namespace Explore.API.Controllers;
 [ApiExplorerSettings(IgnoreApi = true)]
 [Route("api/_internal/auth-probe")]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class AuthContextProbeController : ControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor AuthProbeNotFoundProblem = new(

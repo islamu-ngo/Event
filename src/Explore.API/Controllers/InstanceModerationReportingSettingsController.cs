@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceModerationReportingSettingsController(
     ICommandHandler<UpdateReportingProviderLocksCommand, BaseCommandResponse<Guid>> updateLocksHandler,
     IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?> identityQuery) : EventControllerBase

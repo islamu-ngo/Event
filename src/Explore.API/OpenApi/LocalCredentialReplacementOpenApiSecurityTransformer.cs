@@ -3,12 +3,11 @@ using Explore.Application.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
 public sealed class LocalCredentialReplacementOpenApiSecurityTransformer :
-    IOpenApiDocumentTransformer, IOpenApiOperationTransformer, IOperationFilter
+    IOpenApiDocumentTransformer, IOpenApiOperationTransformer
 {
     public const string SecuritySchemeName = ApiAuthenticationSchemeNames.LocalCredentialReplacement;
 
@@ -27,9 +26,6 @@ public sealed class LocalCredentialReplacementOpenApiSecurityTransformer :
         ApplyOperationSecurity(operation, context.Description.ActionDescriptor, context.Document!);
         return Task.CompletedTask;
     }
-
-    public void Apply(OpenApiOperation operation, OperationFilterContext context) =>
-        ApplyOperationSecurity(operation, context.ApiDescription.ActionDescriptor, context.Document);
 
     internal static OpenApiSecurityScheme CreateSecurityScheme() => new()
     {

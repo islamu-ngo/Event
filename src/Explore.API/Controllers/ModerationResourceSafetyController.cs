@@ -30,6 +30,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationResourceSafetyController(
     ICommandHandler<RecordModerationResourceSafetyReviewCommand, ModerationResourceSafetyResponse> review,
     ICommandHandler<ReleaseModerationResourceQuarantineCommand, ModerationResourceSafetyResponse> release,

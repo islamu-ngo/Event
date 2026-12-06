@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/events/{eventId:guid}")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AnonymousRegistrationChallengeController(
     ICommandHandler<IssueAnonymousRegistrationChallengeCommand, AnonymousRegistrationChallengeIssueResult> issueCommandHandler,
     ITenantContext tenant,

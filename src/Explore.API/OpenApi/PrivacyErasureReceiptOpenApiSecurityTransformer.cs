@@ -2,14 +2,12 @@ using Explore.Application.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
 public sealed class PrivacyErasureReceiptOpenApiSecurityTransformer :
     IOpenApiDocumentTransformer,
-    IOpenApiOperationTransformer,
-    IOperationFilter
+    IOpenApiOperationTransformer
 {
     public const string SecuritySchemeName = ApiAuthenticationSchemeNames.PrivacyErasureReceipt;
 
@@ -37,12 +35,6 @@ public sealed class PrivacyErasureReceiptOpenApiSecurityTransformer :
             context.Document!);
         return Task.CompletedTask;
     }
-
-    public void Apply(OpenApiOperation operation, OperationFilterContext context) =>
-        ApplyOperationSecurity(
-            operation,
-            context.ApiDescription.ActionDescriptor,
-            context.Document);
 
     internal static OpenApiSecurityScheme CreateSecurityScheme() => new()
     {

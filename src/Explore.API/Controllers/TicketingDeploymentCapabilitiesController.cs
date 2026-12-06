@@ -13,6 +13,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [ApiController]
 [Route("api/deployment/ticketing-capabilities")]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class TicketingDeploymentCapabilitiesController(
     IQueryHandler<GetTicketingDeploymentCapabilitiesQuery, TicketingDeploymentCapabilityMatrixDto> queryHandler) :
     ControllerBase

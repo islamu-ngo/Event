@@ -21,6 +21,7 @@ namespace Explore.API.Controllers;
 [EndpointClassification(EndpointClass.Authenticated)]
 [Route("api/events/{eventId:guid}/admission/scanner-capabilities")]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AdmissionScannerCapabilityController(
     AdmissionScannerCapabilityService service,
     IAuthorizationProvider authorization,

@@ -33,6 +33,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class AtprotoTransientStoreController(
     ICommandHandler<ProbeAtprotoTransientCommand, BaseCommandResponse<Guid>> probeHandler,
     ICommandHandler<CreateAtprotoTransientCommand, AtprotoTransientCommandResult> createHandler,

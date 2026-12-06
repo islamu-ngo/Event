@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.RateLimiting;
 [EndpointClassification(EndpointClass.Admin)]
 [Route("api/admin/instance/configuration-manifest/export")]
 [Tags("Instance Configuration")]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class ConfigurationManifestExportsController(
     IQueryHandler<ExportConfigurationManifestQuery, ConfigurationManifestExportResult> exporter)
     : ControllerBase

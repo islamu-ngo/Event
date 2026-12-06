@@ -29,8 +29,6 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 
 | Id | Kind | Path | Owner | Removal condition | Expires |
 |---|---|---|---|---|---|
-| `TMP-OPENAPI-001` | dual_subsystem | `src/Explore.API/Extensions/ServiceCollectionExtensions.cs` | platform-api | api-improvement retires the Swashbuckle registration after native OpenAPI parity is proven; the same change deletes this entry. | 2027-03-31 |
-| `TMP-OPENAPI-002` | parity_shim | `tests/Event.API.IntegrationTests/Features/OpenApiParityTests.cs` | platform-api | Delete together with TMP-OPENAPI-001 when the Swashbuckle pipeline is removed. | 2027-03-31 |
 | `TMP-OPENAPI-003` | escape_hatch | `.github/workflows/openapi-contract.yml` | platform-api | api-improvement replaces the changelog-presence check with a structured, reviewed breaking-change declaration. | 2027-03-31 |
 
 ## Retired defect-rules (tombstones)

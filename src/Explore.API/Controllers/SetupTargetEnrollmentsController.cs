@@ -32,6 +32,7 @@ using Explore.Application.Features.Users.Requests.Queries;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status504GatewayTimeout)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class SetupTargetEnrollmentsController(
     SetupLiveApplicationService setupLive,
     IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?> identityQuery,

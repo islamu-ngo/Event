@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/[controller]")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class EventSessionAgendaItemController : ControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor AgendaItemNotFoundProblem = new(

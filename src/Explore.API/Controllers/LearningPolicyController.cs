@@ -27,6 +27,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class LearningPolicyController(
     IQueryHandler<GetLearningGuidancePolicyQuery, LearningGuidancePolicyDto> query,
     ICommandHandler<UpdateLearningGuidancePolicyCommand, LearningGuidancePolicyDto> command,

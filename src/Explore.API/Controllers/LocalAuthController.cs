@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [AllowAnonymous]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class LocalAuthController(
     ICommandHandler<LocalLoginCommand, LocalAuthResponseDto> loginHandler) : ControllerBase
 {

@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [RequireMultiTenant]
 [PrivateNoStore]
 [OutputCache(NoStore = true)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public class TenantOnboardingController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor CompleteValidationProblem = new(

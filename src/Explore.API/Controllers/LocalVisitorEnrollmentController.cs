@@ -21,6 +21,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [AllowAnonymous]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class LocalVisitorEnrollmentController(
     ICommandHandler<ReserveLocalVisitorEnrollmentCommand, LocalVisitorEnrollmentReservationCommandResponse> reserve,
     ICommandHandler<RegisterLocalVisitorCommand, BaseCommandResponse<Guid>> register) : ControllerBase

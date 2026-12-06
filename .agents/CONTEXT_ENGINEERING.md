@@ -158,9 +158,10 @@ the referenced design headings. Resolve existing delegation, review or finalizat
 candidate; mark it Ready only after merged and reconciled prerequisites and complete contracts are verified. Do not
 load the whole triad automatically or choose topology from historical checkboxes.
 
-The hierarchy is programme → PR scope → phase → task. Default to one multi-phase PR (or two along one concrete risk,
-trust or contract boundary); reserve three or more PRs for genuinely multi-week or cross-surface programmes
-([PR sizing default](skills/implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting)).
+The hierarchy is programme → PR scope → phase → task. A plan has 1–2 PR scopes: one multi-phase PR by default, two
+at one real boundary. Three or more are fine when every boundary names a forcing reason in the plan's PR Count
+Justification ([boundary test](skills/implementation-plan/resources/pr-scope-contract.md#boundary-test)); standalone
+value, review convenience, size and "cross-surface" are not reasons.
 The canonical triad stays in the main checkout across PRs. One delegated execution copy owns only the selected PR's
 live ledger; the canonical selected checklist is a labelled snapshot, and explicit in-tree execution keeps the
 canonical section live. Extraction includes the shared invariants, scenarios, I-VSD constraints,

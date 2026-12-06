@@ -3,14 +3,12 @@ using Microsoft.AspNetCore.Authorization;
 using Explore.Application.Constants;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
 public sealed class ManagedControlPlaneOpenApiSecurityTransformer :
     IOpenApiDocumentTransformer,
-    IOpenApiOperationTransformer,
-    IOperationFilter
+    IOpenApiOperationTransformer
 {
 
     public Task TransformAsync(
@@ -40,12 +38,6 @@ public sealed class ManagedControlPlaneOpenApiSecurityTransformer :
         }
         return Task.CompletedTask;
     }
-
-    public void Apply(OpenApiOperation operation, OperationFilterContext context) =>
-        ApplyOperationSecurity(
-            operation,
-            context.ApiDescription.ActionDescriptor,
-            context.Document);
 
     internal static OpenApiSecurityScheme CreateSecurityScheme() => new()
     {

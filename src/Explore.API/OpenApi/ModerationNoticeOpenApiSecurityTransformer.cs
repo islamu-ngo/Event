@@ -4,12 +4,11 @@ using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
 /// <summary>Documents the dedicated canonical-human boundary despite the required anonymous GET annotation.</summary>
-public sealed class ModerationNoticeOpenApiSecurityTransformer : IOpenApiOperationTransformer, IOperationFilter
+public sealed class ModerationNoticeOpenApiSecurityTransformer : IOpenApiOperationTransformer
 {
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context,
         CancellationToken cancellationToken)
@@ -17,9 +16,6 @@ public sealed class ModerationNoticeOpenApiSecurityTransformer : IOpenApiOperati
         Apply(operation, context.Description.ActionDescriptor, context.Document!);
         return Task.CompletedTask;
     }
-
-    public void Apply(OpenApiOperation operation, OperationFilterContext context) =>
-        Apply(operation, context.ApiDescription.ActionDescriptor, context.Document);
 
     private static void Apply(OpenApiOperation operation, ActionDescriptor action, OpenApiDocument document)
     {

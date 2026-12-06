@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("api/studio")]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class StudioController(
     IQueryHandler<GetStudioContextQuery, StudioContextDto> getContextQueryHandler,
     IResourceAssembler<StudioContextDto, StudioContextDto> assembler) : ControllerBase

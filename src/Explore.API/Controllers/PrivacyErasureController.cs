@@ -15,6 +15,7 @@ namespace Explore.API.Controllers;
 [Route("api/privacy-erasure")]
 [ApiController]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class PrivacyErasureController(
     IQueryHandler<GetPrivacyErasureStatusQuery, PrivacyErasureStatusDto?> queryHandler) : ControllerBase
 {

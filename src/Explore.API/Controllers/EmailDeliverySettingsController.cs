@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Tags("Settings")]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class EmailDeliverySettingsController(
     ICommandHandler<PreviewEmailDeliveryDisableCommand, BaseCommandResponse<EmailDeliveryDisablePreviewDto>> previewCommand,
     ICommandHandler<DisableEmailDeliveryCommand, BaseCommandResponse<Guid>> disableCommand) : ControllerBase

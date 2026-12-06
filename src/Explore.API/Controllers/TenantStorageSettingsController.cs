@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class TenantStorageSettingsController(
     IQueryHandler<GetTenantStorageSettingsQuery, TenantStorageSettingsDto> settingsQuery,
     ICommandHandler<PatchTenantStorageSettingsCommand, BaseCommandResponse<Guid>> patchSettings,

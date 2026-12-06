@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/events/{eventId:guid}/registration-orders")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class StudioRegistrationOrderPaymentController(
     IQueryHandler<GetStudioRegistrationPaymentQuery, RegistrationPaymentDto?> statusQueryHandler,
     ICommandHandler<CreateStudioRegistrationRefundCommand, RegistrationRefundCommandResultDto> refundCommandHandler,

@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class ActorSubscriptionController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor SubscribeValidationProblem = new(

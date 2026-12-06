@@ -10,8 +10,10 @@
     <OpenApiGenerateDocumentsOnBuild Condition="'$(Configuration)' == 'Release'">true</OpenApiGenerateDocumentsOnBuild>
     <OpenApiGenerateDocumentsOnBuild Condition="'$(Configuration)' != 'Release'">false</OpenApiGenerateDocumentsOnBuild>
     <OpenApiDocumentsDirectory>$([System.IO.Path]::GetFullPath('$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/openapi', '$(MSBuildProjectDirectory)'))</OpenApiDocumentsDirectory>
-    <PrimaryOpenApiDocument>$(MSBuildProjectDirectory)/../../schemas/openapi_islamu-event.json</PrimaryOpenApiDocument>
-    <OpenApiGenerateDocumentsOptions>--document-name islamu-event --file-name openapi</OpenApiGenerateDocumentsOptions>
+    <PublishedOpenApiDirectory>$(MSBuildProjectDirectory)/../../schemas</PublishedOpenApiDirectory>
+    <PrimaryOpenApiDocument>$(PublishedOpenApiDirectory)/openapi_islamu-event.json</PrimaryOpenApiDocument>
+    <!-- Every document registered by AudienceDocumentSelection is generated as openapi_<document>.json. -->
+    <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
   </PropertyGroup>
 
   <Import Project="../../eng/tools/Explore.GeneratedContracts/GeneratedContractTool.targets" />
@@ -73,7 +75,6 @@
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.HarfBuzz" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
-    <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
   </ItemGroup>
 
@@ -99,11 +100,14 @@
       <_OpenApiDocumentsCache>$(OpenApiDocumentsDirectory)/OpenApiFiles.cache</_OpenApiDocumentsCache>
     </PropertyGroup>
     <MakeDir Directories="$(OpenApiDocumentsDirectory)" />
-    <Delete Files="$(_OpenApiDocumentsCache)" Condition="'$(ForceOpenApiGeneration)' == 'true' Or !Exists('$(OpenApiDocumentsDirectory)/openapi_islamu-event.json')" />
+    <Delete Files="$(_OpenApiDocumentsCache)" Condition="'$(ForceOpenApiGeneration)' == 'true' Or !Exists('$(OpenApiDocumentsDirectory)/openapi_islamu-event.json') Or !Exists('$(OpenApiDocumentsDirectory)/openapi_public-v0.1.json') Or !Exists('$(OpenApiDocumentsDirectory)/openapi_operator-v0.1.json')" />
   </Target>
 
   <Target Name="PublishOpenApiDocument" AfterTargets="GenerateOpenApiDocuments" DependsOnTargets="BuildGeneratedContractTool">
-    <Exec Command="dotnet &quot;$(GeneratedContractToolAssembly)&quot; publish-schema &quot;$(OpenApiDocumentsDirectory)/openapi_islamu-event.json&quot; &quot;$(PrimaryOpenApiDocument)&quot;" />
+    <ItemGroup>
+      <_PublishedOpenApiDocument Include="openapi_islamu-event.json;openapi_public-v0.1.json;openapi_operator-v0.1.json" />
+    </ItemGroup>
+    <Exec Command="dotnet &quot;$(GeneratedContractToolAssembly)&quot; publish-schema &quot;$(OpenApiDocumentsDirectory)/%(_PublishedOpenApiDocument.Identity)&quot; &quot;$(PublishedOpenApiDirectory)/%(_PublishedOpenApiDocument.Identity)&quot;" />
   </Target>
 
   <Target Name="GetOpenApiContractInput" DependsOnTargets="Build;GenerateOpenApiDocuments" Returns="@(OpenApiContractInput)">

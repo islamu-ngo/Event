@@ -30,7 +30,7 @@ public sealed class EventOpenGraphImageOpenApiContractTests
             .GetProperty("responses")
             .GetProperty("429")
             .GetProperty("content")
-            .GetProperty("image/png; v=0.1")
+            .GetProperty("application/problem+json")
             .GetProperty("schema");
 
         await Assert.That(operation.GetProperty("operationId").GetString())

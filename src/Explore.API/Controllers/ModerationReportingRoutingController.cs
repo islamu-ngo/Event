@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationReportingRoutingController(
     IQueryHandler<GetReportingRoutingStateRequest, ReportingRoutingStateDto> getRoutingStateHandler,
     ICommandHandler<UpdateReportingRoutingSettingsCommand, BaseCommandResponse<Guid>> updateRoutingSettingsHandler,

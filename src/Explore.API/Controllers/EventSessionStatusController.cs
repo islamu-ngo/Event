@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class EventSessionStatusController(
     IQueryHandler<GetEventSessionStatusListQuery, List<EventSessionStatusListDto>> listQuery,
     IQueryHandler<GetEventSessionStatusDetailsQuery, EventSessionStatusDto?> detailsQuery) : ControllerBase

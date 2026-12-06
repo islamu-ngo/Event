@@ -22,6 +22,7 @@ using Microsoft.AspNetCore.RateLimiting;
 [Authorize]
 [PrivateNoStore]
 [EndpointClassification(EndpointClass.Admin)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceOperatorIdentityPortabilityController(
     IQueryHandler<ExportInstanceOperatorIdentityQuery, BaseCommandResponse<OperatorIdentityManifest>> export,
     ICommandHandler<ImportInstanceOperatorIdentityCommand, BaseCommandResponse<InstanceOperatorIdentitySavedDocument>> import)

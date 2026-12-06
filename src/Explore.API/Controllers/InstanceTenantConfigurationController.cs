@@ -37,6 +37,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceTenantConfigurationController : EventControllerBase
 {
     private readonly IQueryHandler<GetInstanceTenantPlanAssignmentQuery, InstanceTenantPlanAssignmentDto?> _assignmentQuery;

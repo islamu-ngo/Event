@@ -42,6 +42,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstancePresentationSettingsController : InstanceSettingsControllerBase
 {
     private static readonly ApiValidationProblemDescriptor DeploymentModeValidationProblem = new(

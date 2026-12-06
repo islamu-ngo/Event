@@ -26,14 +26,12 @@ public sealed class TemporariesGovernanceTests
         }
 
         await Assert.That(violations).IsEmpty();
-        await Assert.That(JsonNode.Parse(ledger)!["temporaries"]!.AsArray().Count).IsGreaterThanOrEqualTo(3)
-            .Because("the dual OpenAPI stack, its parity shim and the changelog escape hatch are recorded");
     }
 
     [Test]
     public async Task ExpiredTemporaryFailsEvenWhenUnchanged()
     {
-        JsonNode ledger = JsonNode.Parse(ReadLedger())!;
+        JsonNode ledger = JsonNode.Parse(SyntheticLedger())!;
         ledger["temporaries"]![0]!["expires_on"] = Today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         await AssertAnyContains(
@@ -41,9 +39,16 @@ public sealed class TemporariesGovernanceTests
     }
 
     [Test]
+    public async Task SyntheticLedgerIsValid()
+    {
+        await Assert.That(TemporariesLedger.Validate(SyntheticLedger(), Today, RepositoryPathExists)).IsEmpty()
+            .Because("each malformed-entry case must fail for the single mutation it applies");
+    }
+
+    [Test]
     public async Task MalformedEntriesFail()
     {
-        string ledger = ReadLedger();
+        string ledger = SyntheticLedger();
 
         await AssertAnyContains(Mutate(ledger, entry => entry["id"] = JsonNode.Parse(ledger)!["temporaries"]![1]!["id"]!.GetValue<string>()),
             "is declared more than once");
@@ -69,6 +74,31 @@ public sealed class TemporariesGovernanceTests
             .IsTrue()
             .Because($"expected a violation containing \"{expected}\" but got: {string.Join(" | ", violations)}");
     }
+
+    /// <summary>
+    /// A valid two-entry ledger independent of live debt, so retiring the last real temporary never weakens the
+    /// validator's own tests.
+    /// </summary>
+    private static string SyntheticLedger()
+    {
+        JsonNode document = JsonNode.Parse(ReadLedger())!;
+        document["temporaries"] = new JsonArray(
+            SyntheticEntry("TMP-SYNTHETIC-001", LedgerPath),
+            SyntheticEntry("TMP-SYNTHETIC-002", "AGENTS.md"));
+        return document.ToJsonString();
+    }
+
+    private static JsonObject SyntheticEntry(string id, string path) => new()
+    {
+        ["id"] = id,
+        ["kind"] = "adapter",
+        ["path"] = path,
+        ["owner"] = "maintainers",
+        ["reason"] = "Synthetic validator fixture.",
+        ["removal_condition"] = "Never committed; exists only inside this test.",
+        ["invariant"] = "INV-GOV-004",
+        ["expires_on"] = Today.AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+    };
 
     private static string ReadLedger() =>
         File.ReadAllText(ContextSystemHelpers.RepoPath(LedgerPath.Split('/')));

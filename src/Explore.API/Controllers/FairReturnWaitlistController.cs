@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
     "{registrationOrderId:guid}/lines/" +
     "{registrationOrderLineId:guid}/waitlist")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class FairReturnWaitlistController(
     IQueryHandler<
         GetFairReturnWaitlistQuery,

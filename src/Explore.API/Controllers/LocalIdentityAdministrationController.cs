@@ -25,6 +25,7 @@ namespace Explore.API.Controllers;
 [EndpointClassification(EndpointClass.Authenticated)]
 [PrivateNoStore]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class LocalIdentityAdministrationController(
     IQueryHandler<ListLocalIdentitiesQuery, LocalIdentityPage> listIdentitiesHandler,
     ICommandHandler<CreateLocalIdentityCommand, LocalCredentialIssueCommandResponse> createIdentityHandler,

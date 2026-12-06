@@ -31,6 +31,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class LearningController(
     IQueryHandler<GetLearningContextQuery, LearningContextDto> contextQuery,
     IQueryHandler<GetLearningTourPlanQuery, LearningTourPlanDto> tourPlanQuery,

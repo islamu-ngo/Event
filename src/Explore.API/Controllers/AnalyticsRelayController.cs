@@ -15,6 +15,7 @@ namespace Explore.API.Controllers;
 [Route("api/a/t")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public class AnalyticsRelayController(ICommandHandler<RelayAnalyticsEventCommand, bool> relayHandler) : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor RelayValidationProblem = new(

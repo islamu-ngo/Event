@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "source": "schemas/openapi_islamu-event.json",
+  "mediaType": "application/problem+json",
+  "codes": [
+    "admission_check_in_unavailable",
+    "analytics_relay_rejected",
+    "authentication_required",
+    "authorization_policy_package_unavailable",
+    "authorization_provider_unavailable",
+    "concurrency_conflict",
+    "discovery_cursor_expired",
+    "discovery_cursor_invalid",
+    "discovery_restart_required",
+    "discovery_unavailable",
+    "duplicate_request",
+    "forbidden",
+    "provider_gateway",
+    "rate_limited",
+    "resource_conflict",
+    "resource_not_found",
+    "setup_already_completed",
+    "tenant_required",
+    "unexpected_error",
+    "validation_failed"
+  ],
+  "types": [
+    {
+      "name": "BadGateway",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.3"
+    },
+    {
+      "name": "BadRequest",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+    },
+    {
+      "name": "Conflict",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10"
+    },
+    {
+      "name": "Forbidden",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4"
+    },
+    {
+      "name": "Gone",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.11"
+    },
+    {
+      "name": "InternalServerError",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.1"
+    },
+    {
+      "name": "NotFound",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5"
+    },
+    {
+      "name": "PayloadTooLarge",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.14"
+    },
+    {
+      "name": "ServiceUnavailable",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4"
+    },
+    {
+      "name": "TooManyRequests",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.30"
+    },
+    {
+      "name": "Unauthorized",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+    },
+    {
+      "name": "UnprocessableEntity",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.21"
+    },
+    {
+      "name": "UnsupportedMediaType",
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.16"
+    }
+  ]
+}

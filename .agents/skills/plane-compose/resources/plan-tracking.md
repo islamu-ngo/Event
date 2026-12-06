@@ -4,7 +4,7 @@
 
 ## The one rule
 
-**One tracked item per separately merged pull request.** A single-PR plan (shape **S**) owns `1` Work Item. A plan that merges `2–5` PRs for one capability (shape **M**) owns `1` parent Work Item plus `1` Sub-item per PR. A program (shape **L**) owns one S- or M-shaped Work Item per shippable capability under an existing Epic. Phases inside one PR are `tasks.md` checkboxes only. More than `6` new items, or any new Epic, needs explicit user approval in the plan's Decision Brief.
+**One tracked item per separately merged pull request.** A single-PR plan (shape **S**) owns `1` Work Item. A plan that merges `2–5` PRs for one capability (shape **M**) owns `1` parent Work Item plus `1` Sub-item per PR. A program (shape **L**) owns one S- or M-shaped Work Item per shippable capability under a committed Epic (`INV-TRACK-002`). Phases inside one PR are `tasks.md` checkboxes only. More than `6` new items, or any new Epic, needs explicit user approval in the plan's Decision Brief.
 
 ## Programme lifetime: tracking follows the canonical plan, not the branch
 
@@ -26,10 +26,10 @@ A plan that merges several PRs stays **one programme with one canonical triad** 
 
 ## Stage 1 — Planning (`implementation-plan`): local files only
 
-1. **Shape:** size PR scopes first under the [PR sizing default](../../implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting) (default to 1 multi-phase PR / Shape S, or 2 PRs along a real risk/contract boundary; use 3+ PRs only for genuinely multi-week or multi-surface programmes with explicit justification), then count the PR scopes in the plan's registry and classify as trivial / S / M / L. Do not reshape PRs to fit or fill the Plane budget.
+1. **Shape:** size PR scopes first under the [PR sizing default](../../implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting) (default to 1 multi-phase PR / Shape S, or 2 PRs at one real boundary; 3+ PRs when every boundary passes the [boundary test](../../implementation-plan/resources/pr-scope-contract.md#boundary-test)), then count the PR scopes in the plan's registry and classify as trivial / S / M / L. Do not reshape PRs to fit or fill the Plane budget.
 2. **Deduplicate:** `rg -n -i '<keyword>' event/work/*.yaml`, then Plane MCP `workitem list` with `pql: title ~ "<keyword>"` and `fields: sequence_id,name,state,parent`. If an item already describes the outcome, bind the plan to it (step 5) instead of creating one.
-3. **Parent Epic:** pick the matching capability Epic from the project reference. Every new non-Epic item gets `parent: <Epic UUID>`.
-4. **New item:** copy `event/templates/active-workitem.yaml` to `event/work/active-<task>.yaml` holding only the S item or the M parent: `id:` omitted, `state: Backlog`, no `assignees:`, Surface + Domain labels, `priority` = functional criticality. Do **not** write Sub-items yet: their `parent:` needs the parent's UUID, which exists only after the first push.
+3. **Parent (optional):** set `parent: <Epic UUID>` only when an open committed Epic in the project reference covers the item and its `Done when`; otherwise leave `parent:` out, because a standalone Work Item is normal. Never parent under a legacy area Epic. A new Epic needs the user's approval in the Decision Brief and must pass the [Epic quality bar](work-item-authoring.md#epic-quality-bar) (`INV-TRACK-002`).
+4. **New item:** copy `event/templates/active-workitem.yaml` to `event/work/active-<task>.yaml` holding only the S item or the M parent: `id:` omitted, `state: Backlog`, no `assignees:`, `type` one of `Feature`, `Bug`, `Security` or `Chore` (a `Chore` also gets its kind label), Surface + Domain labels, `priority` = functional criticality. Do **not** write Sub-items yet: their `parent:` needs the parent's UUID, which exists only after the first push.
 5. **Bound existing item:** move its block (with `id: EVENT-N`) from `event/work/workitems.yaml` into the active file, because one ID may live in only one `work/*.yaml` file. If the ID is missing from `.plane/state.json` (created in the Plane UI after the last full pull), add a state entry before writing the ID into YAML:
 
    ```bash
@@ -39,11 +39,11 @@ A plan that merges several PRs stays **one programme with one canonical triad** 
    ```
 
    Without that entry the next push creates a duplicate. With it, the push updates the existing item.
-6. **Record the Plane Tracking Plan** in `plan.md` §0 (table: item, role, type, labels, parent Epic, Version Module, priority, PR it links to) and the Plane action checkboxes in `tasks.md` (template in `implementation-plan/resources/operational-artifacts.md`).
+6. **Record the Plane Tracking Plan** in `plan.md` §0 (table: item, role, type, labels, parent Epic or none, Version Module, priority, PR it links to) and the Plane action checkboxes in `tasks.md` (template in `implementation-plan/resources/operational-artifacts.md`).
 
 ## Stage 2 — Senior CTO review: local files only
 
-Audit the Tracking Plan against the budget (no item per phase/test/review, no PR without an item, no item outside the plan's capability, correct Epic and module). On `Applied & Aligned`, set the active item to `state: Ready` in YAML. No push.
+Audit the Tracking Plan against the budget (no item per phase/test/review, no PR without an item, no item outside the plan's capability, a parent only under a committed Epic, correct module). On `Applied & Aligned`, set the active item to `state: Ready` in YAML. No push.
 
 ## Stage 3 — Execution start (`implement-tasks`)
 
@@ -56,7 +56,7 @@ plane push --work-only                    # interactive; v0.5.2 has no --yes; ke
 
 Run the push interactively and read each prompt before you answer it. Confirm only when the prompt shows exactly the reviewed dry-run plan. Never answer a conflict prompt or any prompt you didn't expect: decline, then follow [conflict resolution](conflict-resolution.md). Don't pipe input into the push, because an unexpected leading prompt would consume it before anyone could stop. Existing receipts from earlier create-only pushes stay as they are.
 
-1. If the dry run lists another task's pending file, hold that file back (move it out of `work/`, push, restore it unchanged). Never edit another task's file.
+1. Run the [sync-state gate](sync-state-gate.md) first. If the dry run lists another task's pending file, hold that file back (move it out of `work/`, push, restore it unchanged). Never edit or push another task's file. If your shell can't answer the push prompts, ask the user to run the push; add `--force` only with all three proofs of gate step 5.
 2. Read the minted ID from the active file and its UUID with `jq -r '.work_items["id:EVENT-N"].remote_id' .plane/state.json`.
 3. **M plans:** append the Sub-items to the active file with `parent: <parent UUID>`, `state: Todo`, no assignees, then dry-run and push again.
 4. Set the S item or parent to `state: In Progress` with `assignees:` = the developer driving the plan (member UUID via Plane MCP `member`), then push.

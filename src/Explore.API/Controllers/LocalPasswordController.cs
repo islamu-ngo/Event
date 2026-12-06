@@ -21,6 +21,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class LocalPasswordController(
     ICommandHandler<ChangeLocalPasswordCommand, BaseCommandResponse<Guid>> changePasswordHandler) : ControllerBase
 {

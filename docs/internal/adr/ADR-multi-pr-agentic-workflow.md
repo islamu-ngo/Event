@@ -3,7 +3,7 @@
 > **Audience:** Contributors | Maintainers | AI agents
 > **Status:** Accepted
 > **Owner:** Contributor Experience | Agent Context
-> **Last Verified:** 2026-11-24
+> **Last Verified:** 2026-12-05
 > **Source Anchors:** `.agents/skills/implementation-plan/resources/pr-scope-contract.md`, `.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md`, `.agents/skills/plane-compose/resources/plan-tracking.md`, `docs/internal/project-management/work-item-taxonomy-and-granularity-report.md`, `docs/internal/adr/ADR-plane-project-management-standardization.md`, `.agents/rules/plane-tracking.md`, `islamic-value-sensitive-design/workstreams/i-vsd-multi-pr-agentic-workflow.md`
 
 ---
@@ -26,7 +26,9 @@ This ADR records the accepted model so it does not have to be argued again for e
 
 A plan is a **programme**. It is divided into one or more **pull request scopes**, each an independently mergeable outcome with its own acceptance and verification boundary. Phases are reviewable commit groups inside one scope, and tasks are checklist steps inside a phase. Every scope has a stable ID and a descriptive outcome name, so status reports never depend on bare phase codes.
 
-Multi-PR execution is an opt-in structure for genuinely multi-week or cross-surface programmes, **not** a mandate that every plan use several pull requests. Default to **1 multi-phase PR** (or **2 PRs** along one concrete risk, trust, or contract boundary); reserve **3+ PRs** for programmes where a 1–2 PR branch would drift for weeks or mix unrelated release/migration risks, and never split phases into serial PRs that leave unwired code or throwaway transitional work ([PR sizing default](../../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting)).
+Multi-PR execution is an opt-in structure, **not** a mandate that every plan use several pull requests. An implementation plan has **1–2 PR scopes**: **1 multi-phase PR** by default, **2 PRs** at one real boundary. **3+ PRs** are legitimate when every boundary names a forcing reason (external blocker, separate approval or trust gate, deploy/rollout/soak, different rollback story, real multi-week drift, already published, live defect); never split phases into serial PRs that leave unwired code or throwaway transitional work ([boundary test](../../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#boundary-test)).
+
+*Amended 2026-12-05:* the earlier wording allowed 3+ PRs for "multi-week **or cross-surface**" programmes. In this repository almost every change crosses API, BFF and UI, so that clause admitted almost any plan. The `api-improvement` programme then justified five serial PRs with preconditions (standalone value, zero unwired code, zero double renames, cleaner review) rather than reasons, and was consolidated to three. Preconditions make a split allowed; only a forcing reason makes it necessary.
 
 ### B. One canonical triad, one live detailed ledger per delegated scope
 

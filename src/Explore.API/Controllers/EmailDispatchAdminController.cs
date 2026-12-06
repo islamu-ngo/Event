@@ -25,6 +25,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class EmailDispatchAdminController : EventControllerBase
 {
     private readonly ICommandHandler<SetEmailDispatchTenantPauseStateCommand, BaseCommandResponse<Guid>> _tenantPauseCommand;

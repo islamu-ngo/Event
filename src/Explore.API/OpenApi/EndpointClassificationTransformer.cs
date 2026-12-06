@@ -23,6 +23,18 @@ public sealed class EndpointClassificationTransformer : IOpenApiOperationTransfo
         var outputCache = endpointMetadata.OfType<OutputCacheAttribute>().LastOrDefault();
         var requiresMultiTenant = endpointMetadata.OfType<RequireMultiTenantAttribute>().Any();
         var requiresIdempotencyKey = endpointMetadata.OfType<RequireIdempotencyKeyAttribute>().Any();
+        var support = AudienceDocumentSelection.ResolveSupport(endpointMetadata);
+
+        if (support is not null)
+        {
+            operation.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+            operation.Extensions["x-api-support"] =
+                new JsonNodeExtension(AudienceDocumentSelection.ToWireValue(support.Support));
+            operation.Extensions["x-api-audience"] =
+                new JsonNodeExtension(AudienceDocumentSelection.ToWireValue(support.Audience));
+            operation.Extensions["x-api-owner"] = new JsonNodeExtension(support.Owner);
+            operation.Extensions["x-api-since"] = new JsonNodeExtension(support.Since);
+        }
 
         if (classification is null
             && rateLimit is null

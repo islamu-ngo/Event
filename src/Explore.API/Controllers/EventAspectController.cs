@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
 [Tags("Event")]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventAspectController(
     ICommandHandler<CreateEventIslamicAspectCommand, BaseCommandResponse<Guid>> createIslamic,
     ICommandHandler<UpdateEventIslamicAspectCommand, BaseCommandResponse<Guid>> updateIslamic,

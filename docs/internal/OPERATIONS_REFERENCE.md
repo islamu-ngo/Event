@@ -110,9 +110,10 @@ skill and [`legal/IP_GOVERNANCE.md`](legal/IP_GOVERNANCE.md) (`INV-IP-001`, `INV
 
 ## 3. Programmes and pull-request execution
 
-The hierarchy is programme → PR scope → phase → task. Default to one multi-phase PR (or two along a concrete risk,
-trust or contract boundary) with atomic phase commits; reserve three or more PRs for multi-week or cross-surface
-programmes with explicit justification. Keep the canonical `dev/active/<programme>/` triad in the main checkout
+The hierarchy is programme → PR scope → phase → task. A plan has 1–2 PR scopes: one multi-phase PR with atomic
+phase commits by default, two at one real boundary. Three or more are fine when every boundary names a forcing
+reason (external blocker, separate approval gate, deploy or soak, rollback, real multi-week drift, already
+published, live defect); standalone value, review convenience, size and "cross-surface" are not reasons. Keep the canonical `dev/active/<programme>/` triad in the main checkout
 across all PRs; one delegated PR has one live ledger. Resume existing ownership before selecting a Planned
 candidate; mark it Ready only when prerequisites are merged and reconciled. Reconcile delivery against intent before
 review and after verified merge; approval is not merge. Cleanup needs current user authorization and preservation of

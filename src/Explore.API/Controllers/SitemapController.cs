@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("sitemap.xml")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class SitemapController(
     IQueryHandler<GetSitemapEventsQuery, IReadOnlyList<SitemapEventEntryDto>> sitemapQuery,
     IPublicUrlBuilder publicUrlBuilder) : ControllerBase

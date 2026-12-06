@@ -23,7 +23,7 @@
 
 1. Confirm target folder, `type: project`, `workspace:`, `connection:`, effective server, `project.key`, CLI version, and authorization.
 2. Check `git status --short`; preserve other contributors' edits. For planned local-overwrite commands, establish a rollback checkpoint using Git or a backup **outside `work/*.yaml`**.
-3. Reconcile remote changes if relevant: for the items you are about to push, compare MCP `retrieve_by_identifier` (`fields=updated_at,state`) with their `last_synced` in `.plane/state.json` (`plane diff` scans every tracked item and takes over an hour on `EVENT`); for schema edits, `plane schema diff`. Guard against remote-only items and sharded task files.
+3. Run the [sync-state gate](sync-state-gate.md): it partitions the push set into own and foreign items and reads Cloud state with Plane MCP. In short, for the items you are about to push, compare MCP `retrieve_by_identifier` (`fields=updated_at,state`) with their `last_synced` in `.plane/state.json` (`plane diff` scans every tracked item and takes over an hour on `EVENT`); for schema edits, `plane schema diff`. Guard against remote-only items and sharded task files.
 4. Validate **both** local schema and work before a full push:
 
 ```bash

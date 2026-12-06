@@ -1340,6 +1340,7 @@ public static class RouteNames
 
     #region System Routes
 
+    public const string GetApiRoot = nameof(GetApiRoot);
     public const string GetSystemOnboardingStatus = nameof(GetSystemOnboardingStatus);
     public const string GetInstanceOnboardingJourney = nameof(GetInstanceOnboardingJourney);
 

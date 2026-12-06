@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class EventResourceProviderActivationController(
     IQueryHandler<GetEventResourceProviderBindingsQuery, EventResourceProviderBindingDocument> read,
     ICommandHandler<BindEventResourceProviderCommand, EventResourceProviderOperation> bind,

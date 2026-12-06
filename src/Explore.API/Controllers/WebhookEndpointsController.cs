@@ -37,6 +37,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class WebhookEndpointsController(
     IQueryHandler<GetWebhookEndpointsQuery, IReadOnlyList<WebhookEndpointDto>> getEndpointsHandler,
     IQueryHandler<GetWebhookEndpointByIdQuery, WebhookEndpointDto?> getEndpointHandler,

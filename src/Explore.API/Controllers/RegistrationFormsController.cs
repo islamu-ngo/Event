@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [Route("api/events/{eventId:guid}")]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class RegistrationFormsController(
     IQueryHandler<GetRegistrationWorkflowQuery, RegistrationWorkflowDto?> getWorkflowQuery,
     IQueryHandler<GetRegistrationAnswerAnalyticsQuery, RegistrationAnswerAnalyticsDto?> getAnalyticsQuery,

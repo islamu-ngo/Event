@@ -15,6 +15,7 @@ namespace Explore.API.Controllers;
 [Route("api/ui-shell")]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class UiShellController(
     IQueryHandler<GetUiShellContextRequest, UiShellContextDto> queryHandler) : ControllerBase
 {

@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public class LocalizationAdminController : ControllerBase
 {
     private static readonly ApiValidationProblemDescriptor TestConnectionValidationProblem = new(

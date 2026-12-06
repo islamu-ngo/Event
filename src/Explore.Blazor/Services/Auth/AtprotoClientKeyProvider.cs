@@ -25,7 +25,11 @@ public sealed class AtprotoClientKeyProvider(IOptions<AtprotoClientKeyOptions> c
         {
             return DPoPKeyPair.Import(new JsonWebKey
             {
-                Kty = "EC", Crv = "P-256", Use = "sig", Alg = "ES256", Kid = keyId,
+                Kty = "EC",
+                Crv = "P-256",
+                Use = "sig",
+                Alg = "ES256",
+                Kid = keyId,
                 X = AtprotoSigningKeySet.Encode(key.Q.X!),
                 Y = AtprotoSigningKeySet.Encode(key.Q.Y!),
                 D = AtprotoSigningKeySet.Encode(key.D!)

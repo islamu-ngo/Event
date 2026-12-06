@@ -3,7 +3,6 @@ Title: "permit required login continuity reads"
 Type: fix
 Scope: access
 Summary: "Let the selected Local identity writer verify settled moderation continuity using explicit read-only columns while keeping recognition mutations and private birth data unavailable."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

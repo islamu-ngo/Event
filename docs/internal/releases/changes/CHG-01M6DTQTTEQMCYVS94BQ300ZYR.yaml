@@ -3,7 +3,6 @@ Title: "retain creation custody through draft settlement"
 Type: fix
 Scope: events
 Summary: "Acquire discovery custody before draft transactions and preserve committed or unknown outcomes when the original connection fails."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

@@ -604,8 +604,14 @@ public sealed class AtprotoJwtServiceTests
             var parameters = key.ExportParameters(true);
             var jwk = new Dictionary<string, string>
             {
-                ["kty"] = "EC", ["crv"] = "P-256", ["x"] = B64(parameters.Q.X!), ["y"] = B64(parameters.Q.Y!),
-                ["d"] = B64(parameters.D!), ["kid"] = keyId, ["use"] = "sig", ["alg"] = "ES256"
+                ["kty"] = "EC",
+                ["crv"] = "P-256",
+                ["x"] = B64(parameters.Q.X!),
+                ["y"] = B64(parameters.Q.Y!),
+                ["d"] = B64(parameters.D!),
+                ["kid"] = keyId,
+                ["use"] = "sig",
+                ["alg"] = "ES256"
             };
             if (status is not null)
                 jwk["status"] = status;

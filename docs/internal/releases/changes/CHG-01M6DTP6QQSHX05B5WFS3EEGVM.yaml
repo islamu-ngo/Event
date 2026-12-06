@@ -3,7 +3,6 @@ Title: "load Studio context on SQLite"
 Type: fix
 Scope: events
 Summary: "Order managed events by their exact first-session instant so SQLite Studio context loads without a server error."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

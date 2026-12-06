@@ -3,7 +3,6 @@ Title: "keep announcement dismissal in its current tenant and edition"
 Type: fix
 Scope: notifications
 Summary: "Replace ambiguous revision markers with server-issued material editions, atomic inheritance and tenant-qualified browser state with truthful save results."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

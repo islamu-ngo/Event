@@ -3,7 +3,6 @@ Title: "preserve SQL Server owned deletion metadata"
 Type: fix
 Scope: database
 Summary: "Preserve existing SQL Server ownership delete behavior in generated models so later scaffolds do not repeat an unrelated moderation foreign-key alteration, without changing physical deletion policy or the private birth-receipt cascade."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

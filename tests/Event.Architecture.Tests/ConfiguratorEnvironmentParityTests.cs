@@ -215,8 +215,8 @@ public sealed partial class ConfiguratorEnvironmentParityTests
             _ => []
         };
         foreach (var child in children)
-        foreach (var key in ComposeInputs(child, visited))
-            yield return key;
+            foreach (var key in ComposeInputs(child, visited))
+                yield return key;
     }
 
     private static IEnumerable<string> ReadFlatBinderKeys(string source)

@@ -204,19 +204,28 @@ jobs:
         # category passed 238 tests in about 12 minutes when this budget was first set (CI_CD_GOVERNANCE.md).
         timeout-minutes: 45
         shell: bash
+        # Both selections always run: a Security failure or timeout must not suppress the PolicyContract evidence.
+        # Errexit is deliberately off so each exit status is captured; the step fails afterwards if either failed.
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          status=0
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
             --treenode-filter "/*/*/*/*[Category=Security]" --minimum-expected-tests 1 --timeout 30m \
-            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename security-integration-tests.trx
+            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename security-integration-tests.trx \
+            || status=1
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
             --treenode-filter "/*/*/*/*[Category=PolicyContract]" --minimum-expected-tests 1 --timeout 10m \
-            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename cerbos-policy-contract-tests.trx
+            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename cerbos-policy-contract-tests.trx \
+            || status=1
+          exit "$status"
 
       - name: Run Distributed Runtime, Browser, and Load Security Tests
-        if: ${{ steps.changes.outputs.run-tests == 'true' }}
+        # Runs whenever the API step actually ran, including after it failed or hit its timeout, so the distributed,
+        # browser and load evidence is never hidden behind an expected API failure. It does not run when a build or
+        # prerequisite step failed (the API step is then skipped), because --no-build would only add noise.
+        if: ${{ !cancelled() && steps.changes.outputs.run-tests == 'true' && (steps.api_security_tests.outcome == 'success' || steps.api_security_tests.outcome == 'failure') }}
         id: distributed_security_tests
         shell: bash
         run: |

@@ -114,5 +114,8 @@ jobs:
       run-setup-tests: ${{ needs.detect-build-test-changes.outputs.run-setup-tests == 'true' }}
       run-infrastructure-tests: ${{ needs.detect-build-test-changes.outputs.run-infrastructure-tests == 'true' }}
       run-blazor-tests: ${{ needs.detect-build-test-changes.outputs.run-blazor-tests == 'true' }}
+      # Disabled since 2026-04-25. dev/active/test-suite-restoration (decision D6) greens these lanes and promotes
+      # them into this required check in PR-INTEGRATION-GREEN Phase 5; until then coverage.yml and the deploy
+      # workflows run them.
       run-integration-tests: false
       configuration: Release

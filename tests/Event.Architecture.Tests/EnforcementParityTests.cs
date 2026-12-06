@@ -12,13 +12,21 @@ using YamlDotNet.RepresentationModel;
 /// Proves that the required CI workflow executes the analyzer families and governance gates declared in
 /// <c>eng/enforcement/</c>: every code-building job is covered or carries an owned, unexpired exemption;
 /// every declared gate runs unconditionally inside the required workflow without <c>continue-on-error</c>;
-/// and every <c>.editorconfig</c> error rule is reachable by an executing analyzer family.
+/// every <c>.editorconfig</c> error rule is reachable by an executing analyzer family; the required check is one
+/// always-running job that needs every test lane; post-build conditions read the declared analyzer build; and
+/// every test lane declares a minimum test count.
 /// </summary>
 [Category("Governance")]
 public sealed class EnforcementParityTests
 {
     /// <summary>Unique tail of the fast-lane solution build; mutations insert MSBuild overrides before it.</summary>
     private const string FastLaneBuildTail = "2>&1 | tee artifacts/build/fast-build.log";
+
+    /// <summary>The one gate condition that runs a step after the analyzed build even when an earlier step failed.</summary>
+    private const string PostBuildCondition = "${{ !cancelled() && steps.build.outcome == 'success' }}";
+
+    /// <summary>The required aggregate's dependency list; mutations drop or add a job.</summary>
+    private const string AggregateNeeds = "needs: [fast-tests, integration-tests, database-provider-matrix]";
 
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -42,7 +50,7 @@ public sealed class EnforcementParityTests
 
         string[] violations = EnforcementParity.Validate(inputs with { RequiredWorkflow = mutated }, Today);
 
-        await AssertAnyContains(violations, "job 'build-and-test' step 'Build' disables analyzer family 'package'");
+        await AssertAnyContains(violations, "job 'fast-tests' step 'Build' disables analyzer family 'package'");
         await AssertAnyContains(violations, "is not executed by any declared analyzer gate");
     }
 
@@ -52,8 +60,8 @@ public sealed class EnforcementParityTests
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
         string movedGate = ReplaceOnce(
             inputs.CiGates,
-            "\"workflow\": \".github/workflows/_build-test.yml\",\n      \"job\": \"build-and-test\",\n      \"step\": \"Governance Gates\"",
-            "\"workflow\": \".github/workflows/agent-context.yml\",\n      \"job\": \"build-and-test\",\n      \"step\": \"Governance Gates\"");
+            "\"workflow\": \".github/workflows/_build-test.yml\",\n      \"job\": \"fast-tests\",\n      \"step\": \"Governance Gates\"",
+            "\"workflow\": \".github/workflows/agent-context.yml\",\n      \"job\": \"fast-tests\",\n      \"step\": \"Governance Gates\"");
         string removedStep = ReplaceOnce(inputs.RequiredWorkflow, "- name: Governance Gates", "- name: Governance Feedback");
 
         await AssertAnyContains(
@@ -61,7 +69,7 @@ public sealed class EnforcementParityTests
             "gate 'governance-architecture-tests' is declared in '.github/workflows/agent-context.yml'");
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = removedStep }, Today),
-            "gate 'governance-architecture-tests' has no step 'Governance Gates' in job 'build-and-test'");
+            "gate 'governance-architecture-tests' has no step 'Governance Gates' in job 'fast-tests'");
 
         const string FastFeedbackPath = ".github/workflows/agent-context.yml";
         await Assert.That(inputs.FastFeedbackWorkflows.ContainsKey(FastFeedbackPath)).IsTrue();
@@ -83,14 +91,15 @@ public sealed class EnforcementParityTests
     public async Task GateGuardedByANarrowerLaneOrContinueOnErrorFails()
     {
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        const string GovernanceStep = "- name: Governance Gates\n        id: test_governance\n        if: ";
         string narrowed = ReplaceOnce(
             inputs.RequiredWorkflow,
-            "- name: Governance Gates\n        if: ${{ inputs.run-fast-tests }}",
-            "- name: Governance Gates\n        if: ${{ inputs.run-fast-tests && inputs.run-architecture-tests }}");
+            GovernanceStep + PostBuildCondition,
+            GovernanceStep + "${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-architecture-tests }}");
         string tolerated = ReplaceOnce(
             inputs.RequiredWorkflow,
-            "- name: Governance Gates\n        if: ${{ inputs.run-fast-tests }}",
-            "- name: Governance Gates\n        if: ${{ inputs.run-fast-tests }}\n        continue-on-error: true");
+            GovernanceStep + PostBuildCondition,
+            GovernanceStep + PostBuildCondition + "\n        continue-on-error: true");
 
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = narrowed }, Today),
@@ -115,7 +124,7 @@ public sealed class EnforcementParityTests
         unused.Add(new JsonObject
         {
             ["workflow"] = ".github/workflows/_build-test.yml",
-            ["job"] = "build-and-test",
+            ["job"] = "fast-tests",
             ["step"] = "Linting Check",
             ["families"] = new JsonArray("sdk"),
             ["owner"] = "platform-build",
@@ -128,7 +137,7 @@ public sealed class EnforcementParityTests
             EnforcementParity.Validate(inputs with { Exemptions = expired.ToJsonString() }, Today), "expired on");
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { Exemptions = unused.ToJsonString() }, Today),
-            "exemption for job 'build-and-test' step 'Linting Check' is unused");
+            "exemption for job 'fast-tests' step 'Linting Check' is unused");
     }
 
     [Test]
@@ -177,6 +186,97 @@ public sealed class EnforcementParityTests
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { BuildProps = drifted }, Today),
             "repository default 'EnableNETAnalyzers' is 'false' in Directory.Build.props but 'true' in policy.json");
+    }
+
+    [Test]
+    public async Task RequiredAggregateRunsAlways()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        const string Declared = "    name: Build & Test\n    if: ${{ always() }}\n";
+        string cancellable = ReplaceOnce(inputs.RequiredWorkflow, Declared, "    name: Build & Test\n    if: ${{ !cancelled() }}\n");
+        string tolerated = ReplaceOnce(inputs.RequiredWorkflow, Declared, Declared + "    continue-on-error: true\n");
+        string renamed = ReplaceOnce(inputs.RequiredWorkflow, "    name: Build & Test\n", "    name: Required Check\n");
+        string duplicated = ReplaceOnce(inputs.RequiredWorkflow, "    name: Fast Tests\n", "    name: Build & Test\n");
+
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = cancellable }, Today),
+            "required check job 'required-check' runs on '${{ !cancelled() }}' instead of 'always()'");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = tolerated }, Today),
+            "job 'required-check' in '.github/workflows/_build-test.yml' sets continue-on-error");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = renamed }, Today),
+            "required check 'Build & Test' must be exactly one job of the required workflow; found 0");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = duplicated }, Today),
+            "required check 'Build & Test' must be exactly one job of the required workflow; found 2");
+    }
+
+    [Test]
+    public async Task RequiredAggregateNeedsEveryLane()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        string missingLane = ReplaceOnce(inputs.RequiredWorkflow, AggregateNeeds, "needs: [fast-tests, integration-tests]");
+        string sideJob = ReplaceOnce(
+            inputs.RequiredWorkflow, AggregateNeeds, "needs: [fast-tests, integration-tests, database-provider-matrix, upload-fast-coverage]");
+        string undecided = ReplaceOnce(
+            inputs.RequiredWorkflow, "ISLAMU.ReleaseEngineering.dll decide-required-check", "ISLAMU.ReleaseEngineering.dll verify-tools");
+
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = missingLane }, Today),
+            "required check job 'required-check' does not need test lane 'database-provider-matrix'");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = sideJob }, Today),
+            "required check job 'required-check' needs 'upload-fast-coverage', which runs no test lane");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = undecided }, Today),
+            "required check job 'required-check' has no step running 'decide-required-check'");
+    }
+
+    [Test]
+    public async Task PostBuildConditionReferencesDeclaredBuildGate()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        string renamed = ReplaceOnce(
+            inputs.RequiredWorkflow,
+            "        id: build\n        if: ${{ inputs.run-fast-tests }}\n",
+            "        id: compile\n        if: ${{ inputs.run-fast-tests }}\n");
+        string early = ReplaceOnce(
+            inputs.RequiredWorkflow,
+            "      - name: Restore\n        if: ${{ inputs.run-fast-tests }}",
+            "      - name: Restore\n        if: " + PostBuildCondition);
+
+        string[] renamedViolations = EnforcementParity.Validate(inputs with { RequiredWorkflow = renamed }, Today);
+        await AssertAnyContains(renamedViolations, "gate 'analyzer-build' step 'Build' must declare id 'build'");
+        await AssertAnyContains(renamedViolations, "job 'fast-tests' step 'Governance Gates' condition reads steps.build, which is not an earlier step");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = early }, Today),
+            "job 'fast-tests' step 'Restore' condition reads steps.build, which is not an earlier step of the same job");
+    }
+
+    [Test]
+    public async Task EveryTestLaneDeclaresAFloor()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        string unfloored = ReplaceSingleMatch(
+            inputs.RequiredWorkflow, @"(Event\.Domain\.UnitTests\.csproj[^\n]*?) --minimum-expected-tests \d+", "$1");
+        string zero = ReplaceSingleMatch(
+            inputs.RequiredWorkflow, @"(Event\.Domain\.UnitTests\.csproj[^\n]*?--minimum-expected-tests )\d+", "${1}0");
+        const string Expected = "job 'fast-tests' step 'Unit Tests — Domain' runs dotnet test without a positive --minimum-expected-tests floor";
+
+        await AssertAnyContains(EnforcementParity.Validate(inputs with { RequiredWorkflow = unfloored }, Today), Expected);
+        await AssertAnyContains(EnforcementParity.Validate(inputs with { RequiredWorkflow = zero }, Today), Expected);
+    }
+
+    private static string ReplaceSingleMatch(string text, string pattern, string replacement)
+    {
+        var regex = new Regex(pattern, RegexOptions.CultureInvariant);
+        if (regex.Count(text) != 1)
+        {
+            throw new InvalidOperationException($"Fixture pattern must match exactly once: {pattern}");
+        }
+
+        return regex.Replace(text, replacement, 1);
     }
 
     private static string ReplaceOnce(string text, string oldValue, string newValue)
@@ -266,6 +366,9 @@ internal static partial class EnforcementParity
         ValidateNoContinueOnError(required, requiredWorkflowPath, violations);
         ValidateJobCoverage(policy, required, defaults, families, exemptions, violations);
         ValidateGates(gates, required, allowedConditions, violations);
+        ValidateRequiredCheck(policy, required, violations);
+        ValidateStepReferences(policy, required, gates, violations);
+        ValidateTestFloors(required, violations);
         ValidateReachability(policy, inputs.EditorConfig, required, gates, defaults, families, today, violations);
         ValidateFastFeedback(inputs.FastFeedbackWorkflows, gates, violations);
 
@@ -496,6 +599,130 @@ internal static partial class EnforcementParity
         }
     }
 
+    /// <summary>
+    /// GitHub reports a skipped job as success, even a skipped required check. The branch-protection context is
+    /// therefore exactly one job that runs <c>always()</c>, needs every job running <c>dotnet test</c> (and nothing
+    /// else, so a coverage upload outage cannot decide it), and lets the native decider judge every lane's result.
+    /// </summary>
+    private static void ValidateRequiredCheck(JsonElement policy, WorkflowModel workflow, List<string> violations)
+    {
+        JsonElement declaration = policy.GetProperty("required_check");
+        string displayName = declaration.GetProperty("job_name").GetString()!;
+        string condition = declaration.GetProperty("condition").GetString()!;
+        string decider = declaration.GetProperty("decider_command").GetString()!;
+
+        WorkflowJob[] named = workflow.Jobs
+            .Where(job => string.Equals(job.DisplayName, displayName, StringComparison.Ordinal))
+            .ToArray();
+        if (named.Length != 1)
+        {
+            violations.Add($"required check '{displayName}' must be exactly one job of the required workflow; found {named.Length}");
+            return;
+        }
+
+        WorkflowJob aggregate = named[0];
+        if (!string.Equals(Expression(aggregate.Condition), condition, StringComparison.Ordinal))
+        {
+            violations.Add($"required check job '{aggregate.Name}' runs on '{aggregate.Condition ?? "<implicit success()>"}' instead of '{condition}'; a skipped required check reports success");
+        }
+
+        string[] lanes = workflow.Jobs
+            .Where(job => job.Name != aggregate.Name && job.Steps.Any(step => step.Commands.Any(command => command.Verb == "test")))
+            .Select(job => job.Name)
+            .ToArray();
+        foreach (string lane in lanes.Except(aggregate.Needs, StringComparer.Ordinal))
+        {
+            violations.Add($"required check job '{aggregate.Name}' does not need test lane '{lane}'; that lane's failure would not fail the required check");
+        }
+
+        foreach (string extra in aggregate.Needs.Except(lanes, StringComparer.Ordinal))
+        {
+            violations.Add($"required check job '{aggregate.Name}' needs '{extra}', which runs no test lane; only test lanes decide the required check");
+        }
+
+        if (!aggregate.Steps.Any(step => step.Run.Contains(decider, StringComparison.Ordinal)))
+        {
+            violations.Add($"required check job '{aggregate.Name}' has no step running '{decider}'");
+        }
+    }
+
+    /// <summary>
+    /// Post-build steps run on <c>steps.build.outcome == 'success'</c>, so the referenced step must be the declared
+    /// analyzer-build gate. A condition reading a later or missing step is never true, so every <c>steps.&lt;id&gt;</c>
+    /// reference must name an earlier step of the same job; otherwise the step silently skips and reports success.
+    /// </summary>
+    private static void ValidateStepReferences(JsonElement policy, WorkflowModel workflow, IReadOnlyList<Gate> gates, List<string> violations)
+    {
+        JsonElement declaration = policy.GetProperty("build_step");
+        string gateId = declaration.GetProperty("gate").GetString()!;
+        string stepId = declaration.GetProperty("step_id").GetString()!;
+        Gate? gate = gates.SingleOrDefault(candidate => candidate.Id == gateId);
+        if (gate is null)
+        {
+            violations.Add($"policy.json build_step names gate '{gateId}', which ci-gates.json does not declare");
+        }
+        else if (workflow.Jobs.SingleOrDefault(job => job.Name == gate.Job)?.Steps.SingleOrDefault(step => step.Name == gate.Step) is { } buildStep
+            && !string.Equals(buildStep.Id, stepId, StringComparison.Ordinal))
+        {
+            violations.Add($"gate '{gateId}' step '{gate.Step}' must declare id '{stepId}'; post-build conditions read steps.{stepId}.outcome");
+        }
+
+        foreach (WorkflowJob job in workflow.Jobs)
+        {
+            var earlier = new HashSet<string>(StringComparer.Ordinal);
+            foreach (WorkflowStep step in job.Steps)
+            {
+                foreach (Match reference in StepReferencePattern().Matches(step.Condition ?? string.Empty))
+                {
+                    string id = reference.Groups["id"].Value;
+                    if (!earlier.Contains(id))
+                    {
+                        violations.Add($"job '{job.Name}' step '{step.Name}' condition reads steps.{id}, which is not an earlier step of the same job; the condition is never true and the step silently skips");
+                    }
+                }
+
+                if (step.Id is not null)
+                {
+                    earlier.Add(step.Id);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every lane declares the fewest tests it may run. Microsoft.Testing.Platform exits 9 below the floor, so a
+    /// lane whose filter, discovery or project silently shrinks fails instead of reporting success.
+    /// </summary>
+    private static void ValidateTestFloors(WorkflowModel workflow, List<string> violations)
+    {
+        foreach (WorkflowJob job in workflow.Jobs)
+        {
+            foreach (WorkflowStep step in job.Steps)
+            {
+                foreach (DotnetCommand command in step.Commands.Where(command => command.Verb == "test"))
+                {
+                    int index = command.Tokens.ToList().IndexOf("--minimum-expected-tests");
+                    bool declared = index >= 0
+                        && index + 1 < command.Tokens.Count
+                        && int.TryParse(command.Tokens[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int floor)
+                        && floor > 0;
+                    if (!declared)
+                    {
+                        violations.Add($"job '{job.Name}' step '{step.Name}' runs dotnet test without a positive --minimum-expected-tests floor; a lane that silently runs fewer tests still reports success");
+                    }
+                }
+            }
+        }
+    }
+
+    private static string? Expression(string? condition)
+    {
+        string? trimmed = condition?.Trim();
+        return trimmed is not null && trimmed.StartsWith("${{", StringComparison.Ordinal) && trimmed.EndsWith("}}", StringComparison.Ordinal)
+            ? trimmed[3..^2].Trim()
+            : trimmed;
+    }
+
     private static void ValidateReachability(
         JsonElement policy,
         string editorConfig,
@@ -613,6 +840,9 @@ internal static partial class EnforcementParity
     [GeneratedRegex(@"\bdotnet\b.*(Explore\.AssuranceAudit|Event\.Architecture\.Tests)")]
     private static partial Regex GovernanceInvocationPattern();
 
+    [GeneratedRegex(@"\bsteps\.(?<id>[A-Za-z_][A-Za-z0-9_-]*)\.")]
+    private static partial Regex StepReferencePattern();
+
     private sealed record Family(string Id, IReadOnlyDictionary<string, string> EnabledWhen, string[] Prefixes)
     {
         public bool IsEnabled(IReadOnlyDictionary<string, string> properties) =>
@@ -643,16 +873,38 @@ internal sealed record WorkflowModel(IReadOnlyList<WorkflowJob> Jobs)
         return new WorkflowModel(jobs.Children.Select(pair => ParseJob(((YamlScalarNode)pair.Key).Value!, (YamlMappingNode)pair.Value)).ToArray());
     }
 
-    private static WorkflowJob ParseJob(string name, YamlMappingNode job)
+    private static WorkflowJob ParseJob(string key, YamlMappingNode job)
     {
-        var steps = job.Children.TryGetValue(new YamlScalarNode("steps"), out YamlNode? stepNode) && stepNode is YamlSequenceNode sequence
-            ? sequence.Children.OfType<YamlMappingNode>().Select((step, index) => new WorkflowStep(
-                Scalar(step, "name") ?? $"#{index + 1}",
-                Scalar(step, "if"),
-                Scalar(step, "run") ?? string.Empty,
-                IsTrue(Scalar(step, "continue-on-error")))).ToArray()
+        WorkflowStep[] steps = job.Children.TryGetValue(new YamlScalarNode("steps"), out YamlNode? stepNode) && stepNode is YamlSequenceNode sequence
+            ? sequence.Children.OfType<YamlMappingNode>().Select((step, index) => new WorkflowStep
+            {
+                Name = Scalar(step, "name") ?? $"#{index + 1}",
+                Id = Scalar(step, "id"),
+                Condition = Scalar(step, "if"),
+                Run = Scalar(step, "run") ?? string.Empty,
+                ContinueOnError = IsTrue(Scalar(step, "continue-on-error")),
+            }).ToArray()
             : [];
-        return new WorkflowJob(name, Scalar(job, "if"), IsTrue(Scalar(job, "continue-on-error")), steps);
+        return new WorkflowJob
+        {
+            Name = key,
+            DisplayName = Scalar(job, "name"),
+            Condition = Scalar(job, "if"),
+            ContinueOnError = IsTrue(Scalar(job, "continue-on-error")),
+            Needs = ReadNeeds(job),
+            Steps = steps,
+        };
+    }
+
+    private static string[] ReadNeeds(YamlMappingNode job)
+    {
+        job.Children.TryGetValue(new YamlScalarNode("needs"), out YamlNode? needs);
+        return needs switch
+        {
+            YamlScalarNode single => [single.Value!],
+            YamlSequenceNode list => list.Children.OfType<YamlScalarNode>().Select(item => item.Value!).ToArray(),
+            _ => [],
+        };
     }
 
     private static string? Scalar(YamlMappingNode node, string key) =>
@@ -661,11 +913,35 @@ internal sealed record WorkflowModel(IReadOnlyList<WorkflowJob> Jobs)
     private static bool IsTrue(string? value) => value is not null && !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
 }
 
-internal sealed record WorkflowJob(string Name, string? Condition, bool ContinueOnError, IReadOnlyList<WorkflowStep> Steps);
-
-internal sealed record WorkflowStep(string Name, string? Condition, string Run, bool ContinueOnError)
+/// <summary>One job of a workflow; <see cref="Name"/> is the job key and <see cref="DisplayName"/> the check name.</summary>
+internal sealed record WorkflowJob
 {
-    public IReadOnlyList<DotnetCommand> Commands { get; } = DotnetCommand.Extract(Run);
+    public required string Name { get; init; }
+
+    public string? DisplayName { get; init; }
+
+    public string? Condition { get; init; }
+
+    public bool ContinueOnError { get; init; }
+
+    public required IReadOnlyList<string> Needs { get; init; }
+
+    public required IReadOnlyList<WorkflowStep> Steps { get; init; }
+}
+
+internal sealed record WorkflowStep
+{
+    public required string Name { get; init; }
+
+    public string? Id { get; init; }
+
+    public string? Condition { get; init; }
+
+    public required string Run { get; init; }
+
+    public bool ContinueOnError { get; init; }
+
+    public IReadOnlyList<DotnetCommand> Commands => DotnetCommand.Extract(Run);
 }
 
 /// <summary>One <c>dotnet</c> invocation extracted from a step's shell script.</summary>

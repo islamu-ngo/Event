@@ -8,8 +8,8 @@
       "sdk"
     ],
     "owner": "platform-build",
-    "reason": "The integration job rebuilds the same commit only to run container-backed suites inside a 30-minute budget; re-running every analyzer there repeats work without new findings.",
-    "compensating_coverage": "Job build-and-test (step Build) analyzes the identical commit with both families, and integration-tests declares needs: build-and-test, so it never runs without that analysis.",
+    "reason": "The integration job rebuilds the same commit only to run container-backed suites inside its own time budget; re-running every analyzer there repeats work without new findings.",
+    "compensating_coverage": "Job fast-tests (step Build) analyzes the identical commit with both families, and integration-tests runs only when needs.fast-tests.outputs.build-ok is 'true', so it never runs without that analysis.",
     "expires_on": "2027-03-31"
   },
   {
@@ -22,7 +22,7 @@
     ],
     "owner": "platform-build",
     "reason": "Each provider leg rebuilds the migration service and persistence suite only to exercise one database engine; analyzer output does not vary by provider.",
-    "compensating_coverage": "Job build-and-test (step Build) analyzes the identical commit with both families, and database-provider-matrix declares needs: build-and-test.",
+    "compensating_coverage": "Job fast-tests (step Build) analyzes the identical commit with both families, and database-provider-matrix runs only when needs.fast-tests.outputs.build-ok is 'true'.",
     "expires_on": "2027-03-31"
   }
 ]

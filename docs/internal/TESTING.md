@@ -284,7 +284,7 @@ runtime lanes for authority, role, database, browser and load evidence.
 The seven bundled Event setup test roots are removed. Portable engine and
 packaging coverage belongs to Configurator. Event retains client adapter tests under
 `Explore.Blazor.Client.Tests/SetupLive/`, wire/generated-contract guards,
-bootstrap architecture tests and the serial 35-case
+bootstrap architecture tests and the serial 41-case
 `SetupLiveAuthoritySecurityTests` API lane with its TRX and optional coverage.
 The integration source is maintained with the portable `configurator-integrate`
 skill and checked/built by the standalone Configurator CLI. Event has no exporter
@@ -575,6 +575,55 @@ dotnet test --project tests/Explore.Infrastructure.Tests/Explore.Infrastructure.
 dotnet test --project tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj --configuration Release --verbosity quiet -- --treenode-filter "/*/*/*/*[Category=RabbitMQ]" --minimum-expected-tests 1
 dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj --configuration Release --verbosity quiet -- --treenode-filter "/*/*/*/*[Category=Email]" --minimum-expected-tests 1
 ```
+
+#### Required check, lane floors and budgets
+
+The branch-protection context `run-tests / Build & Test` is the `required-check` job of
+`.github/workflows/_build-test.yml`. It always runs, depends on every job that runs `dotnet test`
+(`fast-tests`, `integration-tests`, `database-provider-matrix`) and calls the release engine's
+`decide-required-check`. The check passes only when every lane job succeeded, or was skipped because the caller
+disabled it; a failed, cancelled or unexpectedly skipped lane fails it. Inside each job, every step after the
+build runs whenever the build succeeded, so one red lane never hides another lane's result
+(see [CI/CD Governance § Fail-late lanes](CI_CD_GOVERNANCE.md#fail-late-lanes-and-the-always-running-required-check)).
+
+Every `dotnet test` step declares `--minimum-expected-tests`. Microsoft.Testing.Platform exits with code 9 when
+fewer tests ran, and skipped tests do not count, so a lane whose filter, discovery or project silently shrinks
+fails instead of reporting success. `EnforcementParityTests/EveryTestLaneDeclaresAFloor` enforces the declaration.
+A floor is lowered only in the commit that deletes tests, next to that deletion's disposition. Each job's
+summary shows one row per lane (outcome, executed count, floor, duration, TRX present or missing), written by
+the release engine's `summarize-test-lanes` from the lane's TRX file and the workflow's own command.
+
+Floors and budgets were measured on 2026-12-06 at `12527286c4`. CI counts and durations come from job
+`146096774123`; lanes CI had not reached come from local runs. Step timeouts are the measured duration plus 50 %,
+with a 5-minute minimum.
+
+| Job / lane | Floor | Source of the floor | Measured duration | Step timeout |
+|---|---:|---|---:|---:|
+| `fast-tests` Build | — | — | 13.5 min (CI) | 21 min |
+| `fast-tests` Governance Gates | 61 | CI 57 + 4 parity rules added with the aggregate | 4 s | 5 min |
+| `fast-tests` Architecture Tests | 787 | CI 783 + the same 4 | 1.7 min | 5 min |
+| `fast-tests` SetupLive authority security gate | 41 | CI | 63.7 min | 96 min |
+| `fast-tests` Unit Tests — Application | 5551 | CI | 62 s | 5 min |
+| `fast-tests` Unit Tests — Domain | 4317 | CI | 12 s | 5 min |
+| `fast-tests` Distributed Ownership Harness | 255 | CI | 14 s | 5 min |
+| `fast-tests` Unit Tests — Infrastructure (`Category!=Runtime`) | 3114 | CI | 10.3 min | 16 min |
+| `fast-tests` Blazor Client | 3857 | local | 112 s | 5 min |
+| `fast-tests` Blazor Integration | 1078 | local | 171 s | 5 min |
+| `fast-tests` Wire Contracts | 87 | local | 6 s | 5 min |
+| `fast-tests` Generated Contract Tooling | 57 | local | 14 s | 5 min |
+| `fast-tests` Diagnostic Commands | 68 | local | 6 s | 5 min |
+| `fast-tests` Standalone Host | 117 | local | 241 s | 7 min |
+| `fast-tests` Release Engineering | 569 | local 534 + 35 decider and summary tests | 24 s | 5 min |
+| `integration-tests` Issuance HTTP | 38 | discovery (no skip mechanism) | not yet measured | job budget |
+| `integration-tests` Persistence | 12122 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses | not yet measured | job budget |
+| `integration-tests` API | 9002 | discovery (no skip mechanism) | not yet measured | job budget |
+| `integration-tests` Infrastructure Email / RabbitMQ | 112 / 54 | discovery (no skip mechanism) | not yet measured | job budget |
+| `database-provider-matrix` lanes | unchanged (1, 2, 6, 16, 1) | provider contract owners; provider-conditional skips vary by engine | not yet measured | job budget |
+
+The `fast-tests` job budget is 155 minutes (about 103 measured plus 50 %); the SetupLive gate alone is
+about 62 % of it. The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
+2026-04-25, and `PR-INTEGRATION-GREEN` Phase 4 replaces it, the provisional Persistence floor and the provider
+floors with measured values from the `coverage.yml` baseline dispatch.
 
 ### Multi-provider database verification
 

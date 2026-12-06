@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [ApiController]
 [Route("api/events/{eventId:guid}/add-ons")]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventAddOnCatalogController(
     IQueryHandler<GetEventAddOnCatalogQuery, EventAddOnCatalogDto?> getCatalogHandler,
     IResourceAssembler<EventAddOnCatalogDto, EventAddOnCatalogDto> assembler) :

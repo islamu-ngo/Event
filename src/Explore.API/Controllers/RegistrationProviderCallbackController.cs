@@ -16,6 +16,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class RegistrationProviderCallbackController(
     IIncomingWebhookIntakeService incomingWebhookIntakeService) : EventControllerBase
 {

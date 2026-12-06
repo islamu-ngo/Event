@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class RegistrationModeController(
     IQueryHandler<GetRegistrationModeListRequest, List<RegistrationModeListDto>> registrationModeList,
     IQueryHandler<GetRegistrationModeDetailsRequest, RegistrationModeDto?> registrationModeDetails) : ControllerBase

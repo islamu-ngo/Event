@@ -42,6 +42,7 @@ public sealed record CreateConfigurationDirectTransferRequest(
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status504GatewayTimeout)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class ConfigurationDirectTransferController(
     ConfigurationDirectTransferService transfers,
     IAuthorizationProvider authorization)

@@ -30,6 +30,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventResourceController(
     IQueryHandler<GetEventResourceAudienceDetailQuery, EventResourceAudienceDetailResult> detail,
     IQueryHandler<ListEventResourcesQuery, EventResourceAudiencePageResult> list,

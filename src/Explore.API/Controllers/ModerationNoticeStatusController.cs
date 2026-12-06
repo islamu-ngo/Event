@@ -28,6 +28,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationNoticeStatusController(
     IQueryHandler<GetModerationNoticeStatusQuery, ModerationNoticeStatusResult> read,
     IResourceAssembler<ModerationNoticeStatusDto, ModerationNoticeStatusDto> assembler,

@@ -13,9 +13,9 @@ minimum_tests: [Event.Architecture.Tests]
 related_intents: [change-governance-document, create-agent-context-skill]
 doc_type: procedure
 owner: maintainers
-last_verified: 2026-12-04
+last_verified: 2026-12-05
 gates: [review]
-invariant_ids: [INV-DOC-002, INV-TRACK-001]
+invariant_ids: [INV-DOC-002, INV-TRACK-001, INV-TRACK-002]
 ---
 
 <!-- GENERATED from .agents/rules/plane-tracking.md by: dotnet run eng/tools/render-governance.cs — do not edit. -->
@@ -23,16 +23,16 @@ invariant_ids: [INV-DOC-002, INV-TRACK-001]
 # Plane Tracking And Work-Item Taxonomy
 
 > **Applies to:** the Plane taxonomy standard, the `plane-compose` and `plane-mcp` skills, and GitHub issue/PR templates.
-> **Authority:** [Plane project management ADR](../../docs/internal/adr/ADR-plane-project-management-standardization.md), [work-item taxonomy standard](../../docs/internal/project-management/work-item-taxonomy-and-granularity-report.md), and `INV-TRACK-001` in [`INVARIANTS.md`](../../docs/internal/INVARIANTS.md).
+> **Authority:** [Plane project management ADR](../../docs/internal/adr/ADR-plane-project-management-standardization.md), [work-item taxonomy standard](../../docs/internal/project-management/work-item-taxonomy-and-granularity-report.md), and `INV-TRACK-001` / `INV-TRACK-002` in [`INVARIANTS.md`](../../docs/internal/INVARIANTS.md).
 
 ## Rules (Correct / Wrong)
 
 | # | Rule | Correct | Wrong |
 |---|---|---|---|
-| 1 | Project boundary | One Plane project `EVENT`; surfaces are Labels, programs are Epics | Workspace-level Event config or per-surface Plane projects |
+| 1 | Project boundary | One Plane project `EVENT`; surfaces and product areas are Labels, committed programs are Epics | Workspace-level Event config or per-surface Plane projects |
 | 2 | Release scope | Version Modules `v0.1.0` / `v1.0.0` | Calling modules "Cycles" or adding Event cycles for releases |
 | 3 | Item size | One completable vertical deliverable or one provider | Perpetual areas, `Stripe/PayPal` blobs, or eight horizontal layer tickets |
-| 4 | Hierarchy | `Epic` (no parent) → Work Item → optional Sub-item (no children) | Epic with a parent, or Sub-item with children |
+| 4 | Hierarchy | `Epic` (no parent) → Work Item (parent optional; standalone is normal) → optional Sub-item (no children) | Epic with a parent, Sub-item with children, or forcing an item under the nearest Epic |
 | 5 | Definition of Done | Feature tests, migrations, and docs stay in acceptance criteria | "Write tests for X" or "Document X" tickets |
 | 6 | Priority vs urgency | `priority` = functional criticality; urgency = Module + `due_date` | `urgent` meaning "soonest" |
 | 7 | Tooling split | `plane-compose` for YAML and ID minting; Plane MCP for modules, comments, deletes | MCP-created item with hand-written YAML `id:`, or a custom REST client in `eng/` |
@@ -42,6 +42,8 @@ invariant_ids: [INV-DOC-002, INV-TRACK-001]
 | 11 | Ownership | Touch only the items a plan creates or binds | Opportunistic backlog clean-up, re-labelling, or stripping maintainers' assignments |
 | 12 | Sync cost | Task loop: `plane validate --offline`, `plane push --work-only --dry-run`, conflict-checked push; retire task files by folding | `plane pull` or project-wide `plane diff` inside a task (each scans every item, about `items ÷ 50` minutes or more) |
 | 13 | Programme retirement | Item `Done` after merge plus acceptance reconciliation; parent `Done` after every Sub-item and retained obligation; fold `active-<task>.yaml` only after the final programme reconciliation ([multi-PR workflow ADR](../../docs/internal/adr/ADR-multi-pr-agentic-workflow.md)) | `Done` on approval or merge alone; folding the active file or retiring the triad after an intermediate merge; mapping worktree cleanup or phases to Plane states |
+| 14 | Epics (`INV-TRACK-002`) | Created when a program is committed: one outcome, a `Done when`, about 3–12 children, at most one quarter, closes when done; few open at once ([Epic quality bar](../../.agents/skills/plane-compose/resources/work-item-authoring.md#epic-quality-bar)) | Area Epics with `A, B & C` titles, Epics as idea folders, parenting items under legacy area Epics, Epics that never close |
+| 15 | Types | New items use `Feature`, `Bug`, `Security` or `Chore` (`Epic` per rule 14); kind labels `Refactor`, `Testing`, `Docs`, `CI/CD`, `Config` | New items typed `Refactor`, `Test`, `Docs`, `CI/CD` or `Config` (retired types) |
 
 ## Must-Reads for This Path
 

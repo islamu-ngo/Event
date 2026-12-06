@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventResourceAccessController(
     IQueryHandler<GetEventResourceAccessQuery, EventResourceAuthorityResult> access,
     IQueryHandler<GetEventResourceAccessHeadersQuery, EventResourceHeaderResult> completion,

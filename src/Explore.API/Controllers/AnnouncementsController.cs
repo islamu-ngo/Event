@@ -39,6 +39,7 @@ public sealed record AnnouncementSourceResource(AnnouncementSourceDto Source, An
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AnnouncementsController(
     IQueryHandler<GetInstanceAnnouncementSourceQuery, AnnouncementSourceSnapshot> instanceSource,
     IQueryHandler<GetTenantAnnouncementSourceQuery, AnnouncementSourceSnapshot> tenantSource,

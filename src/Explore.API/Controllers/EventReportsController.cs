@@ -25,6 +25,7 @@ namespace Explore.API.Controllers;
 [Route("api/event-reports")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class EventReportsController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor EventReportOptionsNotFoundProblem = new(

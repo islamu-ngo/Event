@@ -250,45 +250,26 @@ Docs:
 
 ## PR Sizing And Multi-PR Delivery Guidance
 
-Not every multiphase plan should be multi-PR, and a phase is never a PR. Follow the [PR sizing default](../../implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting): **default to 1 multi-phase PR**, use **2 multi-phase PRs** when a clear trust, contract, or surface boundary exists, and reserve **3+ PRs** for genuinely multi-week or cross-surface programmes where 1–2 PRs would cause long-lived branch drift or mix unrelated release risks.
+Not every multiphase plan should be multi-PR, and a phase is never a PR. Follow the [PR sizing default](../../implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting): **default to 1 multi-phase PR**, use **2 multi-phase PRs** at one real boundary, and keep **3+ PRs** when every boundary passes the [boundary test](../../implementation-plan/resources/pr-scope-contract.md#boundary-test). "Cross-surface" is not a reason: almost every change here crosses API, BFF and UI.
 
 Reviewers must apply right-sizing in **both directions**:
-- **Split** a genuine multi-week mega-PR into stable PR scopes inside the same programme triad with prerequisites, readiness conditions, and one Plane item per PR.
-- **Consolidate** an over-split 3–5 PR plan back into 1–2 multi-phase PRs (keeping atomic phase commits) whenever intermediate PRs turn phases into serial PRs, merge unwired interfaces/commands, or create throwaway transitional patches and duplicate doc churn.
+- **Split** a genuine multi-week mega-PR into stable PR scopes inside the same programme triad with prerequisites, readiness conditions, and one Plane item per PR, at boundaries that have forcing reasons.
+- **Consolidate** every boundary without a forcing reason into its neighbour (keeping atomic phase commits), including intermediate PRs that turn phases into serial PRs, merge unwired interfaces/commands, create throwaway transitional patches and duplicate doc churn, or rewrite the same controllers, DTOs and tests as their neighbour.
+- Rewrite §0's **PR Count Justification** to one row per remaining boundary.
 
 Keep together changes whose separate merge would leave contradictory, unwired, or unusable intermediate states, and record why.
 
-The following 4-scope pattern is an example **only for large, multi-week, cross-layer platform programmes** (database + API + client + ops)—never a mandatory template for single-project, tooling, or focused feature workstreams:
+Layers are not boundaries. A capability's domain, API, generated client, BFF, UI and docs normally ship as one vertical PR: the generated client and Blazor callers regenerate in the same commit as the API change, docs travel with the change they describe (`INV-DOC-001`), and obsolete paths are deleted in the change that replaces them. The following 3-scope example shows what a justified 3+ programme looks like. Each boundary names its forcing reason; without one, the scopes would merge:
 
+1. PR-SCHEMA — expand migration and backfill
+   - domain entities, EF configuration, migrations, repository changes, persistence tests.
+   - **Boundary → PR-CONTRACT:** deploy and soak. The backfill must run and be verified on deployed data before any consumer depends on the new columns, and a migration rolls back differently from code.
+2. PR-CONTRACT — the capability end to end
+   - commands/queries, validators, controllers, authorization, ProblemDetails, OpenAPI, generated client, Blazor services and pages, BFF endpoints, docs, obsolete-path deletion, and their tests.
+   - **Boundary → PR-RELEASE:** external blocker and separate approval. The release step waits on an upstream decision and edits protected release paths that need the release owner's review.
+3. PR-RELEASE — release pipeline, signed baselines and support policy.
 
-1. PR-FOUNDATION — data/foundation
-   - domain entities,
-   - EF configuration,
-   - migrations,
-   - repository changes,
-   - persistence tests.
-2. PR-CONTRACT — application/API contract
-   - commands/queries,
-   - validators,
-   - controllers,
-   - authorization,
-   - ProblemDetails,
-   - OpenAPI,
-   - API integration tests.
-3. PR-CLIENT — client/BFF/UI
-   - generated client update,
-   - Blazor services,
-   - components/pages,
-   - BFF endpoints,
-   - component/BFF tests.
-4. PR-OPERATIONS — operations/docs/internal/cleanup
-   - configuration docs,
-   - self-hosting docs,
-   - operations docs,
-   - cleanup obsolete compatibility paths,
-   - delete obsolete tests.
-
-These are implementation risk boundaries, not permission for a final umbrella commit or review-time implementation. Each scope passes its own acceptance gate before merge (for example, PR-FOUNDATION runs its applicable provider matrix and migrations), and each phase inside it closes with its own verified, phase-owned Conventional Commit.
+These are implementation risk boundaries, not permission for a final umbrella commit or review-time implementation. Each scope passes its own acceptance gate before merge (for example, PR-SCHEMA runs its applicable provider matrix and migrations), and each phase inside it closes with its own verified, phase-owned Conventional Commit.
 
 ## Plane Tracking Plan Audit
 

@@ -16,6 +16,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [ApiController]
 [Route("api/tickets")]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AdmissionTicketRecoveryController(
     ICommandHandler<RequestAdmissionTicketRecoveryCommand, AdmissionTicketRecoveryRequestResultDto> requestRecoveryHandler,
     ICommandHandler<RedeemAdmissionTicketRecoveryCommand, AdmissionTicketRecoveryConsumeResultDto> redeemRecoveryHandler) : ControllerBase

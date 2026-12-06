@@ -1,3 +1,4 @@
+using Explore.API.OpenApi;
 using Explore.API.Authentication;
 using Explore.API.Configuration;
 using Explore.API.Extensions;
@@ -54,15 +55,6 @@ public static class ApiHostApplicationExtensions
         WebApplication app,
         ApiHostCompositionState state)
     {
-        if (app.Environment.IsDevelopment() ||
-            app.Environment.IsEnvironment("Testing") ||
-            state.IsOpenApiGeneration)
-        {
-            pipeline.UseSwagger();
-            pipeline.UseSwaggerUI(options =>
-                options.SwaggerEndpoint("/swagger/v0.1/swagger.json", "Explore API v0.1"));
-        }
-
         if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
         {
             pipeline.UseCors("DevPolicy");
@@ -144,7 +136,10 @@ public static class ApiHostApplicationExtensions
             state.IsOpenApiGeneration)
         {
             app.MapOpenApi().DisableRequestTimeout();
-            app.MapScalarApiReference();
+            app.MapScalarApiReference(options => options
+                .AddDocument(AudienceDocumentSelection.PublicDocument, "Event Public API")
+                .AddDocument(AudienceDocumentSelection.OperatorDocument, "Event Operator API")
+                .AddDocument(AudienceDocumentSelection.FirstPartyDocument, "Event API (first-party)"));
         }
 
         app.MapControllers();

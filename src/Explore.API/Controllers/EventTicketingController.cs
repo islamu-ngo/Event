@@ -27,6 +27,7 @@ namespace Explore.API.Controllers;
 [Route("api/events/{eventId:guid}/ticketing")]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventTicketingController(
     IOptionsMonitor<EffectiveHostAuthorityOptions> hostAuthority,
     IResourceAssembler<EventTicketCatalogManagementDto, EventTicketCatalogManagementDto> assembler,

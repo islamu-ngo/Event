@@ -25,7 +25,14 @@ Record:
 - matched intents, relevant skills, and relevant rules;
 - primary layers touched;
 - S/M/L/XL complexity with evidence-based rationale;
-- **Programme shape:** the stable PR scope IDs in dependency order with a one-line outcome each, and why the chosen PR count (default 1 multi-phase PR, or 2 PRs along a real boundary; explicit justification required for 3+ PRs per [PR sizing default](pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting)) gives clean, independently mergeable outcomes. Mutable delivery, reconciliation, cleanup and delegation state lives in the `tasks.md` registry, never here;
+- **Programme shape:** the stable PR scope IDs in dependency order with a one-line outcome each. Mutable delivery, reconciliation, cleanup and delegation state lives in the `tasks.md` registry, never here;
+- **PR Count Justification** ([boundary test](pr-scope-contract.md#boundary-test)): one line for a single PR; for 2+ PRs one row per boundary, and a boundary without a forcing reason is merged before review:
+
+  ```markdown
+  | Boundary | Forcing reason | What breaks if both sides ship as one PR | Consolidation considered |
+  |---|---|---|---|
+  | `PR-A` → `PR-B` | External blocker: `PR-B` needs unmerged upstream `EVENT-N` | `PR-A`'s finished work would wait on `EVENT-N` | Merging both: rejected, it blocks `PR-A` |
+  ```
 - **Plane Ticket Reference:** the S item or M parent: `EVENT-XXX`, or `pending: event/work/active-<task-slug>.yaml` until execution mints it;
 - **Plane Tracking Plan** (sizing: [plan-tracking](../../plane-compose/resources/plan-tracking.md)): the plan shape and one row per item the plan owns, nothing more:
 
@@ -207,7 +214,7 @@ Group every phase under the stable PR scope that merges it, following the [PR sc
 - **Rollback / failure handling:**
 ```
 
-Follow the [PR sizing default](pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting): both a genuine multi-week mega-PR disguised as one scope and an over-split 3+ PR chain that leaves unwired code or throwaway interim work fail readiness. Prefer 1–2 multi-phase PRs with atomic phase commits unless concrete multi-week or cross-surface boundaries justify more. Do not move requested work to backlog to fit a size.
+Follow the [PR sizing default](pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting): both a genuine multi-week mega-PR disguised as one scope and an over-split PR chain fail readiness. Use 1–2 multi-phase PRs with atomic phase commits; add a boundary only when it passes the [boundary test](pr-scope-contract.md#boundary-test). Do not move requested work to backlog to fit a size.
 
 > [!IMPORTANT]
 > **Single Responsibility Rule (`plan.md` vs `tasks.md`)**:

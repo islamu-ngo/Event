@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("api/email/unsubscribe")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class EmailUnsubscribeController(
     IEmailUnsubscribeTokenService tokenService,
     ICommandHandler<UnsubscribeFromEmailCategoryCommand, BaseCommandResponse<Guid>> unsubscribeCommand,

@@ -316,7 +316,7 @@ owns the tenant-binding, ciphertext, expiry and uncertain-consume contract.
 1. HAL/HATEOAS wrappers are used for discoverable responses.
 2. `Prefer: return=minimal` can reduce link payload where clients do not need hypermedia.
 3. OpenAPI is exposed in development for inspection and generated at build time for client generation.
-4. API-local OpenAPI transformers and Swashbuckle transition filters adjust schemas to reflect HAL structure.
+4. API-local native OpenAPI transformers adjust schemas to reflect HAL structure and declare RFC 9457 `application/problem+json` error bodies; the native ASP.NET Core OpenAPI pipeline is the only contract source.
 5. API versioning is read from three non-URL sources combined (`ApiVersionReader.Combine`): media-type parameter (`Accept: application/json;v=0.1`), query string (`?api-version=0.1`), and custom header (`X-Api-Version: 0.1`). URL-segment versioning (e.g. `/api/v0.1/controller`) is intentionally unsupported — every endpoint has exactly one primary path so that `operationId`, `RouteNames`, and HAL link generation stay stable across versions.
 
 ## MCP Adapter Boundary

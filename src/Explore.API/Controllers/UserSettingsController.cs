@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Tags("Settings")]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class UserSettingsController(
     IQueryHandler<ResolveSettingGroupQuery, SettingGroupResponseDto> resolveSettings,
     ICommandHandler<UpdateSettingCommand, BaseCommandResponse<Guid>> updateSetting,

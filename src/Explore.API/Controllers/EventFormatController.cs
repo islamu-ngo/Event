@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class EventFormatController(
     IQueryHandler<GetEventFormatListRequest, List<EventFormatListDto>> eventFormatList,
     IQueryHandler<GetEventFormatDetailsRequest, EventFormatDto?> eventFormatDetails) : ControllerBase

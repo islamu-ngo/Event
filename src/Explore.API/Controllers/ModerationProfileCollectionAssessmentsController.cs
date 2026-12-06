@@ -27,6 +27,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationProfileCollectionAssessmentsController(
     ICommandHandler<RecordModerationProfileCollectionAssessmentCommand, BaseCommandResponse<Guid>> record,
     ICommandHandler<AdoptModerationProfileCollectionAssessmentCommand, BaseCommandResponse<Guid>> adopt,

@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public class PublicExperienceController : ControllerBase
 {
     private readonly IQueryHandler<GetPublicExperienceSettingsQuery, PublicExperienceSettingsDto> _settingsHandler;

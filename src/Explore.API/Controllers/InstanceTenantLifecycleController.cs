@@ -40,6 +40,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceTenantLifecycleController : EventControllerBase
 {
     private readonly ICommandHandler<CreateTenantCommand, BaseCommandResponse<Guid>> _createTenant;

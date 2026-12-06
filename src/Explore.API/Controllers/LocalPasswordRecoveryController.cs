@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/auth/local/password-recoveries")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class LocalPasswordRecoveryController(
     ICommandHandler<RequestLocalPasswordRecoveryCommand, BaseCommandResponse<Guid>> requestHandler,
     ICommandHandler<CompleteLocalPasswordRecoveryCommand, BaseCommandResponse<Guid>> completeHandler) : ControllerBase

@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class UserController : EventControllerBase
 {
     private readonly ICommandHandler<SyncUserCommand, BaseCommandResponse<Guid>> _syncUserCommandHandler;

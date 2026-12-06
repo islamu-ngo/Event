@@ -27,6 +27,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationCaseReadGrantController(
     ICommandHandler<GrantModerationCaseReadPurposeCommand, BaseCommandResponse<Guid>> grant,
     ICommandHandler<RevokeModerationCaseReadPurposeCommand, BaseCommandResponse<Guid>> revoke) : ControllerBase

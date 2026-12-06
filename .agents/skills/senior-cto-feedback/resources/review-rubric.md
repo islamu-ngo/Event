@@ -199,7 +199,7 @@ Check:
 
 | Score | Meaning |
 |---|---|
-| 5 | All requested scope remains in one plan with reviewable phases, atomic commits, and a justified PR count (1–2 multi-phase PRs by default; 3+ only for genuine multi-week/cross-surface boundaries) |
+| 5 | All requested scope remains in one plan with reviewable phases, atomic commits, and a justified PR count (1–2 multi-phase PRs by default; every extra boundary has a forcing reason) |
 | 3 | Sequence is plausible but either risks an oversized branch or over-splits phases into unnecessary serial PRs |
 | 1 | Big-bang mega-PR with mixed concerns and no rollback, OR artificial PR fragmentation creating unwired interfaces and throwaway interim work |
 
@@ -207,10 +207,11 @@ Check:
 
 - **Default PR Sizing & Anti-Over-Splitting** ([PR scope contract](../../implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting)):
   - **Default to 1 multi-phase PR (Shape S)** for a cohesive capability, refactor, or isolated subsystem/tooling workstream, structured into reviewable phases with atomic Conventional Commits.
-  - **2 multi-phase PRs (Shape M)** is the normal ceiling when one concrete risk, trust, contract, or surface boundary exists (e.g., offline CLI vs. signed release pipeline, or backend API contract vs. generated client/UI).
-  - **3+ PRs require concrete justification**: reserve them for genuinely multi-week or cross-surface programmes where 1–2 branches would drift for weeks or mix unrelated release/migration risks.
-  - **Actively consolidate over-split plans**: if a plan proposes 3+ PRs for a single isolated project/tooling surface, turns phases or small helper layers into PRs, merges unused/unwired interfaces onto `develop`, or forces throwaway transitional refactors/test patches/duplicate doc rewrites to bridge PR boundaries, **consolidate into 1–2 multi-phase PRs** instead of splitting further.
-- **The 4-Point "Right-Sizing" Check** (when 2+ match, first structure into reviewable **phases and atomic commits**; add extra **PR boundaries** only when 1–2 PRs would cause genuine multi-week drift, unreviewable risk mixing, or blocked independent shipping):
+  - **2 multi-phase PRs (Shape M)** is the normal ceiling when one boundary has a forcing reason (e.g., an offline CLI vs. a signed release pipeline that needs the release owner's approval). An API contract and its generated client/UI are not such a boundary: the client regenerates in the same commit.
+  - **Every boundary needs a forcing reason** from the [boundary test](../../implementation-plan/resources/pr-scope-contract.md#boundary-test): external blocker, separate approval or trust gate, deploy/rollout/soak, different rollback story, real multi-week drift, already published, or live defect. 3+ PRs are fine when each boundary has one.
+  - **Audit the PR Count Justification boundary by boundary.** Count the scopes, then find each boundary's forcing reason in `plan.md` §0. Reject a justification that lists only preconditions (independently mergeable, standalone value, no unwired code, no double renames), review convenience, smaller diffs, phase order, size or "cross-surface": those hold for almost any sequenced plan. Weigh each boundary's cost (serial gate, rebase/reconcile cycle, Plane item, half-contract review) and check whether neighbouring scopes edit the same controllers, DTOs, tests or generated files.
+  - **Actively consolidate over-split plans**: merge every boundary without a forcing reason into its neighbour. That includes plans that turn phases or small helper layers into PRs, merge unused/unwired interfaces onto `develop`, or need throwaway transitional refactors/test patches/duplicate doc rewrites to bridge PR boundaries. Do not trim a justified 3+ plan to reach two.
+- **The 4-Point "Right-Sizing" Check** decides when a plan needs more **structure**. When 2+ signals match, structure the work into reviewable **phases and atomic commits**. The signals never justify a PR boundary by themselves; a plan that cites them as its PR-count justification fails the audit above:
   1. *Independent concerns*: Multiple capabilities or trust domains genuinely require distinct ownership, approval gates, and acceptance boundaries.
   2. *Oversized increment*: One proposed phase/PR would span multi-week execution or exceed ~8–10 major tasks without clean phase/commit boundaries; total phases across a 1–2 PR multi-phase plan is not itself a failure.
   3. *Big-bang layer mixing*: Coupled schema/migration, API contract, and consumer UI changes lack safe intermediate boundaries.

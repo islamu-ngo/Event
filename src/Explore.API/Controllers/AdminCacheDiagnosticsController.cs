@@ -16,6 +16,7 @@ namespace Explore.API.Controllers;
 [ApiExplorerSettings(IgnoreApi = true)]
 [Route("api/_internal/admin-cache")]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class AdminCacheDiagnosticsController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor AdminCacheDiagnosticsNotFoundProblem = new(

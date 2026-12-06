@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [Route("api/auth/atproto")]
 [EndpointClassification(EndpointClass.Authenticated)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class AtprotoSessionController(
     ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult> bootstrapHandler,
     IQueryHandler<GetCurrentAtprotoOAuthSessionQuery, AtprotoCurrentOAuthSession?> currentSessionHandler,

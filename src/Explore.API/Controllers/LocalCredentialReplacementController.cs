@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Authorize(AuthenticationSchemes = ApiAuthenticationSchemeNames.LocalCredentialReplacement)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class LocalCredentialReplacementController(
     ICommandHandler<CompleteLocalCredentialReplacementCommand, BaseCommandResponse<Guid>> completeHandler) : ControllerBase
 {

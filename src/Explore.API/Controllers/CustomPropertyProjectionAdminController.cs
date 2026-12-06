@@ -30,6 +30,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public class CustomPropertyProjectionAdminController : ControllerBase
 {
     private static readonly ApiValidationProblemDescriptor RebuildEventsValidationProblem = new(

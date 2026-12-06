@@ -4,13 +4,12 @@ using ISLAMU.Moderation.Application;
 using ISLAMU.Moderation.Domain;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
-/// <summary>Describes factory-preserving JSON shapes identically on both documentation surfaces.</summary>
+/// <summary>Describes factory-preserving moderation intent JSON shapes in the native OpenAPI documents.</summary>
 public sealed class ModerationIntentSchemaTransformer :
-    IOpenApiSchemaTransformer, IOpenApiDocumentTransformer, ISchemaFilter
+    IOpenApiSchemaTransformer, IOpenApiDocumentTransformer
 {
     public Task TransformAsync(
         OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
@@ -41,13 +40,6 @@ public sealed class ModerationIntentSchemaTransformer :
             document.Components.Schemas[type.Name] = schema;
         }
         return Task.CompletedTask;
-    }
-
-    public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
-    {
-        if (schema is not OpenApiSchema concrete || !IsIntent(context.Type)) return;
-        ApplyWireShape(concrete, context.Type,
-            dependency => context.SchemaGenerator.GenerateSchema(dependency, context.SchemaRepository));
     }
 
     internal static bool IsIntent(Type type) =>

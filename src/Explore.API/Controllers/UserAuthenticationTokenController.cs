@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public class UserAuthenticationTokenController(
     IQueryHandler<GetUserAuthenticationTokenListRequest, List<UserAuthenticationTokenListDto>> getAllHandler,
     IQueryHandler<GetUserAuthenticationTokenDetailsRequest, UserAuthenticationTokenDto?> getByIdHandler,

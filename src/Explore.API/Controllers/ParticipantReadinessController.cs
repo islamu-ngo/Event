@@ -25,6 +25,7 @@ namespace Explore.API.Controllers;
     "{participantId:guid}/assignments/{assignmentId:guid}")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class ParticipantReadinessController(
     IQueryHandler<GetParticipantReadinessQuery, ParticipantReadinessDto?> readinessQuery,
     ICommandHandler<CompleteParticipantAdmissionCommand, BaseCommandResponse<Guid>> completeCommand,

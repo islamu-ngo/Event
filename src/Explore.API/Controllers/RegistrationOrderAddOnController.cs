@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [Route(
     "api/events/{eventId:guid}/registration-orders/" +
     "{registrationOrderId:guid}/add-ons")]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class RegistrationOrderAddOnController(
     IQueryHandler<GetRegistrationOrderAddOnsQuery, RegistrationOrderAddOnSummaryDto?> getOrderAddOnsHandler,
     ICommandHandler<ReserveRegistrationOrderAddOnsCommand, RegistrationOrderAddOnSummaryDto?> reserveHandler,

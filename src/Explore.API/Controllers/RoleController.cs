@@ -15,6 +15,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class RoleController(
     IQueryHandler<GetRoleListRequest, List<RoleListDto>> getRoleListHandler,
     IQueryHandler<GetRoleDetailsRequest, RoleDto?> getRoleDetailsHandler) : ControllerBase

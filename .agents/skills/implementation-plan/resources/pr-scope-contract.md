@@ -33,26 +33,67 @@ duplicate work and resolve ownership before editing the same scope.
 
 ## PR Sizing Default And Anti-Over-Splitting
 
-Multi-PR execution exists to prevent **genuinely multi-week, long-lived branches**,
-not to force every implementation plan into several pull requests. Default to the
-fewest pull requests that keep delivery reviewable and safe:
+An implementation plan has **1–2 PR scopes**. That default holds for large and
+cross-surface plans too: in this repository almost every change crosses API, BFF
+and UI, so "cross-surface" says nothing about where a pull request should end.
+Three or more scopes are legitimate when every boundary passes the
+[boundary test](#boundary-test); a justified 3+ plan is not a smell and is never
+trimmed just to reach two.
 
-1. **1 multi-phase PR (default, Shape S):** Use a single pull request structured
-   into reviewable phases with atomic Conventional Commits for a cohesive feature,
-   refactor, bug fix, or isolated subsystem/tooling change. Not every plan needs
-   multiple PRs.
-2. **2 multi-phase PRs (normal ceiling, Shape M):** Split into two pull requests
-   only when the work divides cleanly along one real boundary—such as risk or
-   trust isolation (offline tooling vs. supply-chain/release pipeline), contract
-   stabilization (backend/OpenAPI foundation vs. generated client/UI consumer), or
-   a distinct verification/approval gate.
-3. **3+ PRs (exceptional, explicit justification required):** Reserve three or
-   more pull requests for genuinely multi-week or cross-surface programmes where a
-   1–2 PR branch would drift or mix unrelated release risks (for example:
-   multi-provider schema/migrations + public API contract + BFF/UI + rollout/ops
-   with independent review or deployability). State the concrete justification in
-   `plan.md` §0; never split merely to hit a Plane budget or because sub-steps can
-   theoretically compile alone.
+1. **1 multi-phase PR (default, Shape S):** one pull request with reviewable
+   phases and atomic Conventional Commits. Size alone never forces a split: a
+   large but coherent change (many files, controllers or operations) stays
+   reviewable through phase commits and commit packets that each build green, and
+   reviewers read it commit by commit.
+2. **2 PRs (normal ceiling, Shape M):** split once, at the one boundary that
+   passes the boundary test.
+3. **3+ PRs (when justified):** normal and expected for programmes whose every
+   boundary passes the test on its own reason, for example a schema expand/contract migration that must deploy
+   before the API contract change, which must merge before an externally blocked
+   release step.
+
+### Boundary Test
+
+Every boundary between two PR scopes needs at least one **forcing reason**: a fact
+that stops one pull request from carrying both sides safely.
+
+| Forcing reason | What it means |
+|---|---|
+| External blocker | One side needs unmerged work, an upstream release or an outside decision; bundling would hold the ready side hostage |
+| Separate approval or trust gate | One side edits protected paths (release supply chain, CI workflows, `AGENTS.md`, migration authority) that need reviewers or an approval the other side does not |
+| Deploy, rollout or soak between them | The later side is safe only after the earlier one is deployed, migrated, backfilled or observed |
+| Different rollback story | One revert cannot undo both sides cleanly, for example a schema change and its consumers |
+| Real multi-week drift | The branch would stay open for weeks against a moving `develop`, rebase cost would dominate, and the earlier side is usable on its own |
+| Already published | The earlier side is already open or merged as its own pull request, and reopening it would discard review |
+| Live defect | A security, privacy or data-loss defect on `develop` should land ahead of the rest |
+
+**Preconditions are not reasons.** Every scope must merge green and
+independently, ship no unwired code or throwaway shim, rename nothing twice and
+deliver standalone value. Those conditions make a split *allowed*; they never make
+it *necessary*. A boundary justified only by a precondition, a cleaner review,
+smaller diffs, a phase order, the size of the change or "cross-surface" has no
+forcing reason, and its two sides merge into one scope.
+
+Each boundary also has a **cost**: one more serial readiness gate and
+merge/rebase/reconcile cycle, a baseline refresh, one more Plane item, and
+reviewers who see half a contract. Splitting never reduces the total work.
+
+Keep work in one scope when the neighbouring scopes would edit the same files,
+controllers, DTOs, tests or generated artifacts, when judging one side's contract
+needs the other side, or when the dependency is strictly serial with nothing
+external to wait for. Phase order inside one PR already prevents double renames.
+
+`plan.md` §0 records a **PR Count Justification**: one line for a single PR; for
+2+ PRs, one row per boundary.
+
+| Boundary | Forcing reason | What breaks if both sides ship as one PR | Consolidation considered |
+|---|---|---|---|
+
+The 4-point right-sizing signals in the
+[CTO rubric](../../senior-cto-feedback/resources/review-rubric.md#11-sequencing-delivery-safety-and-the-balanced-right-sizing-rule)
+decide when a plan needs more *structure* (phases and commit packets); they are not
+a PR-count justification. Never split to fit or fill a Plane budget, and never
+because sub-steps could compile alone.
 
 **Anti-Over-Splitting Rule:** Never manufacture an extra PR boundary when splitting
 would:
@@ -62,10 +103,12 @@ would:
 - merge unused/dead interfaces, unconsumed ports, or half-wired commands onto
   `develop` waiting for a later PR to wire them;
 - create throwaway transitional refactors, temporary test patches, or duplicate
-  documentation rewrites solely to bridge an intermediate PR; or
+  documentation rewrites solely to bridge an intermediate PR;
 - multiply serial merge, worktree, reconciliation, and Plane tracking overhead
   when atomic phase commits inside 1–2 PRs already give clean commit-by-commit
-  reviewability.
+  reviewability; or
+- spread one coherent contract change across scopes that rewrite the same
+  controllers, DTOs and tests, so no single review sees the whole contract.
 
 ## Required Scope Definition
 
@@ -81,9 +124,9 @@ Detail the next candidate enough to execute; retain later required outcomes,
 dependencies and acceptance in the same triad with rolling detail. Both extremes
 fail readiness: a genuine multi-week mega-PR disguised as one scope when concrete
 architectural, risk, or rollout boundaries justify splitting, and an over-split
-plan that fragments a 1–2 PR effort into 3+ serial PRs leaving unwired code or
-throwaway transitional work. Do not move requested work to backlog to meet a sizing
-threshold.
+plan that fragments a 1–2 PR effort into 3+ serial PRs, whether it leaves unwired
+code or simply has a boundary without a forcing reason. Do not move requested work
+to backlog to meet a sizing threshold.
 
 The tasks registry records these mutable fields for every scope:
 

@@ -40,6 +40,7 @@ namespace Explore.API.Controllers;
 [Route("api/Event")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class EventManagementReadController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor EventNotFoundProblem = new(

@@ -15,6 +15,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class CategoryTypeController(
     IQueryHandler<GetCategoryTypeListRequest, List<CategoryTypeListDto>> categoryTypes,
     IQueryHandler<GetCategoryTypeDetailsRequest, CategoryTypeDto?> categoryTypeDetails,

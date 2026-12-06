@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class WebhookEndpointOperationsController(
     ICommandHandler<PauseWebhookEndpointCommand, BaseCommandResponse<Guid>> pauseHandler,
     ICommandHandler<ResumeWebhookEndpointCommand, BaseCommandResponse<Guid>> resumeHandler) : EventControllerBase

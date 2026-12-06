@@ -587,7 +587,7 @@
       "status": "planned",
       "target": {
         "by": "programme:api-improvement",
-        "description": "Move the OpenAPI drift check into the required workflow and retire the Swashbuckle baseline (TMP-OPENAPI-001..003)."
+        "description": "Move the OpenAPI drift check into the required workflow and replace the changelog-presence escape hatch (TMP-OPENAPI-003); the Swashbuckle baseline is retired."
       },
       "sources": [
         "NEW"
@@ -926,6 +926,24 @@
       "sources": [
         "AGENTS#20",
         "QR#39"
+      ]
+    },
+    {
+      "id": "INV-TRACK-002",
+      "title": "Epics are committed, bounded programs",
+      "statement": "An Epic exists only for a committed program with one outcome, a Done-when, about 3 to 12 children and at most one quarter of life, and it closes when done; product areas are labels, and no item is forced under an Epic.",
+      "polarity": "must",
+      "surface_class": "docs",
+      "area": "tracking",
+      "owner": "maintainers",
+      "status": "planned",
+      "target": {
+        "by": "backlog:plane-epic-audit",
+        "description": "Run the read-only Epic audit (size, age, Done-when, title) at every Version Module boundary."
+      },
+      "deferral": "event/ is gitignored local intake; enforced by the plane-tracking rule, the plane-mcp audit queries and review.",
+      "sources": [
+        "NEW"
       ]
     },
     {

@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Route("api/geocoding")]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public sealed class GeocodingController(
     ICommandHandler<CreateAddressSuggestionsCommand, AddressSuggestionsResponseDto> createSuggestions,
     ITenantContext tenantContext,

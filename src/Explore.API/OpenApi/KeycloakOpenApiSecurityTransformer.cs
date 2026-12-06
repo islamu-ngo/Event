@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Explore.API.OpenApi;
 
@@ -163,15 +162,4 @@ internal sealed class KeycloakOpenApiSecurityTransformer(IConfiguration configur
         uri = candidate;
         return true;
     }
-}
-
-internal sealed class KeycloakSwaggerOpenApiSecurityFilter(IConfiguration configuration) : IOperationFilter
-{
-    /// <summary>Applies the same metadata-derived alternatives to the transitional Swagger document.</summary>
-    public void Apply(OpenApiOperation operation, OperationFilterContext context) =>
-        KeycloakOpenApiSecurityTransformer.ApplyOperationSecurity(
-            operation,
-            context.ApiDescription.ActionDescriptor,
-            context.Document,
-            includeKeycloak: KeycloakOpenApiSecurityTransformer.TryResolveAuthorizationUri(configuration, out _));
 }

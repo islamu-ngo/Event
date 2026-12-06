@@ -25,7 +25,7 @@ public sealed class InvariantRegistryTests
         }
 
         await Assert.That(violations).IsEmpty();
-        await Assert.That(JsonNode.Parse(Read(RegistryPath))!["invariants"]!.AsArray().Count).IsEqualTo(56);
+        await Assert.That(JsonNode.Parse(Read(RegistryPath))!["invariants"]!.AsArray().Count).IsEqualTo(57);
     }
 
     [Test]

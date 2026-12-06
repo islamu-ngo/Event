@@ -32,6 +32,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class StorageObjectController : ControllerBase
 {
     private static readonly ApiValidationProblemDescriptor UpdateValidationProblem = new(

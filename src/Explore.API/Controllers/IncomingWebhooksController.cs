@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class IncomingWebhooksController(
     IIncomingWebhookIntakeService incomingWebhookIntakeService,
     IOptionsMonitor<WebhookOptions> webhookOptions,

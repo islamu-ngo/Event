@@ -13,6 +13,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/[controller]")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class SystemController(
     IQueryHandler<GetSystemOnboardingStatusQuery, SystemOnboardingStatusDto> onboardingStatusHandler) : EventControllerBase
 {

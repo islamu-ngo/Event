@@ -80,9 +80,23 @@ Do **not** dump commit logs, branch names, or PR URLs into YAML `description:` t
 - **No ticket explosion:** don’t create separate work items for every tiny edit, test name or intermediate thought. Break down only when separate deliverables matter.
 - **No automatic closure:** transitioning to `Done` requires the acceptance criteria to be verified; otherwise state the remaining checks.
 
+## Epic quality bar
+
+An Epic is valid only when all seven hold (`INV-TRACK-002`). Product areas are Domain labels, never Epics.
+
+1. **Committed:** created when its program is approved to start in a plan's Decision Brief, never as a place to file ideas.
+2. **One outcome in the title:** no `&`, `and` or comma lists. Good: `Tenant Lifecycle v1`. Bad: `Multi-Tenancy, Onboarding & Control Plane`.
+3. **`Done when` in the description:** observable completion criteria that every child serves; a child that serves none belongs elsewhere.
+4. **About 3–12 children:** fewer than 3 is a parent Feature with Sub-items; at a 13th, split by outcome or move scope out.
+5. **At most one quarter:** an Epic open longer is split, closed or re-scoped.
+6. **Few open at once:** at most 3 Epics in a started state until the measured finish rate says otherwise.
+7. **It closes:** when `Done when` is met the Epic is `Done`; leftover children go unparented to the idea pool or to a successor Epic.
+
+**Standalone is normal.** A Work Item has a `parent:` only when an open committed Epic covers it. Unstarted ideas (`Candidate`, `Backlog`) carry a Domain label and no parent, and can be pruned to `Won't Do`.
+
 ## ISLAMU Event (`EVENT`) specifics
 
-- Types are `Epic`, `Feature` (default; `event/plane.yaml` `defaults.type: Feature`), `Bug`, `Security`, `Refactor`, `Test`, `Docs`, `CI/CD`, `Config`, `Chore`. `Task`, `Story`, and `Improvement` do not exist in `EVENT`.
+- New items use five types: `Epic` (per the Epic quality bar), `Feature` (default; `event/plane.yaml` `defaults.type: Feature`), `Bug`, `Security`, `Chore`. Internal engineering is a `Chore` with one kind label: `Refactor`, `Testing`, `Docs`, `CI/CD` or `Config`; a user-facing guide is a `Feature` with `Docs`. The types `Refactor`, `Test`, `Docs`, `CI/CD` and `Config` are retired: existing items keep them until their bucket round retypes them. `Task`, `Story`, and `Improvement` do not exist in `EVENT`.
 - Epics are pushed first (`type: Epic`, `id:` omitted). Children reference the Epic's **UUID** in `parent:` after it is minted.
 - Edit existing `EVENT-XXX` items in `work/workitems.yaml`; put only new items in `work/active-*.yaml`. One ID, one file.
 - Version Module membership (`v0.1.0`, `v1.0.0`) is not pushed from YAML in `v0.5.2`; assign it through Plane MCP `module` `manage_workitems`.

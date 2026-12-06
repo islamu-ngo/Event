@@ -22,7 +22,7 @@ This system enforces six core design tenets:
 2. **Zero-Turn Structural Injection**: When graph tooling is available, pre-flight blast-radius slices reduce manual traversal by injecting callers, callees, impacted flows, and tests on Turn 1.
 3. **Behavior-Bound Test-First Invariants**: Requirements are written as observable system behavior (RFC 2119 + `WHEN`/`THEN` Scenarios) and mapped directly to failing Red tests at pre-agreed public seams *before* production code is touched.
 4. **Portable Root Contract With A Scoped Twin Pair**: `AGENTS.md` is the portable authority. Reciprocal path-rule twins currently cover only `.agents/rules` and `.omo/rules`; Claude, Cursor, Copilot, Gemini, and other harness adapters remain separate drift-prone integration surfaces.
-5. **Phase-Atomic Declarative Git Delivery**: Planning pre-authors a self-sufficient phase packet containing exact commit metadata, wholly owned paths, inspection/staging/path-limited commit commands, and post-commit verification. A programme **defaults to 1 multi-phase PR** (or **2 PRs** along a concrete risk, trust, or contract boundary); it splits into 3+ PR scopes only for genuinely multi-week or multi-surface programmes with explicit justification ([PR sizing default](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting)). Each selected scope runs on its own branch (`feat/EVENT-<item>-<programme>-<scope>`) in an isolated worktree (`.worktrees/<programme>--<scope>`) or, on explicit user mandate, in the current checkout. Every verified phase closes atomically with literal commit paths without recording commit hashes in markdown (the Git commit log is the single source of truth).
+5. **Phase-Atomic Declarative Git Delivery**: Planning pre-authors a self-sufficient phase packet containing exact commit metadata, wholly owned paths, inspection/staging/path-limited commit commands, and post-commit verification. A programme has **1–2 PR scopes** (one multi-phase PR by default, two at one real boundary); 3+ scopes are fine when every boundary names a forcing reason ([boundary test](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#boundary-test)). Each selected scope runs on its own branch (`feat/EVENT-<item>-<programme>-<scope>`) in an isolated worktree (`.worktrees/<programme>--<scope>`) or, on explicit user mandate, in the current checkout. Every verified phase closes atomically with literal commit paths without recording commit hashes in markdown (the Git commit log is the single source of truth).
 6. **Self-Contained Human Interaction & Zero Plan-Opening UX**: Prompts, feedback requests, milestone reports, and approval inquiries must be completely self-contained. The active implementation plan (`dev/active/<task>/`) is internal machine working memory, not the developer console. Agents must never force developers to open plan files to understand bare IDs (e.g. *"P04/P06 with P03 gates open"*); all decisions must be presented as inline, actionable Decision Briefs.
 
 ```mermaid
@@ -130,7 +130,7 @@ flowchart TD
 
     subgraph Stage2["Stage 2: Implementation Planning & Interrogation (User-Invoked)"]
         IVSDDoc --> PlanTrigger["User Prompt:\n'Create implementation plan for <feature>'"]
-        PlanTrigger --> PlanSkill["implementation-plan Skill\n• Ingests i-vsd Deliverable\n• Runs /grill-me Technical Socratic Interrogation\n• Plane Tracking Plan: 1 item per merged PR\n• Reuse search: event/work/ + MCP PQL\n• Authors event/work/active-<task>.yaml locally (Backlog, Epic parent)\n• Dependencies: conventional-commit for commit contracts\n• (If Major Fork: robin-neutral Steelmanning)"]
+        PlanTrigger --> PlanSkill["implementation-plan Skill\n• Ingests i-vsd Deliverable\n• Runs /grill-me Technical Socratic Interrogation\n• Plane Tracking Plan: 1 item per merged PR\n• Reuse search: event/work/ + MCP PQL\n• Authors event/work/active-<task>.yaml locally (Backlog, parent only under a committed Epic)\n• Dependencies: conventional-commit for commit contracts\n• (If Major Fork: robin-neutral Steelmanning)"]
         PlanSkill --> DevDocTriadInit["Initializes dev/active/<task>/\n• <task>-plan.md (Scenarios & Architecture)\n• <task>-tasks.md (Tests + Declarative Commit Contracts)\n• <task>-context.md (Ephemeral Working Memory)\n• Plane Tracking Plan in plan.md §0\n• Plane action checkboxes in tasks.md"]
     end
 
@@ -351,7 +351,7 @@ stateDiagram-v2
 
 ### Programme, PR Scope, Phase And Task Hierarchy
 
-The canonical unit is the **root programme** in `dev/active/<programme>/`. It contains one or more **independently mergeable PR scopes** with stable IDs such as `PR-FOUNDATION`; each scope contains **phases**; each phase contains **tasks** and its verified commit packets. **Not every plan should be multi-PR:** default to **1 multi-phase PR** (or **2 PRs** when a clear trust, contract, or surface boundary exists), and reserve **3+ PRs** for genuinely multi-week or cross-surface programmes with an explicit justification in `plan.md` §0. A phase, session, helper layer, or commit is never a PR. The [PR scope contract](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting) owns the sizing default, anti-over-splitting rule, registry fields, and readiness rules, and the [PR execution lifecycle](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md) owns execution, reconciliation, cleanup and recovery. This section only summarizes them.
+The canonical unit is the **root programme** in `dev/active/<programme>/`. It contains one or more **independently mergeable PR scopes** with stable IDs such as `PR-FOUNDATION`; each scope contains **phases**; each phase contains **tasks** and its verified commit packets. **Not every plan should be multi-PR:** a plan has **1–2 PR scopes** (1 multi-phase PR by default, 2 at one real boundary), and **3+ PRs** are fine when every boundary names a forcing reason in `plan.md` §0's PR Count Justification ([boundary test](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#boundary-test)). A phase, session, helper layer, or commit is never a PR. The [PR scope contract](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting) owns the sizing default, anti-over-splitting rule, registry fields, and readiness rules, and the [PR execution lifecycle](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md) owns execution, reconciliation, cleanup and recovery. This section only summarizes them.
 
 - **One live ledger per delegated scope.** The scoped execution copy is the live detailed ledger. The canonical selected checklist becomes a marked **delegated snapshot** naming its owner and location. On an explicit in-tree user mandate, the canonical section stays live and no copy is made.
 - **Selection.** Resume an existing Implementing or In review scope, or its pending finalization, first. Otherwise evaluate the earliest Planned candidate whose required predecessors are merged and reconciled, and mark it Ready only when its readiness conditions hold. A missing worktree triggers recovery, never recreation. Old checked tasks never choose topology or prove delivery.
@@ -434,10 +434,10 @@ flowchart LR
 Because `plane-compose v0.5.2` parses all `event/work/*.yaml` files on `push`/`validate`, while `plane pull` unconditionally writes **all** remote items back into `event/work/workitems.yaml` (and ignores `--merge` inside project `_pull()`):
 
 1. **The Historical Baseline Monolith (`event/work/workitems.yaml`)**:
-   - Holds the project's tracked work items (about 1,355 after the 2026-11 backlog standardization), including the 17 capability Epics.
+   - Holds the project's tracked work items (about 1,355 after the 2026-11 backlog standardization), including the 17 legacy area Epics that are dissolved round by round under the committed-Epic convention (`INV-TRACK-002`).
    - **Anti-Shattering Invariant**: Moving historical items out of `workitems.yaml` into permanent domain shards causes fatal `Duplicate ID` validation errors on the very next `plane pull`. `workitems.yaml` remains intact as the historical baseline until upstream Plane Compose adds source-aware round-trip pulls.
 2. **Ephemeral Active Task Files (`event/work/active-<task-slug>.yaml`)**:
-   - For new in-flight workstreams, agents author a temporary, focused (< 15 KB) task file from `event/templates/active-workitem.yaml` (templates live outside `work/*.yaml` so Plane never ingests placeholder templates as live tickets). It holds only the items the plan's **Plane Tracking Plan** creates, each with `parent:` set to its capability Epic UUID.
+   - For new in-flight workstreams, agents author a temporary, focused (< 15 KB) task file from `event/templates/active-workitem.yaml` (templates live outside `work/*.yaml` so Plane never ingests placeholder templates as live tickets). It holds only the items the plan's **Plane Tracking Plan** creates, each with `parent:` set only when an open committed Epic covers it (standalone otherwise).
    - **Canonical ID Minting (`id_writer.py`)**: Omit `id:` initially on brand-new active items and push once via `plane push --work-only` at execution start, before cutting the Git branch (`v0.5.2` only writes canonical `EVENT-XXX` back into YAML when `id:` was omitted; custom user slugs skip writeback).
    - **Retirement by Folding**: Intermediate PR merges keep the active file. Only after the programme's final scope merges, every retained obligation is reconciled and its items are `Done`, move the file's blocks (with their `id:`) into `work/workitems.yaml` and delete the active file. The next dry run shows no change, because `.plane/state.json` tracks items by ID, not by file. No `plane pull` is needed: on `EVENT` a full pull takes about `items ÷ 50` minutes and needs repairs before the next push, so it is a maintainer-scheduled resync only.
 
@@ -448,9 +448,9 @@ Plane is useful only when its board matches how work actually merges. Flooding i
 | Plan shape | Pull requests | Plane items the plan owns |
 |---|---|---|
 | Trivial (typo, link fix, one-line config) | 1 | `0` (the commit uses `Changelog: skip`; no item) |
-| **S** — one capability (default) | 1 (multi-phase) | `1` Work Item under the capability Epic |
-| **M** — one capability, split along a real boundary | 2 (normal cap; 3–5 only with multi-week/cross-surface justification) | `1` parent Work Item (no branch of its own) + `1` Sub-item per PR |
-| **L** — a program of capabilities | many | one S or M Work Item per capability under an **existing** Epic; still one canonical programme triad |
+| **S** — one capability (default) | 1 (multi-phase) | `1` Work Item, standalone or under a committed Epic |
+| **M** — one capability, split along a real boundary | 2 (normal cap; 3–5 when every boundary has a forcing reason) | `1` parent Work Item (no branch of its own) + `1` Sub-item per PR |
+| **L** — a program of capabilities | many | one S or M Work Item per capability under a **committed** Epic; still one canonical programme triad |
 
 - **Budget**: more than `6` new items, or a new Epic, needs the user's approval in the plan's Decision Brief.
 - **Floor**: every merged pull request links to an item; substantial work is never untracked.
@@ -462,7 +462,7 @@ Each skill owns one stage of the lifecycle:
 
 | Stage | Skill | Plane action |
 |---|---|---|
-| Planning | `implementation-plan` | Writes the §0 **Plane Tracking Plan** table and `active-<task>.yaml` locally (`state: Backlog`, `id:` omitted, `parent:` = Epic UUID, no assignees). M-plan Sub-items are listed in the plan only. Nothing is pushed. |
+| Planning | `implementation-plan` | Writes the §0 **Plane Tracking Plan** table and `active-<task>.yaml` locally (`state: Backlog`, `id:` omitted, `parent:` = committed Epic UUID or none, no assignees). M-plan Sub-items are listed in the plan only. Nothing is pushed. |
 | Review | `senior-cto-feedback` | Audits the Tracking Plan for flooding and under-tracking, rewrites it in place, and sets `state: Ready` locally on approval. |
 | Execution start | `implement-tasks` | Validates, dry-runs and pushes to mint `EVENT-XXX`; creates M-plan Sub-items as `Todo` under the parent UUID; moves the S item or the parent to `In Progress` with the driving developer as assignee; adds Version Module membership through MCP. |
 | Each pull request | `implement-tasks` | M: Sub-item `In Progress` at PR start. PR opened after review reconciliation: `Review Needed`. Changes requested: `Changes Requested`. Verified merge plus reconciled acceptance: `Done`; the parent completes after every Sub-item and retained obligation. Blocked: `Waiting Dependency` + `blocked_by` + one MCP comment. |
@@ -632,8 +632,13 @@ Representative `tasks.md` declarative commit contract:
 
 #### 5. PR Scope Boundaries & Mid-Flight Re-Scoping
 
-- **Planned Boundaries (1–2 PR Default)**: Planning defaults to **1 multi-phase PR** (or **2 PRs** along one concrete risk, trust, or contract boundary) with atomic phase commits. Reserve 3+ PR scopes (for example *PR-FOUNDATION*, *PR-CORE-DOMAIN*, *PR-CONSUMERS*) strictly for genuinely multi-week or cross-surface migrations with explicit justification. Both extremes fail readiness: a multi-week mega-PR disguised as one scope, and an over-split 3+ PR chain that turns phases into serial PRs, merges unwired ports/commands, or introduces throwaway transitional work ([PR sizing default](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#pr-sizing-default-and-anti-over-splitting)).
-- **Mid-Flight Re-Scoping**: If execution shows the selected scope is too large, propose a split via a Decision Brief. Verified phases can ship as the current PR; the remaining required work becomes a retained obligation or a new scope in the **same** canonical programme, never a separate plan or a backlog move to meet a size threshold.
+- **Planned Boundaries (1–2 PR Default)**: An implementation plan has **1–2 PR scopes**: one multi-phase PR with atomic phase commits by default, two at one real boundary. Three or more scopes are legitimate, and are not trimmed to two, when **every boundary passes the [boundary test](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md#boundary-test)**: it names a *forcing reason* that stops one pull request from carrying both sides safely.
+  - **Forcing reasons:** an external blocker (unmerged upstream work or an outside decision), a separate approval or trust gate (protected release, CI or migration paths), a deploy/rollout/soak step between the sides, a different rollback story, real multi-week branch drift, an earlier side already published as its own PR, or a live security/privacy/data-loss defect that should land first.
+  - **Not reasons:** the *preconditions* every scope must meet anyway (merges green and independently, no unwired code, no double renames, standalone value), a cleaner review, smaller diffs, phase order, the size of the change, or "cross-surface". Almost any sequenced plan satisfies them, so they cannot tell a needed boundary from an unneeded one.
+  - **Cost per boundary:** one more serial readiness gate and merge/rebase/reconcile cycle, a baseline refresh, one more Plane item, and reviewers who see half a contract. Splitting never reduces total work. Scopes that would edit the same controllers, DTOs, tests or generated files stay together.
+  - The plan's §0 **PR Count Justification** records one row per boundary (forcing reason, what breaks if both sides ship as one PR, consolidation considered). Both extremes fail readiness: a multi-week mega-PR disguised as one scope, and a boundary without a forcing reason.
+  - *Example (2026-12-05):* the `api-improvement` programme was planned as five serial PRs justified by standalone value, zero double renames, cleaner review and zero unwired code — four preconditions and no forcing reason. Three of its scopes rewrote the same controllers and tests. It was consolidated to three: the already-published OpenAPI foundation (#99), one API-contract PR, and a release PR blocked on unmerged upstream work and protected supply-chain paths.
+- **Mid-Flight Re-Scoping**: If execution shows the selected scope is too large, propose a split via a Decision Brief; the new boundary must pass the same boundary test. Verified phases can ship as the current PR; the remaining required work becomes a retained obligation or a new scope in the **same** canonical programme, never a separate plan or a backlog move to meet a size threshold.
 
 #### 6. Knowledge Graduation Gate (Mandatory Before PR)
 
@@ -817,11 +822,11 @@ flowchart TD
     Axis1 --> AggregateReport["Aggregated Two-Axis Report"]
     Axis2 --> AggregateReport
     
-    AggregateReport --> RightSizing{"Balanced Right-Sizing Check\n• Genuine multi-week / cross-surface mega-PR?\n• Or over-split phases into 3+ serial PRs\n  (unwired code / throwaway interim work)?"}
+    AggregateReport --> RightSizing{"Balanced Right-Sizing Check\n• Genuine multi-week mega-PR?\n• Or a PR boundary with no forcing reason\n  (only preconditions, review convenience, size)?"}
     
-    RightSizing -->|"Oversized Mega-PR"| SplitPR["Restructure: Split Into Bounded PR Scopes\n(Only Along Real Risk / Contract Boundaries)"]
-    RightSizing -->|"Over-Split (3+ Unjustified PRs)"| ConsolidatePR["Restructure: Consolidate Into 1–2 Multi-Phase PRs\n(Preserve Reviewability via Atomic Phase Commits)"]
-    RightSizing -->|"Right-Sized (1–2 PR Default or Justified 3+)"| FinalVerdict["Final CTO / Maintainer Verdict\n(Approve / Approve with Required Changes)"]
+    RightSizing -->|"Oversized Mega-PR"| SplitPR["Restructure: Split Into Bounded PR Scopes\n(Only At Boundaries With A Forcing Reason)"]
+    RightSizing -->|"Boundary Without Forcing Reason"| ConsolidatePR["Restructure: Merge That Boundary Into Its Neighbour\n(Preserve Reviewability via Atomic Phase Commits)"]
+    RightSizing -->|"Right-Sized (1–2 PR Default or Every Boundary Justified)"| FinalVerdict["Final CTO / Maintainer Verdict\n(Approve / Approve with Required Changes)"]
 ```
 
 ### The Fowler 12-Smell Baseline Checklist

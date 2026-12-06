@@ -198,16 +198,21 @@ jobs:
       - name: Run API Security and Policy Contract Tests
         if: ${{ steps.changes.outputs.run-tests == 'true' }}
         id: api_security_tests
+        # Fail fast instead of occupying a runner until the 360-minute job ceiling. The platform-level --timeout
+        # below cancels the run cooperatively and still writes the TRX report, so the uploaded evidence shows how
+        # far the suite got; this step limit is the hard stop behind it (30 + 10 minutes plus margin). The Security
+        # category passed 238 tests in about 12 minutes when this budget was first set (CI_CD_GOVERNANCE.md).
+        timeout-minutes: 45
         shell: bash
         run: |
           set -euo pipefail
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
-            --treenode-filter "/*/*/*/*[Category=Security]" --minimum-expected-tests 1 \
+            --treenode-filter "/*/*/*/*[Category=Security]" --minimum-expected-tests 1 --timeout 30m \
             --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename security-integration-tests.trx
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
-            --treenode-filter "/*/*/*/*[Category=PolicyContract]" --minimum-expected-tests 1 \
+            --treenode-filter "/*/*/*/*[Category=PolicyContract]" --minimum-expected-tests 1 --timeout 10m \
             --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename cerbos-policy-contract-tests.trx
 
       - name: Run Distributed Runtime, Browser, and Load Security Tests

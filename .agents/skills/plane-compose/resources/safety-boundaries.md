@@ -14,6 +14,8 @@ The skill is designed for an agent that can be delegated engineering/project-man
 | Structural or shared remote change | `plane schema push`, `plane ws push`, project create, change feature flags/workflows | Requires specific approval and preview, even if work-item sync is delegated. |
 | High risk | `schema sync`, `--prune`, `state reset`, `ws state reset`, `--no-conflict-check`, `push --json`, `push --all`, write `--force`, template `--include-data` | Stop by default. Requires targeted, informed authorization and rollback/reconciliation plan. |
 
+"High risk" needs authorization that names the operation and the items. A general go-ahead ("do what's best", "you are free", "send it") approves ordinary sync of your own items after the [sync-state gate](sync-state-gate.md), nothing above that row.
+
 Do not turn a read-only request (“show status”) into a remote mutation. If the user asks to implement a feature, routine YAML edits and permitted additive task sync can accompany code; unrelated schema/workspace refactors cannot.
 
 ## Preflight and review discipline

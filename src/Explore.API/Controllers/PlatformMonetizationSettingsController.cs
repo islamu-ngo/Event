@@ -21,6 +21,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class PlatformMonetizationSettingsController(
     IQueryHandler<GetPlatformMonetizationSettingsQuery, PlatformMonetizationSettingsDto> getQueryHandler,
     ICommandHandler<UpdatePlatformMonetizationSettingsCommand, BaseCommandResponse<Guid>> updateCommandHandler,

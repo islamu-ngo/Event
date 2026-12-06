@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class EventTeamController : ControllerBase
 {
     private readonly IQueryHandler<GetEventTeamListRequest, List<EventTeamMemberDto>> _getTeamHandler;

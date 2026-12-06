@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class TenantReportingIntakeSettingsController(
     IQueryHandler<GetTenantReportingIntakePolicyQuery, TenantReportingIntakePolicyDto> getPolicyHandler,
     ICommandHandler<UpdateTenantReportingIntakePolicyCommand, BaseCommandResponse<Guid>> updatePolicyHandler,

@@ -17,9 +17,9 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | Status | Count |
 |---|---|
 | `enforced` | 17 |
-| `planned` | 32 |
+| `planned` | 33 |
 | `ratcheted` | 7 |
-| **total** | 56 |
+| **total** | 57 |
 
 | ID | Invariant | Surface | Owner | Status | Gate or target |
 |---|---|---|---|---|---|
@@ -55,7 +55,7 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | `INV-LAYER-003` | **Must.** Lookups use int ids, aggregates use UUIDv7 Guid ids and cursors use long. | local / layering | maintainers | `planned` | backlog:identifier-type-gate: Compiled check over entity key types; provider models already assert client UUIDv7 generation. |
 | `INV-LAYER-004` | **Must not.** Blazor projects never reference Domain, Application, Infrastructure or Persistence. | local / layering | platform-web | `enforced` | architecture test `BlazorIsolationArchitectureTests/BlazorProjects_ShouldNotReferenceApiOwnedLayers` |
 | `INV-LIMIT-001` | **Must not.** Rate-limit policies are referenced through registered constants, never literal policy strings. | seam / limits | platform-api | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-LIMIT-001.json` |
-| `INV-OAS-001` | **Must.** One OpenAPI pipeline describes the API, and the OpenAPI documents and generated clients regenerate atomically and stay in sync. | wire / openapi | platform-api | `planned` | programme:api-improvement: Move the OpenAPI drift check into the required workflow and retire the Swashbuckle baseline (TMP-OPENAPI-001..003). |
+| `INV-OAS-001` | **Must.** One OpenAPI pipeline describes the API, and the OpenAPI documents and generated clients regenerate atomically and stay in sync. | wire / openapi | platform-api | `planned` | programme:api-improvement: Move the OpenAPI drift check into the required workflow and replace the changelog-presence escape hatch (TMP-OPENAPI-003); the Swashbuckle baseline is retired. |
 | `INV-PERSIST-001` | **Must not.** EF Core migrations and model snapshots are generated, never hand-edited. | local / persistence | platform-persistence | `planned` | backlog:migration-provenance: Regenerate-and-compare check for unapplied development migrations. |
 | `INV-PERSIST-002` | **Must.** Authorization, business rules and workflows live in C# Domain and Application code; persistence uses EF Core, and handwritten SQL is limited to documented storage primitives. | local / persistence | platform-persistence | `planned` | backlog:persistence-capability-gate: Bind the Explore.AssuranceAudit persistence capability audit to the registry as the gate. |
 | `INV-PERSIST-003` | **Must.** Link and junction rows are written through repositories, never by mutating navigation collections directly. | local / persistence | platform-persistence | `planned` | backlog:junction-write-gate: Compiled check for navigation-collection mutation in handlers. |
@@ -74,6 +74,7 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | `INV-TEST-001` | **Must.** Tests guard business invariants, state machines, concurrency, tenant isolation and fail-closed security; they never mirror mocks, test the framework or scrape source text. | local / testing | maintainers | `planned` | backlog:mock-mirroring-census: Census family for Received(1)-only assertions. |
 | `INV-TOOL-001` | **Must not.** Agents never author or run ad-hoc Python or JavaScript scripts; persistent tools live in eng/ as C# or Bash. | build / tooling | platform-build | `planned` | backlog:script-language-gate: Census of .py and .js files outside approved front-end paths. |
 | `INV-TRACK-001` | **Must.** Each separately merged pull request owns one Plane item whose id is minted by plane push, never through MCP. | docs / tracking | maintainers | `planned` | backlog:plane-offline-validation: Run plane validate --offline in CI once event/ is committed. |
+| `INV-TRACK-002` | **Must.** An Epic exists only for a committed program with one outcome, a Done-when, about 3 to 12 children and at most one quarter of life, and it closes when done; product areas are labels, and no item is forced under an Epic. | docs / tracking | maintainers | `planned` | backlog:plane-epic-audit: Run the read-only Epic audit (size, age, Done-when, title) at every Version Module boundary. |
 | `INV-VERIFY-001` | **Must.** Verification follows the three rings, and unrelated pre-existing test failures are quarantined with evidence rather than repaired inside feature work. | docs / verification | maintainers | `planned` | backlog:verification-evidence-lint: Lint PR descriptions for the verification evidence section. |
 | `INV-VERIFY-002` | **Must not.** Reports record the exact commands executed and their outcomes; a check that was not run is never stated or implied to have passed. | docs / verification | maintainers | `planned` | backlog:verification-evidence-lint: Lint PR descriptions for the verification evidence section. |
 | `INV-WIRE-001` | **Must not.** Controllers never expose the internal BaseCommandResponse envelope or a bare bool delete result on the wire. | wire / wire | platform-api | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-WIRE-001.json` |

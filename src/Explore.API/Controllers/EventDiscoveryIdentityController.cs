@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [ApiVersion("0.1")]
 [Route("api/event/{eventId:guid}/discovery-identity")]
 [ApiController]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventDiscoveryIdentityController(
     IQueryHandler<GetEventDuplicateCandidatesQuery, EventDuplicateCandidatesDto> candidates,
     IQueryHandler<GetEventDiscoveryIdentityQuery, EventDiscoveryIdentityDto> identity,

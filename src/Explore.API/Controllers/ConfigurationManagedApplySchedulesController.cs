@@ -36,6 +36,7 @@ public sealed record ConfigurationManagedApplyScheduleRequestDto(
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class ConfigurationManagedApplySchedulesController(
     ConfigurationManagedApplyScheduleService schedules,
     IAuthorizationProvider authorization)

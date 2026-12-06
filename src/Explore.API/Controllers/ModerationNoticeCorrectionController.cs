@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationNoticeCorrectionController(
     IQueryHandler<ReadModerationNoticeCorrectionQuery, ModerationNoticeCorrectionReadResult> read) : ControllerBase
 {

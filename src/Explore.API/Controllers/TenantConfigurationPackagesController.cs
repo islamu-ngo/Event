@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.RateLimiting;
 [EndpointClassification(EndpointClass.Admin)]
 [Route("api/tenants/{tenantId:guid}/configuration-package/export")]
 [Tags("Tenant Configuration")]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class TenantConfigurationPackagesController(
     IQueryHandler<ExportTenantConfigurationPackageQuery, TenantConfigurationPackageExportResult> exporter)
     : ControllerBase

@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(403)]
 [ProducesResponseType<ProblemDetails>(409)]
 [ProducesResponseType<ProblemDetails>(503)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class UserProfileCompletionController(
     IQueryHandler<ReadProfileCollectionOptionsRequest, IReadOnlyList<ModerationProfileCollectionOption>> options,
     IQueryHandler<ReadPrivateBirthDateStatusRequest, PrivateBirthDateStatus> status,

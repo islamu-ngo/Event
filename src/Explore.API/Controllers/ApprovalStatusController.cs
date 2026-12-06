@@ -14,6 +14,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class ApprovalStatusController(
     IQueryHandler<GetStatusTypeListRequest, List<StatusTypeListDto>> approvalStatuses) : ControllerBase
 {

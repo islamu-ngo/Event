@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\eng\tools\Explore.GeneratedContracts\Explore.GeneratedContracts.csproj" />
+    <ProjectReference Include="..\..\eng\tools\Explore.ApiContractInventory\Explore.ApiContractInventory.csproj" />
   </ItemGroup>
 
 </Project>

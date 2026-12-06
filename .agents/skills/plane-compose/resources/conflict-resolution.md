@@ -51,10 +51,16 @@ This command is a **local write**, not read-only. If the project's task files ar
 ## Unsafe shortcuts
 
 - Do not solve an ordinary conflict with `plane push --force`, `--no-conflict-check` or `--json` (which implies force).
+- Do not push another programme's item, conflicted or not: Cloud wins and its owner reconciles it. Hold its file back ([sync-state gate](sync-state-gate.md) step 2).
+- Do not read a general go-ahead ("do what's best", "you are free", "send it to Plane") as permission to override a conflict. It approves publishing your own reviewed items only ([what an approval covers](sync-state-gate.md#what-an-approval-covers)).
 - Do not delete remote objects, reset state or edit remote UUIDs to "fix" drift. Don't fake synced hashes or `last_synced` timestamps to silence it.
 - Don't auto-answer a detected conflict prompt (for example by piping `y`). Stop and reconcile instead.
 - Avoid `plane push --all` for conflict resolution; its multi-project mode forces pushes.
 - If another process is pushing this project, wait for it to finish in the current work session or stop and report a concurrency blocker; never run concurrent pushes.
+
+## After an overwrite already happened
+
+Plane keeps per-field history. Recover with MCP `workitem_activity` (`old_value` is the replaced Cloud value), restore real losses in Cloud first, then mirror them into the owner's YAML ([recovery](sync-state-gate.md#recovery-after-an-overwrite)).
 
 ## When to ask for a decision
 

@@ -19,6 +19,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class TenantUserRoleGrantController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor CreateValidationProblem = new(

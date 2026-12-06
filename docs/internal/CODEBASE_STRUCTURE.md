@@ -349,7 +349,7 @@ Explore.API/
 ├── OpenApi/                       — Scalar/OpenAPI customization and build-time contract transformers
 │   ├── HalDtoSchemaTransformer.cs — Native OpenAPI HAL schema shaping
 │   ├── EndpointClassificationTransformer.cs — Emits endpoint tenant-mode/admin metadata
-│   └── HalSchemaFilter.cs         — Swashbuckle transition HAL schema shaping
+│   └── ProblemDetailsMediaTypeOperationTransformer.cs — Declares RFC 9457 application/problem+json error bodies
 ├── Scheduling/                    — Quartz.NET jobs and scheduler surface (the periodic-work authority)
 │   ├── MaintenanceSweepJobs.cs    — The eight retention/cleanup/reconciliation sweeps; one pass each
 │   ├── *DrainJob.cs               — Payload-free queue triggers; durable claims and side effects stay below API
@@ -451,7 +451,7 @@ Explore.Blazor.Client/
 │   └── Shell/                     — Shell workspace rail, dock panels, and navigation
 ├── Layout/                        — Layout components (MainLayout, SetupLayout, SettingsLayout)
 ├── Clients/                       — API client boundary
-│   └── EventApiClient.g.cs        — NSwag-generated API client from OpenAPI specification
+│   └── EventApiTagClients.g.cs    — NSwag-generated per-tag API clients from the OpenAPI specification
 ├── Contracts/                     — Typed service interfaces
 ├── Helpers/                       — UI helper utilities (HalResourceExtensions, AppearanceStyleBuilder)
 └── wwwroot/                       — Static web assets

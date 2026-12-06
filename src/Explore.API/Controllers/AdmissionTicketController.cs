@@ -20,6 +20,7 @@ namespace Explore.API.Controllers;
 [EndpointClassification(EndpointClass.Authenticated)]
 [Route("api/tickets")]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class AdmissionTicketController(
     IQueryHandler<GetCurrentAdmissionTicketsQuery, IReadOnlyList<AdmissionTicketDto>> getTicketsHandler,
     IQueryHandler<GetCurrentAdmissionTicketQuery, AdmissionTicketDto> getTicketHandler,

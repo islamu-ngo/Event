@@ -21,6 +21,7 @@ namespace Explore.API.Controllers;
 [Route("api/organizations/{organizationId:guid}/legitimacy-evidence")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class OrganizationTenantEvidenceController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor SubmitValidationProblem = new(

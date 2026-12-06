@@ -26,6 +26,7 @@ using Microsoft.AspNetCore.RateLimiting;
 [EndpointClassification(EndpointClass.Admin)]
 [Route("api/tenants/{tenantId:guid}/configuration-import/sessions")]
 [Tags("Tenant Configuration")]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class TenantConfigurationImportSessionsController(
     ICommandHandler<CreateTenantConfigurationImportSessionCommand,
         ConfigurationImportSessionCreatedResult> createSession,

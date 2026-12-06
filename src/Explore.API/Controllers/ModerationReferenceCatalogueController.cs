@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [EndpointClassification(EndpointClass.Public)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [OutputCache(NoStore = true)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationReferenceCatalogueController(
     IQueryHandler<GetModerationReferenceCatalogueQuery, ModerationReferenceCatalogueView> query,
     IResourceAssembler<ModerationReferenceCatalogueView, ModerationReferenceCatalogueView> assembler) : ControllerBase

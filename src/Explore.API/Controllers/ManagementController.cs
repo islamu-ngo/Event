@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [Route("api/management")]
 [ApiController]
 [EndpointClassification(EndpointClass.Admin)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class ManagementController(
     IQueryHandler<GetManagementCapabilitiesQuery, ManagementCapabilitiesDto> getManagementCapabilitiesQueryHandler,
     ICommandHandler<TriggerManagedControlPlaneRegistrationCommand, TriggerManagedRegistrationResultDto> triggerManagedControlPlaneRegistrationCommandHandler,

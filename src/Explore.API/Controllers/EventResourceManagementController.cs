@@ -36,6 +36,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventResourceManagementController(
     ICommandHandler<CreateEventResourceCommand, BaseCommandResponse<Guid>> create,
     ICommandHandler<UpdateEventResourceCommand, BaseCommandResponse<Guid>> update,

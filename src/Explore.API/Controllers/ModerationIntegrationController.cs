@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationIntegrationController(
     ICommandHandler<RecordOspreySignalCallbackCommand, BaseCommandResponse<Guid>> recordOspreyCallbackHandler,
     IIncomingWebhookIntakeService incomingWebhookIntakeService,

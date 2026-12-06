@@ -24,6 +24,7 @@ namespace Explore.API.Controllers;
 [Route("api/events/{eventId:guid}/participation")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventParticipationController(
     ICommandHandler<ConfigureEventParticipationCommand, BaseCommandResponse<Guid>> configureCommand,
     ICommandHandler<AttachRegistrationRequirementCommand, BaseCommandResponse<Guid>> attachCommand,

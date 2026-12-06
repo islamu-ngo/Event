@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class OrganizationReviewController : EventControllerBase
 {
     private readonly ICommandHandler<CreateOrganizationReviewCommand, BaseCommandResponse<Guid>> _createReview;

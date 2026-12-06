@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformSecurity)]
 public sealed class VerifiedAccountContinuationController(
     IQueryHandler<GetVerifiedAccountContinuationQuery, VerifiedAccountContinuationResult> continuation,
     ITenantLookupSource tenantLookup) : ControllerBase

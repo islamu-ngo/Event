@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class AudienceAgeController(
     IQueryHandler<GetAudienceAgeListRequest, List<AudienceAgeListDto>> listQuery,
     IQueryHandler<GetAudienceAgeDetailsRequest, AudienceAgeDto?> detailQuery) : ControllerBase

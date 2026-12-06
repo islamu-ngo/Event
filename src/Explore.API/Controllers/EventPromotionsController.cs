@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class EventPromotionsController(
     IQueryHandler<ListPromotionManagementQuery, IReadOnlyList<PromotionManagementDto>> listPromotionsHandler,
     IQueryHandler<GetPromotionManagementQuery, PromotionManagementDto?> getPromotionHandler,

@@ -16,12 +16,12 @@
 
 Every Plane work item must pass four structural gates:
 
-1. **Completable Outcome (No Perpetual Areas):** Every item requires a verifiable finish line (merged PR/CI evidence, release, or published ADR). Never create ongoing quality-area titles (e.g., `"Make webapp secure"`, `"Improve test coverage"`); use `type:` (`Security`, `Test`, `Refactor`) + labels + concrete completable deliverables.
+1. **Completable Outcome (No Perpetual Areas):** Every item requires a verifiable finish line (merged PR/CI evidence, release, or published ADR). Never create ongoing quality-area titles (e.g., `"Make webapp secure"`, `"Improve test coverage"`); use `type:` (`Security`, or `Chore` with a kind label such as `Testing` or `Refactor`) + labels + concrete completable deliverables.
 2. **Vertical & Atomic Slicing (INVEST / SPIDR):** One cohesive vertical capability or **1 external/DB/payment provider** per work item (`"Stripe Connect"` and `"PayPal Checkout"` are separate items; never group multiple providers together, and never split one entity across horizontal layer tickets like `Model`, `API`, `Validator`, `UI`, `Test`, `Docs`).
 3. **3-Tier Placement for Tests, Docs & Sub-Items:**
    - *Tier 0 (Not in Plane):* Standard feature unit/integration/UI tests, migrations, validators, and feature doc updates belong in the parent item's Acceptance Criteria (Definition of Done) and local task execution checklists — **zero** separate Plane items or sub-items.
    - *Tier 1 (Sub-Work Items, max depth = 1, 2–5 max):* Use `parent: <parent-uuid>` only when one deliverable genuinely spans separately scheduled/reviewed PR pillars or a distinct heavy test campaign (e.g., E2E Playwright or adversarial security suite separate from the code PR). Never nest sub-sub-items.
-   - *Tier 2 (Standalone top-level item or Epic):* Use standalone `Test`/`Refactor`/`Docs`/`Security` items only for cross-cutting platform work; promote multi-week multi-deliverable programs into a finite **`Epic`** (`is_epic: true` if enabled).
+   - *Tier 2 (Standalone top-level item or Epic):* Use standalone `Chore` (kind label `Testing`/`Refactor`/`Docs`/`CI/CD`/`Config`) or `Security` items only for cross-cutting platform work; promote a committed multi-week, multi-deliverable program into an **`Epic`** that passes the [Epic quality bar](work-item-authoring.md#epic-quality-bar).
 4. **No Pre-Assigned Backlog Graveyards:** Never set `assignees:` on unstarted `Candidate` / `Backlog` / `Waiting Dependency` items; assign only when advancing to `Ready` or `In Progress`.
 
 Each proposed work item should answer: *Why now? What observable behavior changes? What proves it works? What blocks it? Where is the relevant code?* If those cannot be answered, label/keep it in Intake or `Candidate` rather than marking it ready.

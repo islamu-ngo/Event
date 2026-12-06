@@ -35,7 +35,7 @@ rules:
 
   islamu-operation-tags:
     description: Every operation must keep tags for API inventory triage.
-    severity: warn
+    severity: error
     given:
       - $.paths[*].get
       - $.paths[*].put
@@ -51,8 +51,55 @@ rules:
 
   islamu-response-description:
     description: Every response must keep a description for generated API docs.
-    severity: warn
+    severity: error
     given: $.paths[*][*].responses[*]
     then:
       field: description
       function: truthy
+
+  islamu-error-problem-json:
+    description: Every documented 4xx/5xx body is an RFC 9457 problem document served as application/problem+json.
+    severity: error
+    given: "$.paths[*][*].responses[?(@property.match(/^[45]/))].content[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^application/problem\\+json$"
+
+  islamu-no-legacy-json-media-type:
+    description: The JSON formatters no longer negotiate the legacy text/json alias.
+    severity: error
+    given: "$.paths[*][*].responses[*].content[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: "^text/json"
+
+  islamu-no-problem-on-success:
+    description: A success response is never a problem document.
+    severity: error
+    given: "$.paths[*][*].responses[?(@property.match(/^2/))].content[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: "^application/problem\\+json"
+
+  # Staged for the canonical route migration (PR-ROUTES); activate by raising severity to error.
+  islamu-kebab-case-paths:
+    description: Path segments are lowercase kebab-case or route parameters.
+    severity: "off"
+    given: "$.paths[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^(/([a-z0-9]+(-[a-z0-9]+)*|\\{[A-Za-z0-9]+\\}|[a-z0-9]+\\.[a-z]+))+$"
+
+  # Staged for the query-parameter normalization (PR-ENVELOPES-DX); activate by raising severity to error.
+  islamu-camel-case-query-parameters:
+    description: Query parameter names are camelCase.
+    severity: "off"
+    given: "$.paths[*][*].parameters[?(@.in == 'query')].name"
+    then:
+      function: casing
+      functionOptions:
+        type: camel

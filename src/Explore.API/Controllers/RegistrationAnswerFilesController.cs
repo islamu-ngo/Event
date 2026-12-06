@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [Authorize(Policy = ApiAuthorizationPolicies.Admin)]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class RegistrationAnswerFilesController(
     IQueryHandler<GetRegistrationAnswerFileQuery, RegistrationAnswerFileDto?> getQuery,
     ICommandHandler<ReleaseRegistrationAnswerFileCommand, BaseCommandResponse<Guid>> releaseCommand,

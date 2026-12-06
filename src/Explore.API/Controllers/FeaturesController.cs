@@ -12,6 +12,7 @@ namespace Explore.API.Controllers;
 [ApiController]
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Private, ApiAudience.FirstParty, ApiContractOwners.PlatformWeb)]
 public class FeaturesController : ControllerBase
 {
     private readonly IFeatureFlagService _featureFlagService;

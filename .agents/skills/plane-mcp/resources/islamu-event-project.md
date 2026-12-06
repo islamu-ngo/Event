@@ -3,7 +3,7 @@
 > **Audience:** AI agents | Maintainers
 > **Status:** Implemented
 > **Owner:** Agent Context
-> **Last Verified:** 2026-11-13
+> **Last Verified:** 2026-12-05
 > **Source Anchors:** `event/schema/states.yaml`, `event/schema/labels.yaml`, `event/schema/types.yaml`, `event/work/modules.yaml`, `event/work/workitems.yaml` (Epics) (gitignored local Plane Compose project), [ADR](../../../../docs/internal/adr/ADR-plane-project-management-standardization.md)
 
 Stable identifiers for Plane MCP calls against ISLAMU Event. The gitignored `event/schema/*.yaml` files are authoritative. If an ID here disagrees with them, trust the YAML and correct this file.
@@ -27,18 +27,18 @@ Stable identifiers for Plane MCP calls against ISLAMU Event. The gitignored `eve
 
 | Type | UUID | Notes |
 |---|---|---|
-| Epic | `1ca65f63-a3ad-450c-bef7-ef502e4f7d85` | `is_epic: true`; bounded program, never has a `parent` |
+| Epic | `1ca65f63-a3ad-450c-bef7-ef502e4f7d85` | `is_epic: true`; committed, bounded program (`INV-TRACK-002`), never has a `parent` |
 | Feature | `dbb56269-30af-475d-bae4-b158dbc41e03` | Default type (`defaults.type: Feature` in `event/plane.yaml`) |
 | Bug | `34f1c263-7382-43c0-bdf6-80ee2367a893` | |
 | Security | `67c75932-1eae-488c-9a09-ab7cb41dd3b7` | Bounded, completable security deliverable |
-| Refactor | `132d9004-dd6c-42f1-b4ff-d32692746f78` | |
-| Test | `d1517651-93c6-4451-b49a-839758ca5f34` | Cross-feature test infrastructure only; feature tests are DoD |
-| Docs | `4de3a47d-c12f-44e2-86db-b845c27fd796` | Cross-feature documentation only |
-| CI/CD | `9bee74b8-875f-4233-9aaa-d5a643bf38a6` | |
-| Config | `b3f637e4-76ba-4071-a280-42cb006835b9` | |
-| Chore | `552e968a-406f-4e4a-b26d-b05f795bbcdd` | |
+| Refactor | `132d9004-dd6c-42f1-b4ff-d32692746f78` | Retired for new items: `Chore` + label `Refactor` |
+| Test | `d1517651-93c6-4451-b49a-839758ca5f34` | Retired for new items: `Chore` + label `Testing`; feature tests are DoD |
+| Docs | `4de3a47d-c12f-44e2-86db-b845c27fd796` | Retired for new items: `Chore` or `Feature` + label `Docs` |
+| CI/CD | `9bee74b8-875f-4233-9aaa-d5a643bf38a6` | Retired for new items: `Chore` + label `CI/CD` |
+| Config | `b3f637e4-76ba-4071-a280-42cb006835b9` | Retired for new items: `Chore` + label `Config` (or `Feature` for a product setting) |
+| Chore | `552e968a-406f-4e4a-b26d-b05f795bbcdd` | Internal engineering; carries one kind label |
 
-Hierarchy: `Epic → Work Item → optional Sub-item`; longest `parent` chain is 2.
+Hierarchy: `Epic → Work Item → optional Sub-item`; longest `parent` chain is 2. A Work Item's `parent` is optional.
 
 ## States
 
@@ -66,7 +66,7 @@ Items an agent creates in `Candidate`, `Backlog`, `Waiting Dependency`, or `Todo
 
 ## Labels
 
-Surface labels say which codebase surface a deliverable touches (multi-select). Domain labels classify the capability.
+Surface labels say which codebase surface a deliverable touches (multi-select). Domain labels classify the capability; each product area that was an Epic until 2026-12 has one (`INV-TRACK-002`). Kind labels say what kind of internal engineering a `Chore` is (exactly one per `Chore`).
 
 | Label | Kind | UUID |
 |---|---|---|
@@ -90,12 +90,49 @@ Surface labels say which codebase surface a deliverable touches (multi-select). 
 | Research | Domain | `2bcaf737-8adb-4aa1-9970-87e7a24ca40f` |
 | Prototype | Domain | `f84e2e50-1325-48d9-992a-7c1da80e5ac7` |
 | Marketing | Domain | `cafa9b50-3a80-4b6c-bd3e-54c1c8960708` |
-| Docs | Retiring | `de71e194-4605-4de4-a1c5-305eaac19e19` (redundant with type `Docs`; do not apply to new items) |
+| Identity | Domain | `c23e89f2-af3f-4e19-af0e-3c37cee2ab20` |
+| Events | Domain | `ce8ff788-8c3c-4f39-b0aa-b583d2793d66` |
+| Registration | Domain | `8f6ffb7d-64ab-40ab-9fd3-62fcc314be8d` |
+| Notifications | Domain | `7770365e-3244-4424-a63d-f0afe3f7d051` |
+| Storage | Domain | `14e358b7-6aba-4a24-8cee-fe6c8b6d68ed` |
+| Tenancy | Domain | `22fa1769-6c9b-4dab-bb1c-b47985a7db07` |
+| Moderation | Domain | `267c65b7-2274-4ea4-8d2a-bad4ba612bcf` |
+| Self-Hosting | Domain | `f8e7ea67-3f0f-406b-bfb6-82cf7f0c0af0` |
+| Analytics | Domain | `629d8c00-034e-486c-9237-84a45769132d` |
+| Localization | Domain | `6f5397ec-e39a-49b9-9007-890c9f0c38b1` |
+| Community | Domain | `f76ffc11-8fd1-4cae-ae57-2c84c95eff25` |
+| Refactor | Kind | `b1fda395-11c5-4158-83ee-ac8c441f24a1` |
+| Testing | Kind | `73e70502-f965-4580-841c-c11f68d7f697` |
+| Docs | Kind | `de71e194-4605-4de4-a1c5-305eaac19e19` (the single docs marker: on a docs `Chore` or a user-facing guide `Feature`) |
+| CI/CD | Kind | `90ba26c8-3cd1-4dfc-92fe-105aaecfc582` |
+| Config | Kind | `f47801e9-3d4b-4bd0-9067-7041cd789964` |
 
 
-## Capability Epics
+## Epics
 
-Bounded capability programs created by the 2026-11 backlog standardization. Parent new Work Items under the matching Epic; an Epic never has a parent. Each Epic holds one `Delivered foundation: <Epic> (v0.1.0 rollup)` Feature that records the commit-level history it replaced.
+Epics are committed, bounded programs (`INV-TRACK-002`, [Epic quality bar](../../plane-compose/resources/work-item-authoring.md#epic-quality-bar)). A Work Item gets a `parent:` only when an open committed Epic below covers it; otherwise it stays standalone.
+
+### Committed Epics
+
+| Epic | ID | UUID | Done when |
+|---|---|---|---|
+| Tenant Lifecycle v1 | `EVENT-6857` | `7c44fd5b-c56d-4189-816a-4263933cccac` | A tenant is provisioned on an empty instance, onboarded with contextual guidance, configured on its plan and settings, and fully offboarded, with isolation proven at every bypass call site (11 children; restructured from a legacy area Epic on 2026-12-05) |
+
+### Legacy area Epics (being dissolved)
+
+The 2026-11 backlog standardization created these as product areas. Never parent a new item under one: each is dissolved in its own approved round, following the `EVENT-6857` pilot (2026-12-05):
+
+- Each child gets its Domain label.
+- Exact duplicates become `Replaced`, with a `duplicate` relation.
+- Done history and unstarted ideas lose their parent.
+- Committed work that serves one outcome stays under a retitled Epic that has a `Done when`, or else the Epic is closed as `Replaced`.
+
+Unparenting has two steps:
+
+1. Drop the YAML `parent:` line and push. plane-compose 0.5.2 never sends an empty parent.
+2. Clear the Cloud parent with Plane MCP `update` `parent=null`.
+
+Each legacy Epic holds one `Delivered foundation: <Epic> (v0.1.0 rollup)` Feature that records the commit-level history it replaced. `EVENT-6886` and `EVENT-6887` already fit the size rule and are reviewed in their round.
 
 | Epic | ID | UUID |
 |---|---|---|
@@ -106,7 +143,6 @@ Bounded capability programs created by the 2026-11 backlog standardization. Pare
 | Notifications & Email Delivery | `EVENT-6854` | `ea903ff8-088f-4181-9296-1664b53ad99b` |
 | Webhooks, Public API & Integrations | `EVENT-6855` | `ad8d0e71-3760-4664-ab62-12dc7fef7e78` |
 | Storage & Managed Files | `EVENT-6856` | `57815b2e-1714-47f7-a7ba-632cf232dc99` |
-| Multi-Tenancy, Onboarding & Control Plane | `EVENT-6857` | `7c44fd5b-c56d-4189-816a-4263933cccac` |
 | Moderation, Reporting & Support Access | `EVENT-6858` | `7cb13651-5e24-48b5-b77d-7483cb278be5` |
 | AI Assistant & RAG | `EVENT-6859` | `a114d2d9-a299-4bb6-bdc0-350306f80020` |
 | Federation & ATProto v1 | `EVENT-6860` | `a42dded4-5c82-4752-8cae-fb589dd1d9bb` |
@@ -117,4 +153,4 @@ Bounded capability programs created by the 2026-11 backlog standardization. Pare
 | Community Feeds & Member Engagement v1 | `EVENT-6886` | `d1d16426-daca-457c-9de8-c5bc0e770a1f` |
 | Public Beta Launch Readiness | `EVENT-6887` | `7ea1ac4d-c630-4d6f-a3f2-1f3a2ca834de` |
 
-The last two Epics have no rollup Feature because nothing under them has shipped yet. Every non-Epic item has a parent: there are no standalone Work Items.
+The last two Epics have no rollup Feature because nothing under them has shipped yet. Standalone Work Items are normal.

@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class AudienceGenderController(
     IQueryHandler<GetAudienceGenderListRequest, List<AudienceGenderListDto>> listQuery,
     IQueryHandler<GetAudienceGenderDetailsRequest, AudienceGenderDto?> detailQuery) : ControllerBase

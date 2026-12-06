@@ -17,6 +17,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Public)]
+[ApiSupport(ApiSupportLevel.Core, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class ActorTypeController(
     IQueryHandler<GetActorTypeListRequest, List<ActorTypeListDto>> listQuery,
     IQueryHandler<GetActorTypeDetailsRequest, ActorTypeDto?> detailQuery) : ControllerBase

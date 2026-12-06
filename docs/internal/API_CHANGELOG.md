@@ -3,6 +3,46 @@ Source: API routes and generated OpenAPI contracts.
 
 # API Changelog
 
+## 2026-12-05
+
+- **Breaking: one native OpenAPI pipeline; Swashbuckle is retired.**
+  `/swagger/v0.1/swagger.json` and the Swagger UI are removed. The native
+  ASP.NET Core pipeline serves `/openapi/islamu-event.json` (complete
+  first-party contract), `/openapi/public-v0.1.json` (supported public
+  operations) and `/openapi/operator-v0.1.json` (supported operator and
+  self-hosting operations), all listed in the Scalar reference at `/scalar`.
+  The same three documents are committed under `schemas/`.
+
+- **Breaking: error and success media types match the wire.** Every
+  documented `4xx`/`5xx` body is `application/problem+json` (RFC 9457), the
+  media type the central ProblemDetails writers already send. JSON success
+  responses no longer advertise `text/plain` or the legacy `text/json` alias,
+  and success responses never advertise `application/problem+json`. At runtime
+  the JSON formatters no longer accept or negotiate `text/json`; `text/plain`
+  is negotiated only for actions that return a `string`. Generated clients now
+  send `Accept: application/json; v=0.1` instead of `text/plain; v=0.1`.
+
+- **Support catalogue.** Every operation declares `x-api-support`
+  (`core`, `optional`, `preview`, `private`), `x-api-audience` (`public`,
+  `operator`, `first-party`), `x-api-owner` and `x-api-since`.
+  `schemas/api-support-catalogue.v1.json` lists every non-private operation;
+  `private` and `preview` operations never appear in the scoped documents.
+  The four global moderation operations on `ActorController`
+  (`POST /api/actor/{actorId}/moderation/suspend`,
+  `POST /api/actor/{actorId}/moderation/reinstate`,
+  `POST /api/actor/atproto-identities/{identityId}/moderation/suspend` and
+  `POST /api/actor/atproto-identities/{identityId}/moderation/reinstate`) are
+  `preview` and owned by `platform-security`, like every other moderation
+  surface, so platform-wide suspension is not a stable `core` promise to
+  third-party SDKs and the four routes are absent from
+  `/openapi/public-v0.1.json`. They remain in `/openapi/islamu-event.json`.
+
+- **Discovery root and problem registry.** Anonymous `GET /api`
+  (`GetApiRoot`) returns a HAL root linking `events`, `actors`,
+  `current-user` and, where served, the three contract documents.
+  `schemas/api-problem-codes.v1.json` lists the central RFC 9457 `code`
+  values and problem `type` URIs, generated from the full contract.
+
 ## 2026-12-02
 
 - **Breaking: instance and onboarding authentication settings.**

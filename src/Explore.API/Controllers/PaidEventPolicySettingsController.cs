@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstancePaidEventPolicySettingsController(
     IQueryHandler<GetInstancePaidEventPolicyQuery, PaidEventPolicyDto?> getQueryHandler,
     ICommandHandler<ReviseInstancePaidEventPolicyCommand, BaseCommandResponse<Guid>> reviseCommandHandler,
@@ -85,6 +86,7 @@ public sealed class InstancePaidEventPolicySettingsController(
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class TenantPaidEventPolicySettingsController(
     IQueryHandler<GetTenantPaidEventPolicyConfigurationQuery, TenantPaidEventPolicyConfigurationDto?> getConfigurationQueryHandler,
     ICommandHandler<ReviseTenantPaidEventPolicyCommand, BaseCommandResponse<Guid>> reviseCommandHandler,

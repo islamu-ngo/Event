@@ -18,6 +18,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [EndpointClassification(EndpointClass.Authenticated)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class ContactShareConsentController : EventControllerBase
 {
     private static readonly ApiNotFoundProblemDescriptor OrganizationNotFoundProblem = new(

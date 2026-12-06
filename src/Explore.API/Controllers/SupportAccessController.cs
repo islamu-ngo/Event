@@ -23,6 +23,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Operator, ApiContractOwners.PlatformSecurity)]
 public sealed class SupportAccessController(
     IQueryHandler<GetCurrentSupportAccessSessionQuery, CurrentSupportAccessSessionDto> getCurrentHandler,
     ICommandHandler<StartSupportAccessSessionCommand, SupportAccessSessionCommandResponseDto> startHandler,

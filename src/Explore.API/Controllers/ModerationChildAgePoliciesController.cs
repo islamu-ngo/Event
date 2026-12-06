@@ -30,6 +30,7 @@ namespace Explore.API.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+[ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
 public sealed class ModerationChildAgePoliciesController(
     ICommandHandler<RecordModerationChildAgePolicyCommand, ModerationQualificationResponse> record,
     ICommandHandler<AdoptModerationChildAgePolicyCommand, ModerationQualificationResponse> adopt,

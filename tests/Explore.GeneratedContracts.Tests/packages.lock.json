@@ -100,6 +100,9 @@
           "TUnit.Core": "1.63.0"
         }
       },
+      "explore.apicontractinventory": {
+        "type": "Project"
+      },
       "explore.generatedcontracts": {
         "type": "Project"
       }

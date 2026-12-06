@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [Route("api/admin/instance/authentication-credential-cutovers")]
 [EndpointClassification(EndpointClass.Admin)]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Operator, ApiContractOwners.PlatformOperations)]
 public sealed class InstanceAuthenticationCredentialCutoversController(
     IQueryHandler<GetCurrentAuthenticationCredentialCutoverQuery, AuthenticationCredentialCutoverDto?> current,
     IQueryHandler<GetAuthenticationCredentialCutoverQuery, AuthenticationCredentialCutoverDto?> operation,

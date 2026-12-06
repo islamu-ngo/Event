@@ -26,6 +26,7 @@ namespace Explore.API.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [Produces(HateoasConstants.JsonMediaType, HateoasConstants.HalJsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public class CustomPropertyDefinitionController : EventControllerBase
 {
     private static readonly ApiValidationProblemDescriptor UpdateValidationProblem = new(

@@ -22,6 +22,7 @@ namespace Explore.API.Controllers;
 [Authorize]
 [EndpointClassification(EndpointClass.Authenticated)]
 [Produces(HateoasConstants.JsonMediaType)]
+[ApiSupport(ApiSupportLevel.Optional, ApiAudience.Public, ApiContractOwners.PlatformApi)]
 public sealed class WebhookBulkReplaysController(
     IQueryHandler<PreviewWebhookBulkReplayQuery, WebhookBulkReplayPreviewResult> previewHandler,
     IQueryHandler<GetWebhookBulkReplayOperationsQuery, IReadOnlyList<WebhookBulkReplayOperationDto>> getOperationsHandler,

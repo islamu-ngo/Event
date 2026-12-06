@@ -198,20 +198,39 @@ jobs:
       - name: Run API Security and Policy Contract Tests
         if: ${{ steps.changes.outputs.run-tests == 'true' }}
         id: api_security_tests
+        # Fail fast instead of occupying a runner until the 360-minute job ceiling. The platform-level --timeout
+        # below ends each selection cooperatively, so the shell regains control and the next selection still runs;
+        # this step limit is the hard stop behind them (30 + 10 minutes plus margin) and kills the whole step if a
+        # selection ignores its timeout. With the pinned Microsoft.Testing.Platform 2.3.x a timed-out selection may
+        # write no TRX report (the 2026-12-06 Security timeout wrote none); the evidence summary below records which
+        # reports exist. The Security category passed 238 tests in about 12 minutes when this budget was first set
+        # (CI_CD_GOVERNANCE.md).
+        timeout-minutes: 45
         shell: bash
+        # PolicyContract runs whenever the Security selection returns, including after a failure or its cooperative
+        # timeout; only the step hard stop above can prevent it. Errexit is deliberately off so each exit status is
+        # captured; the step fails afterwards if either selection failed.
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          status=0
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
-            --treenode-filter "/*/*/*/*[Category=Security]" --minimum-expected-tests 1 \
-            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename security-integration-tests.trx
+            --treenode-filter "/*/*/*/*[Category=Security]" --minimum-expected-tests 1 --timeout 30m \
+            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename security-integration-tests.trx \
+            || status=1
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
-            --treenode-filter "/*/*/*/*[Category=PolicyContract]" --minimum-expected-tests 1 \
-            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename cerbos-policy-contract-tests.trx
+            --treenode-filter "/*/*/*/*[Category=PolicyContract]" --minimum-expected-tests 1 --timeout 10m \
+            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename cerbos-policy-contract-tests.trx \
+            || status=1
+          exit "$status"
 
       - name: Run Distributed Runtime, Browser, and Load Security Tests
-        if: ${{ steps.changes.outputs.run-tests == 'true' }}
+        # Starts whenever the API step actually ran, including after it failed or hit its timeout, so an expected API
+        # failure does not stop the distributed, browser and load selections from starting. Inside the step they still
+        # run in order under errexit, so a failing selection stops the ones after it. It does not run when a build or
+        # prerequisite step failed (the API step is then skipped), because --no-build would only add noise.
+        if: ${{ !cancelled() && steps.changes.outputs.run-tests == 'true' && (steps.api_security_tests.outcome == 'success' || steps.api_security_tests.outcome == 'failure') }}
         id: distributed_security_tests
         shell: bash
         run: |
@@ -269,4 +288,16 @@ jobs:
             echo "| API Security & Cerbos Policy Contract | ${API_OUTCOME:-not-run} |"
             echo "| Distributed Runtime, Browser & Load | ${DISTRIBUTED_OUTCOME:-not-run} |"
             echo "| Reliability inventory | docs/TEST_RELIABILITY.md |"
+            echo
+            echo "| TRX report | State |"
+            echo "|---|---|"
+            # A timed-out or skipped selection can leave no report; name each expected report so a gap is
+            # visible here rather than only as the upload step's "no files found" warning.
+            trx_dir="$RUNNER_TEMP/islamu-security-private/trx"
+            for report in security-integration-tests cerbos-policy-contract-tests owned-runtime-tests \
+              owned-browser-journeys-tests owned-browser-security-tests owned-load-control-tests \
+              owned-load-correctness-tests; do
+              if compgen -G "$trx_dir/$report*.trx" > /dev/null; then state=present; else state=missing; fi
+              echo "| \`$report.trx\` | $state |"
+            done
           } >> "$GITHUB_STEP_SUMMARY"

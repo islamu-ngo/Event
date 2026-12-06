@@ -3,7 +3,6 @@ Title: "preserve SQLite relationships across merged rebuilds"
 Type: fix
 Scope: storage
 Summary: "Keep historical SQLite rebuild batches inside one foreign-key enforcement window and reject invalid relationships before startup completes."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

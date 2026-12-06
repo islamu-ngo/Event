@@ -3,7 +3,6 @@ Title: "retain guest dismissal ownership until reconciliation"
 Type: fix
 Scope: notifications
 Summary: "Keep failed browser reads unconfirmed and retain tenant-local guest dismissal ownership through authentication and edition changes."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

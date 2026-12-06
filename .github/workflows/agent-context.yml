@@ -59,6 +59,11 @@ jobs:
           cache: true
           cache-dependency-path: '**/packages.lock.json'
 
+      # Event.Architecture.Tests references Explore.Blazor.Client, whose build runs the repository-pinned NSwag
+      # local tool (dotnet-tools.json). Without this restore the build stops with MSB3073 before any gate runs.
+      - name: Restore .NET Tools
+        run: dotnet tool restore
+
       - name: Build Governance Projects
         run: |
           set -euo pipefail

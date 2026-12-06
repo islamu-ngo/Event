@@ -8,6 +8,9 @@ public sealed record EventOrganizerPaymentConnectionManagementDto
     public OrganizerPaymentConnectionDto? Connection { get; init; }
 
     [JsonIgnore]
+    public bool CanStartOnboarding { get; init; }
+
+    [JsonIgnore]
     public Guid TenantId { get; init; }
 
     [JsonIgnore]

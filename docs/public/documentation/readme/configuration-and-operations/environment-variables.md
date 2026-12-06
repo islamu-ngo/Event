@@ -4,6 +4,16 @@ description: Comprehensive reference for all baseline, advanced, and profile-spe
 
 # Environment Variables Reference
 
+### Organizer payment onboarding (advanced, off by default)
+
+`FeatureFlags__PilotManifest` is a single JSON string. The equivalent configuration key is `FeatureFlags:PilotManifest`. Leave it unset to keep new onboarding off. To explicitly restore dark policy in a shell:
+
+```bash
+export FeatureFlags__PilotManifest='{"key":"payments-organizer-connections","revision":"off","enabled":false}'
+```
+
+Restart each API process after changing its environment. A reloadable application settings file can replace the same string for subsequent operations; an environment override takes precedence. An enabled policy can specify `allow` and `deny` arrays of tenant GUIDs and `basisPoints` from 0 to 10,000. Deny wins. Do not copy lists into support tickets. A deployment setting cannot grant organizer permission or enable paid events against tenant or instance policy.
+
 
 ISLAMU Event follows **Convention over Configuration**. The platform includes sensible defaults for all advanced operational dials so that everyday self-hosters can launch a production instance with minimal friction.
 

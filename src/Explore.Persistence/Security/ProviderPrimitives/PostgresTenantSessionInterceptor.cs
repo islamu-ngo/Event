@@ -15,15 +15,23 @@ public sealed class PostgresTenantSessionInterceptor : DbConnectionInterceptor, 
     internal static readonly PostgresTenantSessionInterceptor RuntimeInstance = new(true);
     private readonly bool _verifyRuntimeAuthority;
     private readonly string? _enrolledGlobalLogin;
+    private readonly bool _organizerReadiness;
     private readonly IdentityWriterProfile? _identityWriter;
     private readonly PostgresNativeQueueEnrollment? _tenantRetirement;
 
     public PostgresTenantSessionInterceptor() { }
 
-    private PostgresTenantSessionInterceptor(bool verifyRuntimeAuthority, string? enrolledGlobalLogin = null)
+    private PostgresTenantSessionInterceptor(bool verifyRuntimeAuthority, string? enrolledGlobalLogin = null, bool organizerReadiness = false)
     {
         _verifyRuntimeAuthority = verifyRuntimeAuthority;
         _enrolledGlobalLogin = enrolledGlobalLogin;
+        _organizerReadiness = organizerReadiness;
+    }
+
+    internal static PostgresTenantSessionInterceptor ForOrganizerReadiness(string enrolledGlobalLogin)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(enrolledGlobalLogin);
+        return new(true, enrolledGlobalLogin, organizerReadiness: true);
     }
 
     internal static PostgresTenantSessionInterceptor ForGlobalLogin(string enrolledGlobalLogin)
@@ -81,6 +89,11 @@ public sealed class PostgresTenantSessionInterceptor : DbConnectionInterceptor, 
             using var readiness = CreateReadinessCommand(connection, context);
             PostgresTenantRuntimeReadiness.RequireReady(readiness.ExecuteScalar());
         }
+        if (_organizerReadiness)
+        {
+            using var select = CreateOrganizerWriterCommand(connection, eventData.Context);
+            select.ExecuteNonQuery();
+        }
         ApplyTenantSessionState(connection, eventData.Context);
         if (_verifyRuntimeAuthority && eventData.Context is ExploreDbContext ready)
             ready.IsPostgresRuntimeReady = true;
@@ -97,9 +110,24 @@ public sealed class PostgresTenantSessionInterceptor : DbConnectionInterceptor, 
             await using var readiness = CreateReadinessCommand(connection, context);
             PostgresTenantRuntimeReadiness.RequireReady(await readiness.ExecuteScalarAsync(cancellationToken));
         }
+        if (_organizerReadiness)
+        {
+            await using var select = CreateOrganizerWriterCommand(connection, eventData.Context);
+            await select.ExecuteNonQueryAsync(cancellationToken);
+        }
         await ApplyTenantSessionStateAsync(connection, eventData.Context, cancellationToken);
         if (_verifyRuntimeAuthority && eventData.Context is ExploreDbContext ready)
             ready.IsPostgresRuntimeReady = true;
+    }
+
+    private static DbCommand CreateOrganizerWriterCommand(DbConnection connection, DbContext? context)
+    {
+        if (ResolveTenantId(context) is not { } tenant || tenant == Guid.Empty)
+            throw new InvalidOperationException("organizer_readiness_missing_tenant");
+        var command = connection.CreateCommand();
+        command.CommandText = "SET ROLE event_organizer_readiness_writer";
+        command.CommandTimeout = 5;
+        return command;
     }
 
     private static void ApplyTenantSessionState(DbConnection connection, DbContext? dbContext)

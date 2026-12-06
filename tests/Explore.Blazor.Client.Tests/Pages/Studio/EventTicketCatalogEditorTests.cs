@@ -90,11 +90,76 @@ public sealed class EventTicketCatalogEditorTests : IDisposable
         cut.WaitForElement("[data-testid='payment-connection-present']");
         await Assert.That(cut.Markup).Contains("Paid publication requires merchant, refund, and support disclosures.");
         await Assert.That(cut.FindAll("[data-testid='save-commercial-disclosures']").Count).IsEqualTo(1);
-        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']").Count).IsEqualTo(1);
+        // The later connection response does not offer a start, despite the older catalog link.
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
         string[] exposedProperties = typeof(Connection2).GetProperties().Select(property => property.Name).ToArray();
         await Assert.That(exposedProperties).DoesNotContain("ProviderCode");
         await Assert.That(exposedProperties).DoesNotContain("ConnectPlatformId");
         await Assert.That(exposedProperties).DoesNotContain("ExternalAccountId");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FreeToPaidTicketMutationLoadsPaymentConnectionOnlyForCurrentScope(bool changeIdentityDuringConnectionLoad)
+    {
+        var eventId = Guid.CreateVersion7();
+        var free = CreateCatalog(eventId, "create-type");
+        var paid = CreatePaidCatalog(eventId, ready: false, "payment-connection", "start-onboarding");
+        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource<HalResourceOfEventOrganizerPaymentConnectionManagementDto>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>())
+            .Returns(free, paid, paid);
+        _ticketingService.CreateTicketTypeAsync(eventId, Arg.Any<ManageEventTicketTypeDto>(), Arg.Any<CancellationToken>())
+            .Returns(new BaseCommandResponseOfGuid { Success = true });
+        _ticketingService.GetPaymentConnectionAsync(eventId, Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                entered.SetResult(call.ArgAt<CancellationToken>(1));
+                return pending.Task;
+            }, _ => Task.FromResult(new HalResourceOfEventOrganizerPaymentConnectionManagementDto { EventId = eventId }));
+
+        var cut = Render(eventId);
+        cut.WaitForElement("[data-testid='add-ticket-type']").Click();
+        var editor = cut.FindComponent<EventTicketTypeEditor>().Instance;
+        var model = TicketTypeEditModel.Create();
+        model.Name = "Paid admission";
+        model.SetPricingMode(1);
+        model.FixedPriceMinor = 1000;
+        var save = cut.InvokeAsync(() => editor.OnSave.InvokeAsync(model));
+
+        try
+        {
+            var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Assert.That(token.CanBeCanceled).IsTrue();
+            await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
+            if (changeIdentityDuringConnectionLoad)
+            {
+                await cut.InvokeAsync(() => _ctx.Services.GetRequiredService<CurrentUserState>()
+                    .NotifyUpdated(new UserDto { Id = Guid.CreateVersion7() }));
+                cut.WaitForElement("[data-testid='payment-connection-missing']");
+                await Assert.That(token.IsCancellationRequested).IsTrue();
+            }
+        }
+        finally
+        {
+            pending.TrySetResult(new HalResourceOfEventOrganizerPaymentConnectionManagementDto
+            {
+                EventId = eventId,
+                Connection = new Connection2(),
+                _links = new Dictionary<string, HalLink>
+                {
+                    ["start-onboarding"] = new() { Method = "POST", Href = "/start" }
+                }
+            });
+            await save.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        await Assert.That(cut.FindAll("[data-testid='payment-connection-present']").Count)
+            .IsEqualTo(changeIdentityDuringConnectionLoad ? 0 : 1);
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']").Count)
+            .IsEqualTo(changeIdentityDuringConnectionLoad ? 0 : 1);
     }
 
     [Test]
@@ -165,6 +230,79 @@ public sealed class EventTicketCatalogEditorTests : IDisposable
         await Assert.That(cut.FindAll("[data-testid='publish-ticket-catalog']").Count).IsEqualTo(1);
         await _ticketingService.Received(1).GetPaidPublicationPreflightAsync(eventId, Arg.Any<CancellationToken>());
         await _announcer.Received(1).AnnouncePoliteAsync("Paid publication readiness refreshed.");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FailedStartRemovesPointerAndKeyboardActionWithoutReplay(bool transportFailure)
+    {
+        var eventId = Guid.CreateVersion7();
+        var attempts = 0;
+        _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>()).Returns(CreatePaidCatalog(eventId, false, "start-onboarding", "publish"));
+        _ticketingService.StartPaymentOnboardingAsync(eventId, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            attempts++;
+            return transportFailure ? Task.FromException<BaseCommandResponseOfOrganizerPaymentOnboardingLinkResult>(new HttpRequestException("unavailable"))
+                : Task.FromResult(new BaseCommandResponseOfOrganizerPaymentOnboardingLinkResult { Success = false });
+        });
+        var cut = Render(eventId);
+        cut.WaitForElement("[data-testid='start-payment-onboarding']").Click();
+        cut.WaitForState(() => cut.Markup.Contains("Payment onboarding could not be started.", StringComparison.Ordinal));
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
+        await Assert.That(cut.FindAll("button, a[href], [tabindex]").Any(e => e.TextContent.Contains("Open payment onboarding", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(cut.FindAll("[data-testid='publish-ticket-catalog']").Count).IsEqualTo(1);
+        await Assert.That(attempts).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task SameEventIdentityChangeRendersUnavailableBeforeRediscoveryCompletes()
+    {
+        var eventId = Guid.CreateVersion7();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource<EventTicketCatalogState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var catalog = CreatePaidCatalog(eventId, false, "start-onboarding");
+        _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>()).Returns(
+            _ => Task.FromResult<EventTicketCatalogState?>(catalog), _ => { entered.SetResult(); return pending.Task!; });
+        var cut = Render(eventId);
+        cut.WaitForElement("[data-testid='start-payment-onboarding']");
+        try
+        {
+            await cut.InvokeAsync(() => _ctx.Services.GetRequiredService<CurrentUserState>().NotifyUpdated(new UserDto { Id = Guid.CreateVersion7() }));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']")).IsEmpty();
+        }
+        finally { pending.TrySetResult(catalog); }
+        cut.WaitForElement("[data-testid='start-payment-onboarding']");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task OnlyCurrentConnectionCanDecideStartAfterSameEventSwitch(bool currentOffersStart)
+    {
+        var eventId = Guid.CreateVersion7();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var old = new TaskCompletionSource<HalResourceOfEventOrganizerPaymentConnectionManagementDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        HalResourceOfEventOrganizerPaymentConnectionManagementDto Connection(bool start) => new()
+        {
+            EventId = eventId,
+            Connection = start ? new Connection2() : null,
+            _links = start ? new Dictionary<string, HalLink> { ["start-onboarding"] = new() { Method = "POST", Href = "/start" } } : []
+        };
+        _ticketingService.GetCatalogAsync(eventId, Arg.Any<CancellationToken>()).Returns(CreatePaidCatalog(eventId, false, "payment-connection", "start-onboarding"));
+        _ticketingService.GetPaymentConnectionAsync(eventId, Arg.Any<CancellationToken>()).Returns(
+            _ => { entered.SetResult(); return old.Task; }, _ => Task.FromResult(Connection(currentOffersStart)));
+        var cut = Render(eventId);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cut.InvokeAsync(() => _ctx.Services.GetRequiredService<CurrentUserState>().NotifyUpdated(new UserDto { Id = Guid.CreateVersion7() }));
+        cut.WaitForElement(currentOffersStart ? "[data-testid='payment-connection-present']" : "[data-testid='payment-connection-missing']");
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']").Count).IsEqualTo(currentOffersStart ? 1 : 0);
+        var renders = cut.RenderCount;
+        old.SetResult(Connection(!currentOffersStart));
+        cut.WaitForState(() => cut.RenderCount > renders);
+        await Assert.That(cut.FindAll("[data-testid='start-payment-onboarding']").Count).IsEqualTo(currentOffersStart ? 1 : 0);
+        await Assert.That(cut.FindAll("button, a[href], [tabindex]").Any(e => e.TextContent.Contains("Open payment onboarding", StringComparison.Ordinal))).IsEqualTo(currentOffersStart);
     }
 
     [Test]

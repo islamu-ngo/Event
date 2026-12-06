@@ -15,12 +15,11 @@ public sealed class StripeConnectIncomingWebhookVerifier(
     IOptionsMonitor<WebhookOptions> options,
     IOptions<StripePaymentOptions> stripeOptions,
     ISecretResolver secretResolver,
-    IOrganizerPaymentProviderConnectionRepository connectionRepository,
+    IOrganizerWebhookRouter router,
     ILogger<StripeConnectIncomingWebhookVerifier> logger) : IIncomingWebhookVerifier
 {
     public const string ProviderCode = "stripe-connect";
     public const string PaymentProviderCode = "stripe";
-    private const int HistoricalMatchLimit = 2;
 
     public string Provider => ProviderCode;
 
@@ -100,17 +99,9 @@ public sealed class StripeConnectIncomingWebhookVerifier(
             return IncomingWebhookVerificationResult.Rejected("stripe_connect_event_timestamp_invalid");
         }
 
-        IReadOnlyList<Domain.OrganizerPaymentProviderConnection> matches = await connectionRepository.ListHistoricalByExternalAccountAsync(
-            PaymentProviderCode,
-            verifiedAccountId,
-            HistoricalMatchLimit,
-            cancellationToken);
-        if (matches.Count != 1)
-        {
+        var route = await router.RouteAsync(PaymentProviderCode, verifiedAccountId, cancellationToken);
+        if (route.Kind != OrganizerRouteKind.Unique || route.TenantId is not Guid tenantId)
             return IncomingWebhookVerificationResult.Rejected("stripe_connect_account_not_unique");
-        }
-
-        var connection = matches[0];
         if (IsRefundEvent(stripeEvent.Type))
         {
             if (!TryCreateRefundEnvelope(stripeEvent, eventId!, verifiedAccountId, out StripeRefundWebhookEnvelope? envelope))
@@ -119,7 +110,7 @@ public sealed class StripeConnectIncomingWebhookVerifier(
             }
 
             return IncomingWebhookVerificationResult.VerifiedTenantCredential(
-                connection.TenantId,
+                tenantId,
                 eventId!,
                 stripeEvent.Type,
                 eventId!,
@@ -133,7 +124,7 @@ public sealed class StripeConnectIncomingWebhookVerifier(
             }
 
             return IncomingWebhookVerificationResult.VerifiedTenantCredential(
-                connection.TenantId,
+                tenantId,
                 eventId!,
                 stripeEvent.Type,
                 eventId!,
@@ -158,7 +149,7 @@ public sealed class StripeConnectIncomingWebhookVerifier(
                 stripeEvent.ApiVersion,
                 stripeEvent.Created);
             return IncomingWebhookVerificationResult.VerifiedTenantCredential(
-                connection.TenantId,
+                tenantId,
                 eventId!,
                 stripeEvent.Type,
                 $"{stripeEvent.Type}:{objectId}",
@@ -166,7 +157,7 @@ public sealed class StripeConnectIncomingWebhookVerifier(
         }
 
         return IncomingWebhookVerificationResult.VerifiedTenantCredential(
-            connection.TenantId,
+            tenantId,
             eventId!,
             stripeEvent.Type,
             eventId!);

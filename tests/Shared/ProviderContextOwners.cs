@@ -1,6 +1,8 @@
 using Explore.Application.Contracts.Infrastructure;
+using Explore.Application.Contracts.Persistence;
 using Explore.Persistence;
 using Explore.Persistence.Database;
+using Explore.Persistence.Database.ProviderPrimitives;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -24,6 +26,15 @@ internal static class TestContextOwnerRegistration
         })
             services.Replace(ServiceDescriptor.Singleton(factory,
                 sp => sp.GetRequiredService<TestContextOwners>()));
+        // SQLite and in-memory hosts open readiness work through the fixture's exact-tenant factory.
+        // Keep any purpose-credentialed registration supplied by real database composition.
+        services.TryAddScoped<IOrganizerReadinessScopes>(sp => new OrganizerReadinessScopes(
+            new PrimaryDatabaseConnectionOptions
+            {
+                Provider = PrimaryDatabaseProvider.Sqlite,
+                Role = PrimaryDatabaseRole.Global
+            },
+            sp.GetRequiredService<ITenantExploreDbContextFactory>()));
         services.AddPolicyMutationExecutionScopes();
         services.AddCheckoutDispatchPersistence();
         services.AddScoped(sp =>

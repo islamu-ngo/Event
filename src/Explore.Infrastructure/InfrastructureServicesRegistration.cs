@@ -981,7 +981,7 @@ public static class InfrastructureServicesRegistration
 
         // PDS Synchronization services
 
-        // Feature flag service: wraps OpenFeature IFeatureClient for Application layer consumption
+        // Each operation pins one policy image; do not promote this adapter to a singleton.
         services.AddScoped<IFeatureFlagService, OpenFeatureFlagService>();
 
         // Deployment mode configuration (single-tenant vs multi-tenant)

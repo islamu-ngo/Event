@@ -5,6 +5,7 @@ namespace Explore.Blazor.Client.Services;
 public interface IFeatureFlagClientService
 {
     Task LoadFlagsAsync();
+    void Clear();
 }
 
 public class FeatureFlagClientService : IFeatureFlagClientService
@@ -25,20 +26,21 @@ public class FeatureFlagClientService : IFeatureFlagClientService
 
     public async Task LoadFlagsAsync()
     {
+        var generation = _featureState.Clear();
         try
         {
             var response = await _api.GetMyFeatureFlagsAsync();
-            var flags = response.ToDictionary(pair => pair.Key, pair => pair.Value);
-            _featureState.SetFlags(flags);
-            _logger.LogDebug("Loaded {Count} feature flags", flags.Count);
+            _featureState.Complete(generation, response);
         }
         catch (ApiException ex) when (ex.StatusCode == 401)
         {
             _logger.LogDebug("Feature flags not loaded — user is not authenticated");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _logger.LogWarning(ex, "Failed to load feature flags from API");
+            _logger.LogWarning("Failed to load feature flags from API");
         }
     }
+
+    public void Clear() => _featureState.Clear();
 }

@@ -135,6 +135,7 @@ public static class PersistenceServicesRegistration
             applicationRuntimeOptions = runtimeDatabaseOptions;
 
             var globalDatabaseOptions = PrimaryDatabaseConfiguration.BindGlobal(configuration);
+            services.AddScoped<IOrganizerReadinessScopes>(sp => new OrganizerReadinessScopes(globalDatabaseOptions, sp.GetRequiredService<ITenantExploreDbContextFactory>()));
             PostgresNativeQueueEnrollment? queueEnrollment = runtimeDatabaseOptions.Provider == PrimaryDatabaseProvider.PostgreSql
                 ? PostgresNativeQueueEnrollment.Bind(configuration)
                 : null;
@@ -876,6 +877,8 @@ public static class PersistenceServicesRegistration
         services.AddScoped<IPlatformContributionSettingRepository, PlatformContributionSettingRepository>();
         services.AddScoped<IOrganizerPaymentProviderAccountOperationRepository, OrganizerPaymentProviderAccountOperationRepository>();
         services.AddScoped<IOrganizerPaymentProviderConnectionRepository, OrganizerPaymentProviderConnectionRepository>();
+        services.AddScoped<IOrganizerWebhookRouter, OrganizerPaymentReadAuthority>();
+        services.AddScoped<IOrganizerReadinessQueue, OrganizerPaymentReadAuthority>();
         services.AddScoped<IRegistrationPaymentAttemptRepository, RegistrationPaymentAttemptRepository>();
         services.AddScoped<IRefundAttemptRepository, RefundAttemptRepository>();
         services.AddRefundReconciliationHealthPersistence();

@@ -283,9 +283,9 @@ public sealed class StripeRefundWebhookTests
     {
         OrganizerPaymentProviderConnection connection = OrganizerPaymentProviderConnection.Create(
             Guid.CreateVersion7(), TenantId, Guid.CreateVersion7(), "stripe", "platform-test", AccountId, CreatedAt);
-        var connections = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
-        connections.ListHistoricalByExternalAccountAsync("stripe", AccountId, 2, Arg.Any<CancellationToken>())
-            .Returns([connection]);
+        var connections = Substitute.For<IOrganizerWebhookRouter>();
+        connections.RouteAsync("stripe", AccountId, Arg.Any<CancellationToken>())
+            .Returns(OrganizerWebhookRoute.Unique(connection.TenantId));
         var secrets = Substitute.For<ISecretResolver>();
         secrets.ResolveAsync(SecretDefinitionRegistry.Keys.Stripe.WebhookSecret, null, Arg.Any<CancellationToken>()).Returns(SecretResolutionResult.Resolved(new ResolvedSecret(SecretDefinitionRegistry.Keys.Stripe.WebhookSecret, Secret, SecretSourceType.EnvironmentVariable,
         SecretScope.Instance, null, DateTimeOffset.UtcNow)));

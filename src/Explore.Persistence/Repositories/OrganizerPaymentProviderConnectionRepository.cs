@@ -3,6 +3,7 @@ using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence.QueryFilters;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Explore.Persistence.Repositories;
 
@@ -26,54 +27,22 @@ public sealed class OrganizerPaymentProviderConnectionRepository(ExploreDbContex
                 && connection.StatusId != (int)OrganizerPaymentProviderConnectionStatusEnum.Replaced,
                 cancellationToken);
 
-    public Task<OrganizerPaymentProviderConnection?> GetHistoricalByExternalAccountAsync(
-        string providerCode,
-        string connectPlatformId,
-        string externalAccountId,
-        CancellationToken cancellationToken) =>
-        dbContext.OrganizerPaymentProviderConnections
-            .IgnoreAllFilters(TenantFilterBypassReasons.OrganizerPaymentExternalAccountOwnershipCheck)
-            .AsNoTracking()
-            .FirstOrDefaultAsync(connection =>
-                connection.ProviderCode == providerCode
-                && connection.ConnectPlatformId == connectPlatformId
-                && connection.ExternalAccountId == externalAccountId,
-                cancellationToken);
+    public Task<bool> HasHistoricalConflictAsync(string providerCode, string connectPlatformId, string externalAccountId,
+        Guid? permittedActiveConnectionId, CancellationToken cancellationToken)
+    {
+        Guid tenant = dbContext.TenantFilterTenantId ?? throw new InvalidOperationException("Ownership check requires a tenant.");
+        if (dbContext.Database.IsRelational() && (dbContext.Database.CurrentTransaction is not { } tx ||
+            tx.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.Serializable))
+            throw new InvalidOperationException("Ownership check requires the binding transaction.");
+        if (dbContext.Database.IsNpgsql())
+            return Schema.PostgresOrganizerPaymentReadContract.HasConflictAsync(dbContext, providerCode, connectPlatformId,
+                externalAccountId, permittedActiveConnectionId, cancellationToken);
+        return dbContext.OrganizerPaymentProviderConnections.IgnoreAllFilters(TenantFilterBypassReasons.OrganizerPaymentExternalAccountOwnershipCheck)
+            .AnyAsync(c => c.ProviderCode == providerCode && c.ConnectPlatformId == connectPlatformId && c.ExternalAccountId == externalAccountId &&
+                (permittedActiveConnectionId == null || c.Id != permittedActiveConnectionId || c.TenantId != tenant || c.IsDeleted ||
+                 c.StatusId == (int)OrganizerPaymentProviderConnectionStatusEnum.Disabled || c.StatusId == (int)OrganizerPaymentProviderConnectionStatusEnum.Replaced), cancellationToken);
+    }
 
-    public async Task<IReadOnlyList<OrganizerPaymentProviderConnection>> ListHistoricalByExternalAccountAsync(
-        string providerCode,
-        string externalAccountId,
-        int limit,
-        CancellationToken cancellationToken) =>
-        await dbContext.OrganizerPaymentProviderConnections
-            .IgnoreAllFilters(TenantFilterBypassReasons.OrganizerPaymentExternalAccountOwnershipCheck)
-            .AsNoTracking()
-            .Where(connection =>
-                connection.ProviderCode == providerCode
-                && connection.ExternalAccountId == externalAccountId)
-            .OrderBy(connection => connection.CreatedAt)
-            .ThenBy(connection => connection.Id)
-            .Take(limit)
-            .ToListAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<OrganizerPaymentProviderConnection>> ListDueReadinessChecksAsync(
-        DateTime observedBefore,
-        int limit,
-        CancellationToken cancellationToken) =>
-        await dbContext.OrganizerPaymentProviderConnections
-            .AsNoTracking()
-            .IgnoreTenantFilter(TenantFilterBypassReasons.OrganizerPaymentReadinessWorkerCrossTenantQueue)
-            .Where(connection =>
-                !connection.IsDeleted
-                && (connection.StatusId == (int)OrganizerPaymentProviderConnectionStatusEnum.PendingOnboarding
-                    || connection.StatusId == (int)OrganizerPaymentProviderConnectionStatusEnum.Restricted)
-                && (connection.LastReadinessObservedAt == null || connection.LastReadinessObservedAt < observedBefore))
-            .OrderBy(connection => connection.LastReadinessObservedAt == null ? 0 : 1)
-            .ThenBy(connection => connection.LastReadinessObservedAt)
-            .ThenBy(connection => connection.CreatedAt)
-            .ThenBy(connection => connection.Id)
-            .Take(limit)
-            .ToListAsync(cancellationToken);
 
     public Task<OrganizerPaymentProviderConnection?> GetByTenantProviderAndExternalAccountForUpdateAsync(
         Guid tenantId,

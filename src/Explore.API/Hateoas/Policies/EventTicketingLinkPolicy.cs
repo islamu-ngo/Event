@@ -83,15 +83,18 @@ public sealed class EventTicketCatalogManagementLinkPolicy : ILinkPolicy<EventTi
                     "View organizer payment connection",
                     RequiresAuth: true),
                 dto);
-            yield return PaidCommerce(
-                new LinkDefinition(
-                    LinkRelations.StartOnboarding,
-                    RouteNames.StartEventOrganizerPaymentOnboarding,
-                    new { eventId = dto.EventId },
-                    HttpMethods.Post,
-                    "Start organizer payment onboarding",
-                    RequiresAuth: true),
-                dto);
+            if (dto.CanStartOnboarding)
+            {
+                yield return PaidCommerce(
+                    new LinkDefinition(
+                        LinkRelations.StartOnboarding,
+                        RouteNames.StartEventOrganizerPaymentOnboarding,
+                        new { eventId = dto.EventId },
+                        HttpMethods.Post,
+                        "Start organizer payment onboarding",
+                        RequiresAuth: true),
+                    dto);
+            }
             yield return Manage(
                 new LinkDefinition(
                     LinkRelations.CreateTicketType,

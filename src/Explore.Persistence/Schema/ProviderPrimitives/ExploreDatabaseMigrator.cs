@@ -309,6 +309,8 @@ public static class ExploreDatabaseMigrator
             await PostgresRegistrationProviderWriteQueueContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresRegistrationProviderSubscriptionClaimContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresPaymentReconciliationContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
+            await PostgresOrganizerOnboardingPermissions.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
+            await PostgresOrganizerPaymentReadContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresCheckoutDispatchContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresRefundReconciliationHealthContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresTicketingRecoveryHealthContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);

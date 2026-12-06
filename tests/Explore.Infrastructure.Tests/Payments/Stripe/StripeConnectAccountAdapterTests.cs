@@ -345,9 +345,9 @@ public sealed class StripeConnectAccountAdapterTests
             "platform-live-eu",
             accountId,
             UtcNow);
-        var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
-        repository.ListHistoricalByExternalAccountAsync("stripe", accountId, 2, Arg.Any<CancellationToken>())
-            .Returns([connection]);
+        var repository = Substitute.For<IOrganizerWebhookRouter>();
+        repository.RouteAsync("stripe", accountId, Arg.Any<CancellationToken>())
+            .Returns(OrganizerWebhookRoute.Unique(connection.TenantId));
         var verifier = CreateConnectVerifier(secret, repository);
         string payload = AccountUpdatedPayload("evt_signed", accountId);
 
@@ -370,7 +370,7 @@ public sealed class StripeConnectAccountAdapterTests
     public async Task StripeConnectVerifier_WhenEventAndObjectAccountDisagree_Rejects()
     {
         const string secret = "whsec_test_connect";
-        var verifier = CreateConnectVerifier(secret, Substitute.For<IOrganizerPaymentProviderConnectionRepository>());
+        var verifier = CreateConnectVerifier(secret, Substitute.For<IOrganizerWebhookRouter>());
         string payload = AccountUpdatedPayload("evt_mismatch", "acct_object", eventAccountId: "acct_event");
 
         IncomingWebhookVerificationResult result = await verifier.VerifyAsync(
@@ -393,7 +393,7 @@ public sealed class StripeConnectAccountAdapterTests
     {
         const string secret = "whsec_test_connect";
         const string accountId = "acct_123";
-        var verifier = CreateConnectVerifier(secret, Substitute.For<IOrganizerPaymentProviderConnectionRepository>());
+        var verifier = CreateConnectVerifier(secret, Substitute.For<IOrganizerWebhookRouter>());
         string payload = AccountUpdatedPayload("evt_signature", accountId);
         Dictionary<string, string> headers = signatureMode is null
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -417,7 +417,7 @@ public sealed class StripeConnectAccountAdapterTests
     {
         const string secret = "whsec_test_connect";
         const string accountId = "acct_123";
-        var verifier = CreateConnectVerifier(secret, Substitute.For<IOrganizerPaymentProviderConnectionRepository>());
+        var verifier = CreateConnectVerifier(secret, Substitute.For<IOrganizerWebhookRouter>());
         string payload = AccountUpdatedPayload("evt_wrong_version", accountId, apiVersion: "2000-01-01");
 
         IncomingWebhookVerificationResult result = await verifier.VerifyAsync(
@@ -437,7 +437,7 @@ public sealed class StripeConnectAccountAdapterTests
     public async Task StripeConnectVerifier_WhenSecretMissing_RejectsBeforeParsing()
     {
         const string accountId = "acct_123";
-        var verifier = CreateConnectVerifier(null, Substitute.For<IOrganizerPaymentProviderConnectionRepository>());
+        var verifier = CreateConnectVerifier(null, Substitute.For<IOrganizerWebhookRouter>());
         string payload = AccountUpdatedPayload("evt_missing_secret", accountId);
 
         IncomingWebhookVerificationResult result = await verifier.VerifyAsync(
@@ -463,8 +463,8 @@ public sealed class StripeConnectAccountAdapterTests
         var matches = Enumerable.Range(0, matchCount)
             .Select(_ => OrganizerPaymentProviderConnection.Create(Guid.CreateVersion7(), TenantId, OrganizerActorId, "stripe", "platform-live-eu", accountId, UtcNow))
             .ToArray();
-        var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
-        repository.ListHistoricalByExternalAccountAsync("stripe", accountId, 2, Arg.Any<CancellationToken>()).Returns(matches);
+        var repository = Substitute.For<IOrganizerWebhookRouter>();
+        repository.RouteAsync("stripe", accountId, Arg.Any<CancellationToken>()).Returns(matches.Count() switch { 0 => OrganizerWebhookRoute.Absent, 1 => OrganizerWebhookRoute.Unique(matches[0].TenantId), _ => OrganizerWebhookRoute.Ambiguous });
         var verifier = CreateConnectVerifier(secret, repository);
         string payload = AccountUpdatedPayload("evt_local_match", accountId);
 
@@ -486,7 +486,7 @@ public sealed class StripeConnectAccountAdapterTests
     {
         const string secret = "whsec_test_connect";
         const string accountId = "acct_123";
-        var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
+        var repository = Substitute.For<IOrganizerWebhookRouter>();
         var verifier = CreateConnectVerifier(secret, repository);
         string payload = AccountUpdatedPayload("evt_live", accountId, eventLivemode: true, accountLivemode: true);
 
@@ -501,7 +501,7 @@ public sealed class StripeConnectAccountAdapterTests
 
         await Assert.That(result.IsVerified).IsFalse();
         await Assert.That(result.FailureCategory).IsEqualTo("stripe_connect_event_mode_mismatch");
-        await repository.DidNotReceiveWithAnyArgs().ListHistoricalByExternalAccountAsync(default!, default!, default, default);
+        await repository.DidNotReceiveWithAnyArgs().RouteAsync(default!, default!, default);
     }
 
     [Test]
@@ -512,7 +512,7 @@ public sealed class StripeConnectAccountAdapterTests
     {
         const string secret = "whsec_test_connect";
         const string accountId = "acct_123";
-        var repository = Substitute.For<IOrganizerPaymentProviderConnectionRepository>();
+        var repository = Substitute.For<IOrganizerWebhookRouter>();
         var verifier = CreateConnectVerifier(secret, repository);
         string payload = AccountUpdatedPayload(eventId, accountId);
 
@@ -527,7 +527,7 @@ public sealed class StripeConnectAccountAdapterTests
 
         await Assert.That(result.IsVerified).IsFalse();
         await Assert.That(result.FailureCategory).IsEqualTo("stripe_connect_event_id_invalid");
-        await repository.DidNotReceiveWithAnyArgs().ListHistoricalByExternalAccountAsync(default!, default!, default, default);
+        await repository.DidNotReceiveWithAnyArgs().RouteAsync(default!, default!, default);
     }
 
     [Test]
@@ -765,7 +765,7 @@ public sealed class StripeConnectAccountAdapterTests
 
     private static StripeConnectIncomingWebhookVerifier CreateConnectVerifier(
         string? secret,
-        IOrganizerPaymentProviderConnectionRepository repository)
+        IOrganizerWebhookRouter repository)
     {
         ISecretResolver secretResolver = Substitute.For<ISecretResolver>();
         secretResolver.ResolveAsync(SecretDefinitionRegistry.Keys.Stripe.WebhookSecret, null, Arg.Any<CancellationToken>())

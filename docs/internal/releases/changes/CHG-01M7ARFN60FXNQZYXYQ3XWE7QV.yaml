@@ -3,7 +3,6 @@ Title: "retain selected language across server rendering and reload"
 Type: fix
 Scope: localization
 Summary: "Submit language changes through the browser BFF bridge so culture cookies reach the browser, and seed prerendered language state from the request culture."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

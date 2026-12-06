@@ -3,7 +3,6 @@ Title: "persist announcement dismissal in the correct browser scope"
 Type: fix
 Scope: notifications
 Summary: "Correct category namespaces, tenant-qualified anonymous storage, stale callback handling and failed dismissal reporting without changing the server marker contract."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

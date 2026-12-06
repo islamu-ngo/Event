@@ -3,7 +3,6 @@ Title: "keep identity synchronization within its database authority"
 Type: fix
 Scope: access
 Summary: "Resolve accounts without private profile reads and synchronize only the email mirror within the original account transaction, retaining optimistic concurrency and rollback without expanding birth-data permissions."
-Group: contextual-tenant-onboarding
 Supersedes: []
 Impacts:
   Breaking:

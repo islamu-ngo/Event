@@ -18,7 +18,7 @@
 - URL-segment-versioned paths (`^/api/v\d`, banned by governance): **0**
 - Operations missing `x-endpoint-class` extension: **0**
 - Classification breakdown: `Admin`=143, `Authenticated`=727, `Public`=177, `PublicTransactional`=20
-- Support breakdown: `core`=334, `optional`=433, `preview`=194, `private`=106
+- Support breakdown: `core`=330, `optional`=433, `preview`=198, `private`=106
 - Audience breakdown: `first-party`=106, `operator`=235, `public`=726
 - Tenant-mode extension breakdown: `multi-tenant-required`=19
 - Rate-limit policy extension breakdown: `AddressSuggestions`=1, `AiAssistant`=5, `AnalyticsRelay`=1, `Authenticated`=59, `ConfigurationImportUpload`=3, `ControlPlane`=38, `EventOpenGraphImage`=1, `Global`=2, `PublicIngestion`=3, `SetupEnrollmentWrite`=3, `SetupSecret`=13, `SetupSecretBindingWrite`=1, `Write`=273, `admission_check_in`=6, `admission_scanner_capability`=2, `admission_scanner_check_in`=3, `admission_ticket_recovery`=1, `anonymous_registration`=2, `authenticated`=14, `public_transactional`=23, `write`=69
@@ -36,13 +36,13 @@
 | 6 | `/api/actor-subscriptions/actors/{targetActorId}` | `GET` | `GetActorSubscriptionByActor` | Get actor subscription state | ActorSubscription | `GetActorSubscriptionByActor` | `Authenticated` | yes | _(none)_ | _(none)_ | _(none)_ | `optional` | `public` |
 | 7 | `/api/actor-subscriptions/actors/{targetActorId}` | `DELETE` | `UnsubscribeFromActor` | Unsubscribe from actor | ActorSubscription | `UnsubscribeFromActor` | `Authenticated` | yes | _(none)_ | _(none)_ | _(none)_ | `optional` | `public` |
 | 8 | `/api/actor-subscriptions/actors/{targetActorId}/notification-level` | `PATCH` | `UpdateActorSubscriptionNotificationLevel` | Update actor subscription notification level | ActorSubscription | `UpdateActorSubscriptionNotificationLevel` | `Authenticated` | yes | _(none)_ | _(none)_ | _(none)_ | `optional` | `public` |
-| 9 | `/api/actor/atproto-identities/{identityId}/moderation/reinstate` | `POST` | `ReinstateAtprotoIdentity` | Reinstate AT Protocol Identity Globally | Actor | `ReinstateAtprotoIdentity` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `core` | `public` |
-| 10 | `/api/actor/atproto-identities/{identityId}/moderation/suspend` | `POST` | `SuspendAtprotoIdentity` | Suspend AT Protocol Identity Globally | Actor | `SuspendAtprotoIdentity` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `core` | `public` |
+| 9 | `/api/actor/atproto-identities/{identityId}/moderation/reinstate` | `POST` | `ReinstateAtprotoIdentity` | Reinstate AT Protocol Identity Globally | Actor | `ReinstateAtprotoIdentity` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `preview` | `public` |
+| 10 | `/api/actor/atproto-identities/{identityId}/moderation/suspend` | `POST` | `SuspendAtprotoIdentity` | Suspend AT Protocol Identity Globally | Actor | `SuspendAtprotoIdentity` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `preview` | `public` |
 | 11 | `/api/actor/by-did/{did}` | `GET` | `GetActorByDid` | Get Actor by DID | Actor | `GetActorByDid` | `Public` | no | _(none)_ | _(none)_ | `DetailData` | `core` | `public` |
 | 12 | `/api/actor/by-tenant/{tenantId}` | `GET` | `GetActorsByTenant` | Get Actors by Tenant | Actor | `GetActorsByTenant` | `Public` | no | _(none)_ | _(none)_ | `ListData` | `core` | `public` |
 | 13 | `/api/actor/by-tenant/{tenantId}/{id}` | `GET` | `GetActorByTenant` | Get Actor by Tenant | Actor | `GetActorByTenant` | `Public` | no | _(none)_ | _(none)_ | `DetailData` | `core` | `public` |
-| 14 | `/api/actor/{actorId}/moderation/reinstate` | `POST` | `ReinstateActor` | Reinstate Actor Globally | Actor | `ReinstateActor` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `core` | `public` |
-| 15 | `/api/actor/{actorId}/moderation/suspend` | `POST` | `SuspendActor` | Suspend Actor Globally | Actor | `SuspendActor` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `core` | `public` |
+| 14 | `/api/actor/{actorId}/moderation/reinstate` | `POST` | `ReinstateActor` | Reinstate Actor Globally | Actor | `ReinstateActor` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `preview` | `public` |
+| 15 | `/api/actor/{actorId}/moderation/suspend` | `POST` | `SuspendActor` | Suspend Actor Globally | Actor | `SuspendActor` | `Authenticated` | yes | _(none)_ | `Write` | _(none)_ | `preview` | `public` |
 | 16 | `/api/actor/{id}` | `GET` | `GetActorById` | Get Actor Details | Actor | `GetActorById` | `Public` | no | _(none)_ | _(none)_ | `DetailData` | `core` | `public` |
 | 17 | `/api/actors/{claimantActorId}/organizer-claims` | `GET` | `GetClaimantOrganizerClaims` | Get claimant organizer claims | EventOrganizerClaim | `GetClaimantOrganizerClaims` | `Authenticated` | yes | _(none)_ | `Authenticated` | _(none)_ | `optional` | `public` |
 | 18 | `/api/actortype` | `GET` | `GetActorTypes` | Get all Actor Types | ActorType | `GetActorTypes` | `Public` | no | _(none)_ | _(none)_ | `LookupData` | `core` | `public` |

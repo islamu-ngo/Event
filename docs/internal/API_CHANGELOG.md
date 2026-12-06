@@ -27,6 +27,15 @@ Source: API routes and generated OpenAPI contracts.
   `operator`, `first-party`), `x-api-owner` and `x-api-since`.
   `schemas/api-support-catalogue.v1.json` lists every non-private operation;
   `private` and `preview` operations never appear in the scoped documents.
+  The four global moderation operations on `ActorController`
+  (`POST /api/actor/{actorId}/moderation/suspend`,
+  `POST /api/actor/{actorId}/moderation/reinstate`,
+  `POST /api/actor/atproto-identities/{identityId}/moderation/suspend` and
+  `POST /api/actor/atproto-identities/{identityId}/moderation/reinstate`) are
+  `preview` and owned by `platform-security`, like every other moderation
+  surface, so platform-wide suspension is not a stable `core` promise to
+  third-party SDKs and the four routes are absent from
+  `/openapi/public-v0.1.json`. They remain in `/openapi/islamu-event.json`.
 
 - **Discovery root and problem registry.** Anonymous `GET /api`
   (`GetApiRoot`) returns a HAL root linking `events`, `actors`,

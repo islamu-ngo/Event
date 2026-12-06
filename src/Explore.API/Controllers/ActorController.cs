@@ -213,6 +213,7 @@ public class ActorController : ControllerBase
     /// <summary>
     /// Suspend an actor globally.
     /// </summary>
+    [ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
     [Authorize]
     [EndpointClassification(EndpointClass.Authenticated)]
     [HttpPost("{actorId:guid}/moderation/suspend", Name = RouteNames.SuspendActor)]
@@ -236,6 +237,7 @@ public class ActorController : ControllerBase
     /// <summary>
     /// Reinstate an actor globally.
     /// </summary>
+    [ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
     [Authorize]
     [EndpointClassification(EndpointClass.Authenticated)]
     [HttpPost("{actorId:guid}/moderation/reinstate", Name = RouteNames.ReinstateActor)]
@@ -259,6 +261,7 @@ public class ActorController : ControllerBase
     /// <summary>
     /// Suspend an AT Protocol identity globally.
     /// </summary>
+    [ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
     [Authorize]
     [EndpointClassification(EndpointClass.Authenticated)]
     [HttpPost("atproto-identities/{identityId:guid}/moderation/suspend", Name = RouteNames.SuspendAtprotoIdentity)]
@@ -282,6 +285,7 @@ public class ActorController : ControllerBase
     /// <summary>
     /// Reinstate an AT Protocol identity globally.
     /// </summary>
+    [ApiSupport(ApiSupportLevel.Preview, ApiAudience.Public, ApiContractOwners.PlatformSecurity)]
     [Authorize]
     [EndpointClassification(EndpointClass.Authenticated)]
     [HttpPost("atproto-identities/{identityId:guid}/moderation/reinstate", Name = RouteNames.ReinstateAtprotoIdentity)]

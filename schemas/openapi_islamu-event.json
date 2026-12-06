@@ -537,9 +537,9 @@
             "ApiKey": [ ]
           }
         ],
-        "x-api-support": "core",
+        "x-api-support": "preview",
         "x-api-audience": "public",
-        "x-api-owner": "platform-api",
+        "x-api-owner": "platform-security",
         "x-api-since": "0.1",
         "x-endpoint-class": "Authenticated",
         "x-rate-limit-policy": "Write"
@@ -680,9 +680,9 @@
             "ApiKey": [ ]
           }
         ],
-        "x-api-support": "core",
+        "x-api-support": "preview",
         "x-api-audience": "public",
-        "x-api-owner": "platform-api",
+        "x-api-owner": "platform-security",
         "x-api-since": "0.1",
         "x-endpoint-class": "Authenticated",
         "x-rate-limit-policy": "Write"
@@ -823,9 +823,9 @@
             "ApiKey": [ ]
           }
         ],
-        "x-api-support": "core",
+        "x-api-support": "preview",
         "x-api-audience": "public",
-        "x-api-owner": "platform-api",
+        "x-api-owner": "platform-security",
         "x-api-since": "0.1",
         "x-endpoint-class": "Authenticated",
         "x-rate-limit-policy": "Write"
@@ -966,9 +966,9 @@
             "ApiKey": [ ]
           }
         ],
-        "x-api-support": "core",
+        "x-api-support": "preview",
         "x-api-audience": "public",
-        "x-api-owner": "platform-api",
+        "x-api-owner": "platform-security",
         "x-api-since": "0.1",
         "x-endpoint-class": "Authenticated",
         "x-rate-limit-policy": "Write"

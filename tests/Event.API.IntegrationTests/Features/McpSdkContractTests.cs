@@ -226,8 +226,8 @@ public sealed class McpSdkContractTests
         var application = ReadRepoFile("src/Explore.API/Hosting/ApiHostApplicationExtensions.cs");
         var program = ReadRepoFile("src/Explore.API/Program.cs");
 
-        await Assert.That(services).Contains(".WithHttpTransport(options =>");
-        await Assert.That(services).Contains("options.Stateless = mcpAdapterSettings.Stateless");
+        // The transport registration itself is asserted behaviourally by
+        // ApiHostBindsMcpHttpTransportToStatelessStreamableHttpAtStartup.
         await Assert.That(services).Contains("builder.Services.PostConfigure<McpAdapterSettings>");
         await Assert.That(services).Contains("settings.EndpointPath = endpointPath.StartsWith('/')");
         await Assert.That(application).Contains("app.MapMcp(mcpAdapterSettings.EndpointPath)");
@@ -244,19 +244,10 @@ public sealed class McpSdkContractTests
     [Test]
     public async Task ApiHostRegistersMcpSurfacesExplicitlyForAotReviewability()
     {
-        var services = ReadRepoFile("src/Explore.API/Hosting/ApiHostServiceCollectionExtensions.cs");
+        // The registered surface set is asserted behaviourally by
+        // McpServerCompositionTests.AddExploreMcpServer_RegistersExactlyTheDeclaredSurfaces.
         var program = ReadRepoFile("src/Explore.API/Program.cs");
 
-        await Assert.That(services).Contains(".WithTools<AiToolRegistryMcpTools>()");
-        await Assert.That(services).Contains(".WithTools<AiAssistantMcpTools>()");
-        await Assert.That(services).Contains(".WithTools<EventManagementMcpTools>()");
-        await Assert.That(services).Contains(".WithResources<AiAssistantMcpResources>()");
-        await Assert.That(services).Contains(".WithResources<EventManagementMcpResources>()");
-        await Assert.That(services).Contains(".WithPrompts<AiAssistantMcpPrompts>()");
-        await Assert.That(services).Contains("AiMcpProjectedToolOptionsSetup");
-        await Assert.That(services).DoesNotContain(".WithToolsFromAssembly");
-        await Assert.That(services).DoesNotContain(".WithResourcesFromAssembly");
-        await Assert.That(services).DoesNotContain(".WithPromptsFromAssembly");
         await Assert.That(program).Contains("AddApiHostServices");
         await Assert.That(program).DoesNotContain(".WithTools<");
         await Assert.That(program).DoesNotContain(".WithResources<");

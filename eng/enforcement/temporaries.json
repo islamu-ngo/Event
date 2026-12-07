@@ -18,6 +18,16 @@
       "removal_condition": "api-improvement replaces the changelog-presence check with a structured, reviewed breaking-change declaration.",
       "invariant": "INV-OAS-001",
       "expires_on": "2027-03-31"
+    },
+    {
+      "id": "TMP-MCP-001",
+      "kind": "parity_shim",
+      "path": "src/Explore.API/Mcp/McpServerComposition.cs",
+      "owner": "platform-api",
+      "reason": "ModelContextProtocol's WithResources<T>() has no serializer-options overload, so McpServerComposition.WithOwnedResources repeats its registration to pass host-owned options; under the SDK's static default options every disposed API host stays in memory (modelcontextprotocol/csharp-sdk#1898).",
+      "removal_condition": "A ModelContextProtocol release fixes csharp-sdk#1898 (PR #2062) or adds WithResources<T>(JsonSerializerOptions); the composition then calls the SDK method and McpServerCompositionTests still passes.",
+      "invariant": "INV-SEAM-003",
+      "expires_on": "2027-03-31"
     }
   ]
 }

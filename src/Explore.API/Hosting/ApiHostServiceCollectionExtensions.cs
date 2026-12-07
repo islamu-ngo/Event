@@ -589,20 +589,7 @@ public static class ApiHostServiceCollectionExtensions
 
         builder.Services.AddApiRequestTimeouts(builder.Configuration);
         if (!isOpenApiGeneration)
-        {
-            builder.Services.AddMcpServer()
-                .WithHttpTransport(options => options.Stateless = mcpAdapterSettings.Stateless)
-                .AddAuthorizationFilters()
-                .WithTools<AiToolRegistryMcpTools>()
-                .WithTools<AiAssistantMcpTools>()
-                .WithTools<EventManagementMcpTools>()
-                .WithResources<AiAssistantMcpResources>()
-                .WithResources<EventManagementMcpResources>()
-                .WithPrompts<AiAssistantMcpPrompts>();
-            // Scoped because the disclosure gateway it wraps resolves per-request tenant disclosure policy.
-            builder.Services.AddScoped<Explore.API.Mcp.EventMcpLocationDisclosureGuard>();
-            builder.Services.AddSingleton<IConfigureOptions<McpServerOptions>, AiMcpProjectedToolOptionsSetup>();
-        }
+            builder.Services.AddExploreMcpServer(mcpAdapterSettings.Stateless);
 
         builder.Services.AddApiRateLimiting(builder.Configuration, builder.Environment);
         builder.Services.AddOpenFeature(featureBuilder =>

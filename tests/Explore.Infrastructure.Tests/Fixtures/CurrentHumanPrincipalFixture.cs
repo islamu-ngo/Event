@@ -1,7 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Diagnostics;
-using System.Data.Common;
 using System.Security.Cryptography;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.API.Extensions;
 using Explore.Application;
 using Explore.Application.Authentication;
@@ -22,7 +23,6 @@ using Explore.Infrastructure.Services;
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Database.ProviderPrimitives;
-using Explore.Persistence.Seed;
 using Explore.Persistence.Security;
 using Explore.Persistence.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -56,7 +56,7 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
     private readonly string _issuer = $"https://principal-{Guid.CreateVersion7():N}.invalid/realms/event";
     private readonly string _subject = $"principal-{Guid.CreateVersion7():N}";
     private readonly string _databasePath;
-    private readonly bool _ownsDatabase;
+    private readonly TestDatabase? _ownedDatabase;
     private readonly ExploreDbContext? _borrowedContext;
     private readonly ICurrentUserService? _originalCurrentUserService;
     private readonly Func<UserExternalLogin, Task>? _seedBinding;
@@ -78,6 +78,48 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
     internal int DatabaseCommands => _databaseObservation.Commands;
 
     /// <summary>
+    /// Fixed future instant used by default so production JWT lifetime validation (which checks
+    /// against system time without a custom LifetimeValidator override) accepts tokens issued
+    /// against the clone's FakeTimeProvider while keeping time deterministic.
+    /// </summary>
+    internal static readonly DateTimeOffset DefaultClockStart = new(2040, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// Creates an owned SQLite fixture backed by a production-provisioned <see cref="TestDatabaseTemplate"/>
+    /// clone with the requested user and version-7 tenant persisted through the builders.
+    /// Call <see cref="InitializeAsync"/> in the test's execution context after creation.
+    /// </summary>
+    internal static async Task<CurrentHumanPrincipalFixture> CreateAsync(
+        TestDatabaseTemplate template,
+        Guid userId,
+        Guid tenantId,
+        TimeProvider? timeProvider = null,
+        Action<IServiceCollection>? configureServices = null)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        TestDatabase database = await template.CloneAsync();
+        try
+        {
+            if (timeProvider is null)
+                database.Time.SetUtcNow(DefaultClockStart);
+            await new UserBuilder().WithId(userId).WithName("Principal", "Fixture").SaveAsync(database);
+            await new TenantBuilder().WithId(tenantId).WithFullName("Principal fixture").SaveAsync(database);
+            return new CurrentHumanPrincipalFixture(
+                userId,
+                tenantId,
+                databasePath: database.DatabasePath,
+                ownedDatabase: database,
+                timeProvider: timeProvider ?? database.Time,
+                configureServices: configureServices);
+        }
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Borrowed mode retains the supplied relational owner and requires its user, tenant and
     /// authentication-provider lookup to be seeded already. Service overrides are for external
     /// dependencies or the real privacy owner, never substitute preparations or finalization.
@@ -87,11 +129,16 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
     internal CurrentHumanPrincipalFixture(Guid userId, Guid tenantId, string? databasePath = null,
         ExploreDbContext? borrowedContext = null, Action<IServiceCollection>? configureServices = null,
         TimeProvider? timeProvider = null, IConfiguration? purposeConfiguration = null,
-        Func<UserExternalLogin, Task>? seedBinding = null)
+        Func<UserExternalLogin, Task>? seedBinding = null, TestDatabase? ownedDatabase = null)
     {
         UserId = userId;
         _borrowedContext = borrowedContext;
+        _ownedDatabase = ownedDatabase;
         _seedBinding = seedBinding;
+        if (borrowedContext is null && databasePath is null)
+            throw new ArgumentException(
+                "Owned principal fixtures must be created via CreateAsync(TestDatabaseTemplate, ...).",
+                nameof(databasePath));
         if (borrowedContext is not null)
             _subject = userId.ToString("D");
         if (borrowedContext is not null && (!borrowedContext.Database.IsRelational() || databasePath is not null))
@@ -113,9 +160,8 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
                 ?? throw new ArgumentException("The borrowed context must already select its tenant.", nameof(borrowedContext));
         if (Tenant.TenantId != tenantId)
             throw new ArgumentException("The selected tenant must match the borrowed context.", nameof(tenantId));
-        _ownsDatabase = borrowedContext is null && databasePath is null;
         _databasePath = borrowedContext?.Database.GetDbConnection().DataSource
-            ?? databasePath ?? Path.Combine(Path.GetTempPath(), $"human-principal-{Guid.CreateVersion7():N}.db");
+            ?? databasePath!;
         _databaseObservation = new DatabaseObservation(_databasePath);
         var configurationBuilder = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -168,21 +214,7 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
             options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata);
         });
         services.ConfigurePersistenceServices(configuration,
-            skipDbContextRegistration: borrowedContext is not null && !postgres, skipLookupCacheInitializer: true);
-        if (borrowedContext is not null && !postgres)
-        {
-            // Clone native options, not deployment configuration or the caller's physical connection.
-            var options = (DbContextOptions<ExploreDbContext>)borrowedContext.GetService<IDbContextOptions>();
-            var readers = new NativeContexts(new DbContextOptionsBuilder<ExploreDbContext>(options)
-                .UseModel(borrowedContext.Model).Options,
-                DbProviderFactories.GetFactory(borrowedContext.Database.GetDbConnection())
-                    ?? throw new InvalidOperationException("Borrowed contexts require a native provider connection factory."),
-                options.Extensions.OfType<RelationalOptionsExtension>().Single().ConnectionString
-                    ?? borrowedContext.Database.GetDbConnection().ConnectionString);
-            services.AddSingleton<IGlobalExploreDbContextFactory>(readers);
-            services.AddSingleton<ITenantExploreDbContextFactory>(readers);
-            services.AddPolicyMutationExecutionScopes();
-        }
+            skipDbContextRegistration: false, skipLookupCacheInitializer: true);
         services.AddScoped<IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?>,
             ResolveCurrentUserIdByIdentityRequestHandler>();
         services.AddScoped<IHumanCommitScopePreparation>(provider =>
@@ -255,43 +287,8 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
 
     private async Task InitializeCoreAsync(bool authenticate)
     {
-        if (_borrowedContext is null)
-            await Context.Database.EnsureCreatedAsync();
-        else if (Context.Database.CurrentTransaction is not null || Context.ChangeTracker.HasChanges())
+        if (_borrowedContext is not null && (Context.Database.CurrentTransaction is not null || Context.ChangeTracker.HasChanges()))
             throw new InvalidOperationException("Borrowed authentication requires committed seed data and no owning transaction.");
-        if (_ownsDatabase)
-        {
-            await using (var initialization = await Services.GetRequiredService<IGlobalExploreDbContextFactory>()
-                .CreateDbContextAsync(CancellationToken.None))
-            {
-                await SqliteDatabaseInitializer.InitializeAsync(initialization, CancellationToken.None);
-                await using var human = new HumanSecuritySourceGate(initialization);
-                await using var humanLease = await human.AcquireAsync(CancellationToken.None);
-                await using var enrollmentGate = new EventDiscoveryEnrollmentGate(initialization);
-                await using var enrollment = await enrollmentGate.AcquireAsync(CancellationToken.None);
-                await using var transaction = await initialization.Database.BeginTransactionAsync(CancellationToken.None);
-                await LookupTableSeeder.SeedAsync(initialization, CancellationToken.None);
-                await transaction.CommitAsync(CancellationToken.None);
-            }
-            Context.Users.Add(new User
-            {
-                Id = UserId,
-                Pii = new UserPii
-                {
-                    Email = $"{UserId:N}@example.test",
-                    FirstName = "Principal",
-                    LastName = "Fixture"
-                }
-            });
-            Context.Tenants.Add(new Tenant
-            {
-                Id = Tenant.TenantId,
-                FullName = "Principal fixture",
-                Slug = $"principal-{Tenant.TenantId:N}",
-                TenantStatusId = (int)TenantStatusEnum.Active,
-                TenantStatus = null!
-            });
-        }
         if (_borrowedContext is null
             && !await Context.Set<AuthenticationProvider>().AnyAsync(row => row.Id == (int)AuthenticationProviderKind.Keycloak))
             Context.Set<AuthenticationProvider>().Add(new AuthenticationProvider
@@ -323,9 +320,8 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
         if (!authenticate)
             return;
 
-        var validationNow = DateTimeOffset.UtcNow;
         var selectedNow = Services.GetRequiredService<TimeProvider>().GetUtcNow();
-        var expiresAt = (selectedNow > validationNow ? selectedNow : validationNow).AddDays(1);
+        var expiresAt = selectedNow.AddDays(1);
         var payload = new JwtPayload
         {
             ["iss"] = _issuer,
@@ -376,7 +372,7 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
             User = null!,
             RoleId = (int)RoleEnum.Admin,
             Role = null!,
-            GrantedAt = DateTime.UtcNow
+            GrantedAt = Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime
         });
         await Context.SaveChangesAsync();
         Context.ChangeTracker.Clear();
@@ -403,7 +399,7 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
             RoleId = (int)RoleEnum.TenantAdmin,
             Role = null!,
             RoleScopeId = (int)RoleScopeEnum.Tenant,
-            GrantedAt = DateTime.UtcNow
+            GrantedAt = Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime
         });
         await Context.SaveChangesAsync();
         Context.ChangeTracker.Clear();
@@ -517,55 +513,11 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
             using var connection = new SqliteConnection(ownedConnectionString);
             SqliteConnection.ClearPool(connection);
         }
-        if (_ownsDatabase)
-        {
-            File.Delete(_databasePath);
-            File.Delete(_databasePath + "-wal");
-            File.Delete(_databasePath + "-shm");
-        }
+        if (_ownedDatabase is not null)
+            await _ownedDatabase.DisposeAsync();
     }
 
     private sealed record SelectedTenant(Guid TenantId) : ITenantContext;
-
-    /// <summary>Independent native connections for identity reads and production-selected child owners.</summary>
-    private sealed class NativeContexts(DbContextOptions<ExploreDbContext> options,
-        DbProviderFactory connections, string connectionString)
-        : IGlobalExploreDbContextFactory, ITenantExploreDbContextFactory
-    {
-        public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
-            CreateAsync(null, cancellationToken);
-
-        public Task<ExploreDbContext> CreateDbContextAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        {
-            ArgumentOutOfRangeException.ThrowIfEqual(tenantId, Guid.Empty);
-            return CreateAsync(tenantId, cancellationToken);
-        }
-
-        private Task<ExploreDbContext> CreateAsync(Guid? tenantId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var connection = connections.CreateConnection()
-                ?? throw new InvalidOperationException("The selected native provider did not create a connection.");
-            try
-            {
-                connection.ConnectionString = connectionString;
-                var builder = new DbContextOptionsBuilder<ExploreDbContext>(options);
-                ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(
-                    options.Extensions.OfType<RelationalOptionsExtension>().Single().WithConnection(connection, true));
-                var context = new ExploreDbContext(builder.Options)
-                {
-                    TenantContext = tenantId is { } tenant ? new SelectedTenant(tenant) : null
-                };
-                context.BindTenantLease();
-                return Task.FromResult(context);
-            }
-            catch
-            {
-                connection.Dispose();
-                throw;
-            }
-        }
-    }
 
     private sealed class DatabaseObservation : IObserver<DiagnosticListener>,
         IObserver<KeyValuePair<string, object?>>, IDisposable

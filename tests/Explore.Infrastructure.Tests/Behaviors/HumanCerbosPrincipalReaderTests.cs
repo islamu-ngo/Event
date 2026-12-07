@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Contracts.Persistence;
@@ -13,6 +14,9 @@ namespace Explore.Infrastructure.Tests.Behaviors;
 
 public sealed class HumanCerbosPrincipalReaderTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments("current")]
     [Arguments("foreign_user")]
@@ -21,7 +25,7 @@ public sealed class HumanCerbosPrincipalReaderTests
     public async Task ReadsOnlyTheSignedPersistedOriginalHuman(string state)
     {
         Guid user = Guid.CreateVersion7(), tenant = Guid.CreateVersion7();
-        await using var fixture = new CurrentHumanPrincipalFixture(user, tenant);
+        await using var fixture = await CurrentHumanPrincipalFixture.CreateAsync(DatabaseTemplate, user, tenant);
         await fixture.InitializeAsync();
         if (state == "signed_out")
             fixture.SignOut();
@@ -45,7 +49,7 @@ public sealed class HumanCerbosPrincipalReaderTests
     public async Task IdleObservationRejectsAnAlreadyOpenTransaction()
     {
         Guid user = Guid.CreateVersion7();
-        await using var fixture = new CurrentHumanPrincipalFixture(user, Guid.CreateVersion7());
+        await using var fixture = await CurrentHumanPrincipalFixture.CreateAsync(DatabaseTemplate, user, Guid.CreateVersion7());
         await fixture.InitializeAsync();
         var reader = Reader(fixture);
         await using var transaction = await fixture.Context.Database.BeginTransactionAsync();
@@ -59,7 +63,7 @@ public sealed class HumanCerbosPrincipalReaderTests
         return new(preparation,
             fixture.Services.GetRequiredService<IHttpContextAccessor>(),
             fixture.Services.GetRequiredService<IHumanAuthenticationLifetimeObserver>(),
-            fixture.Machine, fixture.Tenant, TimeProvider.System,
+            fixture.Machine, fixture.Tenant, fixture.Services.GetRequiredService<TimeProvider>(),
             () => new HumanPrincipalSourceFence(fixture.Context,
                 preparation.Subject ?? throw new UnauthorizedAccessException("A signed subject is required."),
                 PolicySourceSetPurpose.RuntimeTenant));

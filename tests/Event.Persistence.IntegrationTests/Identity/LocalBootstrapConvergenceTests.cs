@@ -17,6 +17,7 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Application.Services;
 using Explore.Infrastructure.Identity;
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Authentication;
 using Explore.API.Authentication;
@@ -46,6 +47,15 @@ namespace Event.Persistence.IntegrationTests.Identity;
 [Timeout(180_000)]
 public sealed partial class LocalBootstrapConvergenceTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
+    private Task<CompletionFixture> CreateCompletionFixtureAsync(
+        bool interactive = false, AuthenticationProviderKind providerKind = AuthenticationProviderKind.Keycloak,
+        bool legalIdentity = true, DeploymentMode mode = DeploymentMode.SingleTenant,
+        bool colocatedIdentityFence = false) =>
+        CompletionFixture.CreateAsync(DatabaseTemplate, interactive, providerKind, legalIdentity, mode, colocatedIdentityFence);
+
     [Test]
     [Arguments(IdentityDatabaseTopology.Colocated)]
     [Arguments(IdentityDatabaseTopology.External)]

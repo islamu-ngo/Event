@@ -298,6 +298,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
                 ExploreDbContext context = await database.CreateTenantContextAsync(tenant.Id);
                 try
                 {
+                    database.Time.SetUtcNow(CurrentHumanPrincipalFixture.DefaultClockStart);
                     var human = new CurrentHumanPrincipalFixture(user.Id, tenant.Id, database.DatabasePath, timeProvider: database.Time);
                     try
                     {

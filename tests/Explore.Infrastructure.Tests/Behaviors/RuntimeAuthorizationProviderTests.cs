@@ -6,6 +6,7 @@ using Cerbos.Api.V1.Effect;
 using Cerbos.Sdk;
 using Cerbos.Sdk.Builder;
 using Cerbos.Sdk.Response;
+using Event.Testing.Persistence;
 using Explore.Application.Authentication;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Identity;
@@ -36,13 +37,20 @@ namespace Explore.Infrastructure.Tests.Behaviors;
 
 public class RuntimeAuthorizationProviderTests : IAsyncDisposable
 {
-    private static readonly Guid TestTenantId = Guid.Parse("d1b8e7d4-5c1f-4d1d-9f1b-6f5a6f6e9c21");
-    private readonly CurrentHumanPrincipalFixture _human = new(Guid.CreateVersion7(), TestTenantId);
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
+    private static readonly Guid TestTenantId = Guid.CreateVersion7();
+    private CurrentHumanPrincipalFixture _human = null!;
 
     [Before(Test)]
-    public Task InitializeHuman() => _human.InitializeAsync();
+    public async Task InitializeHuman()
+    {
+        _human = await CurrentHumanPrincipalFixture.CreateAsync(DatabaseTemplate, Guid.CreateVersion7(), TestTenantId);
+        await _human.InitializeAsync();
+    }
 
-    public ValueTask DisposeAsync() => _human.DisposeAsync();
+    public ValueTask DisposeAsync() => _human?.DisposeAsync() ?? ValueTask.CompletedTask;
 
     [Test]
     [Arguments(false)]
@@ -139,7 +147,7 @@ public class RuntimeAuthorizationProviderTests : IAsyncDisposable
                 Value = JsonSerializer.Serialize("cerbos"),
                 ValueType = SettingValueType.String,
                 IsLocked = true,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
 
         var runtimeProvider = new RuntimeAuthorizationProvider(
@@ -1000,8 +1008,8 @@ public class RuntimeAuthorizationProviderTests : IAsyncDisposable
             targetTenantId,
             null,
             mode,
-            DateTimeOffset.UtcNow.AddMinutes(-1),
-            DateTimeOffset.UtcNow.AddMinutes(10),
+            TestDatabase.ClockStart.AddMinutes(-1),
+            new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero),
             "support",
             "TICKET-1",
             WasForwarded: true);
@@ -1128,7 +1136,7 @@ public class RuntimeAuthorizationProviderTests : IAsyncDisposable
             Value = value,
             ValueType = SettingValueType.String,
             IsLocked = true,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = TestDatabase.ClockStart.UtcDateTime
         })) ?? throw new InvalidOperationException("The setting fixture could not be deserialized.");
     }
 

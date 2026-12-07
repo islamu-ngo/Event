@@ -42,6 +42,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Event.Testing.Persistence;
 using NSubstitute;
 
 namespace Event.Persistence.IntegrationTests.Identity;
@@ -51,7 +52,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ConfiguredSync_CoLocatedIdentityFenceRetainsEnrollmentThroughPhysicalCommit()
     {
-        await using var scenario = await CompletionFixture.CreateAsync(colocatedIdentityFence: true);
+        await using var scenario = await CreateCompletionFixtureAsync(colocatedIdentityFence: true);
         if (scenario.Context.BindTenantLease() is not null)
             throw new InvalidOperationException("Configured enrollment requires the original instance-scoped test owner.");
         scenario.Context.Tenants.Add(new Tenant
@@ -191,6 +192,7 @@ public sealed partial class LocalBootstrapConvergenceTests
         internal Func<Task>? OnMetadataRefresh { set => metadata.BeforeReload = value; }
 
         internal static async Task<CompletionFixture> CreateAsync(
+            TestDatabaseTemplate template,
             bool interactive = false, AuthenticationProviderKind providerKind = AuthenticationProviderKind.Keycloak,
             bool legalIdentity = true, DeploymentMode mode = DeploymentMode.SingleTenant,
             bool colocatedIdentityFence = false)
@@ -200,7 +202,7 @@ public sealed partial class LocalBootstrapConvergenceTests
             var database = await Fixture.CreateAsync(IdentityDatabaseTopology.External,
                 [observation, new CompletionTransactionObservation(observation)], [identityObservation]);
             CurrentHumanPrincipalFixture? human = providerKind == AuthenticationProviderKind.Keycloak
-                ? new CurrentHumanPrincipalFixture(database.Subject, Guid.CreateVersion7())
+                ? await CurrentHumanPrincipalFixture.CreateAsync(template, database.Subject, Guid.CreateVersion7())
                 : null;
             var fixture = new CompletionFixture(database, observation, human, interactive, providerKind, legalIdentity, mode,
                 colocatedIdentityFence);

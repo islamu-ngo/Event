@@ -3,6 +3,7 @@ using Cerbos.Api.V1.Effect;
 using Cerbos.Sdk;
 using Cerbos.Sdk.Builder;
 using Cerbos.Sdk.Response;
+using Event.Testing.Persistence;
 using Explore.Application.Authentication;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Identity;
@@ -31,17 +32,28 @@ namespace Explore.Infrastructure.Tests.Behaviors;
 
 public class CerbosAuthorizationServiceTests : IAsyncDisposable
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private const string ArtifactRelativePath = ".omo/start-work/artifacts/authorization-platform-redesign/phase0-task02/cerbos-provider-scenarios.json";
     private const string FixedUserId = "11111111-1111-1111-1111-111111111111";
     private static readonly string FixedTenantId = Guid.CreateVersion7().ToString("D");
     private const string FixedEventId = "33333333-3333-3333-3333-333333333333";
-    private readonly CurrentHumanPrincipalFixture _human = new(Guid.Parse(FixedUserId), Guid.Parse(FixedTenantId));
+    private CurrentHumanPrincipalFixture _human = null!;
 
     [Before(Test)]
-    public Task InitializeHuman() => _human.InitializeAsync();
+    public async Task InitializeHuman()
+    {
+        _human = await CurrentHumanPrincipalFixture.CreateAsync(
+            DatabaseTemplate, Guid.Parse(FixedUserId), Guid.Parse(FixedTenantId));
+        await _human.InitializeAsync();
+        _adminContext = _human.Admin;
+        _machinePrincipalAccessor = _human.Machine;
+        _tenantContext = _human.Tenant;
+    }
 
     [After(Test)]
-    public ValueTask DisposeAsync() => _human.DisposeAsync();
+    public ValueTask DisposeAsync() => _human?.DisposeAsync() ?? ValueTask.CompletedTask;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -72,20 +84,17 @@ public class CerbosAuthorizationServiceTests : IAsyncDisposable
             ExpectedGrpcCall: true)
     ];
 
-    private readonly IAdminContext _adminContext;
-    private readonly MachinePrincipalAccessor _machinePrincipalAccessor;
+    private IAdminContext _adminContext = null!;
+    private MachinePrincipalAccessor _machinePrincipalAccessor = null!;
     private readonly IHierarchicalSettingsResolver _settingsResolver;
-    private readonly ITenantContext _tenantContext;
+    private ITenantContext _tenantContext = null!;
     private readonly ILogger<CerbosAuthorizationService> _logger;
     private readonly ICerbosClient _cerbosClient;
     private readonly ICerbosClientFactory _clientFactory;
 
     public CerbosAuthorizationServiceTests()
     {
-        _adminContext = _human.Admin;
-        _machinePrincipalAccessor = _human.Machine;
         _settingsResolver = Substitute.For<IHierarchicalSettingsResolver>();
-        _tenantContext = _human.Tenant;
         _logger = Substitute.For<ILogger<CerbosAuthorizationService>>();
         _cerbosClient = Substitute.For<ICerbosClient>();
         _clientFactory = Substitute.For<ICerbosClientFactory>();
@@ -179,7 +188,7 @@ public class CerbosAuthorizationServiceTests : IAsyncDisposable
         var results = new List<Phase0ScenarioResult>();
         foreach (var scenario in Phase0Scenarios)
         {
-            await using var test = new CerbosAuthorizationServiceTests();
+            await using var test = new CerbosAuthorizationServiceTests { DatabaseTemplate = DatabaseTemplate };
             await test.InitializeHuman();
             results.Add(await test.ExecutePhase0ScenarioAsync(scenario.Id));
         }

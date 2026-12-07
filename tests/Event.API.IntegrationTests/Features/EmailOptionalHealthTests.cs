@@ -1,4 +1,5 @@
 
+using Event.Testing.Persistence;
 using Explore.Persistence.Database.ProviderPrimitives;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -36,6 +37,9 @@ namespace Event.Api.IntegrationTests.Features;
 
 public sealed class EmailOptionalHealthTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     public enum EmailScenario { Disabled, ConfiguredDisabled, Incomplete, Accepted, Failed, TransientFailure, Timeout }
     public enum AuthorityFailure { Database, SecretTimeout, SecretCancellation, SecretIo }
 
@@ -51,7 +55,7 @@ public sealed class EmailOptionalHealthTests
     [Arguments(EmailScenario.Timeout, HealthStatus.Degraded)]
     public async Task Readiness_EmailStateDoesNotEvictHealthyCore(EmailScenario scenario, HealthStatus expected)
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         if (scenario is not EmailScenario.Disabled and not EmailScenario.Incomplete) await database.ConfigureInstanceAsync();
         if (scenario == EmailScenario.ConfiguredDisabled) await database.SetInstanceAsync(GovernanceSettingKeys.Email.DeliveryEnabled, false);
         if (scenario == EmailScenario.Incomplete) await database.SetInstanceAsync(GovernanceSettingKeys.Email.DeliveryEnabled, true);
@@ -73,7 +77,7 @@ public sealed class EmailOptionalHealthTests
     [Test]
     public async Task Readiness_CapabilityAuthorityFailureRemainsUnhealthy()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await database.Context.DisposeAsync();
         var transport = new Probe(EmailScenario.Accepted);
         await using var app = await StartAsync(database, transport);
@@ -89,8 +93,8 @@ public sealed class EmailOptionalHealthTests
     [Test]
     public async Task Readiness_OptionalEmailDoesNotMaskCoreDatabaseFailure()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
-        await using var core = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
+        await using var core = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await core.Context.DisposeAsync();
         await using var app = await StartAsync(database, new Probe(EmailScenario.Disabled), coreDatabase: core.Context);
         using var client = app.GetTestClient();
@@ -110,7 +114,7 @@ public sealed class EmailOptionalHealthTests
     [Arguments(AuthorityFailure.SecretIo)]
     public async Task Readiness_AuthorityFailureDuringDiagnosticResolutionRemainsUnhealthy(AuthorityFailure failure)
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await database.ConfigureInstanceAsync();
         await using var app = await StartAsync(database, new FailingAuthorityProbe(database, failure));
         using var client = app.GetTestClient();
@@ -129,7 +133,7 @@ public sealed class EmailOptionalHealthTests
     [Arguments(true, EmailDispatchProcessorMode.Quartz, HealthStatus.Degraded)]
     public async Task Readiness_OptionalDispatchSchedulingDoesNotEvictCore(bool enabled, EmailDispatchProcessorMode mode, HealthStatus expected)
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await using var app = await StartAsync(database, new Probe(EmailScenario.Disabled), new EmailDispatchProcessorSettings
         {
             Enabled = enabled,
@@ -146,7 +150,7 @@ public sealed class EmailOptionalHealthTests
     [Test]
     public async Task Readiness_EnabledDispatchReadsEmptyOperationalSnapshot()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await using var app = await StartAsync(database, new Probe(EmailScenario.Disabled), new EmailDispatchProcessorSettings
         {
             Enabled = true,
@@ -164,7 +168,7 @@ public sealed class EmailOptionalHealthTests
     [Test]
     public async Task Readiness_EnabledDispatchCannotHideDatabaseFailure()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await database.Context.DisposeAsync();
         await using var app = await StartAsync(database, new Probe(EmailScenario.Disabled), new EmailDispatchProcessorSettings
         {

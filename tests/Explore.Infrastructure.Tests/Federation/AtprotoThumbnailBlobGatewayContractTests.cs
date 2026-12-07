@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using CarpaNet;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.Federation.Atproto.Models;
@@ -22,9 +23,12 @@ namespace Explore.Infrastructure.Tests.Federation;
 [NotInParallel("StorageTargetSqlite")]
 public sealed class AtprotoThumbnailBlobGatewayContractTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private StorageTestEnvironment _environment = null!;
     [Before(Test)]
-    public async Task InitializeAsync() => _environment = await StorageTestEnvironment.CreateAsync();
+    public async Task InitializeAsync() => _environment = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
     [After(Test)]
     public async Task DisposeAsync() => await _environment.DisposeAsync();
 

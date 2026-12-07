@@ -1,4 +1,5 @@
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.EventResourceProviderActivation.Requests.Commands;
@@ -18,10 +19,13 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel]
 public sealed class EventResourceProviderOriginalCustodyTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task OriginalCommandAndCanonicalStampSurviveExactPersistenceWithoutTrackedFlush()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         var command = fixture.Bind();
         Guid stamp = await fixture.Authentication.RunAsync(null, async session =>
         {
@@ -52,7 +56,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Test]
     public async Task SkippedActionCannotClaimEvenAnUnchangedResult()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Authentication.RunAsync(null, async session =>
         {
             var prepared = await session.Preparation.PrepareAsync(fixture.Bind());
@@ -65,7 +69,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Test]
     public async Task ClosedOriginalCannotReplayOrMoveToAnotherStore()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         EventResourceProviderOriginal? captured = null;
         IPreparedHumanSettingsMutation? expired = null;
         await fixture.Authentication.RunAsync(null, async session =>
@@ -99,7 +103,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Test]
     public async Task ActualSignedCredentialExpiryRollsBackThePair()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Authentication.RunAsync(null, async session =>
         {
             var clock = new MutableClock(DateTimeOffset.UtcNow);
@@ -125,7 +129,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Arguments(true)]
     public async Task OriginalBindingAbsenceOrActivationStampCannotBeReobserved(bool existing)
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         Guid revision = Guid.Empty;
         if (existing)
             revision = (await fixture.Authentication.RunAsync(null, session =>
@@ -161,7 +165,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Test]
     public async Task ReplacedRequestPrincipalCannotAcquireTheOriginal()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Authentication.RunAsync(null, async session =>
         {
             var prepared = await session.Preparation.PrepareAsync(fixture.Bind());
@@ -175,7 +179,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Test]
     public async Task ReplacedPhysicalConnectionCannotAcquireTheOriginal()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.Authentication.RunAsync(null, async session =>
         {
             var prepared = await session.Preparation.PrepareAsync(fixture.Bind());
@@ -197,7 +201,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Test]
     public async Task RuntimeTenantCannotBorrowGlobalInstancePurpose()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Authentication.RunAsync(fixture.Database.TenantId,
             session => session.Preparation.PrepareAsync(fixture.Bind())));
         await fixture.RequireAbsentAsync();
@@ -206,7 +210,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
     [Test]
     public async Task FinalHorizonFailureRollsBackTheAlreadyWrittenPair()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Authentication.RunAsync(null, async session =>
         {
             var prepared = await session.Preparation.PrepareAsync(fixture.Bind());
@@ -231,9 +235,9 @@ public sealed class EventResourceProviderOriginalCustodyTests
         internal ExploreDbContext Context() => AuthenticatedPolicyPackageTestService.CreateContextFor(database);
         internal BindEventResourceProviderCommand Bind(Guid revision = default) =>
             new(new(Deployment, ["https://original.example.test"], "resource", "default"), revision);
-        internal static async Task<Fixture> CreateAsync()
+        internal static async Task<Fixture> CreateAsync(TestDatabaseTemplate template)
         {
-            var database = await SmtpSettingsDatabase.CreateAsync();
+            var database = await SmtpSettingsDatabase.CreateAsync(template);
             var authentication = await AuthenticatedSettingsFixture.CreateAsync(
                 () => AuthenticatedPolicyPackageTestService.CreateContextFor(database));
             return new(database, authentication);

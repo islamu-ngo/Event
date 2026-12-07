@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
@@ -14,6 +15,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel]
 public sealed class CerbosPublicationDiagnosticTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments(0)]
     [Arguments(1)]
@@ -50,7 +54,7 @@ public sealed class CerbosPublicationDiagnosticTests
             var transport = new PrivateTransport(canary, failedPath);
             using var client = new HttpClient(transport);
             var logger = new Collector();
-            var publisher = new AuthenticatedPolicyPackageTestService(
+            var publisher = new AuthenticatedPolicyPackageTestService(DatabaseTemplate,
                 Options.Create(new CerbosPolicyPackageOptions { PoliciesPath = directory }),
                 settings, configuration, new CerbosAdminEndpointValidator(),
                 new ClientFactory(client), logger,

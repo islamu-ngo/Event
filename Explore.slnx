@@ -47,6 +47,9 @@
     <Project Path="tests/Explore.Blazor.IntegrationTests/Explore.Blazor.IntegrationTests.csproj" />
     <Project Path="tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj" />
   </Folder>
+  <Folder Name="/Tests/Support/">
+    <Project Path="tests/Event.Testing.Persistence/Event.Testing.Persistence.csproj" />
+  </Folder>
   <Folder Name="/Tests/Unit/">
     <Project Path="tests/Event.Application.UnitTests/Event.Application.UnitTests.csproj" />
     <Project Path="tests/Event.Domain.UnitTests/Event.Domain.UnitTests.csproj" />

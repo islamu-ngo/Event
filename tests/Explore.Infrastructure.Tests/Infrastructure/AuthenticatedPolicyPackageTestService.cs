@@ -1,4 +1,5 @@
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Explore.Application.Authorization;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Identity;
@@ -34,6 +35,7 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 /// the real Local-authenticated selected Global owner and the production custody store.
 /// </summary>
 internal sealed class AuthenticatedPolicyPackageTestService(
+    TestDatabaseTemplate databaseTemplate,
     IOptions<CerbosPolicyPackageOptions> options, IOptions<CerbosAdminApiSettings> admin,
     ICerbosConfigResolver resolver, CerbosAdminEndpointValidator validator, IHttpClientFactory clients,
     ILogger<CerbosPolicyPackageService> logger, IOptions<CerbosSettings> cerbos)
@@ -65,7 +67,7 @@ internal sealed class AuthenticatedPolicyPackageTestService(
         // production service requests an authenticated mutation owner.
         if (credentials is null || string.IsNullOrWhiteSpace(credentials.Username) || string.IsNullOrWhiteSpace(credentials.Password))
             return await Observation.PublishAsync(command, token);
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(databaseTemplate);
         ExploreDbContext CreateContext() => CreateContextFor(database);
         await using var authenticated = await AuthenticatedSettingsFixture.CreateAsync(CreateContext);
         if (!managed)

@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Features.StorageObjects.Handlers.Commands;
 using Explore.Application.Features.StorageObjects.Requests.Commands;
@@ -20,10 +21,13 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel("StorageTargetSqlite")]
 public sealed class StorageObjectDeletionServiceTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task Retirement_WhenProviderDeleteSucceeds_RemovesOnlyCapturedBytesAndWork()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.AdmitAsync();
         await Assert.That(File.Exists(fixture.TargetPath)).IsTrue();
         await Assert.That(await fixture.Database.Context.StorageObjects.AnyAsync()).IsFalse();
@@ -44,7 +48,7 @@ public sealed class StorageObjectDeletionServiceTests
     [Test]
     public async Task Retirement_WhenProviderThrows_PreservesDurableRetryUntilExactAbsence()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.AdmitAsync();
         fixture.Provider.FailDelete = true;
 
@@ -76,7 +80,7 @@ public sealed class StorageObjectDeletionServiceTests
     [Test]
     public async Task Retirement_WhenObjectKeyBlank_RejectsAdmissionWithoutLosingMetadataOrBytes()
     {
-        await using var fixture = await Fixture.CreateAsync(missingKey: true);
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate, missingKey: true);
         var response = await fixture.Delete.ExecuteAsync(new DeleteStorageObjectCommand { Id = fixture.Object.Id }, default);
 
         await Assert.That(response.IsSuccess).IsFalse();
@@ -140,9 +144,9 @@ public sealed class StorageObjectDeletionServiceTests
         public string TargetPath => Path.Combine(_root, "objects/target.png");
         public string NeighborPath => Path.Combine(_root, "objects/neighbor.png");
 
-        public static async Task<Fixture> CreateAsync(bool missingKey = false)
+        public static async Task<Fixture> CreateAsync(TestDatabaseTemplate template, bool missingKey = false)
         {
-            var fixture = new Fixture(await SmtpSettingsDatabase.CreateAsync(), missingKey);
+            var fixture = new Fixture(await SmtpSettingsDatabase.CreateAsync(template), missingKey);
             Directory.CreateDirectory(Path.GetDirectoryName(fixture.TargetPath)!);
             await File.WriteAllBytesAsync(fixture.TargetPath, [1]);
             await File.WriteAllBytesAsync(fixture.NeighborPath, [2]);

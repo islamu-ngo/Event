@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using CarpaNet;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Secrets;
@@ -33,10 +34,13 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel("StorageTargetSqlite")]
 public sealed class ManagedStorageBindingTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task HistoricalLocalBindingCannotBypassHostedPublicRootExclusion()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         string publicRoot = Directory.CreateDirectory(Path.Combine(env.Root, "wwwroot")).FullName;
         var host = Substitute.For<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>();
         host.ContentRootPath.Returns(env.Root);
@@ -67,7 +71,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task GenericReservationFinalizationReadAndDeleteKeepTheReservedRoot()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var reserve = new CreateStorageUploadSessionCommandHandler(env.Policy, env.Sessions, env.Counters,
             new PrivacyErasureStateRepository(env.Context), env.Database, env.User, env.Unit, env.Metrics, env.Bindings);
         var reservation = await reserve.ExecuteAsync(new CreateStorageUploadSessionCommand
@@ -139,7 +143,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task RejectedSignatureAcknowledgesStoppedProducerWithoutWritingBytes()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var reserve = new CreateStorageUploadSessionCommandHandler(env.Policy, env.Sessions, env.Counters,
             new PrivacyErasureStateRepository(env.Context), env.Database, env.User, env.Unit, env.Metrics, env.Bindings);
         var reservation = await reserve.ExecuteAsync(new CreateStorageUploadSessionCommand
@@ -187,7 +191,7 @@ public sealed class ManagedStorageBindingTests
     [Arguments(true)]
     public async Task GenericProviderAcknowledgementAfterPrivacyErasureSettlesExactCleanupTarget(bool canceled)
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var reserve = new CreateStorageUploadSessionCommandHandler(env.Policy, env.Sessions, env.Counters,
             new PrivacyErasureStateRepository(env.Context), env.Database, env.User, env.Unit, env.Metrics, env.Bindings);
@@ -277,7 +281,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task CsvSinkCommitsCapturedTargetAndMetadataWithoutInventingAUser()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var request = CsvRequest(env.Database.TenantId);
         var sink = new CsvRegistrationProviderSubmissionSink(env.Producer, env.Objects, env.Unit);
         await sink.AcceptAsync(request, default);
@@ -305,7 +309,7 @@ public sealed class ManagedStorageBindingTests
     [Arguments("quotes")]
     public async Task OversizedRegistrationCsvCannotAcquireProviderCustody(string content)
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         string value = content switch
         {
             "ascii" => new string('a', 65_530),
@@ -327,7 +331,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task ExactRegistrationCsvBudgetProducesExactPrivateBytes()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         string value = new('a', 65_529);
         var request = CsvRequest(env.Database.TenantId) with
         {
@@ -347,7 +351,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task FederationStagingAndAbandonmentKeepTheExactCapturedTarget()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         const string did = "did:plc:z72i7hdynmk6r22z27h6tvur";
         string cid = ATCid.FromSha256Hash(SHA256.HashData(Png)).Value;
         var gateway = new AtprotoThumbnailBlobGateway(_ => new ThumbnailHandler(did), env.Producer,
@@ -376,7 +380,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task InterruptedProducerKeepsDurableUnsettledCleanupAuthority()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         using var content = new InspectingStream(async () =>
         {
             await Assert.That(env.Context.Database.CurrentTransaction).IsNull();
@@ -394,7 +398,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task RetiredProducerCannotActivateAndBindingMismatchFailsClosed()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         using var content = new MemoryStream("data"u8.ToArray());
         var staged = await env.Producer.WriteAsync(StorageProviders.Local,
             new(env.Database.TenantId, content, "text/plain", "file.txt", "txt", 4, 4), default);
@@ -413,7 +417,7 @@ public sealed class ManagedStorageBindingTests
     [Test]
     public async Task DeletedMetadataRetainsItsBindingWhenExistingErasureClearsTheKey()
     {
-        await using var env = await StorageTestEnvironment.CreateAsync();
+        await using var env = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var binding = StorageProviderBinding.Local(env.Root);
         env.Context.Add(binding);
         var stored = new StorageObject
@@ -584,9 +588,9 @@ internal sealed class StorageTestEnvironment : IAsyncDisposable
     public StoragePolicyResolver Policy { get; }
     public BusinessMetrics Metrics { get; }
 
-    public static async Task<StorageTestEnvironment> CreateAsync()
+    public static async Task<StorageTestEnvironment> CreateAsync(TestDatabaseTemplate template)
     {
-        var database = await SmtpSettingsDatabase.CreateAsync();
+        var database = await SmtpSettingsDatabase.CreateAsync(template);
         return new(database);
     }
 

@@ -39,6 +39,7 @@
     <ProjectReference Include="..\..\src\Explore.Infrastructure\Explore.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Explore.API\Explore.API.csproj" />
     <ProjectReference Include="..\..\src\Explore.Persistence\Explore.Persistence.csproj" />
+    <ProjectReference Include="..\Event.Testing.Persistence\Event.Testing.Persistence.csproj" />
   </ItemGroup>
 
   <ItemGroup>

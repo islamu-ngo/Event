@@ -91,6 +91,12 @@ projects and their focused test/release owners are removed from this solution.
 | `tests/Event.Setup.*.Tests/...` | Setup Assistant unit and integration tests | < 5s | On change |
 | `eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj` | Release CLI, toolchain verification, SSH tag verification, commit/input/context policy, security routing, release impact, contract diffing, and `git-cliff` integration | < 3s unit / < 15s full | **Ring 1 / Ring 2** (required in `_build-test.yml` & `workflow-security.yml`) |
 
+### Test-support libraries (referenced, not run)
+
+| Library Path | Responsibility | Verified By |
+|---|---|---|
+| `tests/Event.Testing.Persistence/Event.Testing.Persistence.csproj` | The canonical test persistence seam: a per-session SQLite template provisioned by the production `ExploreDatabaseMigrator`, one backup-API clone per test, contexts only from the production tenant and global factories, a `FakeTimeProvider` clock and UUIDv7 test-data builders. No `InternalsVisibleTo` grant. | `TestDatabaseContractTests` in `tests/Explore.Infrastructure.Tests` |
+
 ---
 
 ## 4. Protected Paths (Explicit Approval Required)

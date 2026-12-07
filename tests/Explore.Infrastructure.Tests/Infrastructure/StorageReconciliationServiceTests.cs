@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Explore.Persistence.Services;
 using System.Diagnostics.Metrics;
 using Explore.Application.Contracts.Infrastructure;
@@ -20,6 +21,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel("StorageTargetSqlite")]
 public sealed class StorageReconciliationServiceTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments("shared", false)]
     [Arguments("held", false)]
@@ -30,7 +34,7 @@ public sealed class StorageReconciliationServiceTests
     [Arguments("eligible", true)]
     public async Task QuarantineAgeRequiresNativeRetirementAuthority(string scenario, bool dryRun)
     {
-        await using var fixture = await NativeFixture.CreateAsync(scenario);
+        await using var fixture = await NativeFixture.CreateAsync(DatabaseTemplate, scenario);
         var result = await fixture.CreateService(dryRun).ReconcileAsync(NativeFixture.Now, default);
 
         await Assert.That(result.DryRun).IsEqualTo(dryRun);
@@ -79,7 +83,7 @@ public sealed class StorageReconciliationServiceTests
     [Test]
     public async Task ReconcileAsync_WhenDryRun_DoesNotMutateMissingMetadata()
     {
-        await using var fixture = await NativeFixture.CreateAsync("missing");
+        await using var fixture = await NativeFixture.CreateAsync(DatabaseTemplate, "missing");
         File.Delete(fixture.TargetPath);
         var result = await fixture.CreateService(true).ReconcileAsync(NativeFixture.Now, default);
 
@@ -94,7 +98,7 @@ public sealed class StorageReconciliationServiceTests
     [Test]
     public async Task ReconcileAsync_WhenQuarantineEnabled_QuarantinesMissingMetadata()
     {
-        await using var fixture = await NativeFixture.CreateAsync("missing");
+        await using var fixture = await NativeFixture.CreateAsync(DatabaseTemplate, "missing");
         File.Delete(fixture.TargetPath);
         var result = await fixture.CreateService(false).ReconcileAsync(NativeFixture.Now, default);
 
@@ -108,7 +112,7 @@ public sealed class StorageReconciliationServiceTests
     [Test]
     public async Task ReconcileAsync_WhenDryRun_ReportsLocalOrphanWithoutQuarantine()
     {
-        await using var fixture = await NativeFixture.CreateAsync("inventory");
+        await using var fixture = await NativeFixture.CreateAsync(DatabaseTemplate, "inventory");
         await File.WriteAllBytesAsync(fixture.OrphanPath, [7, 8, 9]);
         File.SetLastWriteTimeUtc(fixture.OrphanPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var result = await fixture.CreateService(true).ReconcileAsync(DateTime.UtcNow, default);
@@ -122,7 +126,7 @@ public sealed class StorageReconciliationServiceTests
     [Test]
     public async Task ReconcileAsync_WhenOrphanQuarantineEnabled_QuarantinesLocalOrphan()
     {
-        await using var fixture = await NativeFixture.CreateAsync("inventory");
+        await using var fixture = await NativeFixture.CreateAsync(DatabaseTemplate, "inventory");
         await File.WriteAllBytesAsync(fixture.OrphanPath, [7, 8, 9]);
         File.SetLastWriteTimeUtc(fixture.OrphanPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var result = await fixture.CreateService(false).ReconcileAsync(DateTime.UtcNow, default);
@@ -183,9 +187,9 @@ public sealed class StorageReconciliationServiceTests
         public string NeighborPath => Path.Combine(_root, "objects/neighbor.png");
         public string OrphanPath => Path.Combine(_root, "orphan.bin");
 
-        public static async Task<NativeFixture> CreateAsync(string scenario)
+        public static async Task<NativeFixture> CreateAsync(TestDatabaseTemplate template, string scenario)
         {
-            var fixture = new NativeFixture(await SmtpSettingsDatabase.CreateAsync());
+            var fixture = new NativeFixture(await SmtpSettingsDatabase.CreateAsync(template));
             fixture._quarantineOrphans = scenario == "inventory";
             Directory.CreateDirectory(Path.GetDirectoryName(fixture.TargetPath)!);
             await File.WriteAllBytesAsync(fixture.TargetPath, [1, 2, 3]);

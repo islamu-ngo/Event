@@ -5,6 +5,7 @@ using System.Text.Json;
 using CarpaNet.OAuth;
 using CarpaNet.OAuth.Crypto;
 using CarpaNet.OAuth.Storage;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
@@ -38,6 +39,9 @@ namespace Explore.Infrastructure.Tests.Federation;
 
 public sealed class AtprotoOAuthSecurityGatewayTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private const string Did = "did:plc:gateway-user";
     private static readonly AtprotoDid ParsedDid = AtprotoDid.Parse(Did);
     private const string Pds = "https://pds.example/";
@@ -108,7 +112,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
     public async Task PdsDidMismatchReturnsTypedFailureBeforeIdentityOrSessionWrites()
     {
         var fixture = CreateFixture("did:plc:substituted-user");
-        await using var visitorSettings = await SmtpSettingsDatabase.CreateAsync();
+        await using var visitorSettings = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         var configuration = new ConfigurationBuilder().Build();
         var systemSettings = SystemSettingRepository.CreateReadOnly(visitorSettings.Context, visitorSettings.MutationLock);
         using var metadataServices = new ServiceCollection().BuildServiceProvider();

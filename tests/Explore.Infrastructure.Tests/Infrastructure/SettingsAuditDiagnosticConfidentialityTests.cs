@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Explore.Persistence.Services;
 using System.Text.Json;
 using System.Net;
@@ -30,6 +31,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public sealed class SettingsAuditDiagnosticConfidentialityTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments(0)]
     [Arguments(1)]
@@ -38,7 +42,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Arguments(4)]
     public async Task NativeStorageResolutionPreservesConfigurationWithoutTenantOrCredentialDiagnostics(int resolvedStage)
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N");
         string endpoint = "https://storage.example.test/" + canary;
         await database.SetInstanceAsync(GovernanceSettingKeys.Storage.Endpoint,
@@ -87,7 +91,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Arguments(2)]
     public async Task NativeListmonkConnectionFailureOmitsProviderBodyCredentialsAndTenant(int failureKind)
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N");
         await database.SetInstanceAsync(GovernanceSettingKeys.Integrations.Listmonk.InstanceUrl,
             "https://listmonk.example.test");
@@ -118,7 +122,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Test]
     public async Task DistributedCacheFailurePreservesNativeBootstrapFallbackWithoutExceptionExports()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N") + "\r\nprivate-cache-connection";
         var cache = Substitute.For<IDistributedCache>();
         cache.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -174,7 +178,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Test]
     public async Task DurableConfigurationAuditRetainsBusinessDataWithoutDuplicatingItIntoDiagnostics()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         var repository = new ConfigurationChangeLogRepository(database.Context);
         var logger = new TestListLogger<ConfigurationChangeLogService>();
         var service = new ConfigurationChangeLogService(repository, logger);
@@ -203,7 +207,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Test]
     public async Task RealHierarchyResolversPreserveSelectedConfigurationAndFallbackWithoutPrivateDiagnosticCopies()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N");
         await database.SetInstanceAsync(GovernanceSettingKeys.Analytics.Provider, "posthog");
         await database.SetInstanceAsync(GovernanceSettingKeys.Analytics.Enabled, true);

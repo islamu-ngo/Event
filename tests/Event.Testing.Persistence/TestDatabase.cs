@@ -26,6 +26,9 @@ public sealed class TestDatabase : IAsyncDisposable
         _services = TestPersistenceComposition.Compose(TestPersistenceComposition.Configuration(path), Time);
     }
 
+    /// <summary>The clone's SQLite file path, for fixtures composing production persistence over the same database.</summary>
+    public string DatabasePath => _path;
+
     /// <summary>The clock every production service in <see cref="Services"/> reads. It moves only when the test advances it.</summary>
     public FakeTimeProvider Time { get; }
 

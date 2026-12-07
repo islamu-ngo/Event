@@ -11,9 +11,18 @@ namespace Event.Testing.Persistence.TestData;
 /// </summary>
 public sealed class TenantBuilder
 {
+    private Guid? _id;
     private string? _fullName;
     private string? _slug;
     private TenantStatusEnum _status = TenantStatusEnum.Active;
+
+    public TenantBuilder WithId(Guid id)
+    {
+        if (id.Version != 7)
+            throw new ArgumentException("Tenant identities must be version-7 GUIDs.", nameof(id));
+        _id = id;
+        return this;
+    }
 
     public TenantBuilder WithFullName(string fullName)
     {
@@ -37,7 +46,7 @@ public sealed class TenantBuilder
     public async Task<Tenant> SaveAsync(TestDatabase database, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(database);
-        Guid id = Guid.CreateVersion7();
+        Guid id = _id ?? Guid.CreateVersion7();
 
         await using ExploreDbContext context = await database.CreateGlobalContextAsync(cancellationToken);
         // The status is a seeded lookup row; attaching it keeps the required navigation truthful.

@@ -1,6 +1,8 @@
 using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Caching;
 using Explore.Application.Contracts.Admissions;
 using Explore.Application.Contracts.Infrastructure;
@@ -26,7 +28,6 @@ using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
 using Explore.Tests.Shared.Telemetry;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
@@ -37,6 +38,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public sealed class AdmissionCompositeDispatchTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments("credential", null)]
     [Arguments("credential", "null")]
@@ -52,16 +56,9 @@ public sealed class AdmissionCompositeDispatchTests
     [Arguments("recovery-delivery", "{\"Unexpected\":true}")]
     public async Task PersistedMalformedAdmissionPointerFailsBeforeDelivery(string route, string? payload)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        await using var context = new ExploreDbContext(options);
-        Guid tenantId = Guid.CreateVersion7();
-        context.TenantContext = new AdmissionTenantContext(tenantId);
-        await context.Database.EnsureCreatedAsync();
+        await using TestDatabase database = await DatabaseTemplate.CloneAsync();
+        Tenant tenant = await new TenantBuilder().SaveAsync(database);
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenant.Id);
         var message = new OutboxMessage
         {
             Id = Guid.CreateVersion7(),
@@ -75,7 +72,7 @@ public sealed class AdmissionCompositeDispatchTests
             },
             Payload = payload,
             Status = OutboxMessageStatus.Pending,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = database.Time.GetUtcNow().UtcDateTime,
             MaxRetries = 10
         };
         context.OutboxMessages.Add(message);
@@ -89,7 +86,7 @@ public sealed class AdmissionCompositeDispatchTests
             new AdmissionRecoveryIdentityResolver(context),
             Substitute.For<IAdmissionRecoveryCapabilityService>(),
             unitOfWork,
-            TimeProvider.System,
+            database.Time,
             Substitute.For<IAdmissionRecoveryDeliveryStager>(),
             Substitute.For<IAdmissionRecoveryAuditService>(),
             Substitute.For<IAdmissionRecoveryRateLimiter>(),
@@ -98,13 +95,14 @@ public sealed class AdmissionCompositeDispatchTests
         CompositeOutboxMessageDispatcher composite = CreateComposite(
             new AdmissionCredentialDeliveryOutboxHandler(
                 context, Substitute.For<IAdmissionDeliveryEnvelopeProtector>(),
-                Substitute.For<IAdmissionCredentialDirectDeliveryChannel>(), TimeProvider.System),
+                Substitute.For<IAdmissionCredentialDirectDeliveryChannel>(), database.Time),
+            database.Time,
             new AdmissionRecoveryRequestOutboxHandler(
                 context, Substitute.For<IAdmissionRecoveryRequestEnvelopeProtector>(),
-                recoveryService, unitOfWork, TimeProvider.System),
+                recoveryService, unitOfWork, database.Time),
             new AdmissionRecoveryDeliveryOutboxHandler(
                 context, Substitute.For<IAdmissionRecoveryDeliveryEnvelopeProtector>(),
-                Substitute.For<IAdmissionRecoveryDirectDeliveryChannel>(), TimeProvider.System));
+                Substitute.For<IAdmissionRecoveryDirectDeliveryChannel>(), database.Time));
 
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
             () => composite.DispatchAsync(persisted));
@@ -132,24 +130,18 @@ public sealed class AdmissionCompositeDispatchTests
     [Test]
     public async Task ProductionAdmissionDispatcherRoutesThroughCompositeAndRetiresOnlyAfterAcknowledgement()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        await using var context = new ExploreDbContext(options);
-        Guid tenantId = Guid.CreateVersion7();
-        context.TenantContext = new AdmissionTenantContext(tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        await using TestDatabase database = await DatabaseTemplate.CloneAsync();
         DateTime now = new(2026, 8, 25, 12, 0, 0, DateTimeKind.Utc);
+        database.Time.SetUtcNow(new DateTimeOffset(now));
+        Tenant tenant = await new TenantBuilder().WithFullName("Admission dispatch").SaveAsync(database);
+        Guid tenantId = tenant.Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
         string bearer = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         const string recipient = "attendee@example.test";
         var envelopeProtector = new AdmissionDeliveryEnvelopeProtector(new EphemeralDataProtectionProvider());
         AdmissionProtectedDeliveryMaterial protectedMaterial = envelopeProtector.Protect(
             new AdmissionCredentialDeliveryEnvelope(recipient, bearer));
-        var (ticket, effectId) = await SeedOwningOrderAsync(context, tenantId, now);
+        var (ticket, effectId) = await SeedOwningOrderAsync(database, context, tenantId, now);
         var intent = new AdmissionDeliveryIntent(
             Guid.CreateVersion7(), tenantId, effectId, ticket.RegistrationTicketAssignmentId, ticket.Id,
             protectedMaterial.Ciphertext, protectedMaterial.ProtectionVersion, now);
@@ -162,8 +154,8 @@ public sealed class AdmissionCompositeDispatchTests
         var channel = new AdmissionEmailCredentialDeliveryChannel(email);
 
         var handler = new AdmissionCredentialDeliveryOutboxHandler(
-            context, envelopeProtector, channel, new FixedTimeProvider(now));
-        CompositeOutboxMessageDispatcher composite = CreateComposite(handler);
+            context, envelopeProtector, channel, database.Time);
+        CompositeOutboxMessageDispatcher composite = CreateComposite(handler, database.Time);
         var dispatcher = new AdmissionDeliveryIntentDispatcher(
             context, handler, NullLogger<AdmissionDeliveryIntentDispatcher>.Instance);
         var unsafeMessage = new OutboxMessage
@@ -223,19 +215,13 @@ public sealed class AdmissionCompositeDispatchTests
             $"parameter={parameterValue}; connection=Host=db.internal;Password={connectionSecret}; " +
             $"pii={pii}; tenant_payload={tenantPayload}; provider_body={providerBody}";
 
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        await using var context = new ExploreDbContext(options);
-        Guid tenantId = Guid.CreateVersion7();
-        context.TenantContext = new AdmissionTenantContext(tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        await using TestDatabase database = await DatabaseTemplate.CloneAsync();
         DateTime now = new(2026, 8, 27, 12, 0, 0, DateTimeKind.Utc);
-        var (ticket, effectId) = await SeedOwningOrderAsync(context, tenantId, now);
+        database.Time.SetUtcNow(new DateTimeOffset(now));
+        Tenant tenant = await new TenantBuilder().WithFullName("Admission dispatch").SaveAsync(database);
+        Guid tenantId = tenant.Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+        var (ticket, effectId) = await SeedOwningOrderAsync(database, context, tenantId, now);
         var protectedMaterial = new AdmissionDeliveryEnvelopeProtector(
                 new EphemeralDataProtectionProvider())
             .Protect(new AdmissionCredentialDeliveryEnvelope(pii, "protected-bearer"));
@@ -273,41 +259,26 @@ public sealed class AdmissionCompositeDispatchTests
     }
 
     private static async Task<(AdmissionTicket Ticket, Guid EffectId)> SeedOwningOrderAsync(
-        ExploreDbContext context, Guid tenantId, DateTime now)
+        TestDatabase database, ExploreDbContext context, Guid tenantId, DateTime now)
     {
-        await Explore.Persistence.Seed.LookupTableSeeder.SeedAsync(context);
         Guid eventId = Guid.CreateVersion7();
-        var user = new User
-        {
-            Id = Guid.CreateVersion7(),
-            CreatedAt = now,
-            Pii = new UserPii { Email = string.Empty, FirstName = "Admission", LastName = "Owner" }
-        };
-        var tenant = new Tenant
-        {
-            Id = tenantId,
-            FullName = "Admission dispatch",
-            Slug = $"admission-{tenantId:N}",
-            TenantStatusId = (int)TenantStatusEnum.Active,
-            TenantStatus = null!,
-            CreatedAt = now
-        };
+        User user = await new UserBuilder().WithEmail(string.Empty).WithName("Admission", "Owner").SaveAsync(database);
         var actor = new Actor
         {
             Id = Guid.CreateVersion7(),
             ActorTypeId = (int)ActorTypeEnum.User,
             ActorType = null!,
             UserId = user.Id,
-            User = user,
+            User = null!,
             Pii = new ActorPii { DisplayName = "Admission owner" }
         };
-        context.AddRange(user, tenant, actor, new TenantUser
+        context.AddRange(actor, new TenantUser
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
-            Tenant = tenant,
+            Tenant = null!,
             UserId = user.Id,
-            User = user,
+            User = null!,
             ActorId = actor.Id,
             Actor = actor,
             StatusId = (int)TenantUserStatusEnum.Active,
@@ -317,7 +288,7 @@ public sealed class AdmissionCompositeDispatchTests
         {
             Id = eventId,
             TenantId = tenantId,
-            Tenant = tenant,
+            Tenant = null!,
             ActorId = actor.Id,
             Actor = actor,
             Title = "Admission dispatch",
@@ -363,6 +334,7 @@ public sealed class AdmissionCompositeDispatchTests
 
     private static CompositeOutboxMessageDispatcher CreateComposite(
         IAdmissionCredentialDeliveryOutboxHandler admissionHandler,
+        TimeProvider clock,
         IAdmissionRecoveryRequestOutboxHandler? recoveryRequestHandler = null,
         IAdmissionRecoveryDeliveryOutboxHandler? recoveryDeliveryHandler = null)
     {
@@ -393,19 +365,19 @@ public sealed class AdmissionCompositeDispatchTests
             new RefundCampaignProcessor(
                 campaignRepository, refundRepository,
                 Substitute.For<IRegistrationMaterialChangeChoiceRepository>(),
-                Substitute.For<IRegistrationPaymentAttemptRepository>(), TimeProvider.System),
-            new RefundDispatchService(refundRepository, refundCreator, TimeProvider.System),
+                Substitute.For<IRegistrationPaymentAttemptRepository>(), clock),
+            new RefundDispatchService(refundRepository, refundCreator, clock),
             new RefundReconciliationService(
-                refundRepository, refundCreator, Substitute.For<IRefundRetriever>(), TimeProvider.System),
+                refundRepository, refundCreator, Substitute.For<IRefundRetriever>(), clock),
             new RegistrationPaymentCancellationService(
                 Substitute.For<IRegistrationPaymentAttemptRepository>(), refundRepository, campaignRepository,
-                Substitute.For<IPaymentCancellationProvider>(), TimeProvider.System,
+                Substitute.For<IPaymentCancellationProvider>(), clock,
                 Substitute.For<IRegistrationInventoryRepository>()),
             Substitute.For<IAdmissionRevocationService>(),
             Substitute.For<IAdmissionRefundRevocationService>(),
             Substitute.For<IAdmissionEventCancellationService>(),
             CreateMetrics(),
-            TimeProvider.System,
+            clock,
             Substitute.For<ICommandHandler<ProcessManagedTenantProvisioningOperationCommand, bool>>(),
             Substitute.For<ICommandHandler<ReconcileManagedTenantProvisioningDeadLetterCommand, bool>>(),
             NullLogger<CompositeOutboxMessageDispatcher>.Instance,
@@ -431,13 +403,6 @@ public sealed class AdmissionCompositeDispatchTests
         var meterFactory = Substitute.For<IMeterFactory>();
         meterFactory.Create(Arg.Any<MeterOptions>()).Returns(new Meter(BusinessMetrics.MeterName));
         return new BusinessMetrics(meterFactory);
-    }
-
-    private sealed record AdmissionTenantContext(Guid TenantId) : ITenantContext;
-
-    private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(utcNow);
     }
 
     private sealed class CaptureLogger<T> : ILogger<T>

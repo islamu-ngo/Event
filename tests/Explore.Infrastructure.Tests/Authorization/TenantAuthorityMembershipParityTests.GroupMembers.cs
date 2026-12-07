@@ -18,8 +18,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     [Arguments(true)]
     public async Task Machine_group_authority_projects_the_same_bound_group_scopes_as_local_checks(bool userOwned)
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(MembershipState.Revoked);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, MembershipState.Revoked);
         var groupId = await SeedGroupAuthorityAsync(database, "administrator");
         var machine = Substitute.For<IMachinePrincipalAccessor>();
         machine.IsMachineCaller.Returns(true);
@@ -55,8 +54,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     [Arguments("organization-administrator")]
     public async Task Group_membership_single_and_batch_use_the_exact_group_permission(string scenario)
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(MembershipState.Revoked);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, MembershipState.Revoked);
         var groupId = await SeedGroupAuthorityAsync(database, scenario);
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var provider = database.CreateProvider("local", cache, Substitute.For<IMachinePrincipalAccessor>(), new CategoryPolicyBoundary());
@@ -82,8 +80,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     [Arguments("deleted-membership")]
     public async Task Cerbos_group_permissions_project_persisted_tenant_group_and_action_without_testing_a_fake_policy(string scenario)
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(MembershipState.Revoked);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, MembershipState.Revoked);
         var groupId = await SeedGroupAuthorityAsync(database, scenario);
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var remote = new CategoryPolicyBoundary();
@@ -106,19 +103,6 @@ public sealed partial class TenantAuthorityMembershipParityTests
     private static async Task<Guid> SeedGroupAuthorityAsync(AuthorityDatabase database, string scenario)
     {
         var context = database.Context;
-        context.RoleScopes.AddRange(
-            new RoleScope { Id = (int)RoleScopeEnum.Group, MasterCode = "group", FullName = "Group" },
-            new RoleScope { Id = (int)RoleScopeEnum.Organization, MasterCode = "organization", FullName = "Organization" });
-        foreach (var role in new[] { RoleEnum.GroupAdmin, RoleEnum.GroupModerator, RoleEnum.GroupMember, RoleEnum.OrgAdmin })
-            context.Roles.Add(new Role
-            {
-                Id = (int)role,
-                MasterCode = role.ToString(),
-                FullName = role.ToString(),
-                Scope = role == RoleEnum.OrgAdmin ? RoleScopeEnum.Organization : RoleScopeEnum.Group
-            });
-        var approval = new ApprovalStatus { Id = (int)ApprovalStatusEnum.Approved, MasterCode = "approved", FullName = "Approved" };
-        context.ApprovalStatuses.Add(approval);
         var group = new Group { Id = Guid.CreateVersion7(), FullName = "Membership authority" };
         var participation = new GroupTenant
         {
@@ -127,8 +111,8 @@ public sealed partial class TenantAuthorityMembershipParityTests
             Tenant = null!,
             Group = group,
             GroupId = group.Id,
-            ApprovalStatus = approval,
-            ApprovalStatusId = approval.Id
+            ApprovalStatus = null!,
+            ApprovalStatusId = (int)ApprovalStatusEnum.Approved
         };
         context.GroupMembers.Add(new GroupMember
         {
@@ -144,24 +128,38 @@ public sealed partial class TenantAuthorityMembershipParityTests
                 : scenario is "delegated" or "inactive-permission" ? RoleEnum.GroupModerator : RoleEnum.GroupMember),
             IsDeleted = scenario == "deleted-membership"
         });
-        var permission = new Permission
+        var permission = await context.Permissions
+            .SingleOrDefaultAsync(row => row.MasterCode == PermissionCodes.GroupMemberUpdate);
+        if (permission is null)
         {
-            Id = 9101,
-            MasterCode = PermissionCodes.GroupMemberUpdate,
-            ResourceKind = ResourceKinds.GroupMember,
-            Action = AuthorizationActions.Update,
-            FullName = "Change group membership",
-            GroupName = "Group",
-            Scope = RoleScopeEnum.Group,
-            IsActive = scenario != "inactive-permission"
-        };
-        context.Set<RolePermission>().Add(new RolePermission
+            permission = new Permission
+            {
+                Id = 9101,
+                MasterCode = PermissionCodes.GroupMemberUpdate,
+                ResourceKind = ResourceKinds.GroupMember,
+                Action = AuthorizationActions.Update,
+                FullName = "Change group membership",
+                GroupName = "Group",
+                Scope = RoleScopeEnum.Group,
+                IsActive = scenario != "inactive-permission"
+            };
+            context.Permissions.Add(permission);
+        }
+        else
         {
-            RoleId = (int)RoleEnum.GroupModerator,
-            Role = null!,
-            Permission = permission,
-            PermissionId = permission.Id
-        });
+            permission.IsActive = scenario != "inactive-permission";
+        }
+        if (!await context.Set<RolePermission>().AnyAsync(row =>
+            row.RoleId == (int)RoleEnum.GroupModerator && row.PermissionId == permission.Id))
+        {
+            context.Set<RolePermission>().Add(new RolePermission
+            {
+                RoleId = (int)RoleEnum.GroupModerator,
+                Role = null!,
+                Permission = permission,
+                PermissionId = permission.Id
+            });
+        }
         if (scenario == "organization-administrator")
         {
             var organization = new Organization { Id = Guid.CreateVersion7(), Pii = new OrganizationPii { FullName = "Unrelated organization" } };
@@ -172,8 +170,8 @@ public sealed partial class TenantAuthorityMembershipParityTests
                 Tenant = null!,
                 Organization = organization,
                 OrganizationId = organization.Id,
-                ApprovalStatus = approval,
-                ApprovalStatusId = approval.Id
+                ApprovalStatus = null!,
+                ApprovalStatusId = (int)ApprovalStatusEnum.Approved
             };
             context.OrganizationMembers.Add(new OrganizationMember
             {

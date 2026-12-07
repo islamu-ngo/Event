@@ -68,8 +68,9 @@ internal sealed class AuthenticatedPolicyPackageTestService(
         if (credentials is null || string.IsNullOrWhiteSpace(credentials.Username) || string.IsNullOrWhiteSpace(credentials.Password))
             return await Observation.PublishAsync(command, token);
         await using var database = await SmtpSettingsDatabase.CreateAsync(databaseTemplate);
-        ExploreDbContext CreateContext() => CreateContextFor(database);
-        await using var authenticated = await AuthenticatedSettingsFixture.CreateAsync(CreateContext);
+        await using var authenticated = await AuthenticatedSettingsFixture.CreateAsync(
+            database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>(),
+            database.Database.Services.GetRequiredService<ITenantExploreDbContextFactory>());
         if (!managed)
         {
             var configuration = await resolver.ResolveAsync(token);
@@ -120,7 +121,7 @@ internal sealed class AuthenticatedPolicyPackageTestService(
                     ValueType = definition.ValueType,
                     Description = definition.Description,
                     Category = definition.Category,
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = session.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime,
                     CreatedBy = session.ActorId
                 };
                 setting.Value = stored;
@@ -129,18 +130,6 @@ internal sealed class AuthenticatedPolicyPackageTestService(
             }
             return true;
         }));
-    }
-
-    internal static ExploreDbContext CreateContextFor(SmtpSettingsDatabase database)
-    {
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = database.Context.Database.GetDbConnection().DataSource
-        });
-        return new(options.UseSnakeCaseNamingConvention().Options);
     }
 }
 

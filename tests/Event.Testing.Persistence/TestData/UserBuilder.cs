@@ -6,9 +6,17 @@ namespace Event.Testing.Persistence.TestData;
 /// <summary>Builds and saves a valid <see cref="User"/> through the production global factory.</summary>
 public sealed class UserBuilder
 {
+    private Guid? _id;
     private string? _email;
     private string _firstName = "Test";
     private string _lastName = "User";
+
+    public UserBuilder WithId(Guid id)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(id, Guid.Empty);
+        _id = id;
+        return this;
+    }
 
     public UserBuilder WithEmail(string email)
     {
@@ -27,7 +35,7 @@ public sealed class UserBuilder
     public async Task<User> SaveAsync(TestDatabase database, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(database);
-        Guid id = Guid.CreateVersion7();
+        Guid id = _id ?? Guid.CreateVersion7();
 
         await using ExploreDbContext context = await database.CreateGlobalContextAsync(cancellationToken);
         var user = new User

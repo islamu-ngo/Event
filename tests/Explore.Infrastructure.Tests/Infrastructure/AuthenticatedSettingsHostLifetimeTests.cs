@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using Event.Persistence.IntegrationTests.Fixtures;
 using Event.Testing.Persistence;
+using Explore.Persistence.Database;
 using Explore.Tests.Shared.Settings;
+using Microsoft.Extensions.DependencyInjection;
 using TUnit.Core;
 
 namespace Explore.Infrastructure.Tests.Infrastructure;
@@ -47,7 +49,8 @@ public sealed class AuthenticatedSettingsHostLifetimeTests
     {
         // Creating the fixture starts the host and performs a real Local login through its request pipeline.
         await using AuthenticatedSettingsFixture authenticated = await AuthenticatedSettingsFixture.CreateAsync(
-            () => AuthenticatedPolicyPackageTestService.CreateContextFor(database));
+            database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>(),
+            database.Database.Services.GetRequiredService<ITenantExploreDbContextFactory>());
         return new WeakReference(authenticated.HostServices);
     }
 }

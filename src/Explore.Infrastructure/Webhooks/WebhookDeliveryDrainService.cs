@@ -28,7 +28,8 @@ public sealed class WebhookDeliveryDrainService(
     IOptions<WebhookDeliveryProcessorSettings> settings,
     IOptionsMonitor<WebhookOptions> webhookOptions,
     BusinessMetrics metrics,
-    ILogger<WebhookDeliveryDrainService> logger) : IWebhookDeliveryDrainService
+    ILogger<WebhookDeliveryDrainService> logger,
+    TimeProvider? timeProvider = null) : IWebhookDeliveryDrainService
 {
     public const string HttpClientName = "LocalWebhookDeliveryClient";
 
@@ -46,6 +47,7 @@ public sealed class WebhookDeliveryDrainService(
     private const string ProviderDisabledFailureCategory = "provider_disabled";
 
     private readonly WebhookDeliveryProcessorSettings _settings = settings.Value;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     public async Task<WebhookDeliveryDrainResult> ProcessBatchAsync(CancellationToken cancellationToken)
     {
         if (!ShouldProcessLocalTargets())
@@ -53,7 +55,7 @@ public sealed class WebhookDeliveryDrainService(
             return new WebhookDeliveryDrainResult(0, 0, 0, 0, 0, 0, 0);
         }
 
-        var claimedAt = DateTimeOffset.UtcNow;
+        var claimedAt = _timeProvider.GetUtcNow();
         IReadOnlyList<WebhookLocalDeliveryClaim> claims;
         int candidateCount;
         await using (var scope = scopeFactory.CreateAsyncScope())
@@ -138,7 +140,7 @@ public sealed class WebhookDeliveryDrainService(
 
     public async Task<WebhookDeliveryRecoveryResult> RecoverStaleProcessingAsync(CancellationToken cancellationToken)
     {
-        var recoveredAt = DateTimeOffset.UtcNow;
+        var recoveredAt = _timeProvider.GetUtcNow();
         var recovered = await admission.RecoverExpiredClaimsAsync(
             recoveredAt,
             ProcessingLeaseExpiredFailureCategory,
@@ -179,7 +181,7 @@ public sealed class WebhookDeliveryDrainService(
         return await scope.UnitOfWork.ExecuteInTransactionAsync(token =>
             WebhookManualRetryScheduling.ScheduleAsync(
                 tenantId, attemptId, principalKind, principalReference, scope.Attempts, scope.Targets,
-                scope.Audit, ShouldProcessLocalTargets(), TimeProvider.System, metrics, token), cancellationToken);
+                scope.Audit, ShouldProcessLocalTargets(), _timeProvider, metrics, token), cancellationToken);
     }
 
     private async Task<WebhookDeliverySingleDrainResult> SendClaimedTargetAsync(
@@ -193,7 +195,7 @@ public sealed class WebhookDeliveryDrainService(
             owner.TargetId,
             owner.LeaseToken,
             owner.DeliveryFence,
-            DateTimeOffset.UtcNow,
+            _timeProvider.GetUtcNow(),
             cancellationToken);
         if (activeTarget?.ProcessingLeaseExpiresAtUtc is not { } leaseExpiresAtUtc)
         {
@@ -216,7 +218,7 @@ public sealed class WebhookDeliveryDrainService(
 
         // A separate Runtime lease avoids EF identity-map reuse of revoked endpoint or payload state.
         await using var handoffScope = await executionFactory.CreateAsync(owner.TenantId, cancellationToken);
-        var observedAt = DateTimeOffset.UtcNow;
+        var observedAt = _timeProvider.GetUtcNow();
         var handoffTarget = await handoffScope.Targets.GetActiveClaimAsync(
             owner.TenantId,
             owner.TargetId,
@@ -224,7 +226,7 @@ public sealed class WebhookDeliveryDrainService(
             owner.DeliveryFence,
             observedAt,
             cancellationToken);
-        observedAt = DateTimeOffset.UtcNow;
+        observedAt = _timeProvider.GetUtcNow();
         var payloadBytes = handoffTarget?.WebhookMessage.GetPayloadBytes();
         if (handoffTarget?.ProcessingLeaseExpiresAtUtc is not { } handoffLeaseExpiresAtUtc ||
             handoffLeaseExpiresAtUtc <= observedAt ||
@@ -297,7 +299,7 @@ public sealed class WebhookDeliveryDrainService(
                 cancellationToken);
         }
 
-        var startedAt = DateTimeOffset.UtcNow;
+        var startedAt = _timeProvider.GetUtcNow();
         var startedTimestamp = Stopwatch.GetTimestamp();
         try
         {
@@ -317,7 +319,7 @@ public sealed class WebhookDeliveryDrainService(
                 localOptions.MaxResponsePreviewBytes,
                 requestTimeout.Token);
 
-            var completedAt = DateTimeOffset.UtcNow;
+            var completedAt = _timeProvider.GetUtcNow();
             var durationMs = GetDurationMilliseconds(startedTimestamp);
             if (response.IsSuccessStatusCode)
             {
@@ -356,7 +358,7 @@ public sealed class WebhookDeliveryDrainService(
                 claim,
                 deliveryPolicy,
                 startedAt,
-                DateTimeOffset.UtcNow,
+                _timeProvider.GetUtcNow(),
                 TimeoutFailureCategory,
                 null,
                 GetDurationMilliseconds(startedTimestamp),
@@ -370,7 +372,7 @@ public sealed class WebhookDeliveryDrainService(
                 claim,
                 deliveryPolicy,
                 startedAt,
-                DateTimeOffset.UtcNow,
+                _timeProvider.GetUtcNow(),
                 denied.FailureCategory,
                 null,
                 GetDurationMilliseconds(startedTimestamp),
@@ -384,7 +386,7 @@ public sealed class WebhookDeliveryDrainService(
                 claim,
                 deliveryPolicy,
                 startedAt,
-                DateTimeOffset.UtcNow,
+                _timeProvider.GetUtcNow(),
                 NetworkFailureCategory,
                 null,
                 GetDurationMilliseconds(startedTimestamp),
@@ -398,7 +400,7 @@ public sealed class WebhookDeliveryDrainService(
                 claim,
                 deliveryPolicy,
                 startedAt,
-                DateTimeOffset.UtcNow,
+                _timeProvider.GetUtcNow(),
                 InvalidSecretFailureCategory,
                 null,
                 GetDurationMilliseconds(startedTimestamp),
@@ -663,7 +665,7 @@ public sealed class WebhookDeliveryDrainService(
         bool disableEndpoint,
         CancellationToken cancellationToken)
     {
-        var observedAt = DateTimeOffset.UtcNow;
+        var observedAt = _timeProvider.GetUtcNow();
         return SettleTargetFailureAsync(
             claim,
             deliveryPolicy,
@@ -711,7 +713,7 @@ public sealed class WebhookDeliveryDrainService(
         byte[] payloadBytes,
         WebhookSecretMaterial secret)
     {
-        var timestamp = DateTimeOffset.UtcNow;
+        var timestamp = _timeProvider.GetUtcNow();
         var signatureHeaders = signatureService.Sign(messageId.ToString("N"), timestamp, payloadBytes, secret);
 
         var request = new HttpRequestMessage(HttpMethod.Post, endpointUri)

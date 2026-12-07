@@ -1,5 +1,6 @@
 namespace Explore.Infrastructure.Tests.Infrastructure.ConfigurationManifest;
 
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Operations;
@@ -20,26 +21,24 @@ using NSubstitute;
 
 public sealed class ConfigurationManifestStartupCompositionTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task DeferredStartup_RetainsOriginalRunnerAndRuntimeDeliveryWithoutClaimingPendingEffects(bool previouslyImmediate)
     {
+        await using TestDatabase database = await DatabaseTemplate.CloneAsync();
+        await using ExploreDbContext dbContext = await database.CreateGlobalContextAsync();
         var services = new ServiceCollection();
         IConfiguration configuration = new ConfigurationBuilder().Build();
         services.AddSingleton(configuration);
         services.AddLogging();
-        services.AddSingleton<TimeProvider>(TimeProvider.System);
+        services.AddSingleton<TimeProvider>(database.Time);
         services.AddSingleton(Substitute.For<IHostApplicationLifetime>());
-        services.AddSingleton<IGlobalExploreDbContextFactory>(new GlobalExploreDbContextFactory(
-            new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Global,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = Path.Combine(Path.GetTempPath(), $"manifest-startup-{Guid.CreateVersion7():N}.db")
-            }));
-        services.AddSingleton(new ExploreDbContext(
-            new DbContextOptionsBuilder<ExploreDbContext>().Options));
+        services.AddSingleton(database.Services.GetRequiredService<IGlobalExploreDbContextFactory>());
+        services.AddSingleton(dbContext);
         services.AddSingleton(
             Substitute.For<IDbContextFactory<ExploreDbContext>>());
         var outbox = new PendingEffects();

@@ -1,5 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Services.Webhooks;
 using Explore.Application.Telemetry;
@@ -20,6 +22,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure.Webhooks;
 
 public sealed class LocalWebhookDeliveryHealthCheckTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task CheckHealthAsync_WhenLocalProviderNotSelected_ReturnsHealthyWithoutQueueQuery()
     {
@@ -135,12 +140,12 @@ public sealed class LocalWebhookDeliveryHealthCheckTests
     [Test]
     public async Task CoopEffectHealthCheck_WhenBacklogAtThreshold_ReturnsDegradedWithSafeCounts()
     {
-        await using var database = await EffectHealthDatabase.CreateAsync(10);
+        await using var database = await EffectHealthDatabase.CreateAsync(DatabaseTemplate, 10);
         var healthCheck = CreateEffectHealthCheck(database.Reader, new IncomingWebhookProcessingSettings
         {
             EffectBacklogWarningThreshold = 10,
             EffectStaleLeaseWarningThreshold = 1
-        });
+        }, database.Time);
 
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
 
@@ -184,7 +189,8 @@ public sealed class LocalWebhookDeliveryHealthCheckTests
 
     private static IncomingWebhookEffectHealthCheck CreateEffectHealthCheck(
         IIncomingWebhookEffectHealthReader? reader,
-        IncomingWebhookProcessingSettings settings)
+        IncomingWebhookProcessingSettings settings,
+        TimeProvider? clock = null)
     {
         var services = new ServiceCollection();
         if (reader is not null)
@@ -194,7 +200,7 @@ public sealed class LocalWebhookDeliveryHealthCheckTests
             Options.Create(settings),
             serviceProvider.GetRequiredService<IServiceScopeFactory>(),
             CreateMetrics(),
-            TimeProvider.System);
+            clock ?? new Microsoft.Extensions.Time.Testing.FakeTimeProvider(TestDatabase.ClockStart));
     }
 
     private static BusinessMetrics CreateMetrics()
@@ -206,59 +212,27 @@ public sealed class LocalWebhookDeliveryHealthCheckTests
 
     private sealed class EffectHealthDatabase : IAsyncDisposable
     {
-        private readonly string path = Path.Combine(Path.GetTempPath(), $"effect-health-{Guid.NewGuid():N}.db");
-        private readonly GlobalExploreDbContextFactory factory;
+        private readonly TestDatabase database;
 
-        private EffectHealthDatabase()
+        private EffectHealthDatabase(TestDatabase database)
         {
-            factory = new GlobalExploreDbContextFactory(new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Global,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = path
-            });
-            Reader = new IncomingWebhookEffectHealthReader(factory);
+            this.database = database;
+            Reader = new IncomingWebhookEffectHealthReader(
+                database.Services.GetRequiredService<IGlobalExploreDbContextFactory>());
         }
 
         internal IIncomingWebhookEffectHealthReader Reader { get; }
+        internal TimeProvider Time => database.Time;
 
-        internal static async Task<EffectHealthDatabase> CreateAsync(int dueEffects)
+        internal static async Task<EffectHealthDatabase> CreateAsync(TestDatabaseTemplate template, int dueEffects)
         {
-            var database = new EffectHealthDatabase();
+            TestDatabase database = await template.CloneAsync();
             try
             {
-                await using var context = await database.factory.CreateDbContextAsync();
-                await context.Database.EnsureCreatedAsync();
-                context.Set<TenantStatus>().Add(new TenantStatus
-                {
-                    Id = (int)TenantStatusEnum.Active,
-                    MasterCode = "active",
-                    FullName = "Active",
-                    IsActiveState = true
-                });
-                context.Set<IncomingWebhookMessageStatusLookup>().Add(new IncomingWebhookMessageStatusLookup
-                {
-                    Id = (int)IncomingWebhookMessageStatus.Verified,
-                    MasterCode = "verified",
-                    FullName = "Verified"
-                });
-                context.Set<WebhookPayloadProvenanceLookup>().Add(new WebhookPayloadProvenanceLookup
-                {
-                    Id = (int)WebhookPayloadProvenance.ExactBytes,
-                    MasterCode = "exact_bytes",
-                    FullName = "Exact bytes"
-                });
-                var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-                var tenant = new Tenant
-                {
-                    Id = Guid.CreateVersion7(),
-                    FullName = "Effect health tenant",
-                    Slug = "effect-health",
-                    TenantStatusId = (int)TenantStatusEnum.Active,
-                    TenantStatus = null!,
-                    CreatedAt = now
-                };
-                context.Tenants.Add(tenant);
+                var now = database.Time.GetUtcNow().UtcDateTime;
+                database.Time.Advance(TimeSpan.FromHours(1));
+                Tenant tenant = await new TenantBuilder().WithFullName("Effect health tenant").SaveAsync(database);
+                await using var context = await database.CreateGlobalContextAsync();
                 for (int index = 0; index < dueEffects; index++)
                 {
                     byte[] payload = [1];
@@ -273,7 +247,7 @@ public sealed class LocalWebhookDeliveryHealthCheckTests
                         tenant.Id, message.Id, "coop", $"decision-{index}", "health-effect", hash, now));
                 }
                 await context.SaveChangesAsync();
-                return database;
+                return new EffectHealthDatabase(database);
             }
             catch
             {
@@ -282,13 +256,7 @@ public sealed class LocalWebhookDeliveryHealthCheckTests
             }
         }
 
-        public ValueTask DisposeAsync()
-        {
-            File.Delete(path);
-            File.Delete(path + "-wal");
-            File.Delete(path + "-shm");
-            return ValueTask.CompletedTask;
-        }
+        public ValueTask DisposeAsync() => database.DisposeAsync();
     }
 
     private sealed class StaticOptionsMonitor<T> : IOptionsMonitor<T>

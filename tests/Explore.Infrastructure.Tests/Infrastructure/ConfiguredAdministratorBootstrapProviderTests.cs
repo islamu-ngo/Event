@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using Event.Testing.Persistence;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
@@ -12,10 +13,8 @@ using Explore.Domain.ValueObjects;
 using Explore.Infrastructure;
 using Explore.Infrastructure.Services;
 using Explore.Persistence;
-using Explore.Persistence.Database;
 using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +25,8 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public sealed class ConfiguredAdministratorBootstrapProviderTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
     private const string Authority = "https://identity.example.test/realms/operators";
     private const string Subject = "operator-subject-01";
     private const string Did = "did:plc:ExactConfiguredAdministrator";
@@ -36,7 +37,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task SevenKeyMatrix_RequiresExactCompleteConfiguredOrEmptyInteractiveCatalogue()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
 
         ConfiguredAdministratorBootstrapProvider.ConfigurationSnapshot interactive =
             CreateProvider(database.Repository, InteractiveConfiguration()).ReadConfiguration();
@@ -97,7 +98,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Arguments("atproto", Did)]
     public async Task ExternalBindingWithoutEmailStillRequiresTheExactProviderIdentity(string providerCode, string subject)
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         var values = ConfiguredValues();
         values["INSTANCE_BOOTSTRAP_ADMIN_PROVIDER"] = providerCode;
         values["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = subject;
@@ -119,7 +120,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task ModeAndProviderCatalogues_AreOrdinalAndClosed()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         foreach ((string mode, string reason) in new[]
                  {
                      ("interactive", "instance_bootstrap_mode_invalid"),
@@ -143,7 +144,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task Generation_MustBePositiveInvariantDecimalWithoutSignsOrWhitespace()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         foreach (string generation in new[] { "0", "-1", "+1", " 1", "1 ", "1.0", "9223372036854775808" })
         {
             Dictionary<string, string?> values = ConfiguredValues();
@@ -161,7 +162,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task SubjectEmailAndNameBounds_AcceptBoundariesAndRejectOutsideValues()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         Dictionary<string, string?> boundary = ConfiguredValues();
         boundary["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = new string('s', 2048);
         boundary["INSTANCE_BOOTSTRAP_ADMIN_EMAIL"] = string.Concat(new string('e', 307), "@example.test");
@@ -195,7 +196,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task ProviderSelectors_UseNormalizedKeycloakAuthorityAndExactDid()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         Dictionary<string, string?> keycloakValues = ConfiguredValues();
         keycloakValues["Keycloak:Authority"] = "HTTPS://IDENTITY.EXAMPLE.TEST:443/realms/operators/";
         ConfiguredAdministratorBootstrapProvider.ConfigurationSnapshot keycloak =
@@ -222,7 +223,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task Catalogue_HasNoAliasOrFallbackConfigurationSource()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         var aliases = new Dictionary<string, string?>
         {
             ["InstanceBootstrap:Mode"] = "ConfiguredAdministrator",
@@ -240,7 +241,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task Fingerprints_AreDeterministicLengthPrefixedLowercaseSha256()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         ConfiguredAdministratorBootstrapProvider.ConfigurationSnapshot first =
             CreateProvider(database.Repository, ConfiguredConfiguration()).ReadConfiguration();
         ConfiguredAdministratorBootstrapProvider.ConfigurationSnapshot second =
@@ -295,7 +296,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task VerifiedBinding_RequiresExactAccountAndPersistedGenerationEvidence()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         IConfigurationRoot configuration = ConfiguredConfiguration();
         ConfiguredAdministratorBootstrapProvider provider = CreateProvider(database.Repository, configuration);
         var runner = new ConfiguredAdministratorBootstrapStartupRunner(
@@ -324,7 +325,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task StartupPreparation_SerializablyCreatesConvergesAndSupersedesUsingRealPersistence()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         IConfigurationRoot configuration = ConfiguredConfiguration();
         ConfiguredAdministratorBootstrapProvider provider = CreateProvider(database.Repository, configuration);
         var runner = new ConfiguredAdministratorBootstrapStartupRunner(
@@ -350,7 +351,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task DriftAndRegression_FailWithoutPersistedMutation()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         IConfigurationRoot configuration = ConfiguredConfiguration();
         ConfiguredAdministratorBootstrapProvider provider = CreateProvider(database.Repository, configuration);
         var runner = new ConfiguredAdministratorBootstrapStartupRunner(
@@ -382,7 +383,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task CompletedGeneration_IsFinalAcrossConfigurationDrift()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         IConfigurationRoot configuration = ConfiguredConfiguration();
         ConfiguredAdministratorBootstrapProvider provider = CreateProvider(database.Repository, configuration);
         var runner = new ConfiguredAdministratorBootstrapStartupRunner(
@@ -430,7 +431,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
                      }
                  })
         {
-            await using var database = await BootstrapDatabase.CreateAsync();
+            await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
             IConfigurationRoot configuration = ConfiguredConfiguration();
             ConfiguredAdministratorBootstrapProvider provider = CreateProvider(database.Repository, configuration);
             var runner = new ConfiguredAdministratorBootstrapStartupRunner(
@@ -460,7 +461,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task InteractivePreparation_ConvergesOnlyWithMatchingInteractiveState()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         IConfigurationRoot interactiveConfiguration = InteractiveConfiguration();
         ConfiguredAdministratorBootstrapProvider interactiveProvider =
             CreateProvider(database.Repository, interactiveConfiguration);
@@ -485,7 +486,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task FailuresAndCapturedLogs_ContainZeroBootstrapPiiOrSelectorValues()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         string subjectCanary = "subject-canary-8cbce742";
         string emailCanary = "pii-canary-8cbce742@example.test";
         string firstNameCanary = "FirstNameCanary8cbce742";
@@ -523,7 +524,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task InfrastructureDi_ActivatesConfiguredProviderForRuntimeContract()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         IConfigurationRoot configuration = ConfiguredConfiguration();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
@@ -553,7 +554,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     [Test]
     public async Task ConfiguredAdministrator_WithoutConfiguredOperatorIdentity_BuildsPendingSnapshotWithoutThrowing()
     {
-        await using var database = await BootstrapDatabase.CreateAsync();
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
         var provider = new ConfiguredAdministratorBootstrapProvider(
             ConfiguredConfiguration(),
             Options.Create(new InstanceOperatorIdentityOptions()),
@@ -711,14 +712,14 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
 
     private sealed class BootstrapDatabase : IAsyncDisposable
     {
-        private readonly SqliteConnection _connection;
+        private readonly TestDatabase _database;
 
         private BootstrapDatabase(
-            SqliteConnection connection,
+            TestDatabase database,
             ExploreDbContext context,
             InstanceBootstrapStateRepository repository)
         {
-            _connection = connection;
+            _database = database;
             Context = context;
             Repository = repository;
             UnitOfWork = new EfCoreUnitOfWork(context);
@@ -730,32 +731,29 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
         public EfCoreUnitOfWork UnitOfWork { get; }
         public EventDiscoveryEnrollmentGate EnrollmentGate { get; }
 
-        public static async Task<BootstrapDatabase> CreateAsync()
+        public static async Task<BootstrapDatabase> CreateAsync(TestDatabaseTemplate template)
         {
-            var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync();
-            var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(builder, new PrimaryDatabaseConnectionOptions
+            TestDatabase database = await template.CloneAsync();
+            try
             {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = Path.Combine(Path.GetTempPath(), $"bootstrap-fixture-{Guid.NewGuid():N}.db")
-            });
-            var options = builder.UseSqlite(connection).UseSnakeCaseNamingConvention().Options;
-            var context = new ExploreDbContext(options);
-            context.BindTenantLease();
-            await context.Database.EnsureCreatedAsync();
-            return new BootstrapDatabase(
-                connection,
-                context,
-                new InstanceBootstrapStateRepository(context));
+                ExploreDbContext context = await database.CreateGlobalContextAsync();
+                return new BootstrapDatabase(
+                    database,
+                    context,
+                    new InstanceBootstrapStateRepository(context));
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
         }
 
         public async ValueTask DisposeAsync()
         {
             await EnrollmentGate.DisposeAsync();
             await Context.DisposeAsync();
-            await _connection.DisposeAsync();
+            await _database.DisposeAsync();
         }
     }
 }

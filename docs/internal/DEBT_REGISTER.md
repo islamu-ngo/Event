@@ -24,8 +24,8 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `INV-READ-002` | platform-build | 663 | 1157 | current_issue ×663 | 2027-03-31 |
 | `INV-ROUTE-001` | platform-api | 61 | 61 | current_issue ×61 | 2027-03-31 |
 | `INV-TEST-001` | maintainers | 223 | 1432 | current_issue ×280 | 2027-03-31 |
-| `INV-TEST-002` | platform-persistence | 562 | 1432 | current_issue ×889 | 2027-03-31 |
-| `INV-TEST-003` | maintainers | 960 | 3538 | current_issue ×1076 | 2027-03-31 |
+| `INV-TEST-002` | platform-persistence | 541 | 1388 | current_issue ×852 | 2027-03-31 |
+| `INV-TEST-003` | maintainers | 933 | 3458 | current_issue ×1045 | 2027-03-31 |
 | `INV-TEST-004` | — | 0 | 0 | — | — |
 | `INV-WIRE-001` | platform-api | 116 | 402 | current_issue ×119 | 2027-03-31 |
 
@@ -1322,7 +1322,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs` — test-internal-port-substitute ×1
 - `tests/Explore.Infrastructure.Tests/SupportAccess/SupportAccessSessionServiceTests.cs` — test-internal-port-substitute ×1
 
-### `INV-TEST-002` (1432)
+### `INV-TEST-002` (1388)
 
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-manual-lease ×1
@@ -1622,7 +1622,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Federation/EventDiscoveryEnrollmentProducerTests.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/AdministrativeAuthorityTestFactory.cs` — test-factory-reimplementation ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/AdministrativeAuthorityTestFactory.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Fixtures/AuthenticatedSettingsFixture.Email.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/AuthenticatedSettingsFixture.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/AuthenticatedSettingsFixture.cs` — test-factory-reimplementation ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/AuthenticatedSettingsFixture.cs` — test-handbuilt-context ×2
@@ -2175,46 +2174,10 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs` — test-handbuilt-context ×1
 - `tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs` — test-manual-lease ×1
 - `tests/Event.Standalone.IntegrationTests/PrivacyErasureStartupRecoveryTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Authorization/TenantAuthorityMembershipParityTests.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Authorization/TenantAuthorityMembershipParityTests.cs` — test-factory-reimplementation ×1
-- `tests/Explore.Infrastructure.Tests/Authorization/TenantAuthorityMembershipParityTests.cs` — test-handbuilt-context ×2
-- `tests/Explore.Infrastructure.Tests/Behaviors/CurrentHumanPrincipalFixtureBorrowingTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/AdministrativeAuthorityTestFactory.cs` — test-factory-reimplementation ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/AdministrativeAuthorityTestFactory.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/CurrentHumanPrincipalFixture.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/CurrentHumanPrincipalFixture.cs` — test-factory-reimplementation ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/CurrentHumanPrincipalFixture.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/CurrentHumanPrincipalFixture.cs` — test-manual-lease ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/PersistedEmailDispatchScenario.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/PersistedEmailDispatchScenario.cs` — test-factory-reimplementation ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/PersistedEmailDispatchScenario.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Fixtures/PersistedEmailDispatchScenario.cs` — test-manual-lease ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AdmissionCompositeDispatchTests.cs` — test-ensure-created ×3
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AdmissionCompositeDispatchTests.cs` — test-handbuilt-context ×3
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AuthenticatedPolicyPackageTestService.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/CompositeOutboxMessageDispatcherTests.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/CompositeOutboxMessageDispatcherTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/ConfigurationManifest/ConfigurationManifestStartupCompositionTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/ConfiguredAdministratorBootstrapProviderTests.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/ConfiguredAdministratorBootstrapProviderTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/ConfiguredAdministratorBootstrapProviderTests.cs` — test-manual-lease ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/EventResourceProviderControlPlaneTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocalQuarantineClaimFixture.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocalQuarantineClaimFixture.cs` — test-factory-reimplementation ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocalQuarantineClaimFixture.cs` — test-handbuilt-context ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocationPrivacyCorrectionDispatcherTests.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocationPrivacyCorrectionDispatcherTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/ModerationRecognitionKeyRingProviderTests.cs` — test-handbuilt-context ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/RabbitMqEmailDispatchDeadLetterReplayLiveTests.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/StorageProviderBindingPersistenceTests.cs` — test-ensure-created ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/LocalWebhookDeliveryHealthCheckTests.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookPostAwaitCustodyFixture.cs` — test-ensure-created ×1
-- `tests/Explore.Infrastructure.Tests/Payments/Stripe/StripeRefundWebhookTests.cs` — test-ensure-created ×1
 - `tests/Shared/ProviderContextOwners.cs` — test-factory-reimplementation ×1
 - `tests/Shared/ProviderContextOwners.cs` — test-manual-lease ×2
-- `tests/Shared/Settings/SmtpSettingsDatabase.cs` — test-handbuilt-context ×1
 
-### `INV-TEST-003` (3538)
+### `INV-TEST-003` (3458)
 
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoCombinedTransientTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-wall-clock ×13
@@ -3146,10 +3109,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Blazor.IntegrationTests/TicketTransferBffTests.cs` — test-wall-clock ×2
 - `tests/Explore.Infrastructure.Tests/Authentication/LocalJwtTokenGeneratorTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Behaviors/AdminClaimsTransformationTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Behaviors/CurrentHumanPrincipalFixtureBorrowingTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Infrastructure.Tests/Behaviors/HumanCerbosPrincipalReaderTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Behaviors/HumanPrincipalSerializationTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Behaviors/RuntimeAuthorizationProviderTests.cs` — test-wall-clock ×4
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoJetstreamReadinessHealthCheckTests.cs` — test-wall-clock ×7
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoJetstreamRuntimeStoreTests.cs` — test-wall-clock ×2
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoJetstreamSubscriberTests.cs` — test-fixed-sleep ×2
@@ -3157,31 +3117,21 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoJetstreamSubscriberTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoOAuthClientFactoryTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoOAuthClientFactoryTests.cs` — test-wall-clock ×3
-- `tests/Explore.Infrastructure.Tests/Federation/AtprotoOAuthSecurityGatewayTests.cs` — test-wall-clock ×7
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoPdsSnapshotGatewayTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Federation/AtprotoThumbnailBlobGatewayContractTests.cs` — test-fixed-sleep ×1
-- `tests/Explore.Infrastructure.Tests/Federation/AtprotoThumbnailBlobGatewayContractTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Federation/RepositoryBackedOAuthSessionStoreTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Fixtures/CurrentHumanPrincipalFixture.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Fixtures/InMemoryEmailDispatchOutboxRepositoryTests.cs` — test-wall-clock ×4
 - `tests/Explore.Infrastructure.Tests/Fixtures/MailpitContainerFixture.cs` — test-fixed-sleep ×2
 - `tests/Explore.Infrastructure.Tests/Fixtures/MailpitContainerFixture.cs` — test-wall-clock ×5
-- `tests/Explore.Infrastructure.Tests/Fixtures/PersistedEmailDispatchScenario.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Fixtures/RabbitMqContainerFixture.cs` — test-fixed-sleep ×1
 - `tests/Explore.Infrastructure.Tests/Fixtures/RabbitMqContainerFixture.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Fixtures/SvixConformanceContainerFixture.cs` — test-fixed-sleep ×2
 - `tests/Explore.Infrastructure.Tests/Fixtures/SvixConformanceContainerFixture.cs` — test-wall-clock ×2
 - `tests/Explore.Infrastructure.Tests/Geocoding/PhotonManualTimeProvider.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Identity/PlatformIdentityPrincipalExtensionsTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AdmissionCompositeDispatchTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AdmissionCompositeDispatchTests.cs` — test-wall-clock ×10
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AiCredentialHandoffTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AiProviderTestFixture.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/AnalyticsConfigResolverTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/AuthenticatedPolicyPackageTestService.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/CerbosPublicationReceiptTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/CompositeOutboxMessageDispatcherTests.cs` — test-wall-clock ×21
-- `tests/Explore.Infrastructure.Tests/Infrastructure/ConfigurationManifest/ConfigurationManifestStartupCompositionTests.cs` — test-wall-clock ×1
+- `tests/Explore.Infrastructure.Tests/Infrastructure/CompositeOutboxMessageDispatcherTests.cs` — test-wall-clock ×19
 - `tests/Explore.Infrastructure.Tests/Infrastructure/ConfiguredAdministratorBootstrapProviderTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/EmailDeliveryDisableTokenServiceTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/EmailDeliveryDisableTokenServiceTests.cs` — test-wall-clock ×1
@@ -3190,50 +3140,34 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Infrastructure/EmailDispatchRabbitMqPointerPublisherTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/EmailUnsubscribeTokenServiceTests.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Infrastructure/EventDiscoveryIdentityCorrectionDispatcherTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/EventResourceProviderOriginalCustodyTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/EventResourceProviderOriginalCustodyTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Http/OutboundTransportSecurityTests.Tls.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/KeycloakAccountAuthorityLifecycleEmailServiceTests.cs` — test-wall-clock ×2
 - `tests/Explore.Infrastructure.Tests/Infrastructure/KeycloakAdminClientTests.cs` — test-fixed-sleep ×2
 - `tests/Explore.Infrastructure.Tests/Infrastructure/KeycloakLifecycleNativeGrantTests.cs` — test-wall-clock ×2
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Listmonk/IntegrationSyncDrainServiceTests.cs` — test-wall-clock ×4
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Listmonk/ListmonkSyncServiceTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocalFileStorageProviderTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocalQuarantineClaimFixture.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocalStorageQuarantineEffectTests.cs` — test-wall-clock ×4
+- `tests/Explore.Infrastructure.Tests/Infrastructure/LocalStorageQuarantineEffectTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Localization/RuntimeTranslationProviderFallbackTests.cs` — test-fixed-sleep ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Localization/RuntimeTranslationProviderFallbackTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Localization/RuntimeTranslationProviderTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/LocalizationDiagnosticConfidentialityTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/LocationPrivacyCorrectionDispatcherTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/ManagedStorageBindingTests.cs` — test-wall-clock ×8
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/CoopReviewQueueProviderTests.cs` — test-wall-clock ×2
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/ModerationProviderResolverTests.cs` — test-wall-clock ×4
-- `tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/ModerationRecognitionKeyRingProviderTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/OspreyModerationSignalProviderTests.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/ReportProviderSyncDispatcherTests.cs` — test-wall-clock ×6
 - `tests/Explore.Infrastructure.Tests/Infrastructure/ModerationDiagnosticConfidentialityTests.cs` — test-wall-clock ×4
 - `tests/Explore.Infrastructure.Tests/Infrastructure/NotificationFanoutProcessorTests.cs` — test-wall-clock ×4
-- `tests/Explore.Infrastructure.Tests/Infrastructure/ObjectStorageServiceTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/OpenAiCompatibleChatProviderTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/PdsSyncDrainServiceTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/RabbitMqEmailDispatchConsumerMailpitTests.cs` — test-fixed-sleep ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/RabbitMqEmailDispatchDeadLetterReplayLiveTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/S3ConfigResolverTests.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Infrastructure/S3FileStorageProviderTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/SettingsAuditDiagnosticConfidentialityTests.cs` — test-wall-clock ×5
 - `tests/Explore.Infrastructure.Tests/Infrastructure/SetupSecretProviderTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/SmtpConfigResolverTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/StorageObjectDeletionServiceTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/StorageProviderIdentityTests.cs` — test-wall-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/StorageReconciliationServiceTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/StorageReconciliationServiceTests.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Infrastructure/StripeMutationRetryOwnershipTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/StripeMutationRetryOwnershipTests.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Infrastructure/WebPush/WebPushDispatchDrainServiceTests.cs` — test-wall-clock ×5
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/IncomingWebhookDrainServiceTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/IncomingWebhookDrainServiceTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/LocalWebhookDeliveryHealthCheckTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/SvixAppPortalServiceTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/SvixAppPortalServiceTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/SvixManagedConformanceTests.cs` — test-wall-clock ×5
@@ -3243,8 +3177,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/SvixWebhookProviderHealthCheckTests.cs` — test-wall-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookBulkReplayServiceTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookDeliveryDrainServiceTests.cs` — test-fixed-sleep ×1
-- `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookDeliveryDrainServiceTests.cs` — test-wall-clock ×8
-- `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookPostAwaitCustodyFixture.cs` — test-wall-clock ×3
+- `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookDeliveryDrainServiceTests.cs` — test-wall-clock ×6
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderDispatchIdentityTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderPublicationDiagnosticTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderResolverTests.cs` — test-handrolled-clock ×1
@@ -3272,7 +3205,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Registration/GoogleForms/GoogleFormsRegistrationProviderAdapterTests.cs` — test-wall-clock ×6
 - `tests/Explore.Infrastructure.Tests/Registration/MicrosoftForms/MicrosoftFormsRegistrationProviderDescriptorTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Registration/PromotionCodeDigestServiceTests.cs` — test-wall-clock ×2
-- `tests/Explore.Infrastructure.Tests/Registration/SubmissionSinks/RegistrationProviderSubmissionSinkAdapterTests.cs` — test-wall-clock ×5
+- `tests/Explore.Infrastructure.Tests/Registration/SubmissionSinks/RegistrationProviderSubmissionSinkAdapterTests.cs` — test-wall-clock ×3
 - `tests/Explore.Infrastructure.Tests/Secrets/ExternalDataProtectionRingTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Infrastructure.Tests/Secrets/ExternalDataProtectionRingTests.cs` — test-wall-clock ×49
 - `tests/Explore.Infrastructure.Tests/Secrets/ExternalDataProtectionSourceTests.cs` — test-wall-clock ×1
@@ -3291,7 +3224,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Telemetry/EventLocationPrivacyMetricsTests.cs` — test-fixed-sleep ×1
 - `tests/Shared/ExternalDataProtectionTestAuthority.cs` — test-wall-clock ×1
 - `tests/Shared/Moderation/ModerationMeasurementJournalAttribute.cs` — test-wall-clock ×2
-- `tests/Shared/Settings/SmtpSettingsDatabase.cs` — test-wall-clock ×4
 
 ### `INV-TEST-004` (0)
 

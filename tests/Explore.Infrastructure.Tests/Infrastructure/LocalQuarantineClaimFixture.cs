@@ -1,58 +1,66 @@
-using Explore.Persistence.Services;
+using Event.Testing.Persistence;
 using Explore.Application.Models.Storage;
 using Explore.Domain;
-using Explore.Persistence;
 using Explore.Persistence.Database;
-using Explore.Persistence.Repositories;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
+using Explore.Persistence.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Infrastructure.Tests.Infrastructure;
 
-internal sealed class LocalQuarantineClaimFixture : IAsyncDisposable, IGlobalExploreDbContextFactory
+internal sealed class LocalQuarantineClaimFixture : IAsyncDisposable
 {
-    private readonly SqliteConnection connection = new("Data Source=:memory:");
-    private DbContextOptions<ExploreDbContext> options = null!;
-    internal StorageReconciliationOwner Owner { get; private set; } = null!;
-    internal FileStorageQuarantineInput Input { get; private set; } = null!;
+    private readonly TestDatabase _database;
+
+    private LocalQuarantineClaimFixture(
+        TestDatabase database,
+        StorageReconciliationOwner owner,
+        FileStorageQuarantineInput input)
+    {
+        _database = database;
+        Owner = owner;
+        Input = input;
+    }
+
+    internal StorageReconciliationOwner Owner { get; }
+    internal FileStorageQuarantineInput Input { get; }
+    internal FakeTimeProvider Time => _database.Time;
 
     internal static async Task<LocalQuarantineClaimFixture> CreateAsync(
-        string root, string key, long size, DateTime lastModified)
+        TestDatabaseTemplate template, string root, string key, long size, DateTime lastModified)
     {
-        var fixture = new LocalQuarantineClaimFixture();
+        TestDatabase database = await template.CloneAsync();
         try
         {
-            await fixture.connection.OpenAsync();
-            fixture.options = new DbContextOptionsBuilder<ExploreDbContext>()
-                .UseSqlite(fixture.connection).UseSnakeCaseNamingConvention().Options;
-            await using var seed = new ExploreDbContext(fixture.options);
-            await seed.Database.EnsureCreatedAsync();
+            DateTime utcModified = lastModified.Kind == DateTimeKind.Utc
+                ? lastModified
+                : DateTime.SpecifyKind(lastModified, DateTimeKind.Utc);
+            database.Time.SetUtcNow(new DateTimeOffset(utcModified).AddMinutes(1));
             var binding = StorageProviderBinding.Local(root);
-            seed.Add(binding);
-            await seed.SaveChangesAsync();
-            fixture.Owner = new StorageReconciliationOwner(fixture);
-            var work = await fixture.Owner.AdmitLocalQuarantineAsync(binding.Id, key, size,
-                lastModified, DateTime.UtcNow, "test-orphan", default)
+            await using (var seed = await database.CreateGlobalContextAsync())
+            {
+                seed.Add(binding);
+                await seed.SaveChangesAsync();
+            }
+            var owner = new StorageReconciliationOwner(
+                database.Services.GetRequiredService<IGlobalExploreDbContextFactory>(),
+                clock: database.Time);
+            var work = await owner.AdmitLocalQuarantineAsync(binding.Id, key, size,
+                utcModified, database.Time.GetUtcNow().UtcDateTime, "test-orphan", default)
                 ?? throw new InvalidOperationException("Original quarantine admission failed.");
-            var claim = (await fixture.Owner.ClaimLocalQuarantineAsync(1, TimeSpan.FromMinutes(5), default))
+            var claim = (await owner.ClaimLocalQuarantineAsync(1, TimeSpan.FromMinutes(5), default))
                 .Single(row => row.Id == work.Id);
-            fixture.Input = new(claim.ObjectKey, claim.Id, claim.ObservedSize, claim.ObservedLastModifiedUtc,
-                claim.ProviderBindingId, claim.ConcurrencyStamp, claim.LeaseExpiresAtUtc!.Value,
-                claim.CanonicalPhysicalPath, claim.PhysicalPathHash);
-            return fixture;
+            var input = new FileStorageQuarantineInput(claim.ObjectKey, claim.Id, claim.ObservedSize,
+                claim.ObservedLastModifiedUtc, claim.ProviderBindingId, claim.ConcurrencyStamp,
+                claim.LeaseExpiresAtUtc!.Value, claim.CanonicalPhysicalPath, claim.PhysicalPathHash);
+            return new(database, owner, input);
         }
         catch
         {
-            await fixture.DisposeAsync();
+            await database.DisposeAsync();
             throw;
         }
     }
 
-    public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(new ExploreDbContext(options));
-    }
-
-    public ValueTask DisposeAsync() => connection.DisposeAsync();
+    public ValueTask DisposeAsync() => _database.DisposeAsync();
 }

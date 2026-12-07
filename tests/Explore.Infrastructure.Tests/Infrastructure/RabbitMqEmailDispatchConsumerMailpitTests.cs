@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using Event.Testing.Persistence;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -37,6 +38,9 @@ public sealed class RabbitMqEmailDispatchConsumerMailpitTests(
     RabbitMqContainerFixture rabbitMq,
     MailpitContainerFixture mailpit)
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private static readonly JsonSerializerOptions PointerJsonOptions = new(JsonSerializerDefaults.Web);
 
     [Test]
@@ -47,10 +51,10 @@ public sealed class RabbitMqEmailDispatchConsumerMailpitTests(
         var settings = CreateSettings(rabbitMq);
         var subject = $"RabbitMQ registration confirmation {Guid.CreateVersion7():N}";
         const string body = "Your registration was confirmed through the RabbitMQ consumer.";
-        await using var database = await new PersistedEmailDispatchScenario(mailpit).CreateDatabaseAsync(subject, body);
+        await using var database = await new PersistedEmailDispatchScenario(mailpit).CreateDatabaseAsync(DatabaseTemplate, subject, body);
         await using var provider = PersistedEmailDispatchScenario.CreateServiceProvider(
             database, CreateSmtpEmailService(), settings.ConsumerId);
-        await using var context = database.CreateContext(database.TenantId);
+        await using var context = await database.CreateTenantContextAsync(database.TenantId);
         var dispatch = await context.EmailDispatchOutbox.AsNoTracking().SingleAsync();
         var settingsMonitor = CreateOptionsMonitor(settings);
         await using var transport = CreateTransport(settingsMonitor);
@@ -126,9 +130,9 @@ public sealed class RabbitMqEmailDispatchConsumerMailpitTests(
             await mailpit.ClearMessagesAsync();
             string subject = $"Durable RabbitMQ settlement {Guid.CreateVersion7():N}";
             database = await new PersistedEmailDispatchScenario(mailpit).CreateDatabaseAsync(
-                subject, "Accepted mail must not be blindly resent.", gate);
+                DatabaseTemplate, subject, "Accepted mail must not be blindly resent.", gate);
             EmailDispatchOutbox dispatch;
-            await using (var initial = database.CreateContext(database.TenantId))
+            await using (var initial = await database.CreateTenantContextAsync(database.TenantId))
                 dispatch = await initial.EmailDispatchOutbox.AsNoTracking().SingleAsync(deadline.Token);
             gate.Arm(database.TenantId, dispatch.Id);
             var pointer = EmailDispatchPointer.FromOutbox(dispatch);
@@ -143,7 +147,7 @@ public sealed class RabbitMqEmailDispatchConsumerMailpitTests(
             await Assert.That(published.Outcome).IsEqualTo(EmailDispatchPublishOutcome.Confirmed);
             await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(45), deadline.Token);
 
-            await using (var committed = database.CreateContext(database.TenantId))
+            await using (var committed = await database.CreateTenantContextAsync(database.TenantId))
             {
                 var pending = await committed.EmailDispatchOutbox.AsNoTracking().SingleAsync(deadline.Token);
                 await Assert.That(pending.Status).IsEqualTo(EmailDispatchStatus.Processing);
@@ -319,7 +323,7 @@ public sealed class RabbitMqEmailDispatchConsumerMailpitTests(
     private static async Task AssertAcceptanceStateAsync(
         PersistedEmailDispatchScenario.DispatchDatabase database, bool unknown, CancellationToken cancellationToken)
     {
-        await using var context = database.CreateContext(database.TenantId);
+        await using var context = await database.CreateTenantContextAsync(database.TenantId);
         var outbox = await context.EmailDispatchOutbox.AsNoTracking().SingleAsync(cancellationToken);
         await Assert.That(outbox.Status).IsEqualTo(unknown ? EmailDispatchStatus.Unknown : EmailDispatchStatus.Sent);
         await Assert.That(outbox.AttemptCount).IsEqualTo(1);
@@ -366,7 +370,7 @@ public sealed class RabbitMqEmailDispatchConsumerMailpitTests(
         await mailpit.ClearMessagesAsync();
         var settings = CreateSettings(rabbitMq);
         await using var database = await new PersistedEmailDispatchScenario(mailpit).CreateDatabaseAsync(
-            "Unclaimed notification", "This notification must not be delivered.");
+            DatabaseTemplate, "Unclaimed notification", "This notification must not be delivered.");
         await using var provider = PersistedEmailDispatchScenario.CreateServiceProvider(
             database, CreateSmtpEmailService(), settings.ConsumerId);
         var settingsMonitor = CreateOptionsMonitor(settings);
@@ -418,7 +422,7 @@ public sealed class RabbitMqEmailDispatchConsumerMailpitTests(
             consumer.Dispose();
         }
 
-        await using var context = database.CreateContext(database.TenantId);
+        await using var context = await database.CreateTenantContextAsync(database.TenantId);
         var dispatch = await context.EmailDispatchOutbox.AsNoTracking().SingleAsync();
         await Assert.That(dispatch.Status).IsEqualTo(EmailDispatchStatus.Pending);
         await Assert.That(dispatch.AttemptCount).IsEqualTo(0);

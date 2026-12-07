@@ -1,4 +1,5 @@
 using System.Text;
+using Event.Testing.Persistence;
 using Explore.Application.Models.Storage;
 using Explore.Domain;
 using Explore.Infrastructure.Storage;
@@ -10,6 +11,8 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public sealed class LocalFileStorageProviderTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
     [Test]
     [Arguments("root")]
     [Arguments("ancestor")]
@@ -46,9 +49,9 @@ public sealed class LocalFileStorageProviderTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => provider.ExistsAsync(new(key), default));
             await Assert.ThrowsAsync<InvalidOperationException>(() => provider.DeleteAsync(new(key), default));
             await using var custody = await LocalQuarantineClaimFixture.CreateAsync(
-                root, key, bytes.Length, File.GetLastWriteTimeUtc(outsideFile));
+                DatabaseTemplate, root, key, bytes.Length, File.GetLastWriteTimeUtc(outsideFile));
             await Assert.ThrowsAsync<InvalidOperationException>(() => provider.QuarantineAsync(
-                custody.Input, custody.Owner, TimeProvider.System, default));
+                custody.Input, custody.Owner, custody.Time, default));
             using var content = new MemoryStream(bytes);
             await Assert.ThrowsAsync<InvalidOperationException>(() => provider.WriteAsync(
                 new(tenant, content, "application/pdf", "file.pdf", "pdf", bytes.Length, bytes.Length, key), default));
@@ -349,9 +352,9 @@ public sealed class LocalFileStorageProviderTests
             await File.WriteAllTextAsync(objectPath, "orphan");
 
             await using var custody = await LocalQuarantineClaimFixture.CreateAsync(
-                root, "tenants/a/orphan.txt", new FileInfo(objectPath).Length, File.GetLastWriteTimeUtc(objectPath));
+                DatabaseTemplate, root, "tenants/a/orphan.txt", new FileInfo(objectPath).Length, File.GetLastWriteTimeUtc(objectPath));
             var result = await provider.QuarantineAsync(
-                custody.Input, custody.Owner, TimeProvider.System, CancellationToken.None);
+                custody.Input, custody.Owner, custody.Time, CancellationToken.None);
 
             var objects = new List<FileStorageInventoryObject>();
             await foreach (var item in provider.ListObjectsAsync(10, CancellationToken.None))

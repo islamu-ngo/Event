@@ -1,5 +1,6 @@
 using System.Text.Json;
-using Event.Persistence.IntegrationTests;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Notifications;
 using Explore.Application.Contracts.Persistence;
@@ -13,22 +14,18 @@ using Explore.Domain.Enums;
 using Explore.Infrastructure.Mail;
 using Explore.Infrastructure.Mail.Unsubscribe;
 using Explore.Infrastructure.Services;
-using Explore.Infrastructure.Tests.Fixtures;
 using Explore.Persistence;
 using Explore.Persistence.Database;
-using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.Repositories;
-using Explore.Persistence.Seed;
 using Explore.Persistence.Services;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using NSubstitute;
 
 namespace Explore.Infrastructure.Tests.Fixtures;
 
@@ -42,24 +39,22 @@ internal sealed class PersistedEmailDispatchScenario(MailpitContainerFixture mai
         services.AddMetrics();
         services.AddSingleton<BusinessMetrics>();
         services.AddHttpContextAccessor();
+        services.AddSingleton<IConfiguration>(database.Database.Configuration);
+        services.AddSingleton<TimeProvider>(database.Database.Time);
+        if (database.Interceptor is { } interceptor)
+            services.AddSingleton<IDbContextOptionsConfiguration<ExploreDbContext>>(
+                new InterceptorConfiguration(interceptor));
+        services.ConfigurePersistenceServices(database.Database.Configuration, skipLookupCacheInitializer: true);
         services.AddScoped<ITenantContextAccessor, TenantContextAccessor>();
-        services.AddScoped(provider => database.CreateContext(
-            provider.GetRequiredService<ITenantContextAccessor>().TenantId));
-        services.AddSingleton<IEmailDispatchAdmissionDbContextFactory>(database);
-        services.AddSingleton<ITenantExploreDbContextFactory>(database);
-        services.AddScoped<IEmailDispatchAdmission, EmailDispatchAdmission>();
-        services.AddScoped<IEmailDispatchOutboxRepository, EmailDispatchOutboxRepository>();
-        services.AddScoped<IUnitOfWork, EfCoreUnitOfWork>();
-        services.AddScoped<ISettingMutationLock, RelationalSettingMutationLock>();
         services.AddSingleton<NotificationDeliveryPolicyResolver>();
         services.AddScoped<INotificationPreferenceResolver, NotificationPreferenceResolver>();
         services.AddScoped<IEmailDispatchEligibilityEvaluator, EmailDispatchEligibilityEvaluator>();
+        services.RemoveAll<ISystemSettingRepository>();
         services.AddScoped<ISystemSettingRepository>(provider => SystemSettingRepository.CreateReadOnly(
             provider.GetRequiredService<ExploreDbContext>(), provider.GetRequiredService<ISettingMutationLock>()));
         services.AddSingleton<IEmailService>(transport);
         services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         services.AddSingleton<IEmailUnsubscribeTokenService, EmailUnsubscribeTokenService>();
-        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddSingleton(Options.Create(new EmailDispatchProcessorSettings
         {
             BatchSize = 10,
@@ -72,15 +67,13 @@ internal sealed class PersistedEmailDispatchScenario(MailpitContainerFixture mai
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    internal async Task<DispatchDatabase> CreateDatabaseAsync(string subject, string body, IInterceptor? interceptor = null)
+    internal async Task<DispatchDatabase> CreateDatabaseAsync(
+        TestDatabaseTemplate template, string subject, string body, IInterceptor? interceptor = null)
     {
-        var database = new DispatchDatabase(interceptor);
+        DispatchDatabase database = await DispatchDatabase.CreateAsync(template, interceptor);
         try
         {
-            await using var context = database.CreateContext();
-            await context.Database.EnsureCreatedAsync();
-            await SqliteDatabaseInitializer.InitializeAsync(context, CancellationToken.None);
-            await LookupTableSeeder.SeedAsync(context, CancellationToken.None);
+            await using var context = await database.CreateGlobalContextAsync();
             var unitOfWork = new EfCoreUnitOfWork(context);
             var mutationLock = new RelationalSettingMutationLock(context, unitOfWork);
             var settings = await new InternalEmailDeliverySettingsWriter(context, mutationLock, unitOfWork)
@@ -104,7 +97,7 @@ internal sealed class PersistedEmailDispatchScenario(MailpitContainerFixture mai
 
     internal static async Task AssertSentStateAsync(DispatchDatabase database)
     {
-        await using var context = database.CreateContext(database.TenantId);
+        await using var context = await database.CreateTenantContextAsync(database.TenantId);
         var dispatch = await context.EmailDispatchOutbox.AsNoTracking().SingleAsync();
         await Assert.That(dispatch.Status).IsEqualTo(EmailDispatchStatus.Sent);
         await Assert.That(dispatch.SentAt).IsNotNull();
@@ -123,6 +116,13 @@ internal sealed class PersistedEmailDispatchScenario(MailpitContainerFixture mai
         var delivery = await context.NotificationDeliveries.AsNoTracking().SingleAsync();
         await Assert.That(delivery.EmailDispatchOutboxId).IsEqualTo(dispatch.Id);
         await Assert.That(delivery.StatusId).IsEqualTo((int)NotificationDeliveryStatusEnum.Delivered);
+    }
+
+    private sealed class InterceptorConfiguration(IInterceptor interceptor)
+        : IDbContextOptionsConfiguration<ExploreDbContext>
+    {
+        public void Configure(IServiceProvider serviceProvider, DbContextOptionsBuilder optionsBuilder) =>
+            optionsBuilder.AddInterceptors(interceptor);
     }
 
     // Return the original native tasks so teardown can await its real scope disposal.
@@ -144,88 +144,52 @@ internal sealed class PersistedEmailDispatchScenario(MailpitContainerFixture mai
         }
     }
 
-    internal sealed class DispatchDatabase(IInterceptor? interceptor = null) : IAsyncDisposable,
-        IEmailDispatchAdmissionDbContextFactory, ITenantExploreDbContextFactory
+    internal sealed class DispatchDatabase : IAsyncDisposable
     {
-        private readonly string _path = Path.Combine(Path.GetTempPath(), $"mailpit-dispatch-{Guid.CreateVersion7():N}.db");
+        private DispatchDatabase(TestDatabase database, IInterceptor? interceptor)
+        {
+            Database = database;
+            Interceptor = interceptor;
+        }
+
+        internal TestDatabase Database { get; }
+        internal IInterceptor? Interceptor { get; }
         public Guid TenantId { get; } = Guid.CreateVersion7();
         public Guid PublishEventId { get; } = Guid.CreateVersion7();
 
-        public ExploreDbContext CreateContext(Guid? tenantId = null)
+        internal static async Task<DispatchDatabase> CreateAsync(
+            TestDatabaseTemplate template, IInterceptor? interceptor = null)
         {
-            var connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = _path,
-                DefaultTimeout = 30,
-                Pooling = false
-            }.ToString();
-            var options = TestDbContextOptions.Create<ExploreDbContext>()
-                .UseSqlite(connectionString)
-                .UseSnakeCaseNamingConvention()
-                .AddInterceptors(SqliteNamedLockTransactionInterceptor.Instance,
-                    SqliteProjectionLockTransactionInterceptor.Instance);
-            if (interceptor is not null) options.AddInterceptors(interceptor);
-            var context = new ExploreDbContext(options.Options)
-            {
-                TenantContext = tenantId is { } id ? new TenantIdentity(id) : null
-            };
-            try
-            {
-                context.BindTenantLease();
-                return context;
-            }
-            catch (Exception acquisitionFailure)
-            {
-                try
-                {
-                    context.Dispose();
-                }
-                catch (Exception cleanupFailure)
-                {
-                    throw new AggregateException(acquisitionFailure, cleanupFailure);
-                }
-                throw;
-            }
+            TestDatabase database = await template.CloneAsync();
+            return new DispatchDatabase(database, interceptor);
         }
 
-        public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(CreateContext());
-        }
+        public Task<ExploreDbContext> CreateGlobalContextAsync(CancellationToken cancellationToken = default) =>
+            Database.CreateGlobalContextAsync(cancellationToken);
 
-        public Task<ExploreDbContext> CreateDbContextAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        {
-            ArgumentOutOfRangeException.ThrowIfEqual(tenantId, Guid.Empty);
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(CreateContext(tenantId));
-        }
+        public Task<ExploreDbContext> CreateTenantContextAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Database.CreateTenantContextAsync(tenantId, cancellationToken);
 
         public async Task SeedAsync(ExploreDbContext context, string subject, string body)
         {
-            DateTime now = DateTime.UtcNow;
-            var tenant = new Tenant
-            {
-                Id = TenantId,
-                FullName = "Mailpit dispatch tenant",
-                Slug = $"mailpit-dispatch-{TenantId:N}",
-                TenantStatusId = (int)TenantStatusEnum.Active,
-                TenantStatus = null!
-            };
-            var user = new User
-            {
-                Id = Guid.CreateVersion7(),
-                Pii = new UserPii { Email = "attendee@example.test", FirstName = "Mailpit", LastName = "Recipient" },
-                EmailVerified = true,
-                CreatedAt = now
-            };
+            DateTime now = Database.Time.GetUtcNow().UtcDateTime;
+            Tenant tenant = await new TenantBuilder()
+                .WithId(TenantId)
+                .WithFullName("Mailpit dispatch tenant")
+                .SaveAsync(Database);
+            User user = await new UserBuilder()
+                .WithEmail("attendee@example.test")
+                .WithName("Mailpit", "Recipient")
+                .SaveAsync(Database);
+            await context.Users.Where(row => row.Id == user.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.EmailVerified, true));
             var membership = new TenantUser
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = TenantId,
-                Tenant = tenant,
+                Tenant = null!,
                 UserId = user.Id,
-                User = user,
+                User = null!,
                 StatusId = (int)TenantUserStatusEnum.Active,
                 JoinedAt = now,
                 CreatedAt = now
@@ -291,25 +255,25 @@ internal sealed class PersistedEmailDispatchScenario(MailpitContainerFixture mai
             {
                 Id = Guid.CreateVersion7(),
                 UserId = user.Id,
-                User = user,
-                AuthenticationProviderId = (int)AuthenticationProviderKind.Google,
+                User = null!,
+                AuthenticationProviderId = (int)AuthenticationProviderKind.Keycloak,
                 AuthenticationProvider = null!,
                 ProviderKey = Explore.Application.Authentication.PlatformIdentityPrincipalExtensions
-                    .CreateOidcAccountKey("https://accounts.google.com", Guid.CreateVersion7().ToString("N")).Value,
+                    .CreateOidcAccountKey("https://identity.example.test", Guid.CreateVersion7().ToString("N")).Value,
                 CreatedAt = now
             };
             var claim = UserIdentityEmailClaim.Create(user.Id, user.Email!);
-            context.AddRange(tenant, user, membership, intent, binding, claim,
+            context.AddRange(membership, intent, binding, claim,
                 UserIdentityEmailEvidence.Create(user.Id, claim.Id, binding.Id, now),
                 new NotificationChannelPreference
                 {
                     Id = Guid.CreateVersion7(),
                     TenantId = TenantId,
-                    Tenant = tenant,
+                    Tenant = null!,
                     ScopeId = (int)ConfigurationScopeEnum.User,
                     Scope = null!,
                     UserId = user.Id,
-                    User = user,
+                    User = null!,
                     CategoryId = (int)NotificationPreferenceCategoryEnum.RegistrationStatus,
                     Category = null!,
                     ChannelId = (int)NotificationPreferenceChannelEnum.Email,
@@ -318,17 +282,9 @@ internal sealed class PersistedEmailDispatchScenario(MailpitContainerFixture mai
                     CreatedAt = now
                 });
             await context.SaveChangesAsync();
+            _ = tenant;
         }
 
-        public ValueTask DisposeAsync()
-        {
-            foreach (string suffix in new[] { string.Empty, "-wal", "-shm" })
-            {
-                File.Delete(_path + suffix);
-            }
-            return ValueTask.CompletedTask;
-        }
-
-        private sealed record TenantIdentity(Guid TenantId) : ITenantContext;
+        public ValueTask DisposeAsync() => Database.DisposeAsync();
     }
 }

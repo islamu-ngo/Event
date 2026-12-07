@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Caching;
 using Explore.Application.Features.Federation.Atproto.Services;
 using Explore.Application.Services;
@@ -7,9 +9,7 @@ using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Persistence;
-using Explore.Persistence.Database;
 using Explore.Persistence.Repositories;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Explore.Infrastructure.Messaging;
 using Explore.Tests.Shared.Telemetry;
@@ -21,34 +21,21 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [Category("EventLocationPrivacy")]
 public sealed class LocationPrivacyCorrectionDispatcherTests : IAsyncDisposable
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private static readonly DateTime Now = new(2026, 7, 19, 12, 0, 0, DateTimeKind.Utc);
     private readonly Guid _tenantId = Guid.CreateVersion7();
-    private readonly string _databasePath = Path.Combine(
-        Path.GetTempPath(), $"location-correction-{Guid.CreateVersion7():N}.db");
-    private SqliteConnection _connection = null!;
+    private TestDatabase _database = null!;
     private ExploreDbContext _context = null!;
 
     [Before(Test)]
     public async Task CreateNativeSourceStore()
     {
-        _connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = _databasePath,
-            Pooling = false
-        }.ToString());
-        await _connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = _databasePath
-        });
-        _context = new ExploreDbContext(options.UseSqlite(_connection).UseSnakeCaseNamingConvention().Options)
-        {
-            TenantContext = new SelectedTenant(_tenantId)
-        };
-        await _context.Database.EnsureCreatedAsync();
+        _database = await DatabaseTemplate.CloneAsync();
+        _database.Time.SetUtcNow(new DateTimeOffset(Now));
+        await new TenantBuilder().WithId(_tenantId).SaveAsync(_database);
+        _context = await _database.CreateTenantContextAsync(_tenantId);
     }
 
     [After(Test)]
@@ -61,23 +48,14 @@ public sealed class LocationPrivacyCorrectionDispatcherTests : IAsyncDisposable
             await _context.DisposeAsync();
             _context = null!;
         }
-        if (_connection is not null)
+        if (_database is not null)
         {
-            await _connection.DisposeAsync();
-            _connection = null!;
+            await _database.DisposeAsync();
+            _database = null!;
         }
-        File.Delete(_databasePath);
-        File.Delete(_databasePath + "-wal");
-        File.Delete(_databasePath + "-shm");
     }
 
-    private LocationPrivacyCorrectionReceiptRepository Receipts() => new(_context, new CorrectionClock());
-
-    private sealed record SelectedTenant(Guid TenantId) : ITenantContext;
-    private sealed class CorrectionClock : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(Now);
-    }
+    private LocationPrivacyCorrectionReceiptRepository Receipts() => new(_context, _database.Time);
 
     [Test]
     [Arguments("IntentId")]

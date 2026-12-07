@@ -1,6 +1,7 @@
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -23,11 +24,15 @@ public sealed class TestDatabase : IAsyncDisposable
     {
         _path = path;
         Time = new FakeTimeProvider(ClockStart);
-        _services = TestPersistenceComposition.Compose(TestPersistenceComposition.Configuration(path), Time);
+        Configuration = TestPersistenceComposition.Configuration(path);
+        _services = TestPersistenceComposition.Compose(Configuration, Time);
     }
 
     /// <summary>The clone's SQLite file path, for fixtures composing production persistence over the same database.</summary>
     public string DatabasePath => _path;
+
+    /// <summary>The in-memory persistence configuration pointing at this clone's SQLite database.</summary>
+    public IConfiguration Configuration { get; }
 
     /// <summary>The clock every production service in <see cref="Services"/> reads. It moves only when the test advances it.</summary>
     public FakeTimeProvider Time { get; }

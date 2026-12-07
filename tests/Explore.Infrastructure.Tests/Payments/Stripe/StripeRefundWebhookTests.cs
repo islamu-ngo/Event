@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Payments;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Secrets;
@@ -13,9 +14,7 @@ using Explore.Domain.Secrets;
 using Explore.Infrastructure.Configuration;
 using Explore.Infrastructure.Payments.Stripe;
 using Explore.Persistence;
-using Explore.Persistence.Database;
 using Explore.Persistence.Repositories;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -25,6 +24,8 @@ namespace Explore.Infrastructure.Tests.Payments.Stripe;
 
 public sealed class StripeRefundWebhookTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
     private static readonly string Secret = $"whsec_{Convert.ToHexString(RandomNumberGenerator.GetBytes(24))}";
     private const string AccountId = "acct_original";
     private static readonly DateTime CreatedAt = new(2026, 8, 25, 12, 0, 0, DateTimeKind.Utc);
@@ -53,7 +54,8 @@ public sealed class StripeRefundWebhookTests
         RefundAttempt attempt = RefundAttempt.Create(
             RefundAttemptId, TenantId, Guid.CreateVersion7(), Acceptance(), AccountId,
             "pi_original", "refund:stable", 500, CreatedAt.AddMinutes(-1));
-        await using ExploreDbContext database = await CreateRefundContextAsync(attempt);
+        await using RefundContext lease = await CreateRefundContextAsync(attempt);
+        ExploreDbContext database = lease.Context;
         var repository = new RefundAttemptRepository(database);
         var handler = new StripeRefundIncomingWebhookHandler(repository);
         IncomingWebhookProcessingContext context = ProcessingContext(
@@ -92,7 +94,8 @@ public sealed class StripeRefundWebhookTests
             "pi_original", "refund:fee-blocked", 500, CreatedAt.AddMinutes(-2));
         attempt.MarkDispatchPending(CreatedAt.AddMinutes(-1), null);
         attempt.MarkProviderBlocked(CreatedAt.AddSeconds(-1), "req_fee", "refund_provider_fee_rejected");
-        await using ExploreDbContext database = await CreateRefundContextAsync(attempt);
+        await using RefundContext lease = await CreateRefundContextAsync(attempt);
+        ExploreDbContext database = lease.Context;
         var repository = new RefundAttemptRepository(database);
         var handler = new StripeRefundIncomingWebhookHandler(repository);
 
@@ -128,7 +131,8 @@ public sealed class StripeRefundWebhookTests
         RefundAttempt attempt = RefundAttempt.Create(
             RefundAttemptId, TenantId, Guid.CreateVersion7(), Acceptance(), AccountId,
             "pi_original", "refund:stable", 500, CreatedAt.AddMinutes(-1));
-        await using ExploreDbContext database = await CreateRefundContextAsync(attempt);
+        await using RefundContext lease = await CreateRefundContextAsync(attempt);
+        ExploreDbContext database = lease.Context;
         var repository = new RefundAttemptRepository(database);
         var handler = new StripeRefundIncomingWebhookHandler(repository);
         IncomingWebhookProcessingContext context = ProcessingContext(
@@ -162,7 +166,8 @@ public sealed class StripeRefundWebhookTests
             "pi_original", "refund:older-success", 500, CreatedAt.AddMinutes(-2));
         attempt.BeginDispatch(Guid.CreateVersion7(), false, CreatedAt.AddMinutes(-1), CreatedAt.AddHours(23));
         attempt.MarkUnknown(CreatedAt.AddMinutes(1), "req_local_unknown");
-        await using ExploreDbContext database = await CreateRefundContextAsync(attempt);
+        await using RefundContext lease = await CreateRefundContextAsync(attempt);
+        ExploreDbContext database = lease.Context;
         var repository = new RefundAttemptRepository(database);
         var handler = new StripeRefundIncomingWebhookHandler(repository);
         IncomingWebhookProcessingResult result = await handler.HandleAsync(
@@ -194,41 +199,41 @@ public sealed class StripeRefundWebhookTests
         await Assert.That(recovery.EventType).IsEqualTo(RefundOutboxMessageFactory.ReconciliationRequested);
     }
 
-    private static async Task<ExploreDbContext> CreateRefundContextAsync(RefundAttempt attempt)
+    private async Task<RefundContext> CreateRefundContextAsync(RefundAttempt attempt)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"refund-callback-{Guid.CreateVersion7():N}.db");
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
+        TestDatabase testDatabase = await DatabaseTemplate.CloneAsync();
+        try
         {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = path
-        });
-        options.UseSqlite(new SqliteConnection(new SqliteConnectionStringBuilder
+            ExploreDbContext database = await testDatabase.CreateGlobalContextAsync();
+            try
+            {
+                database.EnableTenantFilterBypass("Native refund callback regression.");
+                await database.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+                database.RefundAttempts.Add(attempt);
+                await database.SaveChangesAsync();
+                return new RefundContext(testDatabase, database);
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
+        }
+        catch
         {
-            DataSource = path,
-            Pooling = false
-        }.ToString()), contextOwnsConnection: true)
-            .UseSnakeCaseNamingConvention();
-        var database = new RefundTestDbContext(options.Options, path);
-        database.EnableTenantFilterBypass("Native refund callback regression.");
-        await database.Database.OpenConnectionAsync();
-        await database.Database.EnsureCreatedAsync();
-        await database.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
-        database.RefundAttempts.Add(attempt);
-        await database.SaveChangesAsync();
-        return database;
+            await testDatabase.DisposeAsync();
+            throw;
+        }
     }
 
-    private sealed class RefundTestDbContext(DbContextOptions<ExploreDbContext> options, string path)
-        : ExploreDbContext(options)
+    private sealed class RefundContext(TestDatabase database, ExploreDbContext context) : IAsyncDisposable
     {
-        public override async ValueTask DisposeAsync()
+        public ExploreDbContext Context => context;
+
+        public async ValueTask DisposeAsync()
         {
-            await base.DisposeAsync();
-            File.Delete(path);
-            File.Delete(path + "-wal");
-            File.Delete(path + "-shm");
+            await context.DisposeAsync();
+            await database.DisposeAsync();
         }
     }
 

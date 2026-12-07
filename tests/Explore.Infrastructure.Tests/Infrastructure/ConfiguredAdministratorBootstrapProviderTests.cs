@@ -142,6 +142,25 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
     }
 
     [Test]
+    [Arguments("keycloak", "local", "false")]
+    [Arguments("atproto", "local", "false")]
+    [Arguments("local", "none", "true")]
+    public async Task DisabledBootstrapProvider_IsRejectedBeforeBinding(
+        string providerCode,
+        string credentialAuthority,
+        string atprotoEnabled)
+    {
+        await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);
+        Dictionary<string, string?> values = ConfiguredValues();
+        values["INSTANCE_BOOTSTRAP_ADMIN_PROVIDER"] = providerCode;
+        values["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = providerCode == "atproto" ? Did : Subject;
+        values["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = credentialAuthority;
+        values["AUTHENTICATION_ATPROTO_ENABLED"] = atprotoEnabled;
+
+        await AssertReason(database.Repository, values, "instance_bootstrap_provider_disabled");
+    }
+
+    [Test]
     public async Task Generation_MustBePositiveInvariantDecimalWithoutSignsOrWhitespace()
     {
         await using var database = await BootstrapDatabase.CreateAsync(DatabaseTemplate);

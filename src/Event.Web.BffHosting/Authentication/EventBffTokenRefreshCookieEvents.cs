@@ -126,9 +126,7 @@ public class EventBffTokenRefreshCookieEvents(
             var result = await RefreshAccessTokenAsync(schemeName, refreshToken, context);
             if (result.Tokens is null)
             {
-                logger.LogWarning(
-                    "[TokenRefresh] Refresh failed (reason={Reason}) — signing out",
-                    result.FailureReason);
+                LogRefreshFailed(logger, result.FailureReason);
                 await RejectAndSignOutAsync(
                     context: context,
                     category: EventBffSessionRejectionCategory.TokenRefresh,
@@ -394,6 +392,63 @@ public class EventBffTokenRefreshCookieEvents(
                 or "temporarily_unavailable" => errorCode,
             _ => null
         };
+    }
+
+    private static void LogRefreshFailed(ILogger logger, string? failureReason)
+    {
+        // Emit closed, zero-placeholder literals so an ambient ILogger.BeginScope key
+        // (such as "Reason") can never collide with or overwrite the failure reason token.
+        switch (failureReason)
+        {
+            case "missing_scheme":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=missing_scheme) — signing out");
+                break;
+            case "oidc_options_error":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=oidc_options_error) — signing out");
+                break;
+            case "no_configuration_manager":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=no_configuration_manager) — signing out");
+                break;
+            case "no_token_endpoint":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=no_token_endpoint) — signing out");
+                break;
+            case "missing_client_id":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=missing_client_id) — signing out");
+                break;
+            case "missing_access_token":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=missing_access_token) — signing out");
+                break;
+            case "invalid_request":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=invalid_request) — signing out");
+                break;
+            case "invalid_client":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=invalid_client) — signing out");
+                break;
+            case "invalid_grant":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=invalid_grant) — signing out");
+                break;
+            case "unauthorized_client":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=unauthorized_client) — signing out");
+                break;
+            case "unsupported_grant_type":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=unsupported_grant_type) — signing out");
+                break;
+            case "invalid_scope":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=invalid_scope) — signing out");
+                break;
+            case "server_error":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=server_error) — signing out");
+                break;
+            case "temporarily_unavailable":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=temporarily_unavailable) — signing out");
+                break;
+            case "token_endpoint_rejected":
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=token_endpoint_rejected) — signing out");
+                break;
+            default:
+                logger.LogWarning("[TokenRefresh] Refresh failed (reason=refresh_failed) — signing out");
+                break;
+        }
     }
 
     private readonly record struct RefreshResult(List<AuthenticationToken>? Tokens, string? FailureReason)

@@ -146,6 +146,78 @@ public sealed class BffRefreshDiagnosticConfidentialityTests
         await Assert.That(collector.Events.Single().RenderMessage()).DoesNotContain(canary);
     }
 
+    [Test]
+    public async Task SingleKeyCollidingScope_CannotLeakIntoRefreshFailureLog()
+    {
+        string canary = Guid.CreateVersion7().ToString("N");
+        var collector = new Collector();
+        using var serilog = new LoggerConfiguration().MinimumLevel.Debug()
+            .Enrich.FromLogContext().WithBffDiagnosticConfidentiality()
+            .WriteTo.Sink(collector).CreateLogger();
+        using var logs = LoggerFactory.Create(builder => builder.AddSerilog(serilog, dispose: false));
+        var session = Substitute.For<IEventBffCookieSessionHandler>();
+        session.ValidatePrincipalAsync(Arg.Any<CookieValidatePrincipalContext>()).Returns(true);
+        var monitor = Substitute.For<IOptionsMonitor<OpenIdConnectOptions>>();
+        monitor.Get(Arg.Any<string>()).Returns(_ => throw new PrivateCredentialFailure(canary));
+        using var httpClient = new HttpClient(new RefreshTransport("options", canary, "unused"));
+        var clients = Substitute.For<IHttpClientFactory>();
+        clients.CreateClient(Arg.Any<string>()).Returns(httpClient);
+        var authentication = Substitute.For<IAuthenticationService>();
+        using var services = new ServiceCollection().AddSingleton(authentication).BuildServiceProvider();
+        var http = new DefaultHttpContext { RequestServices = services };
+        http.Request.Method = "GET";
+        http.Request.Path = "/auth/status";
+        var properties = new AuthenticationProperties();
+        properties.Items[EventBffAuthenticationConstants.OidcSchemePropertyKey] = "keycloak";
+        properties.StoreTokens([
+            new AuthenticationToken { Name = "access_token", Value = canary },
+            new AuthenticationToken { Name = "refresh_token", Value = "refresh-token" }
+        ]);
+        var context = new CookieValidatePrincipalContext(http,
+            new AuthenticationScheme(CookieAuthenticationDefaults.AuthenticationScheme, null, typeof(CookieAuthenticationHandler)),
+            new CookieAuthenticationOptions(),
+            new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", canary)], "cookie")),
+                properties, CookieAuthenticationDefaults.AuthenticationScheme));
+        var events = new EventBffTokenRefreshCookieEvents(monitor, clients, session,
+            logs.CreateLogger<EventBffTokenRefreshCookieEvents>());
+
+        using var scope = logs.CreateLogger<BffRefreshDiagnosticConfidentialityTests>()
+            .BeginScope(new Dictionary<string, object> { ["Reason"] = canary });
+        await events.ValidatePrincipal(context);
+
+        await Assert.That(collector.Events.Count > 0).IsTrue();
+        foreach (LogEvent exported in collector.Events)
+        {
+            string serialized = exported.RenderMessage() + string.Join(' ', exported.Properties.Select(p => p.Key + p.Value));
+            await Assert.That(serialized).DoesNotContain(canary);
+        }
+        await Assert.That(collector.Events.Any(e => e.RenderMessage().Contains("reason=oidc_options_error", StringComparison.Ordinal))).IsTrue();
+    }
+
+    [Test]
+    public async Task AmbientScopeCollision_RedactsTemplatePropertyOnGenericBffDiagnosticEvent()
+    {
+        string canary = Guid.CreateVersion7().ToString("N");
+        var collector = new Collector();
+        using var serilog = new LoggerConfiguration().MinimumLevel.Debug()
+            .Enrich.FromLogContext().WithBffDiagnosticConfidentiality()
+            .WriteTo.Sink(collector).CreateLogger();
+        using var logs = LoggerFactory.Create(builder => builder.AddSerilog(serilog, dispose: false));
+        var logger = logs.CreateLogger("Explore.Blazor.Diagnostics");
+
+        using (logger.BeginScope(new Dictionary<string, object> { ["PrivateScope"] = canary, ["FailureCategory"] = canary }))
+        {
+            logger.LogWarning("Operation rejected. FailureCategory={FailureCategory}", "safe_category");
+        }
+
+        await Assert.That(collector.Events.Count).IsEqualTo(1);
+        LogEvent exported = collector.Events.Single();
+        string serialized = exported.RenderMessage() + string.Join(' ', exported.Properties.Select(p => p.Key + p.Value));
+        await Assert.That(serialized).DoesNotContain(canary);
+        await Assert.That(exported.Properties.ContainsKey("PrivateScope")).IsFalse();
+        await Assert.That(exported.Properties.ContainsKey("FailureCategory")).IsFalse();
+    }
+
     private sealed class RefreshTransport(string failure, string canary, string replacement) : HttpMessageHandler
     {
         public int CallCount { get; private set; }

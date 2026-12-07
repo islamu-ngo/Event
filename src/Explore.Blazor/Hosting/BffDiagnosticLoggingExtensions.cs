@@ -29,10 +29,26 @@ public static class BffDiagnosticLoggingExtensions
         {
             var ownedFields = logEvent.MessageTemplate.Tokens.OfType<PropertyToken>()
                 .Select(token => token.PropertyName).ToHashSet(StringComparer.Ordinal);
+            bool hasAmbientScope = false;
             foreach (string name in logEvent.Properties.Keys.ToArray())
             {
                 if (name != "SourceContext" && !ownedFields.Contains(name))
+                {
+                    if (name != "EventId")
+                        hasAmbientScope = true;
                     logEvent.RemovePropertyIfPresent(name);
+                }
+            }
+
+            if (hasAmbientScope)
+            {
+                // Serilog.Extensions.Logging applies ILogger.BeginScope dictionary entries
+                // with AddOrUpdateProperty before logger-level enrichers run, so an ambient
+                // scope key that collides with a message template token has already overwritten
+                // the template-supplied value. Fail closed by stripping template properties
+                // whenever ambient scope contamination is detected on the event.
+                foreach (string field in ownedFields)
+                    logEvent.RemovePropertyIfPresent(field);
             }
         }
     }

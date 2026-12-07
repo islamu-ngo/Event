@@ -33,6 +33,7 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 
 | Id | Kind | Path | Owner | Removal condition | Expires |
 |---|---|---|---|---|---|
+| `TMP-HOSTING-001` | escape_hatch | `tests/Shared/Hosting/CollectableTestHost.cs` | platform-build | An ASP.NET Core release makes RateLimitingMiddleware dispose its endpoint limiter (dotnet/aspnetcore PR #66435); CollectableTestHost then drops EndpointLimiterRelease and AuthenticatedSettingsHostLifetimeTests still passes. | 2027-03-31 |
 | `TMP-MCP-001` | parity_shim | `src/Explore.API/Mcp/McpServerComposition.cs` | platform-api | A ModelContextProtocol release fixes csharp-sdk#1898 (PR #2062) or adds WithResources<T>(JsonSerializerOptions); the composition then calls the SDK method and McpServerCompositionTests still passes. | 2027-03-31 |
 | `TMP-OPENAPI-003` | escape_hatch | `.github/workflows/openapi-contract.yml` | platform-api | api-improvement replaces the changelog-presence check with a structured, reviewed breaking-change declaration. | 2027-03-31 |
 

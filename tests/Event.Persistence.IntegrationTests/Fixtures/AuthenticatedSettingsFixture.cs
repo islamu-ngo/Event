@@ -34,6 +34,7 @@ using Explore.Persistence.Security;
 using Explore.Persistence.Schema;
 using Explore.Persistence.Seed;
 using Explore.ServiceDefaults.DataProtection;
+using Explore.Tests.Shared.Hosting;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics;
@@ -73,6 +74,9 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
     private string? ownedAuthorityDirectory;
     private string? ownedPasswordBlocklistPath;
     internal Guid ActorId { get; private set; }
+
+    /// <summary>The API host's root services, for tests that check the host is released after disposal.</summary>
+    internal IServiceProvider HostServices => host.Services;
 
     private AuthenticatedSettingsFixture(Func<ExploreDbContext> createDatabase) =>
         this.createDatabase = createDatabase;
@@ -701,6 +705,7 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
             builder.ConfigureAppConfiguration((_, settings) => settings.AddInMemoryCollection(configuration));
             builder.ConfigureTestServices(services =>
             {
+                services.AddCollectableTestHost();
                 configureServices?.Invoke(services);
                 if (requestFailureObserver is not null)
                     services.Insert(0, ServiceDescriptor.Singleton<IExceptionHandler>(new RequestFailureObserver(requestFailureObserver)));

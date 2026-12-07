@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Explore.API.Extensions;
 
@@ -118,18 +119,22 @@ public static partial class RateLimitingExtensions
         var configurationImportUploadWindowSeconds =
             section.GetValue("ConfigurationImportUpload:WindowSeconds", 60);
 
+        // The global limiters are application-owned, so each host's OwnedRateLimiters disposes the ones it created.
+        services.AddRateLimiter();
+        services.TryAddSingleton<OwnedRateLimiters>();
+        var rateLimiting = services.AddOptions<RateLimiterOptions>();
         if (environment.EnvironmentName == "Testing")
         {
-            services.AddRateLimiter(options =>
+            rateLimiting.Configure<OwnedRateLimiters>((options, owned) =>
             {
                 if (!configuration.GetValue("RateLimiting:DisableInTesting", true))
                 {
-                    ConfigureEnabledRateLimiting(options);
+                    ConfigureEnabledRateLimiting(options, owned);
                     return;
                 }
 
-                options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
-                    _ => RateLimitPartition.GetNoLimiter("test"));
+                options.GlobalLimiter = owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(
+                    _ => RateLimitPartition.GetNoLimiter("test")));
 
                 options.AddPolicy(GlobalPolicy, _ =>
                     RateLimitPartition.GetNoLimiter<string>("test"));
@@ -176,14 +181,14 @@ public static partial class RateLimitingExtensions
         }
         else
         {
-            services.AddRateLimiter(ConfigureEnabledRateLimiting);
+            rateLimiting.Configure<OwnedRateLimiters>(ConfigureEnabledRateLimiting);
         }
 
         // Anonymous allocation limits are real even when unrelated Testing policies are disabled.
         AddAnonymousRegistrationRateLimiting(services);
         return services;
 
-        void ConfigureEnabledRateLimiting(RateLimiterOptions options)
+        void ConfigureEnabledRateLimiting(RateLimiterOptions options, OwnedRateLimiters owned)
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
@@ -266,12 +271,12 @@ public static partial class RateLimitingExtensions
 
             // API-key callers are partitioned by authenticated key id; other callers remain IP-based.
             // RemoteIpAddress is already proxy-aware when UseForwardedHeaders is configured.
-            options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
-                PartitionedRateLimiter.Create<HttpContext, string>(CreateControlPlaneConcurrencyPartition),
-                PartitionedRateLimiter.Create<HttpContext, string>(CreateSetupSecretGlobalPartition),
-                PartitionedRateLimiter.Create<HttpContext, string>(CreateAdmissionScannerGlobalPartition),
-                PartitionedRateLimiter.Create<HttpContext, string>(CreateAdmissionRecoveryGlobalPartition),
-                PartitionedRateLimiter.Create<HttpContext, string>(CreateGlobalPartition));
+            options.GlobalLimiter = owned.Own(PartitionedRateLimiter.CreateChained(
+                owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(CreateControlPlaneConcurrencyPartition)),
+                owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(CreateSetupSecretGlobalPartition)),
+                owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(CreateAdmissionScannerGlobalPartition)),
+                owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(CreateAdmissionRecoveryGlobalPartition)),
+                owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(CreateGlobalPartition))));
             options.AddPolicy(GlobalPolicy, CreateGlobalPartition);
 
             // Authenticated: sliding window per user identity

@@ -28,6 +28,16 @@
       "removal_condition": "A ModelContextProtocol release fixes csharp-sdk#1898 (PR #2062) or adds WithResources<T>(JsonSerializerOptions); the composition then calls the SDK method and McpServerCompositionTests still passes.",
       "invariant": "INV-SEAM-003",
       "expires_on": "2027-03-31"
+    },
+    {
+      "id": "TMP-HOSTING-001",
+      "kind": "escape_hatch",
+      "path": "tests/Shared/Hosting/CollectableTestHost.cs",
+      "owner": "platform-build",
+      "reason": "ASP.NET Core's RateLimitingMiddleware never disposes the endpoint limiter it creates (dotnet/aspnetcore#66434), and that limiter's 100 ms timer keeps every disposed test host in memory until the test process is killed; CollectableTestHost finds each middleware by walking the built request pipeline and disposes the limiter through its private _endpointLimiter field.",
+      "removal_condition": "An ASP.NET Core release makes RateLimitingMiddleware dispose its endpoint limiter (dotnet/aspnetcore PR #66435); CollectableTestHost then drops EndpointLimiterRelease and AuthenticatedSettingsHostLifetimeTests still passes.",
+      "invariant": "INV-SEAM-003",
+      "expires_on": "2027-03-31"
     }
   ]
 }

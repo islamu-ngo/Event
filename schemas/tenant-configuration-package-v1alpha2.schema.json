@@ -604,7 +604,7 @@
       "required": [
         "capacity",
         "content",
-        "credentials",
+        "entitlementLifecycle",
         "existingAdmission",
         "management",
         "newAdmission",
@@ -718,7 +718,7 @@
             "OwningParticipantTransitionExactlyOnce"
           ]
         },
-        "credentials": {
+        "entitlementLifecycle": {
           "type": "string",
           "enum": [
             "CurrentCredentialLifecycle",

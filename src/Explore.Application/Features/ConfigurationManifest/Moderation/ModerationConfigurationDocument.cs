@@ -105,7 +105,7 @@ public sealed record ModerationConfigurationRecipe(
     ModerationPrivateDisclosureMode PrivateDisclosure,
     ModerationSettlementMode Settlement,
     ModerationCapacityMode Capacity,
-    ModerationCredentialMode Credentials,
+    ModerationCredentialMode EntitlementLifecycle,
     ModerationNotificationMode Notifications,
     ModerationRecognitionMode Recognition,
     ModerationPendingWorkMode PendingWork,

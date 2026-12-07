@@ -22,7 +22,7 @@ public sealed class ModerationPortabilityContractTests
             "recipes":[{
               "strategy":null,"content":"PreserveSafePublished","management":"CurrentAuthority","resources":"CurrentAudience",
               "newAdmission":"CurrentEligibility","existingAdmission":"CurrentEligibility","privateDisclosure":"CurrentAudience",
-              "settlement":"NoBookingChange","capacity":"NoSeatChange","credentials":"CurrentCredentialLifecycle",
+              "settlement":"NoBookingChange","capacity":"NoSeatChange","entitlementLifecycle":"CurrentCredentialLifecycle",
               "notifications":"DurableSafeSubjectAndAdmin","recognition":"NoCaptureFromThisControl",
               "pendingWork":"RecheckCurrentEffectAtUseAndDispatch","restoration":"RecomputeCurrentRightsOnly"
             }]

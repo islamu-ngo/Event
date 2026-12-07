@@ -292,7 +292,7 @@ public sealed class BffRegistrationPaymentEndpointTests
     [Test]
     public async Task CheckoutTicket_ExpiresAndMaliciousTargetIsNeverIssued()
     {
-        var timeProvider = new MutableTimeProvider(new DateTime(2026, 8, 21, 12, 0, 0, DateTimeKind.Utc));
+        var timeProvider = new MutableTimeProvider(DateTime.UtcNow);
         ITestRegistrationPaymentClient apiClient = Substitute.For<ITestRegistrationPaymentClient>();
         apiClient.GetAuthenticatedRegistrationPaymentCheckoutTargetAsync(
                 Arg.Any<Guid>(), Arg.Any<Guid>(), null, null, Arg.Any<CancellationToken>())

@@ -5,6 +5,8 @@ using Event.Web.BffHosting.Abstractions;
 using Event.Web.BffHosting.Security;
 using Explore.Blazor.Client.Clients;
 using Explore.Blazor.Services;
+using Explore.Blazor.Services.Auth;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -135,13 +137,22 @@ public sealed class EventAddOnBffTests
         await using WebApplicationFactory<Program> factory = CreateFactory(transport);
         using var serviceScope = factory.Services.CreateScope();
         var store = serviceScope.ServiceProvider.GetRequiredService<ICircuitTokenStore>();
-        store.Store(CircuitKey(userId), sessionId: null, accessToken);
+        var ticketStore = serviceScope.ServiceProvider.GetRequiredService<ITicketStore>();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("sub", userId.ToString())],
+            CookieAuthenticationDefaults.AuthenticationScheme));
+        var ticket = new AuthenticationTicket(principal, new AuthenticationProperties
+        {
+            IssuedUtc = DateTimeOffset.UtcNow,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1)
+        }, CookieAuthenticationDefaults.AuthenticationScheme);
+        await ticketStore.StoreAsync(ticket);
+        await Assert.That(BffSessionIdentity.TryGetBinding(ticket.Principal, out var binding)).IsTrue();
+        store.Store(binding.OwnerPartitionKey, binding.Handle, accessToken);
         var context = new DefaultHttpContext
         {
             RequestServices = serviceScope.ServiceProvider,
-            User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim("sub", userId.ToString())],
-                CookieAuthenticationDefaults.AuthenticationScheme))
+            User = ticket.Principal
         };
         var provider = serviceScope.ServiceProvider.GetRequiredService<IEventBffAccessTokenProvider>();
 
@@ -159,11 +170,10 @@ public sealed class EventAddOnBffTests
         var transport = new RecordingApiTransport(scope);
         await using WebApplicationFactory<Program> factory = CreateFactory(transport);
         using HttpClient client = CreateClient(factory);
-        factory.Services.GetRequiredService<ICircuitTokenStore>().Store(
-            CircuitKey(userId),
-            sessionId: null,
-            accessToken);
-        string authentication = TestAuthHandler.CreateAuthHeaderValue(userId);
+        string authentication = TestAuthHandler.CreateAuthHeaderValue(
+            userId,
+            "Add-on Tester",
+            ("test:access_token", accessToken));
         BrowserSession session = await IssueBrowserSessionAsync(client, authentication);
 
         foreach (AddOnWrite write in AddOnWrite.All)
@@ -228,11 +238,10 @@ public sealed class EventAddOnBffTests
         var transport = new RecordingApiTransport(scope);
         await using WebApplicationFactory<Program> factory = CreateFactory(transport);
         using HttpClient client = CreateClient(factory);
-        factory.Services.GetRequiredService<ICircuitTokenStore>().Store(
-            CircuitKey(userId),
-            sessionId: null,
-            accessToken);
-        string authentication = TestAuthHandler.CreateAuthHeaderValue(userId);
+        string authentication = TestAuthHandler.CreateAuthHeaderValue(
+            userId,
+            "Add-on Tester",
+            ("test:access_token", accessToken));
         BrowserSession session = await IssueBrowserSessionAsync(client, authentication);
         using HttpRequestMessage request = AddOnWrite.Reserve.CreateRequest(scope);
         request.Headers.Add(TestAuthHandler.AuthHeaderName, authentication);
@@ -327,13 +336,6 @@ public sealed class EventAddOnBffTests
         new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
             claims: [new Claim("sub", userId.ToString())],
             expires: DateTime.UtcNow.AddMinutes(30)));
-
-    private static string CircuitKey(Guid userId) =>
-        new EventBffOpaqueIdentity(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            userId.ToString(),
-            EventBffOpaqueIdentityPurpose.CircuitSubject,
-            EventBffOpaqueIdentitySource.ProviderSubject).PartitionKey;
 
     private sealed record BrowserSession(
         string AntiforgeryToken,

@@ -94,7 +94,8 @@ public class BffNoKeycloakResilienceTests : IAsyncDisposable
 
         var payload = await response.Content.ReadFromJsonAsync<ProvidersPayload>();
         await Assert.That(payload).IsNotNull();
-        await Assert.That(payload!.PrimaryProvider).IsEqualTo("local");
+        await Assert.That(payload!.CredentialAuthority).IsEqualTo("local");
+        await Assert.That(payload.AtprotoEnabled).IsFalse();
         await Assert.That(payload.Providers).IsNotNull();
         await Assert.That(payload.Providers!.Select(provider => provider.Name))
             .IsEquivalentTo(["local"]);
@@ -334,7 +335,8 @@ public class BffNoKeycloakResilienceTests : IAsyncDisposable
 
     private sealed class ProvidersPayload
     {
-        public string? PrimaryProvider { get; set; }
+        public string? CredentialAuthority { get; set; }
+        public bool AtprotoEnabled { get; set; }
         public List<ProviderPayload>? Providers { get; set; }
     }
 

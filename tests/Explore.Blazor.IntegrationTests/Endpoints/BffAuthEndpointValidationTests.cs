@@ -119,7 +119,7 @@ public sealed class BffAuthEndpointValidationTests
             "/auth/challenge?provider=keycloak&returnUrl=/dashboard");
 
         await Assert.That(providers.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(body).Contains("\"primaryProvider\":\"local\"");
+        await Assert.That(body).Contains("\"credentialAuthority\":\"local\"");
         await Assert.That(body).Contains("\"name\":\"local\"");
         await Assert.That(body).DoesNotContain("\"name\":\"keycloak\"");
         await Assert.That(challenge.StatusCode).IsEqualTo(HttpStatusCode.Redirect);
@@ -132,6 +132,8 @@ public sealed class BffAuthEndpointValidationTests
         using var factory = new BlazorBffWebApplicationFactory()
             .WithWebHostBuilder(builder =>
             {
+                builder.UseSetting("Authentication:CredentialAuthority", "none");
+                builder.UseSetting("Authentication:Atproto:Enabled", "true");
                 builder.ConfigureTestServices(services =>
                 {
                     services.RemoveAll<IDynamicAuthSchemeManager>();
@@ -169,7 +171,8 @@ public sealed class BffAuthEndpointValidationTests
         string body = await response.Content.ReadAsStringAsync();
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(body).Contains("\"primaryProvider\":\"atproto\"");
+        await Assert.That(body).Contains("\"credentialAuthority\":\"none\"");
+        await Assert.That(body).Contains("\"atprotoEnabled\":true");
         await Assert.That(body).Contains("\"name\":\"atproto\"");
         await Assert.That(body).Contains("\"type\":\"handle_input\"");
         await Assert.That(body).DoesNotContain("\"name\":\"local\"");
@@ -185,8 +188,8 @@ public sealed class BffAuthEndpointValidationTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Authentication:Provider"] = "atproto",
-                ["Authentication:AtprotoLoginEnabled"] = "true",
+                ["Authentication:CredentialAuthority"] = "none",
+                ["Authentication:Atproto:Enabled"] = "true",
                 ["Atproto:PublicUrl"] = "https://events.example.test"
             })
             .Build();
@@ -236,7 +239,7 @@ public sealed class BffAuthEndpointValidationTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Authentication:Provider"] = explicitPrimary ? primaryProvider : null,
+                ["Authentication:CredentialAuthority"] = explicitPrimary ? primaryProvider : null,
                 ["Keycloak:Authority"] = $"https://identity.example.test/realms/{canary}",
                 ["Keycloak:ClientId"] = canary,
                 ["Keycloak:ClientSecret"] = secret
@@ -275,7 +278,7 @@ public sealed class BffAuthEndpointValidationTests
         await Assert.That(await schemes.GetSchemeAsync(schemeName) is not null)
             .IsEqualTo(secretState == "present");
         await Assert.That(manager.GetActivePrimaryProvider())
-            .IsEqualTo(explicitPrimary ? primaryProvider : "keycloak");
+            .IsEqualTo(explicitPrimary ? primaryProvider : "local");
         await Assert.That(receipts.Snapshot().Any(receipt => receipt.Installed))
             .IsEqualTo(secretState == "present" && !occupied);
         await Assert.That(sink.Values.Count > 0).IsTrue();

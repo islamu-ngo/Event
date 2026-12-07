@@ -64,6 +64,7 @@ public sealed class EventResourceClientRedirectTests
         var tenant = Substitute.For<ITenantRouteContextAccessor>();
         tenant.TenantSlug.Returns("tenant-alpha");
         var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
         httpContext.Request.Host = new HostString("bff.internal.example");
         var contextAccessor = new HttpContextAccessor { HttpContext = httpContext };
 

@@ -1,5 +1,6 @@
 using Explore.Blazor.Configuration;
 using Explore.Blazor.Extensions;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.Secrets;
 using Microsoft.Extensions.Configuration;
 using SecretKit.Core;
@@ -25,14 +26,14 @@ public sealed class SecretKitBffPreparationTests
             new(SecretAuthorityKind.Environment, "Testing", consumer), authority);
         var output = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["AUTHENTICATION_PROVIDER"] = "Local"
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "local"
         });
         var receipts = new AuthenticationCredentialAcquisitionReceipts();
 
         await output.AddPreparedBffConfigurationAsync(owner, receipts);
 
         using var published = (ConfigurationRoot)output.Build();
-        await Assert.That(published["Authentication:Provider"]).IsEqualTo("Local");
+        await Assert.That(AuthenticationDeploymentOptions.BindFrom(published).CredentialAuthority).IsEqualTo("local");
         await Assert.That(published["Keycloak:ClientSecret"]).IsNull();
         await Assert.That(published["Keycloak:Authority"]).IsNull();
         await Assert.That(receipts.Snapshot()).IsEmpty();
@@ -49,7 +50,8 @@ public sealed class SecretKitBffPreparationTests
         var output = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["API_ENDPOINT"] = "https://api.example.test",
-            ["AUTHENTICATION_PROVIDER"] = "Local",
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "local",
+            ["ATPROTO_PUBLIC_URL"] = "https://events.example.test",
             ["Google:ClientSecret"] = Guid.NewGuid().ToString("N"),
             ["services:explore-api:https:0"] = aspireReference ? "https://internal.example.test" : null
         });
@@ -57,7 +59,8 @@ public sealed class SecretKitBffPreparationTests
         using var published = (ConfigurationRoot)output.Build();
         await Assert.That(published["ExploreApi:BaseUrl"])
             .IsEqualTo(aspireReference ? null : "https://api.example.test");
-        await Assert.That(published["Authentication:Provider"]).IsEqualTo("Local");
+        await Assert.That(AuthenticationDeploymentOptions.BindFrom(published).CredentialAuthority).IsEqualTo("local");
+        await Assert.That(published["Atproto:PublicUrl"]).IsEqualTo("https://events.example.test");
         await Assert.That(published["Google:ClientSecret"]).IsNull();
     }
 
@@ -65,14 +68,16 @@ public sealed class SecretKitBffPreparationTests
     public async Task CancellationDuringLaterGroupCannotPublishEarlierCredentials()
     {
         await using var authority = await SecretKitHttpAuthority.StartAsync();
-        authority.Values["GOOGLE_CLIENT_ID"] = Guid.NewGuid().ToString("N");
-        authority.Values["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N");
+        authority.Values["KEYCLOAK_ENDPOINT"] = "https://identity.example.test";
+        authority.Values["KEYCLOAK_REALM"] = Guid.NewGuid().ToString("N");
+        authority.Values["KEYCLOAK_CLIENT_ID"] = Guid.NewGuid().ToString("N");
+        authority.Values["KEYCLOAK_BLAZOR_CLIENT_SECRET"] = Guid.NewGuid().ToString("N");
         authority.Values["ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS"] = Guid.NewGuid().ToString("N");
         authority.BlockedKey = "ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS";
         using var bootstrap = SecretMaterial.FromText(Guid.NewGuid().ToString("N"));
         var opened = await SecretAuthorityAcquisition.OpenInfisicalAsync(
             new(SecretAuthorityKind.Infisical, "Testing", SecretConsumerRole.Bff),
-            [new("/runtime/bff/oidc/google", "GOOGLE_CLIENT_ID", "Google:ClientId")],
+            [new("/runtime/bff/oidc/keycloak", "KEYCLOAK_ENDPOINT", "KEYCLOAK_ENDPOINT")],
             new(authority.Origin, "project", "testing", Guid.NewGuid().ToString("N"),
                 InfisicalTokenLifetime.Finite, null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(5)),
             bootstrap, new());
@@ -105,8 +110,7 @@ public sealed class SecretKitBffPreparationTests
         {
             ["KEYCLOAK_ENDPOINT"] = "https://identity.example.test",
             ["KEYCLOAK_REALM"] = Guid.NewGuid().ToString("N"),
-            ["KEYCLOAK_CLIENT_ID"] = Guid.NewGuid().ToString("N"),
-            ["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N")
+            ["KEYCLOAK_BLAZOR_CLIENT_SECRET"] = Guid.NewGuid().ToString("N")
         });
         await using var owner = SecretAuthorityAcquisition.OpenLocal(
             new(SecretAuthorityKind.Environment, "Testing", SecretConsumerRole.Bff), authority);
@@ -116,7 +120,7 @@ public sealed class SecretKitBffPreparationTests
         await Assert.That(prepare).Throws<InvalidOperationException>();
         await Assert.That(output.Sources.Count).IsEqualTo(0);
         using var published = (ConfigurationRoot)output.Build();
-        await Assert.That(published["Google:ClientSecret"]).IsNull();
+        await Assert.That(published["Keycloak:ClientSecret"]).IsNull();
         await Assert.That(receipts.Snapshot().Any()).IsFalse();
     }
 
@@ -156,12 +160,17 @@ public sealed class SecretKitBffPreparationTests
     [Test]
     public async Task CompleteGroupPublishesOnlyMappedCredentialsWithAuthorityEvidence()
     {
+        string realm = Guid.NewGuid().ToString("N");
         string clientId = Guid.NewGuid().ToString("N");
         string secret = Guid.NewGuid().ToString("N");
         using var authority = Configuration(new()
         {
-            ["GOOGLE_CLIENT_ID"] = clientId,
-            ["GOOGLE_CLIENT_SECRET"] = secret,
+            ["KEYCLOAK_ENDPOINT"] = "https://identity.example.test",
+            ["KEYCLOAK_REALM"] = realm,
+            ["KEYCLOAK_CLIENT_ID"] = clientId,
+            ["KEYCLOAK_BLAZOR_CLIENT_SECRET"] = secret,
+            ["GOOGLE_CLIENT_ID"] = Guid.NewGuid().ToString("N"),
+            ["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N"),
             ["DATABASE_PASSWORD"] = Guid.NewGuid().ToString("N")
         });
         await using var owner = SecretAuthorityAcquisition.OpenLocal(
@@ -170,8 +179,10 @@ public sealed class SecretKitBffPreparationTests
         var receipts = new AuthenticationCredentialAcquisitionReceipts();
         await output.AddPreparedBffConfigurationAsync(owner, receipts);
         using var published = (ConfigurationRoot)output.Build();
-        await Assert.That(published["Google:ClientId"]).IsEqualTo(clientId);
-        await Assert.That(published["Google:ClientSecret"]).IsEqualTo(secret);
+        await Assert.That(published["Keycloak:ClientId"]).IsEqualTo(clientId);
+        await Assert.That(published["Keycloak:ClientSecret"]).IsEqualTo(secret);
+        await Assert.That(published["Google:ClientId"]).IsNull();
+        await Assert.That(published["Google:ClientSecret"]).IsNull();
         await Assert.That(published["DATABASE_PASSWORD"]).IsNull();
         await Assert.That(receipts.Snapshot().Count()).IsEqualTo(1);
     }
@@ -179,7 +190,13 @@ public sealed class SecretKitBffPreparationTests
     [Test]
     public async Task CanceledPreparationCannotPublishMappingsOrReceipts()
     {
-        using var authority = Configuration(new() { ["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N") });
+        using var authority = Configuration(new()
+        {
+            ["KEYCLOAK_ENDPOINT"] = "https://identity.example.test",
+            ["KEYCLOAK_REALM"] = Guid.NewGuid().ToString("N"),
+            ["KEYCLOAK_CLIENT_ID"] = Guid.NewGuid().ToString("N"),
+            ["KEYCLOAK_BLAZOR_CLIENT_SECRET"] = Guid.NewGuid().ToString("N")
+        });
         await using var owner = SecretAuthorityAcquisition.OpenLocal(
             new(SecretAuthorityKind.Environment, "Testing", SecretConsumerRole.Bff), authority);
         using var canceled = new CancellationTokenSource();

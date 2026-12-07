@@ -442,7 +442,8 @@ public sealed class ModerationMeasurementReceiptVerifierTests
                         instanceId = coordinates.InstanceId,
                         tenantId = coordinates.TenantId,
                         communityId = coordinates.CommunityId,
-                        resourceId = coordinates.ResourceId
+                        resourceId = coordinates.ResourceId,
+                        eventId = coordinates.EventId
                     },
                     rule = new { ownerId = scope.Id, code = "publication", revision = "1" },
                     capability = "Publish",

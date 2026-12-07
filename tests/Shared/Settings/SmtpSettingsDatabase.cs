@@ -16,11 +16,9 @@ using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
-using Event.Persistence.IntegrationTests.Fixtures;
 using Event.Testing.Persistence;
 using Event.Testing.Persistence.TestData;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Memory;
 using NSubstitute;
 using NSubstitute.Extensions;
@@ -138,33 +136,63 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
     private async Task SetHumanValueAsync<T>(string key, T value, Guid? tenantId)
     {
         string stored = SettingValueSerializer.Serialize(value);
-        string input = value is string text ? text : stored;
-        var options = (DbContextOptions<ExploreDbContext>)_context.GetService<IDbContextOptions>();
-        await using var authenticated = await AuthenticatedSettingsFixture.CreateAsync(
-            () => new ExploreDbContext(options));
-        await authenticated.RunAsync(tenantId, session => session.ValueAsync(key, input, stored, async token =>
+        DateTime now = _database.Time.GetUtcNow().UtcDateTime;
+        if (tenantId is { } tenant)
         {
-            if (tenantId is { } tenant)
-                await new TenantSettingRepository(session.Context, session.MutationLock, session.Boundary)
-                    .SetValueAsync(tenant, key, stored, token, actorId: session.ActorId);
+            await using ExploreDbContext writer = await _database.CreateTenantContextAsync(tenant);
+            TenantSetting? setting = await writer.TenantSettingOverrides
+                .SingleOrDefaultAsync(row => row.TenantId == tenant && row.SettingKey == key);
+            if (setting is null)
+            {
+                writer.TenantSettingOverrides.Add(new TenantSetting
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant,
+                    Tenant = null!,
+                    SettingKey = key,
+                    Value = stored,
+                    IsLocked = false,
+                    CreatedBy = ActorId,
+                    CreatedAt = now
+                });
+            }
             else
             {
-                var repository = new SystemSettingRepository(session.Context, session.MutationLock, session.Boundary);
-                var setting = await repository.GetByKey(key, token) ?? new SystemSetting
+                setting.Value = stored;
+                setting.UpdatedBy = ActorId;
+                setting.UpdatedAt = now;
+            }
+            await writer.SaveChangesAsync();
+            return;
+        }
+
+        await using (ExploreDbContext writer = await _database.CreateGlobalContextAsync())
+        {
+            SystemSetting? setting = await writer.SystemSettings
+                .SingleOrDefaultAsync(row => row.SettingKey == key);
+            if (setting is null)
+            {
+                SettingDefinition? definition = SettingRegistry.Get(key);
+                writer.SystemSettings.Add(new SystemSetting
                 {
                     Id = Guid.CreateVersion7(),
                     SettingKey = key,
                     Value = stored,
-                    ValueType = SettingValueType.String,
-                    CreatedBy = session.ActorId,
-                    CreatedAt = DateTime.UtcNow
-                };
-                setting.Value = stored;
-                setting.UpdatedBy = session.ActorId;
-                await repository.UpsertAsync(setting, token);
+                    ValueType = definition?.ValueType ?? SettingValueType.String,
+                    Description = definition?.Description,
+                    Category = definition?.Category ?? "General",
+                    CreatedBy = ActorId,
+                    CreatedAt = now
+                });
             }
-            return true;
-        }));
+            else
+            {
+                setting.Value = stored;
+                setting.UpdatedBy = ActorId;
+                setting.UpdatedAt = now;
+            }
+            await writer.SaveChangesAsync();
+        }
     }
 
     /// <summary>Seeds corrupt persisted state for reader fail-closed tests, not a lawful setting mutation.</summary>
@@ -204,7 +232,7 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
     {
         var binding = SecretBinding.CreateEnvironmentVariable(key, scope,
             scope == SecretScope.Tenant ? TenantId : null, $"SMTP_TEST_{Guid.CreateVersion7():N}");
-        binding.CreatedAt = DateTime.UtcNow;
+        binding.CreatedAt = _database.Time.GetUtcNow().UtcDateTime;
         await _bindings.Create(binding);
         _bindingKeys.Add(binding.Id, key);
     }
@@ -223,7 +251,7 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
                 var key = call.ArgAt<string>(0);
                 return SecretResolutionResult.Resolved(new ResolvedSecret(key,
                     key == SecretDefinitionRegistry.Keys.Smtp.Username ? username : password,
-                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, DateTimeOffset.UtcNow));
+                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, _database.Time.GetUtcNow()));
             });
         Secrets.Configure().ResolveTenantBindingAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -233,7 +261,7 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
                 var key = _bindingKeys[call.ArgAt<Guid>(1)];
                 return SecretResolutionResult.Resolved(new ResolvedSecret(key,
                     key == SecretDefinitionRegistry.Keys.Smtp.Username ? username : password,
-                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, DateTimeOffset.UtcNow));
+                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, _database.Time.GetUtcNow()));
             });
         return (username, password);
     }

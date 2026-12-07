@@ -271,7 +271,7 @@ public sealed class SmtpConfigResolverTests
         fixture.Secrets.ResolveAsync(SecretDefinitionRegistry.Keys.Smtp.Username, null, Arg.Any<CancellationToken>())
             .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                 SecretDefinitionRegistry.Keys.Smtp.Username, Guid.CreateVersion7().ToString("N"),
-                SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, DateTimeOffset.UtcNow)));
+                SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, fixture.Database.Time.GetUtcNow())));
 
         var capability = await fixture.Capabilities.ResolveAsync(null);
 
@@ -301,7 +301,7 @@ public sealed class SmtpConfigResolverTests
         await fixture.ConfigureInstanceAsync();
         fixture.Secrets.ResolveAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>())
             .Returns(call => SecretResolutionResult.Resolved(new ResolvedSecret(call.ArgAt<string>(0),
-                string.Empty, SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, DateTimeOffset.UtcNow)));
+                string.Empty, SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, fixture.Database.Time.GetUtcNow())));
 
         await Assert.That((await fixture.Capabilities.ResolveAsync(null)).State)
             .IsEqualTo(EmailDeliveryState.Misconfigured);

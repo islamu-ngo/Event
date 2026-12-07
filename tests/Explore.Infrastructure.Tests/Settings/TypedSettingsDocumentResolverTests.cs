@@ -244,6 +244,7 @@ public sealed class TypedSettingsDocumentResolverTests : IDisposable
         services.AddScoped<IEmailDeliverySettingsWriter>(_ => Substitute.For<IEmailDeliverySettingsWriter>());
         services.AddScoped<IEventResourceSettingsWriter>(_ => Substitute.For<IEventResourceSettingsWriter>());
         services.AddScoped<ITenantSettingsDocumentRepository>(_ => new TenantSettingsDocumentRepository(fixture.Context));
+        services.AddScoped<IAtprotoFederationSettingRepository>(_ => new AtprotoFederationSettingRepository(fixture.Context, null));
 
         services.ConfigureInfrastructureServices(configuration);
 

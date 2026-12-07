@@ -54,13 +54,13 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
                     database.TenantId, Arg.Any<CancellationToken>())
                 .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                     SecretDefinitionRegistry.Keys.Storage.AccessKeyId, canary,
-                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, DateTimeOffset.UtcNow)));
+                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, database.Database.Time.GetUtcNow())));
         if (resolvedStage >= 4)
             database.Secrets.ResolveAsync(SecretDefinitionRegistry.Keys.Storage.SecretAccessKey,
                     database.TenantId, Arg.Any<CancellationToken>())
                 .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                     SecretDefinitionRegistry.Keys.Storage.SecretAccessKey, canary,
-                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, DateTimeOffset.UtcNow)));
+                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, database.Database.Time.GetUtcNow())));
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var logger = new TestListLogger<S3ConfigResolver>();
         var resolver = new S3ConfigResolver(database.Settings, database, database, cache, new S3ConfigCacheRegistry(), database.Secrets, logger);
@@ -103,7 +103,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
             database.Secrets.ResolveAsync(key, database.TenantId, Arg.Any<CancellationToken>())
                 .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(key, canary,
                     SecretSourceType.EnvironmentVariable, SecretScope.Tenant,
-                    database.TenantId, DateTimeOffset.UtcNow)));
+                    database.TenantId, database.Database.Time.GetUtcNow())));
         using var transport = new ListmonkFailureTransport(canary, failureKind);
         var logger = new TestListLogger<ListmonkConnectionTester>();
         var tester = new ListmonkConnectionTester(database.Settings, database.Secrets,
@@ -134,13 +134,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
             .Returns(Task.FromException(new InvalidOperationException(canary)));
         var services = new ServiceCollection();
         services.AddOptions<DeploymentSettings>();
-        services.AddSingleton<IGlobalExploreDbContextFactory>(new GlobalExploreDbContextFactory(
-            new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Global,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = database.Context.Database.GetDbConnection().DataSource
-            }));
+        services.AddSingleton(database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>());
         services.AddSingleton<IInstanceBootstrapStateReader, InstanceBootstrapStateReader>();
         using var provider = services.BuildServiceProvider();
         var logger = new TestListLogger<DeploymentModeProvider>();
@@ -165,9 +159,9 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
         var handler = new SettingAuditLogHandler(logger);
 
         await handler.HandleAsync(new SettingChangedNotification(
-            canary, canary, canary, SettingSource.TenantOverride, tenant, actor, DateTime.UtcNow), default);
+            canary, canary, canary, SettingSource.TenantOverride, tenant, actor, TestDatabase.ClockStart.UtcDateTime), default);
         await handler.HandleAsync(new SettingChangedNotification(
-            canary, canary, canary, (SettingSource)999, tenant, actor, DateTime.UtcNow), default);
+            canary, canary, canary, (SettingSource)999, tenant, actor, TestDatabase.ClockStart.UtcDateTime), default);
 
         await Assert.That(logger.Entries.Count).IsEqualTo(2);
         await Assert.That(logger.Entries[0].Arguments).Contains(nameof(SettingSource.TenantOverride));

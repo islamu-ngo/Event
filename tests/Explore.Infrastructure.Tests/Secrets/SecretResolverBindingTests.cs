@@ -38,7 +38,6 @@ public sealed class SecretResolverBindingTests : IAsyncDisposable
     }
 
     [Test]
-    [Arguments(SecretDefinitionRegistry.Keys.Authentication.GoogleClientSecret)]
     [Arguments(SecretDefinitionRegistry.Keys.Keycloak.BlazorClientSecret)]
     [Arguments(SecretDefinitionRegistry.Keys.Atproto.OAuthClientPrivateJwks)]
     public async Task RuntimeCredentialReferenceMutationCannotReuseWarmCredential(string settingKey)
@@ -63,6 +62,29 @@ public sealed class SecretResolverBindingTests : IAsyncDisposable
         await Assert.That(changed.Status).IsEqualTo(SecretResolutionStatus.Invalid);
         await Assert.That(changed.Value).IsNull();
         await Assert.That(source.CallCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task RetiredGoogleClientSecretCannotResolveInBffRuntime()
+    {
+        string settingKey = SecretDefinitionRegistry.Keys.Authentication.GoogleClientSecret;
+        SecretDefinition definition = SecretDefinitionRegistry.GetRequired(settingKey);
+        SecretBinding binding = SecretBinding.CreateEnvironmentVariable(
+            settingKey, SecretScope.Instance, null, definition.DefaultEnvironmentVariableName);
+        binding.Id = Guid.CreateVersion7();
+        var authority = LocalAuthority(new Dictionary<string, string?>
+        {
+            [definition.DefaultEnvironmentVariableName] = Guid.NewGuid().ToString("N")
+        }, SecretConsumerRole.Bff);
+        var source = new RecordingSecretSource(authority.Source);
+        var resolver = new SecretResolver(new FakeSecretBindingRepository([binding]), [source],
+            _cacheState, _metrics, NullLogger<SecretResolver>.Instance, authority.Owner);
+
+        SecretResolutionResult result = await resolver.ResolveAsync(settingKey, null);
+
+        await Assert.That(result.Status).IsEqualTo(SecretResolutionStatus.Invalid);
+        await Assert.That(result.Value).IsNull();
+        await Assert.That(source.CallCount).IsEqualTo(0);
     }
 
     [Test]
@@ -1009,7 +1031,7 @@ internal sealed class ResolverTestAuthority : IAsyncDisposable
             var opened = await SecretAuthorityAcquisition.OpenInfisicalAsync(
                 new(SecretAuthorityKind.Infisical, "Testing", consumer),
                 [consumer == SecretConsumerRole.Bff
-                    ? new("/runtime/bff/oidc/google", "GOOGLE_CLIENT_SECRET", "runtime")
+                    ? new("/runtime/bff/oidc/keycloak", "KEYCLOAK_BLAZOR_CLIENT_SECRET", "runtime")
                     : new("/smtp", "MAIL_SMTP_PASSWORD", "runtime")],
                 new(http.Origin, project, "staging", Guid.NewGuid().ToString("N"),
                     InfisicalTokenLifetime.Finite, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10)),

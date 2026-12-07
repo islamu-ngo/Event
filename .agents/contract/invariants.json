@@ -1003,7 +1003,7 @@
     {
       "id": "INV-VERIFY-001",
       "title": "Three-ring verification and quarantine",
-      "statement": "Verification follows the three rings, and unrelated pre-existing test failures are quarantined with evidence rather than repaired inside feature work.",
+      "statement": "Verification follows the three rings, and unrelated pre-existing test failures are quarantined as registered, expiring temporaries that still run in a reported lane, rather than repaired inside feature work or silently skipped.",
       "polarity": "must",
       "surface_class": "docs",
       "area": "verification",

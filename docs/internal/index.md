@@ -25,7 +25,7 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 | Run the app locally | [GETTING_STARTED.md](GETTING_STARTED.md) | [TESTING.md](TESTING.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Self-host or operate a deployment | [SELF_HOSTING.md](SELF_HOSTING.md) | [CONFIGURATION.md](CONFIGURATION.md), [SECRETS.md](SECRETS.md), [OPERATIONS.md](OPERATIONS.md), [BACKUP_RESTORE_UPGRADE.md](BACKUP_RESTORE_UPGRADE.md) |
 | Bootstrap instance and tenant configuration | [CONFIGURATION_MANIFEST.md](CONFIGURATION_MANIFEST.md) | [CONFIGURATION.md](CONFIGURATION.md), [SELF_HOSTING.md](SELF_HOSTING.md), [SECRETS.md](SECRETS.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
-| Troubleshoot a failure | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | [OPERATIONS.md](OPERATIONS.md), [CONFIGURATION.md](CONFIGURATION.md), [TEST_RELIABILITY.md](TEST_RELIABILITY.md) |
+| Troubleshoot a failure | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | [OPERATIONS.md](OPERATIONS.md), [CONFIGURATION.md](CONFIGURATION.md), [TESTING.md § Quarantine](TESTING.md#quarantine) |
 | Prepare a governed release | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | [RELEASE_POLICY.md](RELEASE_POLICY.md), [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md), [ADR-025](adr/ADR-025-provider-neutral-release-governance.md) |
 | Configure tenants, admins, or branding | [ADMIN_GUIDE.md](ADMIN_GUIDE.md) | [ADMIN_HIERARCHY.md](ADMIN_HIERARCHY.md), [DEPLOYMENT_MODES.md](DEPLOYMENT_MODES.md), [MULTI_TENANCY.md](MULTI_TENANCY.md) |
 | Configure payments or add a payment provider | [PAYMENTS.md](PAYMENTS.md) | [CONFIGURATION.md](CONFIGURATION.md), [SECRETS.md](SECRETS.md), [ADR-022](adr/ADR-022-paid-event-commerce-and-stripe-connect.md) |
@@ -71,7 +71,6 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 - [ADMISSION_AND_REGISTRATION.md](ADMISSION_AND_REGISTRATION.md) - registration order lifecycle, entitlement materialization, and zero-knowledge admission credentials.
 - [API.md](API.md) - API conventions, HAL behavior, filters, caching, error shape.
 - [API_CONTRACT_INVENTORY.md](API_CONTRACT_INVENTORY.md) - generated inventory of every OpenAPI operation.
-- [API_CONTRACT_TEST_DEBT.md](API_CONTRACT_TEST_DEBT.md) - governed inventory of intentionally skipped API contract tests and removal criteria.
 - [API_COOKBOOK.md](API_COOKBOOK.md) - task-first API integration guidance.
 - [BLAZOR.md](BLAZOR.md) - client architecture, render policy, service patterns.
 - [DOCK_LAYOUT.md](DOCK_LAYOUT.md) - dock engine, responsive behavior, shell/workspace stacking, inspector overlays, and persistence.
@@ -99,6 +98,7 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 - [project-management/work-item-taxonomy-and-granularity-report.md](project-management/work-item-taxonomy-and-granularity-report.md) - Single-Project `EVENT` Plane taxonomy: vertical work items, Epics, Surface Labels, Version Modules, priority vs urgency, DoD vs sub-items, GitHub → Plane Intake.
 - [adr/ADR-plane-project-management-standardization.md](adr/ADR-plane-project-management-standardization.md) - binding Plane project-management decisions and the native `plane-compose` + Plane MCP tooling boundary.
 - [adr/ADR-enforcement-parity.md](adr/ADR-enforcement-parity.md) - governance gates run unconditionally in the required workflow; analyzer families, exemptions and expiry.
+- [adr/ADR-test-quarantine-and-fail-late-ci.md](adr/ADR-test-quarantine-and-fail-late-ci.md) - every test lane runs and reports, one always-running aggregate owns the required check, lane floors, and quarantine as a registered, expiring temporary.
 - [adr/ADR-invariant-registry.md](adr/ADR-invariant-registry.md) - stable invariant identities, gate resolution, the short constitution and the governance CLI contract.
 - [adr/ADR-documentation-types.md](adr/ADR-documentation-types.md) - governance document types, budgets, generated views and banned debt phrasing.
 - [DOCUMENTATION_ARCHITECTURE.md](DOCUMENTATION_ARCHITECTURE.md) - docs architecture, ownership, metadata, source-anchor, and quality-gate policy.
@@ -134,7 +134,7 @@ Start with [Repository README](../../README.md) or the [Documentation Hub](../RE
 - [PRIVACY_ERASURE.md](PRIVACY_ERASURE.md) - Privacy Erasure Authority, concrete meaning, storage topologies (EmbeddedSqlite, CoLocated, ExternalDatabase), independent restore-isolation rationale, and self-hoster decision guide.
 - [OPERATIONS.md](OPERATIONS.md) - deployment, health, observability.
 - [TESTING.md](TESTING.md) - TUnit framework, test projects, TDD workflow.
-- [TEST_RELIABILITY.md](TEST_RELIABILITY.md) - flaky/deferred runtime, stress, and manual-test tracking.
+- [TESTING.md § Quarantine](TESTING.md#quarantine) - registered, expiring quarantine of failing tests (INV-TEST-004) and the lane-promotion checklist.
 - [BENCHMARKS.md](BENCHMARKS.md) - BenchmarkDotNet runtime benchmarks, API pipeline benchmarks, PostgreSQL/Testcontainers benchmark runs, and cold-start agent benchmark boundaries.
 - [AGENTIC_CONTEXT_ENGINEERING.md](AGENTIC_CONTEXT_ENGINEERING.md) - visual guide to the agentic context engineering system: six-layer governance model, cold-start lifecycle, multi-harness bootloaders, generated rule twins, dev-doc triad, and QA evidence gates.
 - [exemplars/](exemplars/README.md) - canonical shapes to copy for controllers, seams, wire DTOs, query parameters, error mapping and governance tests.

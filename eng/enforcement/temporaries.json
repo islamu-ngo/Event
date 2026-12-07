@@ -1,12 +1,12 @@
 {
-  "$comment": "Ledger of architectural temporaries: shims, dual subsystems, escape hatches and skipped contract tests that must disappear. Enforced by tests/Event.Architecture.Tests/TemporariesGovernanceTests.cs. An expired entry fails CI even when nothing changed; the change that removes the temporary removes its entry.",
+  "$comment": "Ledger of architectural temporaries: shims, dual subsystems, escape hatches and quarantined tests that must disappear. Enforced by tests/Event.Architecture.Tests/TemporariesGovernanceTests.cs. An expired entry fails CI even when nothing changed; the change that removes the temporary removes its entry. A quarantined_test entry (TMP-TEST-NNN, invariant INV-TEST-004) names the test file that carries [Category(\"Quarantine\")]; main lanes exclude that category and the non-gating quarantined-tests job still runs and reports it. Critical coverage (TenantIsolation, Authorization, Security, Privacy) is never quarantined.",
   "schema_version": 1,
   "kinds": [
     "adapter",
     "dual_subsystem",
     "escape_hatch",
     "parity_shim",
-    "skipped_contract_test"
+    "quarantined_test"
   ],
   "temporaries": [
     {

@@ -13,8 +13,9 @@ using YamlDotNet.RepresentationModel;
 /// <c>eng/enforcement/</c>: every code-building job is covered or carries an owned, unexpired exemption;
 /// every declared gate runs unconditionally inside the required workflow without <c>continue-on-error</c>;
 /// every <c>.editorconfig</c> error rule is reachable by an executing analyzer family; the required check is one
-/// always-running job that needs every test lane; post-build conditions read the declared analyzer build; and
-/// every test lane declares a minimum test count.
+/// always-running job that needs every gating test lane; registered quarantines leave every gating lane and run in
+/// exactly one reporting lane the required check does not need; post-build conditions read the declared analyzer
+/// build; and every test lane declares a minimum test count.
 /// </summary>
 [Category("Governance")]
 public sealed class EnforcementParityTests
@@ -234,6 +235,28 @@ public sealed class EnforcementParityTests
     }
 
     [Test]
+    public async Task QuarantinedTestsRunInTheirOwnLaneAndDecideNoRequiredOne()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        string included = ReplaceOnce(
+            inputs.RequiredWorkflow, "[(Category!=Runtime)&(Category!=Quarantine)]", "[Category!=Runtime]");
+        string gated = ReplaceOnce(
+            inputs.RequiredWorkflow, AggregateNeeds, "needs: [fast-tests, integration-tests, database-provider-matrix, quarantined-tests]");
+        string unreported = ReplaceOnce(
+            inputs.RequiredWorkflow, "\"/*/*/*/*[Category=Quarantine]\"", "\"/*/*/*/*[Category=Flaky]\"");
+
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = included }, Today),
+            "job 'fast-tests' step 'Unit Tests — Infrastructure' runs dotnet test without excluding Category=Quarantine");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = gated }, Today),
+            "required check job 'required-check' needs quarantine lane 'quarantined-tests'");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = unreported }, Today),
+            "no job of the required workflow runs only [Category=Quarantine] tests");
+    }
+
+    [Test]
     public async Task PostBuildConditionReferencesDeclaredBuildGate()
     {
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
@@ -339,6 +362,12 @@ internal sealed record EnforcementInputs(
 /// <summary>Pure validator over <see cref="EnforcementInputs"/>; returns one actionable message per violation.</summary>
 internal static partial class EnforcementParity
 {
+    /// <summary>The tree-node filter tail that selects only registered quarantines.</summary>
+    private const string QuarantineSelector = "[Category=Quarantine]";
+
+    /// <summary>The tree-node filter term every gating lane carries so a registered quarantine never decides it.</summary>
+    private const string QuarantineExclusion = "Category!=Quarantine";
+
     private static readonly Dictionary<string, string> SdkDefaults = new(StringComparer.OrdinalIgnoreCase)
     {
         ["RunAnalyzers"] = "true",
@@ -626,23 +655,64 @@ internal static partial class EnforcementParity
             violations.Add($"required check job '{aggregate.Name}' runs on '{aggregate.Condition ?? "<implicit success()>"}' instead of '{condition}'; a skipped required check reports success");
         }
 
-        string[] lanes = workflow.Jobs
+        WorkflowJob[] lanes = workflow.Jobs
             .Where(job => job.Name != aggregate.Name && job.Steps.Any(step => step.Commands.Any(command => command.Verb == "test")))
-            .Select(job => job.Name)
             .ToArray();
-        foreach (string lane in lanes.Except(aggregate.Needs, StringComparer.Ordinal))
+        string[] quarantineLanes = lanes.Where(IsQuarantineLane).Select(job => job.Name).ToArray();
+        WorkflowJob[] gatingLanes = lanes.Where(job => !quarantineLanes.Contains(job.Name, StringComparer.Ordinal)).ToArray();
+        string[] gatingNames = gatingLanes.Select(job => job.Name).ToArray();
+        foreach (string lane in gatingNames.Except(aggregate.Needs, StringComparer.Ordinal))
         {
             violations.Add($"required check job '{aggregate.Name}' does not need test lane '{lane}'; that lane's failure would not fail the required check");
         }
 
-        foreach (string extra in aggregate.Needs.Except(lanes, StringComparer.Ordinal))
+        foreach (string extra in aggregate.Needs.Except(gatingNames, StringComparer.Ordinal))
         {
-            violations.Add($"required check job '{aggregate.Name}' needs '{extra}', which runs no test lane; only test lanes decide the required check");
+            violations.Add(quarantineLanes.Contains(extra, StringComparer.Ordinal)
+                ? $"required check job '{aggregate.Name}' needs quarantine lane '{extra}'; a registered, expiring quarantine would block unrelated work"
+                : $"required check job '{aggregate.Name}' needs '{extra}', which runs no test lane; only test lanes decide the required check");
         }
+
+        ValidateQuarantineSplit(gatingLanes, quarantineLanes, violations);
 
         if (!aggregate.Steps.Any(step => step.Run.Contains(decider, StringComparison.Ordinal)))
         {
             violations.Add($"required check job '{aggregate.Name}' has no step running '{decider}'");
+        }
+    }
+
+    /// <summary>
+    /// A quarantine lane runs only registered quarantines: every one of its <c>dotnet test</c> commands selects
+    /// <see cref="QuarantineSelector"/>. It reports but never decides the required check.
+    /// </summary>
+    private static bool IsQuarantineLane(WorkflowJob job) =>
+        job.Steps.SelectMany(step => step.Commands).Where(command => command.Verb == "test")
+            .All(command => command.TreenodeFilter?.EndsWith(QuarantineSelector, StringComparison.Ordinal) == true);
+
+    /// <summary>
+    /// A registered quarantine (INV-TEST-004) leaves every gating lane and still runs in exactly one reporting lane,
+    /// so it can neither block unrelated work nor disappear. A gating lane that forgets the exclusion would let a
+    /// quarantined test decide the required check; a workflow without the reporting lane would run it nowhere.
+    /// </summary>
+    private static void ValidateQuarantineSplit(IEnumerable<WorkflowJob> gatingLanes, string[] quarantineLanes, List<string> violations)
+    {
+        foreach (WorkflowJob job in gatingLanes)
+        {
+            foreach (WorkflowStep step in job.Steps)
+            {
+                foreach (DotnetCommand command in step.Commands.Where(command => command.Verb == "test"))
+                {
+                    if (command.TreenodeFilter?.Contains(QuarantineExclusion, StringComparison.Ordinal) != true)
+                    {
+                        violations.Add($"job '{job.Name}' step '{step.Name}' runs dotnet test without excluding Category=Quarantine; a registered quarantine would decide the required check");
+                    }
+                }
+            }
+        }
+
+        if (quarantineLanes.Length != 1)
+        {
+            violations.Add($"no job of the required workflow runs only [Category=Quarantine] tests, or more than one does (found {quarantineLanes.Length}); a quarantined test must still run in exactly one reporting lane");
         }
     }
 
@@ -952,6 +1022,16 @@ internal sealed partial record DotnetCommand(string Verb, string Text, IReadOnly
     /// <summary>True when the invocation compiles code (and therefore runs analyzers unless disabled).</summary>
     public bool Compiles => CompilingVerbs.Contains(Verb, StringComparer.Ordinal)
         && (Verb is "build" or "publish" or "pack" || !Tokens.Contains("--no-build", StringComparer.Ordinal));
+
+    /// <summary>The <c>--treenode-filter</c> value without its shell quotes, or null when the command has none.</summary>
+    public string? TreenodeFilter
+    {
+        get
+        {
+            int index = Tokens.ToList().IndexOf("--treenode-filter");
+            return index >= 0 && index + 1 < Tokens.Count ? Tokens[index + 1].Trim('"', '\'') : null;
+        }
+    }
 
     public IReadOnlyDictionary<string, string> EffectiveProperties(IReadOnlyDictionary<string, string> defaults)
     {

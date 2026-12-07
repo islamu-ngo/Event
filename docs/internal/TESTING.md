@@ -6,7 +6,7 @@ ABOUTME: Covers 3 host profiles, fixture model, builders/seeds, database lifecyc
 > **Audience:** Contributors | Architects | AI agents
 > **Status:** Implemented
 > **Owner:** Contributor Experience
-> **Last Verified:** 2026-09-03
+> **Last Verified:** 2026-12-07
 > **Source Anchors:** `tests/`, `eng/release/tests/`, `.github/workflows/`
 
 ## Codebase Test Metrics & Guardrail Scale (2026-09-03 Checkpoint)
@@ -185,12 +185,57 @@ checks when executable behavior changes.
 - **In-Memory Domain Invariants (Ring 1)**: Pure algorithmic, normalization, validation, and state-machine tests (e.g., Unicode FormC normalization, string trimming, case-folding, regex matching, entity status transitions) MUST run in `Event.Domain.UnitTests` in **< 50ms**. Never write database integration tests to verify pure in-memory business logic.
 - **Containerized Integration Tests (Ring 2/3)**: `Event.Persistence.IntegrationTests` and `Event.API.IntegrationTests` are reserved strictly for EF Core mapping annotations, SQL dialect translation, transactions, RLS filters, and HTTP middleware pipelines.
 
-### The Yak-Shaving Quarantine Rule
+### Quarantine
+
+A quarantined test keeps running and stays visible, but it no longer decides the required check. That lets a
+feature change merge past a pre-existing failure without hiding the failure or repairing it out of scope
+(`INV-VERIFY-001`, the Yak-Shaving rule of [ADR-028](adr/ADR-028-progressive-testing-and-quarantine.md), amended by
+[ADR: Test quarantine and fail-late CI](adr/ADR-test-quarantine-and-fail-late-ci.md)).
 
 When working on a feature or bug fix:
-1. Agents and contributors are **strictly forbidden** from fixing pre-existing test suite rot or unrelated fixture failures encountered during execution.
-2. If an existing test fails outside the task's path, verify whether it reproduces on a clean worktree of `develop`.
-3. If pre-existing, document it in `*-context.md` under `Validation Baseline / Pre-Existing Technical Debt` (and optionally `dev/backlog/<slug>.md`), quarantine it, and proceed with the assigned scope.
+
+1. Do not fix pre-existing test rot or unrelated fixture failures inside the change. They belong to their own scope.
+2. If a test fails outside the task's path, reproduce it on a clean checkout of `develop`. A failure that does not
+   reproduce there is yours to fix.
+3. If it reproduces, quarantine it in the change that observed it:
+   - add `[Category("Quarantine")]` to the failing test method, or to its class when every test in it fails;
+   - add one `quarantined_test` entry to `eng/enforcement/temporaries.json`: `id` `TMP-TEST-NNN`, `path` (the test
+     file), `owner`, `reason` (the failure and where it reproduces), `removal_condition`, `invariant: INV-TEST-004`
+     and `expires_on`;
+   - record it in the plan's `*-context.md` under `Validation Baseline / Pre-Existing Technical Debt`.
+4. Never skip, retry or delete the test to get a green run. The census fails any `[Skip]` or `[Retry]`
+   (`INV-TEST-004`, baseline zero), and a deletion needs its own disposition.
+
+What the mechanism guarantees:
+
+- Every gating lane of `.github/workflows/_build-test.yml` excludes the category (`[Category!=Quarantine]`, or
+  `[(Category!=Runtime)&(Category!=Quarantine)]` where a lane already filters). The reporting-only job
+  `run-tests / Quarantined Tests (reporting only)` runs `[Category=Quarantine]` in every project that has an entry,
+  writes the ledger rows and the outcome to its summary and retains the TRX files. The required check does not
+  need that job. `EnforcementParityTests` fails when a gating lane forgets the exclusion, when the aggregate needs
+  the reporting job, or when no reporting job exists.
+- `TemporariesGovernanceTests` keeps code and ledger in step: a file carrying the category needs a live entry, an
+  entry whose file no longer carries the category fails, and an expired entry fails even when nothing changed.
+- Critical coverage is never quarantined. An entry under a `TenantIsolation/`, `Authorization/`, `Security/` or
+  `Privacy/` folder fails; such a failure blocks the change and is fixed or escalated.
+- The change that fixes the test removes the category and the ledger entry together.
+
+#### Promoting a lane to the required check
+
+A lane decides `run-tests / Build & Test` only when its job is in the `required-check` job's `needs`
+(`EnforcementParityTests` then also requires its quarantine exclusion and its test floor). Before moving an
+advisory, scheduled or manual lane (for example `security-tests.yml` or `performance-smoke.yml`) into the required
+workflow:
+
+- Every known failure in the lane is fixed or quarantined with an owner, expiry and removal condition.
+- The workflow retains TRX files, logs, screenshots, videos and traces where applicable, and container
+  diagnostics. Its summary records the trigger, ref, commit and each step's outcome, so repeat failures can be
+  compared across runs without reproducing them locally.
+- At least three recent scheduled or manual runs have been reviewed for repeat failures.
+- [CI/CD Governance](CI_CD_GOVERNANCE.md) and [CI/CD Runbooks](CI_CD_RUNBOOKS.md) explain first triage steps and
+  the approved rerun path.
+- The lane declares a measured `--minimum-expected-tests` floor and a step timeout of the measured duration plus
+  50 %, recorded in [Required check, lane floors and budgets](#required-check-lane-floors-and-budgets).
 
 ## Test Projects
 
@@ -579,8 +624,9 @@ dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTest
 #### Required check, lane floors and budgets
 
 The branch-protection context `run-tests / Build & Test` is the `required-check` job of
-`.github/workflows/_build-test.yml`. It always runs, depends on every job that runs `dotnet test`
-(`fast-tests`, `integration-tests`, `database-provider-matrix`) and calls the release engine's
+`.github/workflows/_build-test.yml`. It always runs, depends on every gating job that runs `dotnet test`
+(`fast-tests`, `integration-tests`, `database-provider-matrix`; never the reporting-only `quarantined-tests`,
+see [Quarantine](#quarantine)) and calls the release engine's
 `decide-required-check`. The check passes only when every lane job succeeded, or was skipped because the caller
 disabled it; a failed, cancelled or unexpectedly skipped lane fails it. Inside each job, every step after the
 build runs whenever the build succeeded, so one red lane never hides another lane's result
@@ -600,13 +646,13 @@ with a 5-minute minimum.
 | Job / lane | Floor | Source of the floor | Measured duration | Step timeout |
 |---|---:|---|---:|---:|
 | `fast-tests` Build | — | — | 13.5 min (CI) | 21 min |
-| `fast-tests` Governance Gates | 61 | CI 57 + 4 parity rules added with the aggregate | 4 s | 5 min |
-| `fast-tests` Architecture Tests | 787 | CI 783 + the same 4 | 1.7 min | 5 min |
+| `fast-tests` Governance Gates | 68 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) | 4 s | 5 min |
+| `fast-tests` Architecture Tests | 794 | CI 783 + the same 4 + the same 7 | 1.7 min | 5 min |
 | `fast-tests` SetupLive authority security gate | 41 | CI | 63.7 min | 96 min |
 | `fast-tests` Unit Tests — Application | 5551 | CI | 62 s | 5 min |
 | `fast-tests` Unit Tests — Domain | 4317 | CI | 12 s | 5 min |
 | `fast-tests` Distributed Ownership Harness | 255 | CI | 14 s | 5 min |
-| `fast-tests` Unit Tests — Infrastructure (`Category!=Runtime`) | 3114 | CI | 10.3 min | 16 min |
+| `fast-tests` Unit Tests — Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 10.3 min | 16 min |
 | `fast-tests` Blazor Client | 3857 | local | 112 s | 5 min |
 | `fast-tests` Blazor Integration | 1078 | local | 171 s | 5 min |
 | `fast-tests` Wire Contracts | 87 | local | 6 s | 5 min |
@@ -803,18 +849,16 @@ rotation factories or compatibility shims.
 
 ### Disabled Test Governance
 
-Disabled tests are allowed only when the test still expresses required future behavior and cannot run in the current lane. Do not comment out `[Test]`; either keep the test active, mark it with `[Skip("Category: ... Removal: ...")]`, or delete it when the behavior is obsolete or unnecessary.
+A test is never disabled to get a green run. Do not comment out `[Test]` and do not add `[Skip]` or `[Retry]`: the
+governance census counts both attributes under `INV-TEST-004`, whose baseline is zero, so either one fails
+`Governance Census`. A test that fails for a reason outside the change is quarantined
+([Quarantine](#quarantine)); a test that protects behavior which no longer exists is deleted with a disposition.
+No backward-compatibility preservation tests are kept while the project is in development mode: if a test only
+protects an obsolete API, DTO shape, route alias or UI behavior, delete it.
 
-Use `[Explicit]` for valid, intentionally opt-in runtime or release-rehearsal tests whose infrastructure or duration makes them unsuitable for an unfiltered developer run. Keep a positive category filter documented so the evidence remains runnable. Below-floor rejection and SQLite compaction are covered in the focused lane; the external PostgreSQL runtime-role scenario remains a container-backed CI/rehearsal check.
+Use `[Explicit]` for valid, intentionally opt-in runtime or release-rehearsal tests whose infrastructure or duration makes them unsuitable for an unfiltered developer run. Keep a positive category filter documented so the evidence remains runnable. Below-floor rejection and SQLite compaction are covered in the focused lane; the external PostgreSQL runtime-role scenario remains a container-backed CI/rehearsal check. Infrastructure-gated tests move to a nightly or manual lane through category filters; they never stay hidden from governance.
 
-Skip reason requirements:
-
-- `Category:` names the owning suite or lane (`Runtime`, `Stress`, `API contract`, `Component accessibility`, `Manual`, etc.).
-- `Removal:` states the concrete condition for re-enabling or deleting the skip.
-- No permanent skips. Infrastructure-gated tests move to a nightly/manual lane through category filters; they do not remain hidden from governance.
-- No backward-compatibility preservation tests while the project is in development mode. If a test only protects an obsolete API, DTO shape, route alias, or UI behavior, delete it instead of skipping it.
-
-`Event.Architecture.Tests.CodeHygieneTests` enforces that test source files do not contain commented-out `[Test]` markers and that every `[Skip]` includes both `Category:` and `Removal:`.
+`Event.Architecture.Tests.CodeHygieneTests` enforces that test source files do not contain commented-out `[Test]` markers.
 
 ### Critical Risk Traceability Matrix
 

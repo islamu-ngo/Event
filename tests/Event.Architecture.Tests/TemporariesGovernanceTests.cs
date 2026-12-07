@@ -3,6 +3,7 @@ namespace Event.Architecture.Tests;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Explore.AssuranceAudit.Governance;
 
 /// <summary>
 /// Proves that every architectural temporary in <c>eng/enforcement/temporaries.json</c> has an owner, a reason,
@@ -59,6 +60,79 @@ public sealed class TemporariesGovernanceTests
         await AssertAnyContains(Mutate(ledger, entry => entry["id"] = "temporary-1"), "does not match TMP-<AREA>-<NNN>");
         await AssertAnyContains(Mutate(ledger, entry => entry["path"] = "src/Removed/Shim.cs"),
             "points at 'src/Removed/Shim.cs', which no longer exists");
+    }
+
+    [Test]
+    public async Task CommittedQuarantinesMatchTheirTests()
+    {
+        string[] violations = TemporariesLedger.ValidateQuarantine(ReadLedger(), Census.QuarantinedTestFiles(ContextSystemHelpers.RepoRoot));
+        foreach (string violation in violations)
+        {
+            Console.Error.WriteLine(violation);
+        }
+
+        await Assert.That(violations).IsEmpty();
+    }
+
+    [Test]
+    public async Task QuarantinedTestsMatchTheLedger()
+    {
+        const string Flaky = "tests/Event.Feature.Tests/Scheduling/FlakyTests.cs";
+        const string Leak = "tests/Event.Feature.Tests/TenantIsolation/LeakTests.cs";
+        string matched = QuarantineLedger((Flaky, "TMP-TEST-001"));
+
+        await Assert.That(TemporariesLedger.ValidateQuarantine(matched, [Flaky])).IsEmpty()
+            .Because("each mismatch case below must fail for the single difference it introduces");
+        await AssertAnyContains(TemporariesLedger.ValidateQuarantine(QuarantineLedger(), [Flaky]),
+            $"'{Flaky}' carries Category(\"Quarantine\") but no quarantined_test entry names it");
+        await AssertAnyContains(TemporariesLedger.ValidateQuarantine(matched, []),
+            $"temporary 'TMP-TEST-001' quarantines '{Flaky}', which no longer carries Category(\"Quarantine\")");
+        await AssertAnyContains(TemporariesLedger.ValidateQuarantine(QuarantineLedger((Leak, "TMP-TEST-002")), [Leak]),
+            "temporary 'TMP-TEST-002' quarantines critical coverage under TenantIsolation/");
+    }
+
+    [Test]
+    public async Task QuarantinedTestFilesAreFoundFromSyntax()
+    {
+        const string Quarantined = """
+            [Category("Quarantine")]
+            public sealed class FlakyTests { [Test] public void Case() { } }
+            """;
+        const string MethodLevel = """
+            public sealed class MixedTests { [Test, Category("Quarantine")] public void Case() { } }
+            """;
+        const string NotQuarantined = """
+            // [Category("Quarantine")] in a comment, and the word in a literal, are not a quarantine.
+            [Category("Runtime")]
+            public sealed class RuntimeTests { [Test] public void Case() => Use("Quarantine"); }
+            """;
+
+        IReadOnlyList<string> found = Census.QuarantinedTestFiles([
+            ("tests/A.Tests/FlakyTests.cs", Quarantined),
+            ("tests/A.Tests/MixedTests.cs", MethodLevel),
+            ("tests/A.Tests/RuntimeTests.cs", NotQuarantined),
+            ("tests/A.Tests/obj/Release/FlakyTests.cs", Quarantined),
+            ("src/Explore.API/FlakyTests.cs", Quarantined),
+        ]);
+
+        await Assert.That(found).IsEquivalentTo(["tests/A.Tests/FlakyTests.cs", "tests/A.Tests/MixedTests.cs"]);
+    }
+
+    private static string QuarantineLedger(params (string Path, string Id)[] entries)
+    {
+        JsonNode document = JsonNode.Parse(ReadLedger())!;
+        document["temporaries"] = new JsonArray(entries.Select(entry => (JsonNode)new JsonObject
+        {
+            ["id"] = entry.Id,
+            ["kind"] = "quarantined_test",
+            ["path"] = entry.Path,
+            ["owner"] = "maintainers",
+            ["reason"] = "Synthetic quarantine fixture.",
+            ["removal_condition"] = "Never committed; exists only inside this test.",
+            ["invariant"] = "INV-TEST-004",
+            ["expires_on"] = Today.AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        }).ToArray());
+        return document.ToJsonString();
     }
 
     private static string[] Mutate(string ledger, Action<JsonNode> mutation)
@@ -168,6 +242,49 @@ internal static class TemporariesLedger
             if (path.Length > 0 && !pathExists(path))
             {
                 violations.Add($"temporary '{id}' points at '{path}', which no longer exists; delete the entry together with the temporary");
+            }
+        }
+
+        return violations.ToArray();
+    }
+
+    private const string QuarantinedTestKind = "quarantined_test";
+
+    /// <summary>Folders whose tests guard critical coverage; a failure there is fixed, never quarantined.</summary>
+    private static readonly string[] CriticalCoverageFolders = ["TenantIsolation", "Authorization", "Security", "Privacy"];
+
+    /// <summary>
+    /// Matches <c>quarantined_test</c> entries one to one with the test files that carry the Quarantine category, and
+    /// refuses quarantine for critical coverage. Owner, reason and expiry are validated by <see cref="Validate"/>.
+    /// </summary>
+    public static string[] ValidateQuarantine(string ledgerJson, IReadOnlyCollection<string> quarantinedFiles)
+    {
+        var violations = new List<string>();
+        using JsonDocument document = JsonDocument.Parse(ledgerJson);
+        static string Field(JsonElement entry, string name) =>
+            entry.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString()!.Trim() : string.Empty;
+
+        var entries = document.RootElement.GetProperty("temporaries").EnumerateArray()
+            .Where(entry => Field(entry, "kind") == QuarantinedTestKind)
+            .Select(entry => (Id: Field(entry, "id"), Path: Field(entry, "path")))
+            .ToArray();
+        var ledgerPaths = entries.Select(entry => entry.Path).ToHashSet(StringComparer.Ordinal);
+
+        foreach (string file in quarantinedFiles.Where(file => !ledgerPaths.Contains(file)))
+        {
+            violations.Add($"'{file}' carries Category(\"Quarantine\") but no quarantined_test entry names it; add an owned, expiring entry or remove the category");
+        }
+
+        foreach ((string id, string path) in entries)
+        {
+            if (!quarantinedFiles.Contains(path, StringComparer.Ordinal))
+            {
+                violations.Add($"temporary '{id}' quarantines '{path}', which no longer carries Category(\"Quarantine\"); delete the entry with the category");
+            }
+
+            if (path.Split('/').FirstOrDefault(segment => CriticalCoverageFolders.Contains(segment, StringComparer.Ordinal)) is string critical)
+            {
+                violations.Add($"temporary '{id}' quarantines critical coverage under {critical}/; fix the test or the defect instead");
             }
         }
 

@@ -3,7 +3,7 @@
 
 # ADR-028: Progressive 3-Ring Verification Model and Yak-Shaving Quarantine Rule
 
-- **Status:** Accepted
+- **Status:** Accepted; § 2 amended by [Test quarantine and fail-late CI](ADR-test-quarantine-and-fail-late-ci.md) (2026-12-07): "quarantine" is a registered, expiring `quarantined_test` temporary that still runs in a reporting-only lane, never a skip or a narrowed local filter
 - **Date:** 2026-09-06
 - **Deciders:** Architecture, Platform Engineering, Quality & Test Governance
 

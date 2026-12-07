@@ -147,6 +147,12 @@
       ]
     },
     {
+      "$comment": "Reporting-only lane for registered quarantines (INV-TEST-004). It rebuilds only the quarantined test projects; analyzers over that same code are judged by the fast-tests build, so it requires no family.",
+      "job": "quarantined-tests",
+      "builds_code": true,
+      "required_families": []
+    },
+    {
       "job": "required-check",
       "builds_code": true,
       "required_families": [

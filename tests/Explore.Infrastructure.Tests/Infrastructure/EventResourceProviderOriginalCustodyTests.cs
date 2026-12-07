@@ -8,11 +8,13 @@ using Explore.Application.Services;
 using Explore.Application.Settings;
 using Explore.Domain;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Explore.Tests.Shared.Settings;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Infrastructure.Tests.Infrastructure;
 
@@ -45,7 +47,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
                     return original.ConcurrencyStamp;
                 }, token));
         });
-        await using var observer = fixture.Context();
+        await using var observer = await fixture.CreateContextAsync();
         var persisted = await observer.Set<EventResourceProviderActivation>().AsNoTracking().SingleAsync(row => row.Id == fixture.Deployment);
         await Assert.That(persisted.ConcurrencyStamp).IsEqualTo(stamp);
         await Assert.That(persisted.CreatedBy).IsEqualTo(fixture.Authentication.ActorId);
@@ -106,18 +108,18 @@ public sealed class EventResourceProviderOriginalCustodyTests
         await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => fixture.Authentication.RunAsync(null, async session =>
         {
-            var clock = new MutableClock(DateTimeOffset.UtcNow);
-            var selected = new ResourceProviderTestServices(session.Services, clock);
             var request = session.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!;
             var lifetime = (await session.Services.GetRequiredService<IHumanAuthenticationLifetimeObserver>()
                 .ObserveAsync(request.User, CancellationToken.None))!;
+            var clock = new FakeTimeProvider(lifetime.ExpiresAt.AddSeconds(-30));
+            var selected = new ResourceProviderTestServices(session.Services, clock);
             var prepared = await selected.Preparation.PrepareAsync(fixture.Bind());
             return await session.MutationLock.ExecuteOrderedGroupsAsync([[EventResourceProviderBindingDocument.SettingKey]],
                 token => selected.Preparation.ExecutePreparedAsync(prepared, async (_, selectedToken) =>
                 {
                     var result = await selected.Store.ApplyBindAsync(
                         selected.Preparation.CurrentEventResourceProviderOriginal!, selectedToken);
-                    clock.Now = lifetime.ExpiresAt.Add(lifetime.ClockSkew).AddTicks(1);
+                    clock.SetUtcNow(lifetime.ExpiresAt.Add(lifetime.ClockSkew).AddTicks(1));
                     return result;
                 }, token));
         }));
@@ -138,7 +140,7 @@ public sealed class EventResourceProviderOriginalCustodyTests
             fixture.Authentication.RunAsync(null, async session =>
             {
                 var prepared = await session.Preparation.PrepareAsync(fixture.Bind(revision));
-                await using (var writer = fixture.Context())
+                await using (var writer = await fixture.CreateContextAsync())
                 {
                     if (existing)
                     {
@@ -189,8 +191,10 @@ public sealed class EventResourceProviderOriginalCustodyTests
             session.Context.Database.SetDbConnection(replacement, contextOwnsConnection: false);
             try
             {
-                await Assert.ThrowsAsync<InvalidOperationException>(() => session.Preparation.ExecutePreparedAsync(prepared,
+                var failure = await Assert.ThrowsAsync<AggregateException>(() => session.Preparation.ExecutePreparedAsync(prepared,
                     (_, _) => Task.FromResult(false)));
+                await Assert.That(failure.Flatten().InnerExceptions.Any(ex =>
+                    ex is InvalidOperationException { Message: "human_security_source_connector_changed" })).IsTrue();
             }
             finally { session.Context.Database.SetDbConnection(previous, contextOwnsConnection: false); }
             return true;
@@ -232,19 +236,28 @@ public sealed class EventResourceProviderOriginalCustodyTests
         internal SmtpSettingsDatabase Database => database;
         internal AuthenticatedSettingsFixture Authentication => authentication;
         internal Guid Deployment { get; } = Guid.CreateVersion7();
-        internal ExploreDbContext Context() => AuthenticatedPolicyPackageTestService.CreateContextFor(database);
+        internal Task<ExploreDbContext> CreateContextAsync() => database.Database.CreateGlobalContextAsync();
         internal BindEventResourceProviderCommand Bind(Guid revision = default) =>
             new(new(Deployment, ["https://original.example.test"], "resource", "default"), revision);
         internal static async Task<Fixture> CreateAsync(TestDatabaseTemplate template)
         {
-            var database = await SmtpSettingsDatabase.CreateAsync(template);
-            var authentication = await AuthenticatedSettingsFixture.CreateAsync(
-                () => AuthenticatedPolicyPackageTestService.CreateContextFor(database));
-            return new(database, authentication);
+            SmtpSettingsDatabase database = await SmtpSettingsDatabase.CreateAsync(template);
+            try
+            {
+                var authentication = await AuthenticatedSettingsFixture.CreateAsync(
+                    database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>(),
+                    database.Database.Services.GetRequiredService<ITenantExploreDbContextFactory>());
+                return new(database, authentication);
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
         }
         internal async Task RequireAbsentAsync()
         {
-            await using var observer = Context();
+            await using var observer = await CreateContextAsync();
             await Assert.That(await observer.Set<EventResourceProviderActivation>().AnyAsync(row => row.Id == Deployment)).IsFalse();
             await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == EventResourceProviderBindingDocument.SettingKey)).IsFalse();
         }
@@ -253,11 +266,5 @@ public sealed class EventResourceProviderOriginalCustodyTests
             await authentication.DisposeAsync();
             await database.DisposeAsync();
         }
-    }
-
-    private sealed class MutableClock(DateTimeOffset now) : TimeProvider
-    {
-        internal DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

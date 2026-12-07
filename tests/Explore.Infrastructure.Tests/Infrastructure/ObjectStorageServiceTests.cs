@@ -51,7 +51,7 @@ public sealed class ObjectStorageServiceTests
         {
             var reference = call.Arg<RetainedSecretReference>();
             return SecretResolutionResult.Resolved(new ResolvedSecret(reference.SettingKey,
-                Guid.CreateVersion7().ToString("N"), reference.SourceType, reference.Scope, reference.ScopeId, DateTimeOffset.UtcNow));
+                Guid.CreateVersion7().ToString("N"), reference.SourceType, reference.Scope, reference.ScopeId, environment.Time.GetUtcNow()));
         });
         s3Client.GetPreSignedURL(Arg.Do<GetPreSignedUrlRequest>(request => capturedRequest = request))
             .Returns("https://storage.example.test/presigned");

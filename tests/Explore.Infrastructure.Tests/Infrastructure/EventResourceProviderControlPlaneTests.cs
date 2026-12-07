@@ -52,7 +52,7 @@ public sealed class EventResourceProviderControlPlaneTests
         var networkObserved = new TaskCompletionSource<(EventResourceProviderActivationStateEnum State, long Epoch)>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var package = new Package(fixture, async token =>
         {
-            await using var observer = fixture.CreateContext();
+            await using var observer = await fixture.CreateContextAsync();
             var state = (await new EventResourceProviderActivationRepository(observer).GetAsync(fixture.DeploymentId, token))!;
             networkObserved.TrySetResult((state.State, state.Epoch));
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
@@ -177,7 +177,7 @@ public sealed class EventResourceProviderControlPlaneTests
         await Assert.That(await fixture.Reader.ReadAsync(fixture.Database.TenantId, default)).IsNull();
         var tracked = await fixture.Database.Context.SystemSettings.SingleAsync(
             value => value.SettingKey == GovernanceSettingKeys.Cerbos.TenantCustomizationEnabled);
-        await using (var writer = fixture.CreateContext())
+        await using (var writer = await fixture.CreateContextAsync())
         {
             var current = await writer.SystemSettings.SingleAsync(value => value.Id == tracked.Id);
             current.Value = "false";
@@ -201,7 +201,7 @@ public sealed class EventResourceProviderControlPlaneTests
         await Assert.That(local.IsUsable).IsTrue();
         await fixture.BindAndActivateAsync();
         fixture.Deployment.Provider = "cerbos";
-        await using (var writer = fixture.CreateContext())
+        await using (var writer = await fixture.CreateContextAsync())
         {
             var document = await writer.SystemSettings.SingleAsync(setting => setting.SettingKey == EventResourceProviderBindingDocument.SettingKey);
             document.Value = "{}";
@@ -282,29 +282,28 @@ public sealed class EventResourceProviderControlPlaneTests
 
         public static async Task<Fixture> CreateAsync(TestDatabaseTemplate template, IInterceptor? interceptor = null)
         {
-            var database = await SmtpSettingsDatabase.CreateAsync(template);
-            if (!await database.Context.Set<SettingValueTypeLookup>().AnyAsync(row => row.Id == (int)SettingValueType.Json))
+            SmtpSettingsDatabase database = await SmtpSettingsDatabase.CreateAsync(template);
+            try
             {
-                database.Context.Add(new SettingValueTypeLookup { Id = (int)SettingValueType.Json, MasterCode = "Json", FullName = "Json" });
-                await database.Context.SaveChangesAsync();
+                if (!await database.Context.Set<SettingValueTypeLookup>().AnyAsync(row => row.Id == (int)SettingValueType.Json))
+                {
+                    database.Context.Add(new SettingValueTypeLookup { Id = (int)SettingValueType.Json, MasterCode = "Json", FullName = "Json" });
+                    await database.Context.SaveChangesAsync();
+                }
+                var authenticated = await AuthenticatedSettingsFixture.CreateAsync(
+                    database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>(),
+                    database.Database.Services.GetRequiredService<ITenantExploreDbContextFactory>(),
+                    interceptor);
+                return new Fixture(database, authenticated);
             }
-            var authenticated = await AuthenticatedSettingsFixture.CreateAsync(
-                () => AuthenticatedPolicyPackageTestService.CreateContextFor(database), interceptor);
-            var fixture = new Fixture(database, authenticated);
-            return fixture;
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
         }
 
-        public ExploreDbContext CreateContext()
-        {
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = Database.Context.Database.GetDbConnection().DataSource
-            });
-            return new(options.UseSnakeCaseNamingConvention().Options);
-        }
+        public Task<ExploreDbContext> CreateContextAsync() => Database.Database.CreateGlobalContextAsync();
 
         public async Task<EventResourceProviderOperation> BindAndActivateAsync()
         {
@@ -321,7 +320,7 @@ public sealed class EventResourceProviderControlPlaneTests
             AuthenticatedPolicyPackageTestService.SetValueAsync(Authenticated, Database.TenantId, key, value);
         public async Task RevokeAdministratorAsync()
         {
-            await using var writer = CreateContext();
+            await using var writer = await CreateContextAsync();
             await writer.PlatformUserRoles.Where(row => row.UserId == Authenticated.ActorId).ExecuteDeleteAsync();
         }
 

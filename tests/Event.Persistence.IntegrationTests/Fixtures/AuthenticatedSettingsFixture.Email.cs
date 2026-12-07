@@ -1,6 +1,7 @@
 using Explore.Application.Contracts.Operations;
 using Explore.Domain.Constants;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -33,8 +34,9 @@ internal sealed partial class AuthenticatedSettingsFixture
 
     internal async Task<(string Value, long Revision)> ReadInstanceEmailPolicyAsync(CancellationToken cancellationToken)
     {
-        await using ExploreDbContext observer = createDatabase();
-        observer.BindTenantLease();
+        await using ExploreDbContext observer = await host.Services
+            .GetRequiredService<IGlobalExploreDbContextFactory>()
+            .CreateDbContextAsync(cancellationToken);
         string value = await observer.SystemSettings.AsNoTracking()
             .Where(row => row.SettingKey == GovernanceSettingKeys.Email.FromName).Select(row => row.Value)
             .SingleAsync(cancellationToken);

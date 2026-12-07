@@ -80,7 +80,7 @@ internal sealed class AiProviderTestFixture : IAsyncDisposable
     {
         value ??= Guid.CreateVersion7().ToString("N");
         SetSecret(key, scope, scopeId, qualifier, SecretResolutionResult.Resolved(new ResolvedSecret(
-            key, value, SecretSourceType.EnvironmentVariable, scope, scopeId, DateTimeOffset.UtcNow)));
+            key, value, SecretSourceType.EnvironmentVariable, scope, scopeId, Database.Database.Time.GetUtcNow())));
         return value;
     }
 

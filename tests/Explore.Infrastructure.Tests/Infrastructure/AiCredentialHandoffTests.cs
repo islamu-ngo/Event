@@ -141,7 +141,7 @@ public sealed class AiCredentialHandoffTests : AiProviderTestBase
         {
             Fixture.SetSecret(key, SecretScope.Tenant, Fixture.Database.TenantId, qualifier,
                 SecretResolutionResult.Resolved(new ResolvedSecret(metadata.Key, metadata.Value,
-                    SecretSourceType.EnvironmentVariable, metadata.Scope, metadata.ScopeId, DateTimeOffset.UtcNow)));
+                    SecretSourceType.EnvironmentVariable, metadata.Scope, metadata.ScopeId, Fixture.Database.Database.Time.GetUtcNow())));
             var result = await provider.SendAsync(Payload(providerId, AiCredentialScope.Tenant));
 
             await Assert.That(result.Succeeded).IsFalse();

@@ -60,6 +60,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
         AssignedModeratorUserId = moderatorUserId;
         Status = EventReportCaseStatus.Assigned;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     public void MarkWaitingExternal(DateTime utcNow)
@@ -68,6 +69,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
 
         Status = EventReportCaseStatus.WaitingExternal;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     public void MarkWaitingReporter(DateTime utcNow)
@@ -76,6 +78,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
 
         Status = EventReportCaseStatus.WaitingReporter;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     public void MarkDecisionReady(DateTime utcNow)
@@ -84,6 +87,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
 
         Status = EventReportCaseStatus.DecisionReady;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     public bool CanSelectNewDecision()
@@ -125,6 +129,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
         CurrentDecision = decision;
         Status = EventReportCaseStatus.DecisionReady;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     public void Close(DateTime utcNow)
@@ -133,6 +138,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
 
         Status = EventReportCaseStatus.Closed;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     public void ChangePriority(EventReportPriority priority, DateTime utcNow)
@@ -142,6 +148,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
 
         Priority = priority;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     public void Triage(string queueCode, EventReportPriority priority, DateTime utcNow)
@@ -152,6 +159,7 @@ public class EventReportCase : ITenantEntity, IAuditableEntity, IConcurrencyAwar
         QueueCode = EventReportGuards.NormalizeRequired(queueCode, MaxQueueCodeLength, nameof(queueCode));
         Priority = priority;
         UpdatedAt = utcNow;
+        ConcurrencyStamp = Guid.CreateVersion7();
     }
 
     private void EnsureNotClosed()

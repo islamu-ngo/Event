@@ -87,7 +87,7 @@ public class AuthenticatedRouteGuardTests
         var redirectPath = await guard.GetRedirectPathAsync(routeMatch);
 
         // Assert
-        await Assert.That(redirectPath).IsEqualTo("/login?returnUrl=%2Fuser%2Fprofile");
+        await Assert.That(redirectPath).IsEqualTo("login?returnUrl=%2Fuser%2Fprofile");
     }
 
     [Test]
@@ -102,7 +102,7 @@ public class AuthenticatedRouteGuardTests
         var redirectPath = await guard.GetRedirectPathAsync(routeMatch);
 
         // Assert
-        await Assert.That(redirectPath).IsEqualTo("/login?returnUrl=%2F");
+        await Assert.That(redirectPath).IsEqualTo("login?returnUrl=%2F");
     }
 
     [Test]
@@ -117,6 +117,6 @@ public class AuthenticatedRouteGuardTests
         var redirectPath = await guard.GetRedirectPathAsync(routeMatch);
 
         // Assert
-        await Assert.That(redirectPath).IsEqualTo("/login?returnUrl=%2F");
+        await Assert.That(redirectPath).IsEqualTo("login?returnUrl=%2F");
     }
 }

@@ -131,6 +131,12 @@ public class BlazorTestContext : BunitContext
         Services.AddScoped<CurrentUserState>();
         Services.AddSingleton(Substitute.For<ITagService>());
         Services.AddSingleton(Substitute.For<ICategoryService>());
+        var defaultFooterClient = Substitute.For<IFooterClient>();
+        defaultFooterClient.GetFooterConfigAsync(cancellationToken: Arg.Any<CancellationToken>())
+            .Returns(new FooterConfigDto { Settings = new FooterSettingsDto { Enabled = false, ShowCookieSettingsLink = true } });
+        Services.AddSingleton(defaultFooterClient);
+        Services.AddSingleton(TimeProvider.System);
+        Services.AddScoped<IFooterPresentationService, FooterPresentationService>();
 
         var defaultOperatorIdentityService = Substitute.For<IInstanceOperatorIdentityAdminService>();
         defaultOperatorIdentityService.GetAsync(Arg.Any<CancellationToken>())

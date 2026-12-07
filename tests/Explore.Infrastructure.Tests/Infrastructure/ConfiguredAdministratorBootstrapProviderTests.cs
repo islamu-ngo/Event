@@ -102,6 +102,8 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
         var values = ConfiguredValues();
         values["INSTANCE_BOOTSTRAP_ADMIN_PROVIDER"] = providerCode;
         values["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = subject;
+        if (providerCode == "atproto")
+            values["AUTHENTICATION_ATPROTO_ENABLED"] = "true";
         values.Remove("INSTANCE_BOOTSTRAP_ADMIN_EMAIL");
         var provider = CreateProvider(database.Repository, BuildConfiguration(values));
         await new ConfiguredAdministratorBootstrapStartupRunner(provider, database.Repository, database.UnitOfWork,
@@ -226,6 +228,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
         Dictionary<string, string?> atprotoValues = ConfiguredValues();
         atprotoValues["INSTANCE_BOOTSTRAP_ADMIN_PROVIDER"] = "atproto";
         atprotoValues["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = Did;
+        atprotoValues["AUTHENTICATION_ATPROTO_ENABLED"] = "true";
         ConfiguredAdministratorBootstrapProvider.ConfigurationSnapshot atproto =
             CreateProvider(database.Repository, BuildConfiguration(atprotoValues)).ReadConfiguration();
         await Assert.That(atproto.AccountKey)
@@ -628,6 +631,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
         ["INSTANCE_BOOTSTRAP_ADMIN_EMAIL"] = Email,
         ["INSTANCE_BOOTSTRAP_ADMIN_FIRST_NAME"] = "Configured",
         ["INSTANCE_BOOTSTRAP_ADMIN_LAST_NAME"] = "Administrator",
+        ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "keycloak",
         ["Keycloak:Authority"] = Authority,
         ["Deployment:Mode"] = "SingleTenant"
     };

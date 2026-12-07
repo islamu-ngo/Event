@@ -42,9 +42,9 @@ public sealed class StorageReconciliationServiceTests
         await Assert.That(result.OrphanBackingObjectCount).IsEqualTo(0);
         await Assert.That(await File.ReadAllBytesAsync(fixture.TargetPath)).IsEquivalentTo(new byte[] { 1, 2, 3 });
         await Assert.That(await File.ReadAllBytesAsync(fixture.NeighborPath)).IsEquivalentTo(new byte[] { 4, 5, 6 });
-        var source = await fixture.Database.Context.StorageObjects.AsNoTracking()
+        var source = await fixture.Context.StorageObjects.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == fixture.Object.Id);
-        var work = await fixture.Database.Context.StorageObjectDeletionTombstones.AsNoTracking().SingleOrDefaultAsync();
+        var work = await fixture.Context.StorageObjectDeletionTombstones.AsNoTracking().SingleOrDefaultAsync();
         if (!dryRun && scenario is "eligible" or "unsettled")
         {
             await Assert.That(source).IsNull();
@@ -58,7 +58,7 @@ public sealed class StorageReconciliationServiceTests
             await Assert.That(work.State).IsEqualTo(scenario == "eligible"
                 ? StorageObjectDeletionState.Ready : StorageObjectDeletionState.AwaitingProducer);
             await Assert.That(work.NextAttemptAtUtc).IsEqualTo(scenario == "eligible" ? NativeFixture.Now : (DateTime?)null);
-            await Assert.That(await fixture.Database.Context.Set<StorageProducerOperation>().AnyAsync()).IsFalse();
+            await Assert.That(await fixture.Context.Set<StorageProducerOperation>().AnyAsync()).IsFalse();
             await Assert.That(result.DeletedMetadataCount).IsEqualTo(1);
             await Assert.That(result.FailedCount).IsEqualTo(0);
         }
@@ -74,7 +74,7 @@ public sealed class StorageReconciliationServiceTests
             if (dryRun)
                 await Assert.That(source.ConcurrencyStamp).IsEqualTo(fixture.Object.ConcurrencyStamp);
             if (scenario == "shared")
-                await Assert.That((await fixture.Database.Context.ActorPii.AsNoTracking()
+                await Assert.That((await fixture.Context.ActorPii.AsNoTracking()
                     .SingleAsync(pii => pii.ProfilePictureStorageObjectId == fixture.Object.Id))
                     .ProfilePictureStorageObjectId).IsEqualTo(fixture.Object.Id);
         }
@@ -90,7 +90,7 @@ public sealed class StorageReconciliationServiceTests
         await Assert.That(result.DryRun).IsTrue();
         await Assert.That(result.MissingBackingObjectCount).IsEqualTo(1);
         await Assert.That(result.QuarantinedMetadataCount).IsEqualTo(0);
-        var source = await fixture.Database.Context.StorageObjects.AsNoTracking()
+        var source = await fixture.Context.StorageObjects.AsNoTracking()
             .SingleAsync(item => item.Id == fixture.Object.Id);
         await Assert.That(source.LifecycleState).IsEqualTo(StorageObjectLifecycleStates.Active);
     }
@@ -103,7 +103,7 @@ public sealed class StorageReconciliationServiceTests
         var result = await fixture.CreateService(false).ReconcileAsync(NativeFixture.Now, default);
 
         await Assert.That(result.QuarantinedMetadataCount).IsEqualTo(1);
-        var source = await fixture.Database.Context.StorageObjects.AsNoTracking()
+        var source = await fixture.Context.StorageObjects.AsNoTracking()
             .SingleAsync(item => item.Id == fixture.Object.Id);
         await Assert.That(source.LifecycleState).IsEqualTo(StorageObjectLifecycleStates.Quarantined);
         await Assert.That(source.QuarantineReason).IsEqualTo("backing_object_missing");
@@ -115,12 +115,12 @@ public sealed class StorageReconciliationServiceTests
         await using var fixture = await NativeFixture.CreateAsync(DatabaseTemplate, "inventory");
         await File.WriteAllBytesAsync(fixture.OrphanPath, [7, 8, 9]);
         File.SetLastWriteTimeUtc(fixture.OrphanPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var result = await fixture.CreateService(true).ReconcileAsync(DateTime.UtcNow, default);
+        var result = await fixture.CreateService(true).ReconcileAsync(NativeFixture.Now, default);
 
         await Assert.That(result.OrphanBackingObjectCount).IsEqualTo(1);
         await Assert.That(result.QuarantinedBackingObjectCount).IsEqualTo(0);
         await Assert.That(await File.ReadAllBytesAsync(fixture.OrphanPath)).IsEquivalentTo(new byte[] { 7, 8, 9 });
-        await Assert.That(await fixture.Database.Context.Set<LocalStorageQuarantine>().AnyAsync()).IsFalse();
+        await Assert.That(await fixture.Context.Set<LocalStorageQuarantine>().AnyAsync()).IsFalse();
     }
 
     [Test]
@@ -129,12 +129,12 @@ public sealed class StorageReconciliationServiceTests
         await using var fixture = await NativeFixture.CreateAsync(DatabaseTemplate, "inventory");
         await File.WriteAllBytesAsync(fixture.OrphanPath, [7, 8, 9]);
         File.SetLastWriteTimeUtc(fixture.OrphanPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var result = await fixture.CreateService(false).ReconcileAsync(DateTime.UtcNow, default);
+        var result = await fixture.CreateService(false).ReconcileAsync(NativeFixture.Now, default);
 
         await Assert.That(result.OrphanBackingObjectCount).IsEqualTo(1);
         await Assert.That(result.QuarantinedBackingObjectCount).IsEqualTo(1);
         await Assert.That(File.Exists(fixture.OrphanPath)).IsFalse();
-        var work = await fixture.Database.Context.Set<LocalStorageQuarantine>().AsNoTracking().SingleAsync();
+        var work = await fixture.Context.Set<LocalStorageQuarantine>().AsNoTracking().SingleAsync();
         await Assert.That(work.Outcome).IsEqualTo(LocalStorageQuarantineOutcome.Moved);
         string destination = Path.Combine(Path.GetDirectoryName(fixture.OrphanPath)!,
             ".quarantine", "reconciliation", work.Id.ToString("N"));
@@ -149,10 +149,11 @@ public sealed class StorageReconciliationServiceTests
         private readonly IStorageProviderBindingService _resolver = Substitute.For<IStorageProviderBindingService>();
         private bool _quarantineOrphans;
 
-        private NativeFixture(SmtpSettingsDatabase database)
+        private NativeFixture(SmtpSettingsDatabase database, ExploreDbContext context)
         {
             Database = database;
-            database.Context.TenantContext = database;
+            Context = context;
+            Database.Database.Time.SetUtcNow(new DateTimeOffset(Now));
             Binding = StorageProviderBinding.Local(_root);
             var provider = new LocalFileStorageProvider(
                 Options.Create(new LocalFileStorageOptions { RootPath = _root }),
@@ -181,6 +182,7 @@ public sealed class StorageReconciliationServiceTests
         }
 
         public SmtpSettingsDatabase Database { get; }
+        public ExploreDbContext Context { get; }
         public StorageProviderBinding Binding { get; }
         public StorageObject Object { get; }
         public string TargetPath => Path.Combine(_root, "objects/target.png");
@@ -189,12 +191,22 @@ public sealed class StorageReconciliationServiceTests
 
         public static async Task<NativeFixture> CreateAsync(TestDatabaseTemplate template, string scenario)
         {
-            var fixture = new NativeFixture(await SmtpSettingsDatabase.CreateAsync(template));
+            SmtpSettingsDatabase database = await SmtpSettingsDatabase.CreateAsync(template);
+            ExploreDbContext context;
+            try
+            {
+                context = await database.Database.CreateTenantContextAsync(database.TenantId);
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
+            var fixture = new NativeFixture(database, context);
             fixture._quarantineOrphans = scenario == "inventory";
             Directory.CreateDirectory(Path.GetDirectoryName(fixture.TargetPath)!);
             await File.WriteAllBytesAsync(fixture.TargetPath, [1, 2, 3]);
             await File.WriteAllBytesAsync(fixture.NeighborPath, [4, 5, 6]);
-            var context = fixture.Database.Context;
             context.AddRange(fixture.Binding, fixture.Object);
             context.Add(new StorageObject
             {
@@ -258,22 +270,18 @@ public sealed class StorageReconciliationServiceTests
 
         public StorageReconciliationService CreateService(bool dryRun)
         {
-            var repository = new StorageObjectRepository(Database.Context);
-            var lifecycle = new EventResourceStorageLifecycleRepository(Database.Context);
-            var unit = new EfCoreUnitOfWork(Database.Context);
+            var repository = new StorageObjectRepository(Context);
+            var lifecycle = new EventResourceStorageLifecycleRepository(Context);
+            var unit = new EfCoreUnitOfWork(Context);
             var cleanup = new Explore.Application.Services.EventResourceStorageCleanupService(
-                new StorageObjectDeletionTombstoneRepository(Database.Context), _resolver,
-                new Clock(), NullLogger<Explore.Application.Services.EventResourceStorageCleanupService>.Instance,
+                new StorageObjectDeletionTombstoneRepository(Context), _resolver,
+                Database.Database.Time, NullLogger<Explore.Application.Services.EventResourceStorageCleanupService>.Instance,
                 lifecycle, unit);
-            var reconciliation = new StorageReconciliationOwner(new GlobalExploreDbContextFactory(
-                new PrimaryDatabaseConnectionOptions
-                {
-                    Role = PrimaryDatabaseRole.Global,
-                    Provider = PrimaryDatabaseProvider.Sqlite,
-                    Database = Database.Context.Database.GetDbConnection().DataSource
-                }));
+            var reconciliation = new StorageReconciliationOwner(
+                Database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>(),
+                clock: Database.Database.Time);
             return new StorageReconciliationService(repository, _resolver,
-                new StorageProviderBindingRepository(Database.Context), reconciliation, reconciliation,
+                new StorageProviderBindingRepository(Context), reconciliation, reconciliation,
                 Options.Create(new StorageReconciliationSettings
                 {
                     DryRun = dryRun,
@@ -282,19 +290,16 @@ public sealed class StorageReconciliationServiceTests
                     QuarantineOrphanLocalFiles = _quarantineOrphans
                 }),
                 new BusinessMetrics(_metrics.GetRequiredService<IMeterFactory>()),
-                NullLogger<StorageReconciliationService>.Instance, cleanup, lifecycle, unit, TimeProvider.System);
+                NullLogger<StorageReconciliationService>.Instance, cleanup, lifecycle, unit, Database.Database.Time,
+                new EventDiscoveryEnrollmentGate(Context));
         }
 
         public async ValueTask DisposeAsync()
         {
+            await Context.DisposeAsync();
             await Database.DisposeAsync();
             await _metrics.DisposeAsync();
             Directory.Delete(_root, true);
-        }
-
-        private sealed class Clock : TimeProvider
-        {
-            public override DateTimeOffset GetUtcNow() => new(Now);
         }
     }
 

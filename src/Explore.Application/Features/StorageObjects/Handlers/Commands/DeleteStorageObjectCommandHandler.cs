@@ -11,7 +11,8 @@ public sealed class DeleteStorageObjectCommandHandler(
     IStorageObjectRepository storageObjects,
     IEventResourceStorageLifecycleRepository lifecycle,
     IUnitOfWork unitOfWork,
-    TimeProvider clock) : ICommandHandler<DeleteStorageObjectCommand, BaseCommandResponse<Guid>>
+    TimeProvider clock,
+    IEventDiscoveryEnrollmentGate enrollmentGate) : ICommandHandler<DeleteStorageObjectCommand, BaseCommandResponse<Guid>>
 {
     public async Task<BaseCommandResponse<Guid>> ExecuteAsync(
         DeleteStorageObjectCommand request, CancellationToken cancellationToken)
@@ -19,6 +20,9 @@ public sealed class DeleteStorageObjectCommandHandler(
         var utcNow = clock.GetUtcNow().UtcDateTime;
         try
         {
+            await using var enrollment = enrollmentGate.TryRequireCurrent()
+                ? null
+                : await enrollmentGate.AcquireAsync(cancellationToken);
             return await unitOfWork.ExecuteSerializableAsync(async ct =>
             {
                 var source = await storageObjects.GetForGenericAccessAsync(request.Id, ct);

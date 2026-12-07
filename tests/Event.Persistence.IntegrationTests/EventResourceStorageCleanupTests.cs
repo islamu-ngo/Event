@@ -270,7 +270,7 @@ public sealed class EventResourceStorageCleanupTests(EventResourceFileUploadTest
                 NullLogger<EventResourceStorageCleanupService>.Instance,
                 new EventResourceStorageLifecycleRepository(context), new EfCoreUnitOfWork(context)),
             new EventResourceStorageLifecycleRepository(context), new EfCoreUnitOfWork(context),
-            new Clock(new DateTimeOffset(Now)));
+            new Clock(new DateTimeOffset(Now)), new EventDiscoveryEnrollmentGate(context));
         await service.ReconcileAsync(Now, default);
         await Assert.That(await tombstones.GetByIdAsync(work.Id, default) is not null).IsEqualTo(dryRun);
         await Assert.That(exists).IsEqualTo(dryRun);

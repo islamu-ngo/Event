@@ -575,7 +575,7 @@ public sealed class AtprotoThumbnailBlobGatewayContractTests
             _bindings = new RecordingBindings(environment.Context, environment.Root, Storage);
             Gateway = new AtprotoThumbnailBlobGateway(
                 CreatePrimaryHandler,
-                new ManagedStorageProducer(_bindings, environment.Objects, environment.Unit),
+                new ManagedStorageProducer(_bindings, environment.Objects, environment.Unit, environment.Time),
                 environment.Policy,
                 maximumBytes,
                 requestTimeout: requestTimeout ?? TimeSpan.FromSeconds(5));
@@ -596,7 +596,7 @@ public sealed class AtprotoThumbnailBlobGatewayContractTests
 
         public Task<StorageObjectDeletionResult> DrainCleanupAsync() =>
             new EventResourceStorageCleanupService(new StorageObjectDeletionTombstoneRepository(_environment.Context),
-                _bindings, TimeProvider.System, NullLogger<EventResourceStorageCleanupService>.Instance,
+                _bindings, _environment.Time, NullLogger<EventResourceStorageCleanupService>.Instance,
                 new EventResourceStorageLifecycleRepository(_environment.Context), _environment.Unit)
                 .ProcessDueAsync(10, false, default);
 

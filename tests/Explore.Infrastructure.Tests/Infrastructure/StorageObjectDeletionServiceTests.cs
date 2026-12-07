@@ -10,10 +10,12 @@ using Explore.Domain.Enums;
 using Explore.Infrastructure.Storage;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
+using Explore.Persistence.Services;
 using Explore.Tests.Shared.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Explore.Infrastructure.Tests.Infrastructure;
@@ -30,7 +32,7 @@ public sealed class StorageObjectDeletionServiceTests
         await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.AdmitAsync();
         await Assert.That(File.Exists(fixture.TargetPath)).IsTrue();
-        await Assert.That(await fixture.Database.Context.StorageObjects.AnyAsync()).IsFalse();
+        await Assert.That(await fixture.Context.StorageObjects.AnyAsync()).IsFalse();
         var work = await fixture.WorkAsync();
         await Assert.That(work!.State).IsEqualTo(StorageObjectDeletionState.Ready);
         await Assert.That(work.ProviderBindingId).IsEqualTo(fixture.Binding.Id);
@@ -59,17 +61,17 @@ public sealed class StorageObjectDeletionServiceTests
         var retry = await fixture.WorkAsync();
         await Assert.That(retry!.State).IsEqualTo(StorageObjectDeletionState.Ready);
         await Assert.That(retry.LeaseExpiresAtUtc).IsNull();
-        await Assert.That(retry.NextAttemptAtUtc).IsEqualTo(fixture.Clock.Now.AddMinutes(5).UtcDateTime);
+        await Assert.That(retry.NextAttemptAtUtc).IsEqualTo(fixture.Clock.GetUtcNow().AddMinutes(5).UtcDateTime);
         await Assert.That(retry.ProviderBindingId).IsEqualTo(fixture.Binding.Id);
         await Assert.That(retry.ObjectKey).IsEqualTo(fixture.Object.ObjectKey);
         await Assert.That(File.Exists(fixture.TargetPath)).IsTrue();
-        await Assert.That(await fixture.Database.Context.StorageObjects.AnyAsync()).IsFalse();
+        await Assert.That(await fixture.Context.StorageObjects.AnyAsync()).IsFalse();
 
         fixture.Provider.FailDelete = false;
         var premature = await fixture.Cleanup.ProcessDueAsync(10, false, default);
         await Assert.That(premature.DeletedCount).IsEqualTo(0);
         await Assert.That(File.Exists(fixture.TargetPath)).IsTrue();
-        fixture.Clock.Now = fixture.Clock.Now.AddMinutes(5);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(5));
         var completed = await fixture.Cleanup.ProcessDueAsync(10, false, default);
         await Assert.That(completed.DeletedCount).IsEqualTo(1);
         await Assert.That(await fixture.WorkAsync()).IsNull();
@@ -85,7 +87,7 @@ public sealed class StorageObjectDeletionServiceTests
 
         await Assert.That(response.IsSuccess).IsFalse();
         await Assert.That(response.FailureCode).IsEqualTo(FailureCodes.StorageObjectInvalidTarget);
-        var retained = await fixture.Database.Context.StorageObjects.AsNoTracking().SingleAsync();
+        var retained = await fixture.Context.StorageObjects.AsNoTracking().SingleAsync();
         await Assert.That(retained.LifecycleState).IsEqualTo(StorageObjectLifecycleStates.Active);
         await Assert.That(retained.IsDeleted).IsFalse();
         await Assert.That(await fixture.WorkAsync()).IsNull();
@@ -98,20 +100,24 @@ public sealed class StorageObjectDeletionServiceTests
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _root = Directory.CreateTempSubdirectory("retirement-").FullName;
-        private Fixture(SmtpSettingsDatabase database, bool missingKey)
+        private readonly EventDiscoveryEnrollmentGate _enrollmentGate;
+
+        private Fixture(SmtpSettingsDatabase database, ExploreDbContext context, bool missingKey)
         {
             Database = database;
-            database.Context.TenantContext = database;
+            Context = context;
+            _enrollmentGate = new EventDiscoveryEnrollmentGate(context);
+            Clock.SetUtcNow(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero));
             Binding = StorageProviderBinding.Local(_root);
             Provider = new FailureProvider(new LocalFileStorageProvider(
                 Options.Create(new LocalFileStorageOptions { RootPath = _root }),
                 NullLogger<LocalFileStorageProvider>.Instance));
             var bindings = Substitute.For<IStorageProviderBindingService>();
             bindings.ResolveAsync(Binding.Id, Arg.Any<CancellationToken>()).Returns(Provider);
-            var lifecycle = new EventResourceStorageLifecycleRepository(database.Context);
-            var unit = new EfCoreUnitOfWork(database.Context);
-            Delete = new DeleteStorageObjectCommandHandler(new StorageObjectRepository(database.Context), lifecycle, unit, Clock);
-            Cleanup = new EventResourceStorageCleanupService(new StorageObjectDeletionTombstoneRepository(database.Context),
+            var lifecycle = new EventResourceStorageLifecycleRepository(context);
+            var unit = new EfCoreUnitOfWork(context);
+            Delete = new DeleteStorageObjectCommandHandler(new StorageObjectRepository(context), lifecycle, unit, Clock, _enrollmentGate);
+            Cleanup = new EventResourceStorageCleanupService(new StorageObjectDeletionTombstoneRepository(context),
                 bindings, Clock, NullLogger<EventResourceStorageCleanupService>.Instance, lifecycle, unit);
             Object = new StorageObject
             {
@@ -130,15 +136,16 @@ public sealed class StorageObjectDeletionServiceTests
                 Purpose = StorageObjectPurposes.EventImage,
                 Visibility = StorageObjectVisibilities.PublicImage,
                 LifecycleState = StorageObjectLifecycleStates.Active,
-                CreatedAt = Clock.Now.UtcDateTime
+                CreatedAt = Clock.GetUtcNow().UtcDateTime
             };
         }
 
         public SmtpSettingsDatabase Database { get; }
+        public ExploreDbContext Context { get; }
         public StorageProviderBinding Binding { get; }
         public StorageObject Object { get; }
         public FailureProvider Provider { get; }
-        public Clock Clock { get; } = new();
+        public FakeTimeProvider Clock => Database.Database.Time;
         public DeleteStorageObjectCommandHandler Delete { get; }
         public EventResourceStorageCleanupService Cleanup { get; }
         public string TargetPath => Path.Combine(_root, "objects/target.png");
@@ -146,13 +153,24 @@ public sealed class StorageObjectDeletionServiceTests
 
         public static async Task<Fixture> CreateAsync(TestDatabaseTemplate template, bool missingKey = false)
         {
-            var fixture = new Fixture(await SmtpSettingsDatabase.CreateAsync(template), missingKey);
+            SmtpSettingsDatabase database = await SmtpSettingsDatabase.CreateAsync(template);
+            ExploreDbContext context;
+            try
+            {
+                context = await database.Database.CreateTenantContextAsync(database.TenantId);
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
+            var fixture = new Fixture(database, context, missingKey);
             Directory.CreateDirectory(Path.GetDirectoryName(fixture.TargetPath)!);
             await File.WriteAllBytesAsync(fixture.TargetPath, [1]);
             await File.WriteAllBytesAsync(fixture.NeighborPath, [2]);
-            fixture.Database.Context.AddRange(fixture.Binding, fixture.Object);
-            await fixture.Database.Context.SaveChangesAsync();
-            fixture.Database.Context.ChangeTracker.Clear();
+            fixture.Context.AddRange(fixture.Binding, fixture.Object);
+            await fixture.Context.SaveChangesAsync();
+            fixture.Context.ChangeTracker.Clear();
             return fixture;
         }
 
@@ -163,19 +181,15 @@ public sealed class StorageObjectDeletionServiceTests
         }
 
         public Task<StorageObjectDeletionTombstone?> WorkAsync() =>
-            Database.Context.StorageObjectDeletionTombstones.AsNoTracking().SingleOrDefaultAsync();
+            Context.StorageObjectDeletionTombstones.AsNoTracking().SingleOrDefaultAsync();
 
         public async ValueTask DisposeAsync()
         {
+            await _enrollmentGate.DisposeAsync();
+            await Context.DisposeAsync();
             await Database.DisposeAsync();
             Directory.Delete(_root, true);
         }
-    }
-
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed class FailureProvider(IFileStorageProvider inner) : IFileStorageProvider

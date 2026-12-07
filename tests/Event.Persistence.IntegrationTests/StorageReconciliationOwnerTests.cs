@@ -75,7 +75,8 @@ public sealed class StorageReconciliationOwnerTests(EventResourceFileUploadTests
                     DeleteQuarantinedObjects = false
                 }),
                 new BusinessMetrics(metrics.GetRequiredService<IMeterFactory>()),
-                NullLogger<StorageReconciliationService>.Instance, cleanup, lifecycle, unit, clock);
+                NullLogger<StorageReconciliationService>.Instance, cleanup, lifecycle, unit, clock,
+                new EventDiscoveryEnrollmentGate(context));
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var request = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
             var run = service.ReconcileAsync(clock.UtcNow, request.Token);

@@ -29,6 +29,8 @@ public class FinalizeStorageUploadSessionCommandHandler
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly BusinessMetrics _metrics;
+    private readonly IEventDiscoveryEnrollmentGate _enrollmentGate;
+    private readonly TimeProvider _clock;
     private readonly EventResourceFileUploadWorkflow? _resourceUploads;
 
     public FinalizeStorageUploadSessionCommandHandler(
@@ -43,7 +45,9 @@ public class FinalizeStorageUploadSessionCommandHandler
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
         BusinessMetrics metrics,
-        EventResourceFileUploadWorkflow? resourceUploads = null)
+        IEventDiscoveryEnrollmentGate enrollmentGate,
+        EventResourceFileUploadWorkflow? resourceUploads = null,
+        TimeProvider? clock = null)
     {
         _providerResolver = providerResolver;
         _storagePolicyResolver = storagePolicyResolver;
@@ -56,7 +60,9 @@ public class FinalizeStorageUploadSessionCommandHandler
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _metrics = metrics;
+        _enrollmentGate = enrollmentGate;
         _resourceUploads = resourceUploads;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<StorageUploadSessionResult> ExecuteAsync(
@@ -141,12 +147,12 @@ public class FinalizeStorageUploadSessionCommandHandler
             contentForProvider = contentInspection.Content;
             if (!contentInspection.Success)
             {
-                var failure = await _unitOfWork.ExecuteInTransactionAsync(
+                var failure = await ExecuteWithDiscoveryGateAsync(
                     async ct =>
                     {
                         // This attempt has stopped before provider I/O, not merely timed out.
                         await _storageLifecycleRepository.RecordProducerSettlementAsync(
-                            producer, null, DateTime.UtcNow, ct);
+                            producer, null, _clock.GetUtcNow().UtcDateTime, ct);
                         return await FailSessionAsync(
                             session.Id,
                             tenantId,
@@ -188,7 +194,7 @@ public class FinalizeStorageUploadSessionCommandHandler
             var writeResultErrors = ValidateWriteResult(session, tenantId, writeResult);
             if (writeResultErrors.Count > 0)
             {
-                var failure = await _unitOfWork.ExecuteInTransactionAsync(
+                var failure = await ExecuteWithDiscoveryGateAsync(
                     async ct => await FailSessionAsync(
                         session.Id,
                         tenantId,
@@ -206,10 +212,10 @@ public class FinalizeStorageUploadSessionCommandHandler
                 return failure;
             }
 
-            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            await ExecuteWithDiscoveryGateAsync(async ct =>
             {
                 await _storageLifecycleRepository.RecordProducerSettlementAsync(
-                    producer, writeResult.ProviderVersionId, DateTime.UtcNow, ct);
+                    producer, writeResult.ProviderVersionId, _clock.GetUtcNow().UtcDateTime, ct);
             }, CancellationToken.None);
 
             if (await IsFencedAsync(session.UserId, cancellationToken))
@@ -218,7 +224,7 @@ public class FinalizeStorageUploadSessionCommandHandler
                 return FencedFailure();
             }
 
-            var response = await _unitOfWork.ExecuteInTransactionAsync(
+            var response = await ExecuteWithDiscoveryGateAsync(
                 async ct => await FinalizeAsync(session.Id, tenantId, writeResult, ct),
                 cancellationToken);
 
@@ -238,7 +244,7 @@ public class FinalizeStorageUploadSessionCommandHandler
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
         {
-            var response = await _unitOfWork.ExecuteInTransactionAsync(
+            var response = await ExecuteWithDiscoveryGateAsync(
                 async ct => await FailSessionAsync(
                     session.Id,
                     tenantId,
@@ -310,7 +316,7 @@ public class FinalizeStorageUploadSessionCommandHandler
                 FailureCodes.StorageUploadSessionInvalidState);
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.GetUtcNow().UtcDateTime;
         if (session.ExpiresAt <= utcNow)
         {
             if (counter is not null)
@@ -406,7 +412,7 @@ public class FinalizeStorageUploadSessionCommandHandler
             ActorId = null
         };
         storageObject = await _storageObjectRepository.Create(storageObject);
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.GetUtcNow().UtcDateTime;
         session.Finalize(storageObject.Id, writeResult.ObjectKey, writeResult.Sha256Checksum!, utcNow);
         session.StorageObject = storageObject;
         await _uploadSessionRepository.Update(session);
@@ -443,7 +449,7 @@ public class FinalizeStorageUploadSessionCommandHandler
                 await _usageCounterRepository.Update(counter);
             }
 
-            session.Fail(failureCode, failureMessage, DateTime.UtcNow);
+            session.Fail(failureCode, failureMessage, _clock.GetUtcNow().UtcDateTime);
             await _uploadSessionRepository.Update(session);
         }
 
@@ -455,7 +461,7 @@ public class FinalizeStorageUploadSessionCommandHandler
         if (session.Status != StorageUploadSessionStates.Finalized && session.ObjectKey is not null)
         {
             var admitted = await _storageLifecycleRepository.TryQueueRetirementAsync(
-                tenantId, session.Id, DateTime.UtcNow, cancellationToken);
+                tenantId, session.Id, _clock.GetUtcNow().UtcDateTime, cancellationToken);
             if (admitted != StorageRetirementAdmission.Pending)
                 throw new InvalidOperationException("Failed upload requires exact retained cleanup custody.");
         }
@@ -601,7 +607,7 @@ public class FinalizeStorageUploadSessionCommandHandler
         Guid tenantId,
         CancellationToken cancellationToken)
     {
-        _ = await _unitOfWork.ExecuteInTransactionAsync(
+        _ = await ExecuteWithDiscoveryGateAsync(
             async ct => await FailSessionAsync(
                 uploadSessionId,
                 tenantId,
@@ -610,6 +616,26 @@ public class FinalizeStorageUploadSessionCommandHandler
                 null,
                 ct),
             cancellationToken);
+    }
+
+    private async Task<TResult> ExecuteWithDiscoveryGateAsync<TResult>(
+        Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken)
+    {
+        await using var enrollment = _enrollmentGate.TryRequireCurrent()
+            ? null
+            : await _enrollmentGate.AcquireAsync(cancellationToken);
+        return await _unitOfWork.ExecuteInTransactionAsync(action, cancellationToken);
+    }
+
+    private async Task ExecuteWithDiscoveryGateAsync(
+        Func<CancellationToken, Task> action,
+        CancellationToken cancellationToken)
+    {
+        await using var enrollment = _enrollmentGate.TryRequireCurrent()
+            ? null
+            : await _enrollmentGate.AcquireAsync(cancellationToken);
+        await _unitOfWork.ExecuteInTransactionAsync(action, cancellationToken);
     }
 
     private static BaseCommandResponse<StorageUploadSessionDto> FencedFailure() =>

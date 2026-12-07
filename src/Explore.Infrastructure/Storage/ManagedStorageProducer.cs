@@ -8,14 +8,17 @@ namespace Explore.Infrastructure.Storage;
 
 /// <summary>Commits generated/import producer authority before any persistent provider write.</summary>
 public sealed class ManagedStorageProducer(
-    IStorageProviderBindingService bindings, IStorageProducerOperationRepository objects, IUnitOfWork unitOfWork)
+    IStorageProviderBindingService bindings, IStorageProducerOperationRepository objects, IUnitOfWork unitOfWork,
+    TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public async Task<StagedStorageWrite> WriteAsync(
         string provider, FileStorageWriteInput input, CancellationToken cancellationToken)
     {
         Guid id = Guid.CreateVersion7();
         string key = $"tenants/{input.TenantId:N}/generated/{id:N}";
-        DateTime now = DateTime.UtcNow;
+        DateTime now = _clock.GetUtcNow().UtcDateTime;
         var operation = await unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             var binding = await bindings.CaptureAsync(provider, input.TenantId, ct);
@@ -51,5 +54,5 @@ public sealed class ManagedStorageProducer(
 
     public Task RetireAsync(Guid id, Guid tenantId, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(
-            ct => objects.RetireProducerAsync(id, tenantId, DateTime.UtcNow, ct), cancellationToken);
+            ct => objects.RetireProducerAsync(id, tenantId, _clock.GetUtcNow().UtcDateTime, ct), cancellationToken);
 }

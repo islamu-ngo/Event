@@ -162,7 +162,7 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
         var handler = new FinalizeStorageUploadSessionCommandHandler(Substitute.For<IStorageProviderBindingService>(), policy,
             sessions, new StorageUsageCounterRepository(context), new StorageObjectRepository(context),
             new PrivacyErasureStateRepository(context), new EventResourceStorageLifecycleRepository(context),
-            tenant, user, new EfCoreUnitOfWork(context), metrics, workflow.Workflow);
+            tenant, user, new EfCoreUnitOfWork(context), metrics, new EventDiscoveryEnrollmentGate(context), workflow.Workflow);
         var result = await EventResourceUploadTestConsumer.ConsumeAsync(handler.ExecuteAsync(command, default));
         await Assert.That(result.IsSuccess).IsTrue();
         await using var read = database.CreateTenantContext(seed.TenantId);
@@ -174,7 +174,8 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
             pending.Id.ToString("D"), new StorageObjectCollectionAuthorizationFacts(seed.TenantId), default);
         await Assert.That(bound.Facts is EventResourceUploadAuthorizationFacts).IsTrue();
         var cancel = new CancelStorageUploadSessionCommandHandler(policy, sessions, new StorageUsageCounterRepository(context),
-            new EventResourceStorageLifecycleRepository(context), tenant, user, new EfCoreUnitOfWork(context), metrics, workflow.Workflow);
+            new EventResourceStorageLifecycleRepository(context), tenant, user, new EfCoreUnitOfWork(context), metrics,
+            new EventDiscoveryEnrollmentGate(context), workflow.Workflow);
         await Assert.That((await EventResourceUploadTestConsumer.ConsumeAsync(
             cancel.ExecuteAsync(cancelCommand, default))).Id!.Status).IsEqualTo(StorageUploadSessionStates.Canceled);
     }

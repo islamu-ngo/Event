@@ -336,6 +336,13 @@ public sealed class LocalProviderParityLaneTests
                     .Returns([ParityCorpus.OrganizationId]);
                 break;
 
+            case ParitySubject.GroupAdmin:
+                adminContext.IsGroupAdminAsync(ParityCorpus.EventId, Arg.Any<CancellationToken>())
+                    .Returns(true);
+                adminContext.GetAdminGroupIdsAsync(Arg.Any<CancellationToken>())
+                    .Returns([ParityCorpus.EventId]);
+                break;
+
             case ParitySubject.EventOwner:
             case ParitySubject.EventManager:
                 break;

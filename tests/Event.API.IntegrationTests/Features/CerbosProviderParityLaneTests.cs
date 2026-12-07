@@ -115,6 +115,18 @@ public sealed class CerbosProviderParityLaneTests : IDisposable
                 userId = ParityCorpus.UserId.ToString("D"),
             },
 
+            ParitySubject.GroupAdmin => new
+            {
+                isInstanceAdmin = false,
+                tenantMemberships = new Dictionary<string, string>(),
+                orgMemberships = new Dictionary<string, string>(),
+                groupMemberships = new Dictionary<string, string> { [ParityCorpus.EventId.ToString("D")] = "admin" },
+                groupMemberCreateScopes = new[] { $"{tenant}/{ParityCorpus.EventId:D}" },
+                groupMemberUpdateScopes = new[] { $"{tenant}/{ParityCorpus.EventId:D}" },
+                groupMemberDeleteScopes = new[] { $"{tenant}/{ParityCorpus.EventId:D}" },
+                userId = ParityCorpus.UserId.ToString("D"),
+            },
+
             ParitySubject.EventOwner => EventRolePrincipalAttributes(tenant, "event.owner"),
 
             ParitySubject.EventManager => EventRolePrincipalAttributes(tenant, "event.manager"),

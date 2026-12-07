@@ -22,7 +22,8 @@ public sealed class TransitionInstanceTenantLifecycleCommandHandler(
     ISettingMutationLock mutationLock,
     TenantActivationCapacityPolicy capacityPolicy,
     ITenantDirectoryOperatorReadinessEvaluator directoryOperatorReadiness,
-    Func<IHumanSecuritySourceGate> securityGates)
+    Func<IHumanSecuritySourceGate> securityGates,
+    Func<IEventDiscoveryEnrollmentGate> discoveryGates)
     : ICommandHandler<TransitionInstanceTenantLifecycleCommand, BaseCommandResponse<InstanceTenantLifecycleTransitionDto>>
 {
     public async Task<BaseCommandResponse<InstanceTenantLifecycleTransitionDto>> ExecuteAsync(
@@ -42,14 +43,24 @@ public sealed class TransitionInstanceTenantLifecycleCommandHandler(
         }
 
         var securityGate = securityGates();
+        var discoveryGate = discoveryGates();
+        if (!securityGate.TryRequireCurrent() && discoveryGate.TryRequireCurrent())
+        {
+            throw new InvalidOperationException("discovery_source_gate_order_invalid");
+        }
+
         await using var ownedGate = securityGate.TryRequireCurrent()
             ? null : await securityGate.AcquireAsync(cancellationToken);
         securityGate.RequireCurrent();
+        await using var ownedDiscoveryGate = discoveryGate.TryRequireCurrent()
+            ? null : await discoveryGate.AcquireAsync(cancellationToken);
+        discoveryGate.RequireCurrent();
 
         async Task<BaseCommandResponse<InstanceTenantLifecycleTransitionDto>> TransitionAsync(
             CancellationToken ct)
         {
             securityGate.RequireCurrent();
+            discoveryGate.RequireCurrent();
             var tenant = await tenantRepository.GetByIdAsNoTrackingAsync(request.TenantId, ct);
             if (tenant is null)
             {
@@ -151,6 +162,7 @@ public sealed class TransitionInstanceTenantLifecycleCommandHandler(
             }, ct);
 
             securityGate.RequireCurrent();
+            discoveryGate.RequireCurrent();
 
             return Success(InstanceTenantMapper.ToTransition(
                 tenant.Id,
@@ -173,6 +185,7 @@ public sealed class TransitionInstanceTenantLifecycleCommandHandler(
             lockKeys,
             TransitionAsync,
             cancellationToken);
+        discoveryGate.RequireCurrent();
         securityGate.RequireCurrent();
         return response;
     }

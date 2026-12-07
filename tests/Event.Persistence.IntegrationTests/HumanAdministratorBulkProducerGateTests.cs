@@ -271,6 +271,8 @@ public sealed class HumanAdministratorBulkProducerGateTests
             services.AddSingleton(TimeProvider.System);
             services.AddSingleton<IHumanSecuritySourceGate>(new HumanSecuritySourceGate(context));
             services.AddSingleton<Func<IHumanSecuritySourceGate>>(provider => () => provider.GetRequiredService<IHumanSecuritySourceGate>());
+            services.AddSingleton<IEventDiscoveryEnrollmentGate>(new EventDiscoveryEnrollmentGate(context));
+            services.AddSingleton<Func<IEventDiscoveryEnrollmentGate>>(provider => () => provider.GetRequiredService<IEventDiscoveryEnrollmentGate>());
             return services.BuildServiceProvider();
         }
 

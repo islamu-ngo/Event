@@ -16,10 +16,10 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 
 | Status | Count |
 |---|---|
-| `enforced` | 17 |
-| `planned` | 33 |
-| `ratcheted` | 7 |
-| **total** | 57 |
+| `enforced` | 18 |
+| `planned` | 32 |
+| `ratcheted` | 10 |
+| **total** | 60 |
 
 | ID | Invariant | Surface | Owner | Status | Gate or target |
 |---|---|---|---|---|---|
@@ -71,7 +71,10 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | `INV-STYLE-001` | **Must not.** Source code is self-documenting through naming, structure and XML documentation; the ABOUTME comment prefix is never generated in source. | local / style | maintainers | `planned` | backlog:aboutme-census: Census family for ABOUTME occurrences in source files. |
 | `INV-STYLE-002` | **Must.** New C# files use file-scoped namespaces, and using directives are removed only deliberately. | local / style | platform-build | `planned` | backlog:code-style-in-build: Enable EnforceCodeStyleInBuild for IDE0161 after a measured cost decision. |
 | `INV-TENANT-001` | **Must not.** Tenant isolation relies on central query filters backed by row-level security; runtime code never disables query filters directly. | seam / tenancy | platform-persistence | `enforced` | architecture test `PersistenceTenantFilterArchitectureTests/RuntimePersistenceCode_ShouldNotDisableAllQueryFiltersDirectly` |
-| `INV-TEST-001` | **Must.** Tests guard business invariants, state machines, concurrency, tenant isolation and fail-closed security; they never mirror mocks, test the framework or scrape source text. | local / testing | maintainers | `planned` | backlog:mock-mirroring-census: Census family for Received(1)-only assertions. |
+| `INV-TEST-001` | **Must.** Tests guard business invariants, state machines, concurrency, tenant isolation and fail-closed security; they never mirror mocks, test the framework or scrape source text. | local / testing | maintainers | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-TEST-001.json` |
+| `INV-TEST-002` | **Must.** Tests obtain schemas, seed data, database contexts and tenant leases only through the production provisioning entry point and persistence composition root. | seam / testing | platform-persistence | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-TEST-002.json` |
+| `INV-TEST-003` | **Must not.** Tests never read wall-clock time, sleep for fixed durations or hand-roll clocks; time is controlled through the supported fake clock. | local / testing | maintainers | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-TEST-003.json` |
+| `INV-TEST-004` | **Must not.** Tests are never skipped or retried to green; a test that cannot pass is fixed, deleted with a recorded disposition, or quarantined as an owned, expiring temporary that still runs in a reported lane. | build / testing | platform-build | `enforced` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-TEST-004.json` |
 | `INV-TOOL-001` | **Must not.** Agents never author or run ad-hoc Python or JavaScript scripts; persistent tools live in eng/ as C# or Bash. | build / tooling | platform-build | `planned` | backlog:script-language-gate: Census of .py and .js files outside approved front-end paths. |
 | `INV-TRACK-001` | **Must.** Each separately merged pull request owns one Plane item whose id is minted by plane push, never through MCP. | docs / tracking | maintainers | `planned` | backlog:plane-offline-validation: Run plane validate --offline in CI once event/ is committed. |
 | `INV-TRACK-002` | **Must.** An Epic exists only for a committed program with one outcome, a Done-when, about 3 to 12 children and at most one quarter of life, and it closes when done; product areas are labels, and no item is forced under an Epic. | docs / tracking | maintainers | `planned` | backlog:plane-epic-audit: Run the read-only Epic audit (size, age, Done-when, title) at every Version Module boundary. |

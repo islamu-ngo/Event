@@ -115,6 +115,94 @@ public sealed class CensusRatchetTests
         ]);
     }
 
+    // One occurrence or more of every test-debt shape, plus a source-only shape (two positional booleans).
+    private const string TestDebt = """
+        using NSubstitute;
+
+        public sealed class Clock : TimeProvider;
+
+        public sealed class FakeFactories : ITenantExploreDbContextFactory, IDbContextFactory<ExploreDbContext>;
+
+        public sealed class DebtTests
+        {
+            private readonly IEventRepository _events = Substitute.For<IEventRepository>();
+
+            [Retry(3)]
+            [Skip("flaky")]
+            public async Task Case(DbContextOptions<ExploreDbContext> options)
+            {
+                var context = new ExploreDbContext(options);
+                ExploreDbContext targetTyped = new(options);
+                context.BindTenantLease();
+                context.Database.EnsureCreated();
+                await targetTyped.Database.EnsureCreatedAsync();
+                var handler = Substitute.For<ICreateEventHandler>();
+                var unit = Substitute.For<IUnitOfWork>();
+                var email = Substitute.For<IEmailSender>();
+                _events.Received(1).Add(null!);
+                handler.DidNotReceive().Handle(null!);
+                email.Received(1).Send();
+                var now = DateTime.UtcNow;
+                var local = DateTimeOffset.Now;
+                var system = TimeProvider.System;
+                await Task.Delay(10);
+                Thread.Sleep(10);
+                Toggle(true, false);
+            }
+        }
+        """;
+
+    private static readonly string[] AllTestDebtShapes =
+    [
+        "INV-TEST-001:test-internal-port-received:2",
+        "INV-TEST-001:test-internal-port-substitute:3",
+        "INV-TEST-002:test-ensure-created:2",
+        "INV-TEST-002:test-factory-reimplementation:1",
+        "INV-TEST-002:test-handbuilt-context:2",
+        "INV-TEST-002:test-manual-lease:1",
+        "INV-TEST-003:test-fixed-sleep:2",
+        "INV-TEST-003:test-handrolled-clock:1",
+        "INV-TEST-003:test-wall-clock:3",
+        "INV-TEST-004:test-skip-or-retry:2",
+    ];
+
+    [Test]
+    public async Task TestDebtFamiliesCountEverySeededShapeOnlyUnderTests()
+    {
+        await Assert.That(Shapes("tests/Event.Feature.Tests/DebtTests.cs", TestDebt)).IsEquivalentTo(AllTestDebtShapes);
+        // Source families stay scoped to src/, and test families never measure production code.
+        await Assert.That(Shapes("src/Explore.Infrastructure/Debt.cs", TestDebt)).IsEquivalentTo(["INV-READ-001:multi-boolean-call:1"]);
+    }
+
+    [Test]
+    public async Task TestDebtExemptionsArePermanentPathPredicatesNotAllowlistEntries()
+    {
+        // The factory-contract folder legitimately builds contexts to verify the factories; only that family is exempt.
+        await Assert.That(Shapes("tests/Event.Persistence.IntegrationTests/ContextFactories/TenantFactoryTests.cs", TestDebt))
+            .IsEquivalentTo(AllTestDebtShapes.Where(shape => !shape.StartsWith("INV-TEST-002:test-handbuilt-context:", StringComparison.Ordinal)).ToArray());
+        // Benchmarks measure real time by design; only the clock family is exempt there.
+        await Assert.That(Shapes("tests/Event.Benchmarks/ClockBenchmarks.cs", TestDebt))
+            .IsEquivalentTo(AllTestDebtShapes.Where(shape => !shape.StartsWith("INV-TEST-003:", StringComparison.Ordinal)).ToArray());
+    }
+
+    [Test]
+    public async Task MeasureWalksSourceAndTestRootsButNotBuildOutput()
+    {
+        using GovernanceTestRepository repository = new GovernanceTestRepository()
+            .Write("src/Explore.API/Controllers/EventsController.cs", ViolatingController)
+            .Write("tests/Event.Feature.Tests/DebtTests.cs", TestDebt)
+            .Write("tests/Event.Feature.Tests/obj/Release/DebtTests.cs", TestDebt)
+            .Write("tests/Event.Persistence.IntegrationTests/Migrations/MigrationTests.cs", "public sealed class T { void M() => Thread.Sleep(1); }");
+
+        string[] measured = Census.Measure(repository.Root).Select(entry => $"{entry.Path}:{entry.Fingerprint}").Distinct().ToArray();
+
+        await Assert.That(measured).Contains("src/Explore.API/Controllers/EventsController.cs:failurecode-reference");
+        await Assert.That(measured).Contains("tests/Event.Feature.Tests/DebtTests.cs:test-handbuilt-context");
+        // A test folder named Migrations holds tests, not generated EF migrations, so it is measured.
+        await Assert.That(measured).Contains("tests/Event.Persistence.IntegrationTests/Migrations/MigrationTests.cs:test-fixed-sleep");
+        await Assert.That(measured.Where(entry => entry.Contains("/obj/", StringComparison.Ordinal))).IsEmpty();
+    }
+
     [Test]
     public async Task CheckEnforcesTheMergeBaseAllowlistAndFailsClosed()
     {
@@ -177,4 +265,7 @@ public sealed class CensusRatchetTests
             : [new AllowlistEntry(ControllerPath, Fingerprint, count, "current_issue", "platform-api", "Grandfathered.", expiresOn)]);
 
     private static string[] Codes(IEnumerable<GovernanceFinding> findings) => findings.Select(finding => finding.Code).ToArray();
+
+    private static string[] Shapes(string path, string source) =>
+        Census.Measure([(path, source)]).Select(entry => $"{entry.Invariant}:{entry.Fingerprint}:{entry.Count}").ToArray();
 }

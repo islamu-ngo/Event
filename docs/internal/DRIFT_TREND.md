@@ -21,3 +21,14 @@ whenever an allowlist shrinks; the delta compares with the previous snapshot of 
 | 2026-12-04 | `INV-READ-002` | 663 | 1157 | baseline |
 | 2026-12-04 | `INV-ROUTE-001` | 61 | 61 | baseline |
 | 2026-12-04 | `INV-WIRE-001` | 116 | 402 | baseline |
+| 2026-12-06 | `INV-FAILURE-001` | 54 | 100 | 0 |
+| 2026-12-06 | `INV-LIMIT-001` | 39 | 47 | 0 |
+| 2026-12-06 | `INV-QUERY-001` | 0 | 0 | 0 |
+| 2026-12-06 | `INV-READ-001` | 154 | 401 | 0 |
+| 2026-12-06 | `INV-READ-002` | 663 | 1157 | 0 |
+| 2026-12-06 | `INV-ROUTE-001` | 61 | 61 | 0 |
+| 2026-12-06 | `INV-TEST-001` | 223 | 1432 | baseline |
+| 2026-12-06 | `INV-TEST-002` | 562 | 1432 | baseline |
+| 2026-12-06 | `INV-TEST-003` | 960 | 3538 | baseline |
+| 2026-12-06 | `INV-TEST-004` | 0 | 0 | baseline |
+| 2026-12-06 | `INV-WIRE-001` | 116 | 402 | 0 |

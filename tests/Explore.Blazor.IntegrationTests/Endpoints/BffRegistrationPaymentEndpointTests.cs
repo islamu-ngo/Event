@@ -292,7 +292,7 @@ public sealed class BffRegistrationPaymentEndpointTests
     [Test]
     public async Task CheckoutTicket_ExpiresAndMaliciousTargetIsNeverIssued()
     {
-        var timeProvider = new MutableTimeProvider(DateTime.UtcNow);
+        var timeProvider = new MutableTimeProvider(new DateTime(2026, 8, 21, 12, 0, 0, DateTimeKind.Utc));
         ITestRegistrationPaymentClient apiClient = Substitute.For<ITestRegistrationPaymentClient>();
         apiClient.GetAuthenticatedRegistrationPaymentCheckoutTargetAsync(
                 Arg.Any<Guid>(), Arg.Any<Guid>(), null, null, Arg.Any<CancellationToken>())
@@ -919,10 +919,10 @@ public sealed class BffRegistrationPaymentEndpointTests
                 }
                 if (timeProvider is not null)
                 {
-                    services.RemoveAll<TimeProvider>();
-                    services.AddSingleton(timeProvider);
-                    services.Replace(ServiceDescriptor.Singleton<IExternalDataProtectionSource>(
-                        new ExternalDataProtectionTestAuthority("bff", timeProvider)));
+                    services.RemoveAll<RegistrationPaymentCheckoutTicketStore>();
+                    services.AddSingleton(provider => new RegistrationPaymentCheckoutTicketStore(
+                        provider.GetRequiredService<IDataProtectionProvider>(),
+                        timeProvider));
                 }
             });
         });

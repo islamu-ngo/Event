@@ -141,10 +141,11 @@ public sealed class EventAddOnBffTests
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim("sub", userId.ToString())],
             CookieAuthenticationDefaults.AuthenticationScheme));
+        var now = serviceScope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
         var ticket = new AuthenticationTicket(principal, new AuthenticationProperties
         {
-            IssuedUtc = DateTimeOffset.UtcNow,
-            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1)
+            IssuedUtc = now,
+            ExpiresUtc = now.AddHours(1)
         }, CookieAuthenticationDefaults.AuthenticationScheme);
         await ticketStore.StoreAsync(ticket);
         await Assert.That(BffSessionIdentity.TryGetBinding(ticket.Principal, out var binding)).IsTrue();

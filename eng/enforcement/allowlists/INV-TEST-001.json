@@ -1938,15 +1938,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Explore.Blazor.IntegrationTests/Services/BffRefreshDiagnosticConfidentialityTests.cs",
-      "fingerprint": "test-internal-port-substitute",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Explore.Infrastructure.Tests/Authorization/EventResourceGenericFallbackBoundaryTests.cs",
       "fingerprint": "test-internal-port-substitute",
       "count": 2,
@@ -2523,5 +2514,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1432
+  "total": 1431
 }

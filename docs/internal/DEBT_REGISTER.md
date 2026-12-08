@@ -23,7 +23,7 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `INV-READ-001` | platform-build | 154 | 401 | current_issue ×154 | 2027-03-31 |
 | `INV-READ-002` | platform-build | 663 | 1157 | current_issue ×663 | 2027-03-31 |
 | `INV-ROUTE-001` | platform-api | 61 | 61 | current_issue ×61 | 2027-03-31 |
-| `INV-TEST-001` | maintainers | 223 | 1432 | current_issue ×280 | 2027-03-31 |
+| `INV-TEST-001` | maintainers | 222 | 1431 | current_issue ×279 | 2027-03-31 |
 | `INV-TEST-002` | platform-persistence | 541 | 1388 | current_issue ×852 | 2027-03-31 |
 | `INV-TEST-003` | maintainers | 933 | 3458 | current_issue ×1045 | 2027-03-31 |
 | `INV-TEST-004` | — | 0 | 0 | — | — |
@@ -1039,7 +1039,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `src/Explore.API/Controllers/UserController.cs` — route-controller-token ×1
 - `src/Explore.API/Controllers/VisibilityTypeController.cs` — route-controller-token ×1
 
-### `INV-TEST-001` (1432)
+### `INV-TEST-001` (1431)
 
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-internal-port-received ×3
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-internal-port-substitute ×3
@@ -1256,7 +1256,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Repositories/ImportEventAmbiguousCommitPersistenceTests.cs` — test-internal-port-substitute ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/RegistrationInventoryHoldConcurrencyTests.cs` — test-internal-port-substitute ×4
 - `tests/Event.Persistence.IntegrationTests/Repositories/WebhookPublicationClaimRepositoryTests.cs` — test-internal-port-substitute ×6
-- `tests/Explore.Blazor.IntegrationTests/Services/BffRefreshDiagnosticConfidentialityTests.cs` — test-internal-port-substitute ×1
 - `tests/Explore.Infrastructure.Tests/Authorization/EventResourceGenericFallbackBoundaryTests.cs` — test-internal-port-substitute ×2
 - `tests/Explore.Infrastructure.Tests/Authorization/EventResourceParentPolicyRouteTests.cs` — test-internal-port-substitute ×3
 - `tests/Explore.Infrastructure.Tests/Authorization/FallbackAuthorizationMachineCallerTests.cs` — test-internal-port-substitute ×2

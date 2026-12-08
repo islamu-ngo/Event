@@ -37,16 +37,7 @@ public sealed class BffRefreshDiagnosticConfidentialityTests
             .Enrich.FromLogContext().WithBffDiagnosticConfidentiality()
             .WriteTo.Sink(collector).CreateLogger();
         using var logs = LoggerFactory.Create(builder => builder.AddSerilog(serilog, dispose: false));
-        var session = Substitute.For<IEventBffCookieSessionHandler>();
-        session.ValidatePrincipalAsync(Arg.Any<CookieValidatePrincipalContext>()).Returns(true);
-        string? rejectedReason = null;
-        session.OnTokenRefreshRejectedAsync(Arg.Any<CookieValidatePrincipalContext>(),
-                Arg.Any<EventBffSessionRejectionCategory>(), Arg.Any<string>())
-            .Returns(call =>
-            {
-                rejectedReason = call.ArgAt<string>(2);
-                return Task.CompletedTask;
-            });
+        var session = new RecordingSessionHandler();
         var monitor = Substitute.For<IOptionsMonitor<OpenIdConnectOptions>>();
         monitor.Get(canary).Returns(_ => failure == "options"
             ? throw new PrivateCredentialFailure(canary)
@@ -94,7 +85,7 @@ public sealed class BffRefreshDiagnosticConfidentialityTests
             await Assert.That(context.ShouldRenew).IsTrue();
             await Assert.That(context.Properties.GetTokenValue("access_token")).IsEqualTo(replacementAccessToken);
             await Assert.That(context.Properties.GetTokenValue("refresh_token")).IsEqualTo(refreshToken);
-            await Assert.That(rejectedReason).IsNull();
+            await Assert.That(session.RejectedReason).IsNull();
         }
         else
         {
@@ -108,7 +99,7 @@ public sealed class BffRefreshDiagnosticConfidentialityTests
                 "empty_token" => "missing_access_token",
                 _ => "token_endpoint_rejected"
             };
-            await Assert.That(rejectedReason).IsEqualTo(expected);
+            await Assert.That(session.RejectedReason).IsEqualTo(expected);
             await Assert.That(http.Response.Headers.Location.ToString()).Contains("reason=" + expected);
         }
 
@@ -155,8 +146,7 @@ public sealed class BffRefreshDiagnosticConfidentialityTests
             .Enrich.FromLogContext().WithBffDiagnosticConfidentiality()
             .WriteTo.Sink(collector).CreateLogger();
         using var logs = LoggerFactory.Create(builder => builder.AddSerilog(serilog, dispose: false));
-        var session = Substitute.For<IEventBffCookieSessionHandler>();
-        session.ValidatePrincipalAsync(Arg.Any<CookieValidatePrincipalContext>()).Returns(true);
+        var session = new RecordingSessionHandler();
         var monitor = Substitute.For<IOptionsMonitor<OpenIdConnectOptions>>();
         monitor.Get(Arg.Any<string>()).Returns(_ => throw new PrivateCredentialFailure(canary));
         using var httpClient = new HttpClient(new RefreshTransport("options", canary, "unused"));
@@ -263,4 +253,30 @@ public sealed class BffRefreshDiagnosticConfidentialityTests
     }
 
     private sealed class PrivateCredentialFailure(string canary) : HttpRequestException(canary);
+
+    private sealed class RecordingSessionHandler : IEventBffCookieSessionHandler
+    {
+        public string? RejectedReason { get; private set; }
+
+        public Task OnSigningInAsync(CookieSigningInContext context) => Task.CompletedTask;
+
+        public Task<bool> ValidatePrincipalAsync(CookieValidatePrincipalContext context) => Task.FromResult(true);
+
+        public Task OnTokenRefreshSucceededAsync(
+            CookieValidatePrincipalContext context,
+            IReadOnlyList<AuthenticationToken> refreshedTokens) => Task.CompletedTask;
+
+        public Task OnTokenRefreshRejectedAsync(
+            CookieValidatePrincipalContext context,
+            EventBffSessionRejectionCategory category,
+            string reason)
+        {
+            RejectedReason = reason;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> TryRedirectRejectedHtmlNavigationAsync(
+            CookieValidatePrincipalContext context,
+            string reason) => Task.FromResult(false);
+    }
 }

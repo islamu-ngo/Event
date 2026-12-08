@@ -116,4 +116,25 @@ public sealed class TestDatabaseContractTests(TestDatabaseTemplate template)
         await Assert.That(stored).IsNotNull();
         await Assert.That(stored!.Id.Version).IsEqualTo(7);
     }
+
+    [Test]
+    public async Task ConcurrentClones_DoNotCollideOnTemplateWalRecovery()
+    {
+        TestDatabase[] clones = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => template.CloneAsync()));
+        try
+        {
+            foreach (TestDatabase clone in clones)
+            {
+                await using ExploreDbContext reader = await clone.CreateGlobalContextAsync();
+                await Assert.That(await reader.LocationKinds.AnyAsync()).IsTrue();
+            }
+        }
+        finally
+        {
+            foreach (TestDatabase clone in clones)
+            {
+                await clone.DisposeAsync();
+            }
+        }
+    }
 }

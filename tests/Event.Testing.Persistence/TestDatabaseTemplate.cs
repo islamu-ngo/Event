@@ -20,6 +20,7 @@ public sealed class TestDatabaseTemplate : IAsyncInitializer, IAsyncDisposable
 {
     private readonly string _directory = Path.Combine(
         Path.GetTempPath(), "event-test-databases", Guid.CreateVersion7().ToString("N"));
+    private readonly SemaphoreSlim _cloneGate = new(1, 1);
     private string? _templatePath;
 
     public async Task InitializeAsync()
@@ -37,12 +38,21 @@ public sealed class TestDatabaseTemplate : IAsyncInitializer, IAsyncDisposable
 
         // The migrator's pooled connections would otherwise keep the template open for the whole session.
         SqliteConnection.ClearAllPools();
+        await using (var checkpoint = new SqliteConnection(UnpooledConnectionString(templatePath)))
+        {
+            await checkpoint.OpenAsync();
+            await using var command = checkpoint.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            await command.ExecuteNonQueryAsync();
+        }
         _templatePath = templatePath;
     }
 
     /// <summary>
     /// Copies the template into a new file the caller owns. The SQLite online backup API copies a consistent
     /// snapshot even in WAL mode, where a raw file copy can miss committed pages still in the <c>-wal</c> file.
+    /// Cloning is serialized across callers so concurrent unpooled WAL opens/closes never race on <c>-shm</c>
+    /// recovery (<c>SQLITE_BUSY_RECOVERY</c>, error 261).
     /// </summary>
     public async Task<TestDatabase> CloneAsync(CancellationToken cancellationToken = default)
     {
@@ -50,12 +60,18 @@ public sealed class TestDatabaseTemplate : IAsyncInitializer, IAsyncDisposable
             ?? throw new InvalidOperationException("The test database template is used before TUnit initialized it.");
         string clonePath = Path.Combine(_directory, $"{Guid.CreateVersion7():N}.db");
 
-        await using (var template = new SqliteConnection(UnpooledConnectionString(templatePath)))
-        await using (var clone = new SqliteConnection(UnpooledConnectionString(clonePath)))
+        await _cloneGate.WaitAsync(cancellationToken);
+        try
         {
+            await using var template = new SqliteConnection(UnpooledConnectionString(templatePath));
+            await using var clone = new SqliteConnection(UnpooledConnectionString(clonePath));
             await template.OpenAsync(cancellationToken);
             await clone.OpenAsync(cancellationToken);
             template.BackupDatabase(clone);
+        }
+        finally
+        {
+            _cloneGate.Release();
         }
 
         return new TestDatabase(clonePath);
@@ -63,6 +79,7 @@ public sealed class TestDatabaseTemplate : IAsyncInitializer, IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        _cloneGate.Dispose();
         SqliteConnection.ClearAllPools();
         if (Directory.Exists(_directory))
             Directory.Delete(_directory, recursive: true);

@@ -54,7 +54,8 @@ public sealed partial class EventResourceDiscoveryQueryTests
                 database.Privacy.Authority(context, clock)), timeProvider: clock);
         var services = human.Services;
         var workflow = new EventResourceManagementWorkflow(repository, unit, new EventResourceStorageLifecycleService(
-            new EventResourceStorageLifecycleRepository(context), unit, clock), new(unit,
+            new EventResourceStorageLifecycleRepository(context), unit, clock,
+            new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context)), new(unit,
             new EventResourceAuthoritySnapshotReader(repository, new EventAuthoritySnapshotService(context), governance,
                 new ExternalApiKeyAuthenticationRepository(new SecurityTestSupport.AdministrativeAuthorityTestFactory(context)),
                 Substitute.For<IConfiguredApiKeyResourceAuthorityReader>(),

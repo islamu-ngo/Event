@@ -4,7 +4,8 @@ using Explore.Domain;
 namespace Explore.Application.Services;
 
 public sealed class EventResourceStorageLifecycleService(
-    IEventResourceStorageLifecycleRepository repository, IUnitOfWork unitOfWork, TimeProvider clock)
+    IEventResourceStorageLifecycleRepository repository, IUnitOfWork unitOfWork, TimeProvider clock,
+    IEventDiscoveryEnrollmentGate enrollmentGate)
 {
     /// <summary>Caller has persisted detachment; admission preserves other physical references and holds.</summary>
     public Task<StorageRetirementAdmission> TryQueueRetirementAsync(Guid tenantId, Guid objectId,
@@ -25,10 +26,16 @@ public sealed class EventResourceStorageLifecycleService(
         repository.FenceActivationAsync(session, cancellationToken);
 
     /// <summary>Commits independently of attachment and required-success audit.</summary>
-    public Task RecordProducerSettlementAsync(EventResourceProducerIdentity identity, string? providerVersion,
-        CancellationToken cancellationToken) => unitOfWork.ExecuteSerializableAsync(async ct =>
+    public async Task RecordProducerSettlementAsync(EventResourceProducerIdentity identity, string? providerVersion,
+        CancellationToken cancellationToken)
+    {
+        await using var discoveryGate = enrollmentGate.TryRequireCurrent()
+            ? null
+            : await enrollmentGate.AcquireAsync(cancellationToken);
+        await unitOfWork.ExecuteSerializableAsync(async ct =>
         {
             await repository.RecordProducerSettlementAsync(identity, providerVersion, clock.GetUtcNow().UtcDateTime, ct);
             return true;
         }, cancellationToken);
+    }
 }

@@ -1189,7 +1189,8 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
         return new(new EventResourceFileUploadWorkflow(repository, new StorageUploadSessionRepository(context), new StorageObjectRepository(context),
             new StorageUsageCounterRepository(context), new PrivacyErasureStateRepository(context), policy, providers, unit,
             new EventResourceUploadMutationBoundary(context, database.Privacy.Authority(context, new Clock()), moderation, new Clock()),
-            Lifecycle(context), authority, tenant, user, Substitute.For<IMachinePrincipalAccessor>(), new Clock()));
+            Lifecycle(context), authority, tenant, user, Substitute.For<IMachinePrincipalAccessor>(), new Clock(),
+            new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context)));
     }
 
     private ManagementRequest Management(ExploreDbContext context, Seed seed, bool allowUnscanned = false,
@@ -1243,7 +1244,8 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
     }
 
     private static EventResourceStorageLifecycleService Lifecycle(ExploreDbContext context) =>
-        new(new EventResourceStorageLifecycleRepository(context), new EfCoreUnitOfWork(context), new Clock());
+        new(new EventResourceStorageLifecycleRepository(context), new EfCoreUnitOfWork(context), new Clock(),
+            new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context));
 
     private static CreateEventResourceUploadSessionDto Intent(Guid version) => new()
     {

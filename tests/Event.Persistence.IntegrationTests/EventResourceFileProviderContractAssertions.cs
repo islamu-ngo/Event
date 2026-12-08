@@ -602,7 +602,9 @@ internal static class EventResourceFileProviderContractAssertions
                     Substitute.For<Explore.Application.Contracts.Persistence.IModerationMachineSubjectBindingRepository>(),
                     global::Event.Persistence.IntegrationTests.Moderation.ModerationRecognitionResourceFixture.Reader(context)), new ContractClock()),
             new EventResourceStorageLifecycleService(new EventResourceStorageLifecycleRepository(context),
-                unit, new ContractClock()), authority, tenant, user, Substitute.For<IMachinePrincipalAccessor>(), new ContractClock()));
+                unit, new ContractClock(), new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context)),
+            authority, tenant, user, Substitute.For<IMachinePrincipalAccessor>(), new ContractClock(),
+            new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context)));
     }
 
     private static EventResourceContentService ContentService(ExploreDbContext context, PublishedFile seed,

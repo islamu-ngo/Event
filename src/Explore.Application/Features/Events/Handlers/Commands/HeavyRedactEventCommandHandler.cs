@@ -35,7 +35,8 @@ public sealed class HeavyRedactEventCommandHandler(
     TimeProvider timeProvider,
     ISettingMutationLock mutationLock,
     EventResourceStorageLifecycleService resourceStorageLifecycle,
-    IStorageObjectReferenceRepository storageReferences)
+    IStorageObjectReferenceRepository storageReferences,
+    IEventDiscoveryEnrollmentGate enrollmentGate)
     : ICommandHandler<HeavyRedactEventCommand, BaseCommandResponse<Guid>>
 {
     private const string ActionKind = "heavy_redacted";
@@ -84,6 +85,9 @@ public sealed class HeavyRedactEventCommandHandler(
         var pointerOutboxMessageId = Guid.CreateVersion7();
         var shouldInvalidateCache = false;
         var eventNotFound = false;
+        await using var discoveryGate = enrollmentGate.TryRequireCurrent()
+            ? null
+            : await enrollmentGate.AcquireAsync(cancellationToken);
         var transactionResponse = await mutationLock.ExecuteOrderedGroupsAsync(
             [[GovernanceSettingKeys.Email.DeliveryEnabled]],
             policyToken => unitOfWork.ExecuteInTransactionAsync(async token =>

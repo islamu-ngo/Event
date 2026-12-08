@@ -8,6 +8,7 @@ using Event.Testing.DataProtection;
 using Event.Standalone.Hosting;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Models;
+using Explore.Blazor.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -54,13 +55,18 @@ internal sealed class NativeEmailOptionalStandaloneFixture : IDisposable
         });
         string blocklistPath = Path.Combine(_directory, "password-policy.json");
         File.WriteAllBytes(blocklistPath, blocklist);
+        string storageRoot = Path.Combine(_directory, "storage");
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(storageRoot);
+        else
+            Directory.CreateDirectory(storageRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var values = new Dictionary<string, string?>
         {
             ["SECRET_PROVIDER"] = "Environment",
             ["SecretProvider__Provider"] = "Environment",
             ["DATABASE_PROVIDER"] = "Sqlite",
             ["DATABASE_NAME"] = DatabasePath,
-            ["AUTHENTICATION_PROVIDER"] = "local",
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "local",
             ["AUTHORIZATION_PROVIDER"] = "local",
             ["AUTHENTICATION_LOCAL_JWT_KEY"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)),
             ["AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH"] = blocklistPath,
@@ -75,7 +81,7 @@ internal sealed class NativeEmailOptionalStandaloneFixture : IDisposable
             ["DEPLOYMENT_MODE"] = "single_tenant",
             ["Deployment__DefaultTenantId"] = Explore.Domain.Constants.PlatformDefaults.DefaultTenantId.ToString("D"),
             ["PrivacyErasure__Authority__Topology"] = "CoLocated",
-            ["Storage__Local__RootPath"] = Path.Combine(_directory, "storage"),
+            ["Storage__Local__RootPath"] = storageRoot,
             ["SETUP_SECRET_FILE"] = Path.Combine(_directory, "setup-secret"),
             ["HttpsRedirection__Enabled"] = "false",
             ["MCP_ENABLED"] = "false",
@@ -159,6 +165,7 @@ internal sealed class NativeEmailOptionalStandaloneFixture : IDisposable
                 builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(configurationOverrides));
             builder.ConfigureServices(services =>
             {
+                services.AddTestBffSessionAuthority();
                 services.RemoveAll<IEmailConnectionTester>();
                 services.AddSingleton<IEmailConnectionTester>(transport);
             });

@@ -7,6 +7,8 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Event.Standalone.IntegrationTests.Fixtures;
 using Event.Web.BffHosting.Security;
+using Explore.Application.Contracts.Operations;
+using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Domain;
 using Explore.Domain.Constants;
@@ -101,7 +103,6 @@ public sealed partial class CombinedEventResourceTransportTests
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            db.EnableTenantFilterBypass("Seed one native combined external destination for redirect transport.");
             tenantSlug = await db.Tenants.Where(row => row.Id == PlatformDefaults.DefaultTenantId)
                 .Select(row => row.Slug).SingleAsync();
             var user = await db.Users.SingleAsync(row => row.Id == deployment.Subject);
@@ -118,18 +119,6 @@ public sealed partial class CombinedEventResourceTransportTests
                     StatusId = (int)TenantUserStatusEnum.Active,
                     CreatedAt = DateTime.UtcNow
                 });
-            var policy = await db.SystemSettings.SingleOrDefaultAsync(row =>
-                row.SettingKey == GovernanceSettingKeys.EventResources.ExternalOrigins);
-            string origins = JsonSerializer.Serialize(new[] { origin.GetLeftPart(UriPartial.Authority) });
-            if (policy is null)
-                db.SystemSettings.Add(new SystemSetting
-                {
-                    SettingKey = GovernanceSettingKeys.EventResources.ExternalOrigins,
-                    Value = origins,
-                    ValueType = SettingValueType.Json,
-                    Category = "EventResources"
-                });
-            else policy.Value = origins;
             var parent = new Explore.Domain.Event
             {
                 Id = eventId,
@@ -169,6 +158,30 @@ public sealed partial class CombinedEventResourceTransportTests
             db.EventResources.Add(resource);
             await db.SaveChangesAsync();
         }
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            await using var mutation = await scope.ServiceProvider
+                .GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+                .CreateAsync(new PolicyMutationScope(null), default);
+            var db = mutation.Services.GetRequiredService<ExploreDbContext>();
+            await using var human = await mutation.Services.GetRequiredService<IHumanSecuritySourceGate>().AcquireAsync();
+            await using var discovery = await mutation.Services.GetRequiredService<IEventDiscoveryEnrollmentGate>().AcquireAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var policy = await db.SystemSettings.SingleOrDefaultAsync(row =>
+                row.SettingKey == GovernanceSettingKeys.EventResources.ExternalOrigins);
+            string origins = JsonSerializer.Serialize(new[] { origin.GetLeftPart(UriPartial.Authority) });
+            if (policy is null)
+                db.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = GovernanceSettingKeys.EventResources.ExternalOrigins,
+                    Value = origins,
+                    ValueType = SettingValueType.Json,
+                    Category = "EventResources"
+                });
+            else policy.Value = origins;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
         client.DefaultRequestHeaders.Authorization = null;
         var cookies = new Dictionary<string, string>(StringComparer.Ordinal);
         void AcceptCookies(HttpResponseMessage response)
@@ -206,8 +219,6 @@ public sealed partial class CombinedEventResourceTransportTests
         request.Headers.Add("X-API-Key", marker);
         request.Headers.Add("X-Control-Plane-Key", marker);
         request.Headers.Add("X-Correlation-ID", marker);
-        request.Headers.Add("X-Forwarded-Host", "localhost");
-        request.Headers.Add("X-Forwarded-For", "203.0.113.42");
         using var redirect = await client.SendAsync(request).WaitAsync(TimeSpan.FromSeconds(15));
         await Assert.That(redirect.StatusCode).IsEqualTo(HttpStatusCode.Redirect)
             .Because(await redirect.Content.ReadAsStringAsync());

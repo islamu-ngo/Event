@@ -3,6 +3,8 @@ using System.Globalization;
 using Event.Standalone.IntegrationTests.Fixtures;
 using Explore.API.Configuration;
 using Explore.API.Hosting;
+using Explore.Application.Contracts.Operations;
+using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Settings;
 using Explore.Domain;
@@ -249,6 +251,21 @@ public sealed class EffectiveHostSecurityTests
                     SettingKey = GovernanceSettingKeys.Domains.TenantSubdomain,
                     Value = SettingValueSerializer.Serialize("community")
                 });
+            await db.SaveChangesAsync();
+        }
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            await using var mutation = await scope.ServiceProvider
+                .GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+                .CreateAsync(new PolicyMutationScope(null), default);
+            var db = mutation.Services.GetRequiredService<ExploreDbContext>();
+            await using var human = await mutation.Services
+                .GetRequiredService<IHumanSecuritySourceGate>()
+                .AcquireAsync();
+            await using var discovery = await mutation.Services
+                .GetRequiredService<IEventDiscoveryEnrollmentGate>()
+                .AcquireAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
             foreach (var key in new[] { GovernanceSettingKeys.Routing.ResolverCustomDomainEnabled,
                          GovernanceSettingKeys.Routing.ResolverSubdomainEnabled, GovernanceSettingKeys.Domains.AllowTenantCustomDomain })
             {
@@ -275,6 +292,7 @@ public sealed class EffectiveHostSecurityTests
                 });
             else baseSetting.Value = SettingValueSerializer.Serialize("events.example.test");
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
             scope.ServiceProvider.GetRequiredService<IResolverConfigService>().InvalidateCache();
         }
         foreach (var domain in new[] { "community.example.test", "community.events.example.test" })

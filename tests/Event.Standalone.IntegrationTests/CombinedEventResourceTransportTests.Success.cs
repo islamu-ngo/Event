@@ -59,7 +59,6 @@ public sealed partial class CombinedEventResourceTransportTests
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            db.EnableTenantFilterBypass("Combined resource transport seeds one exact default-tenant resource.");
             var user = await db.Users.SingleAsync(row => row.Id == deployment.Subject);
             var actor = await db.Actors.SingleAsync(row => row.UserId == user.Id);
             var membership = await db.TenantUsers.SingleOrDefaultAsync(row =>
@@ -210,7 +209,6 @@ public sealed partial class CombinedEventResourceTransportTests
             await using (var scope = host.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-                db.EnableTenantFilterBypass("Inspect one resource before native heavy moderation.");
                 storageId = (await db.EventResources.SingleAsync(row => row.Id == resourceId)).StorageObjectId!.Value;
                 usedBefore = (await db.StorageUsageCounters.SingleAsync(row =>
                     row.TenantId == PlatformDefaults.DefaultTenantId && row.Provider == StorageProviders.Local)).UsedBytes;
@@ -252,7 +250,6 @@ public sealed partial class CombinedEventResourceTransportTests
             response.EnsureSuccessStatusCode();
             await using var verification = host.Services.CreateAsyncScope();
             var database = verification.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            database.EnableTenantFilterBypass("Verify atomic resource retirement after native parent moderation.");
             var retired = await database.EventResources.IgnoreQueryFilters().SingleAsync(row => row.Id == resourceId);
             await Assert.That(retired.IsDeleted).IsTrue();
             await Assert.That(retired.StorageObjectId).IsNull();
@@ -278,7 +275,6 @@ public sealed partial class CombinedEventResourceTransportTests
         {
             await using var scope = host.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            db.EnableTenantFilterBypass("Combined resource transport revokes one exact tenant membership.");
             await db.TenantUsers.Where(row => row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == deployment.Subject)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.StatusId, (int)TenantUserStatusEnum.Suspended));
         }

@@ -252,7 +252,7 @@ jobs:
       - name: Blazor Integration Tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-blazor-tests }}
         id: test_blazor_integration
-        timeout-minutes: 5
+        timeout-minutes: 12
         run: |
           coverage_args=()
           if [[ "$COLLECT_COVERAGE" == true ]]; then
@@ -291,7 +291,7 @@ jobs:
       - name: Standalone Host Tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         id: test_standalone
-        timeout-minutes: 7
+        timeout-minutes: 15
         run: |
           coverage_args=()
           if [[ "$COLLECT_COVERAGE" == true ]]; then

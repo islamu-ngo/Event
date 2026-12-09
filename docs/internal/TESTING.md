@@ -643,22 +643,29 @@ Floors and budgets were measured on 2026-12-06 at `12527286c4`. CI counts and du
 `146096774123`; lanes CI had not reached come from local runs. Step timeouts are the measured duration plus 50 %,
 with a 5-minute minimum.
 
+Two lanes were first budgeted from local runs made while their tests were still failing fast, without coverage and
+on a 16-core workstation. Their first CI run (2026-12-09, run `48268020561`, 4 vCPU runner, coverage on) hit both
+caps. Their step timeouts are therefore **provisional**: the local green duration with CI's coverage arguments,
+times the CI-to-local factor measured on the Infrastructure lane (587 s in CI against 324 s locally, about 1.8),
+times 1.5 headroom. A measured green CI duration replaces them (`PR-CI-SPEED` task CI 0.1). The Build step cap
+(21 min) is only 14 % above its latest measurement (18.5 min) and is re-measured in the same scope.
+
 | Job / lane | Floor | Source of the floor | Measured duration | Step timeout |
 |---|---:|---|---:|---:|
-| `fast-tests` Build | — | — | 13.5 min (CI) | 21 min |
+| `fast-tests` Build | — | — | 13.5 min (CI 2026-12-06), 18.5 min (CI 2026-12-09) | 21 min |
 | `fast-tests` Governance Gates | 68 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) | 4 s | 5 min |
 | `fast-tests` Architecture Tests | 794 | CI 783 + the same 4 + the same 7 | 1.7 min | 5 min |
-| `fast-tests` SetupLive authority security gate | 41 | CI | 63.7 min | 96 min |
+| `fast-tests` SetupLive authority security gate | 41 | CI | 63.7 min (CI 2026-12-06), 78.3 min (CI 2026-12-09) | 96 min |
 | `fast-tests` Unit Tests — Application | 5551 | CI | 62 s | 5 min |
 | `fast-tests` Unit Tests — Domain | 4317 | CI | 12 s | 5 min |
 | `fast-tests` Distributed Ownership Harness | 255 | CI | 14 s | 5 min |
 | `fast-tests` Unit Tests — Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 10.3 min | 16 min |
 | `fast-tests` Blazor Client | 3857 | local | 112 s | 5 min |
-| `fast-tests` Blazor Integration | 1078 | local | 171 s | 5 min |
+| `fast-tests` Blazor Integration | 1078 | local | 171 s local while tests were failing; at least 5.2 min in CI (hit the cap) | 12 min (provisional) |
 | `fast-tests` Wire Contracts | 87 | local | 6 s | 5 min |
 | `fast-tests` Generated Contract Tooling | 57 | local | 14 s | 5 min |
 | `fast-tests` Diagnostic Commands | 68 | local | 6 s | 5 min |
-| `fast-tests` Standalone Host | 117 | local | 241 s | 7 min |
+| `fast-tests` Standalone Host | 117 | local | 241 s local while tests were failing, 329 s local green with coverage; at least 7.2 min in CI (hit the cap) | 15 min (provisional) |
 | `fast-tests` Release Engineering | 569 | local 534 + 35 decider and summary tests | 24 s | 5 min |
 | `integration-tests` Issuance HTTP | 38 | discovery (no skip mechanism) | not yet measured | job budget |
 | `integration-tests` Persistence | 12122 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses | not yet measured | job budget |
@@ -666,8 +673,9 @@ with a 5-minute minimum.
 | `integration-tests` Infrastructure Email / RabbitMQ | 112 / 54 | discovery (no skip mechanism) | not yet measured | job budget |
 | `database-provider-matrix` lanes | unchanged (1, 2, 6, 16, 1) | provider contract owners; provider-conditional skips vary by engine | not yet measured | job budget |
 
-The `fast-tests` job budget is 155 minutes (about 103 measured plus 50 %); the SetupLive gate alone is
-about 62 % of it. The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
+The `fast-tests` job budget is 155 minutes. The first full CI run (2026-12-09) took about 131 minutes serially,
+60 % of it the SetupLive gate and 14 % the analyzer build; `PR-CI-SPEED` (plan decision D7) is the scope that
+reduces it without removing or loosening a gate. The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
 2026-04-25, and `PR-INTEGRATION-GREEN` Phase 4 replaces it, the provisional Persistence floor and the provider
 floors with measured values from the `coverage.yml` baseline dispatch.
 

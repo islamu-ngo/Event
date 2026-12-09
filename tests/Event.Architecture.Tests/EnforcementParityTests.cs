@@ -293,7 +293,7 @@ public sealed class EnforcementParityTests
 
     private static string ReplaceSingleMatch(string text, string pattern, string replacement)
     {
-        var regex = new Regex(pattern, RegexOptions.CultureInvariant);
+        var regex = new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
         if (regex.Count(text) != 1)
         {
             throw new InvalidOperationException($"Fixture pattern must match exactly once: {pattern}");

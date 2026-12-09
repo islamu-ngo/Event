@@ -208,6 +208,31 @@ public sealed class BffRefreshDiagnosticConfidentialityTests
         await Assert.That(exported.Properties.ContainsKey("FailureCategory")).IsFalse();
     }
 
+    [Test]
+    public async Task RuntimeMetadataScope_KeepsTemplateFieldsAndDropsTheMetadataFromTheSink()
+    {
+        string[] runtimeMetadata = ["RequestId", "RequestPath", "ConnectionId", "MachineName", "ProcessId", "ThreadId"];
+        var collector = new Collector();
+        using var serilog = new LoggerConfiguration().MinimumLevel.Debug()
+            .Enrich.FromLogContext().WithBffDiagnosticConfidentiality()
+            .WriteTo.Sink(collector).CreateLogger();
+        using var logs = LoggerFactory.Create(builder => builder.AddSerilog(serilog, dispose: false));
+        var logger = logs.CreateLogger("Explore.Blazor.Diagnostics");
+
+        // ASP.NET Core's hosting scope and the configured Serilog enrichers attach these to every request log.
+        using (logger.BeginScope(runtimeMetadata.ToDictionary(name => name, name => (object)(name + "-value"))))
+        {
+            logger.LogWarning("Operation rejected. FailureCategory={FailureCategory}", "safe_category");
+        }
+
+        await Assert.That(collector.Events.Count).IsEqualTo(1);
+        LogEvent exported = collector.Events.Single();
+        await Assert.That(exported.Properties.ContainsKey("FailureCategory")).IsTrue();
+        await Assert.That(exported.RenderMessage()).Contains("safe_category");
+        foreach (string name in runtimeMetadata)
+            await Assert.That(exported.Properties.ContainsKey(name)).IsFalse();
+    }
+
     private sealed class RefreshTransport(string failure, string canary, string replacement) : HttpMessageHandler
     {
         public int CallCount { get; private set; }

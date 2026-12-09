@@ -2197,9 +2197,12 @@ Listmonk transport, timeout, malformed-payload and configuration failures
 retain subscriber retry disposition with fixed diagnostic categories.
 
 The Split Blazor host owns its own Serilog boundary; it does not depend on
-API hosting. `WithBffDiagnosticConfidentiality` removes inherited scope
-properties that are not native message arguments and excludes framework
-authentication, HTTP, proxy and host copies. Provider logging also excludes
+API hosting. `UseBffDiagnosticLogging` decorates Serilog's actual `ILoggerFactory`
+with the shared `LoggingScopeBoundary.IgnoreLoggingScopes` (the API uses it too), so
+inherited `BeginScope` state never reaches Serilog and cannot overwrite a native
+message argument. `WithBffDiagnosticConfidentiality` then removes properties that
+are not native message arguments and excludes framework authentication, HTTP,
+proxy and host copies. Provider logging also excludes
 these categories and OpenTelemetry logging omits scopes.
 `EventBffTokenRefreshCookieEvents` exports no provider URL, scheme, token
 expiry timestamps or exception objects. Token responses are limited to

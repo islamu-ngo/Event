@@ -1062,8 +1062,9 @@ EF Core and host lifecycle categories. Their framework-authored events can carry
 raw URLs, SQL, identifiers and exceptions. Native API diagnostic categories
 remain available; severity overrides alone do not establish confidentiality.
 
-`UseApiDiagnosticLogging` decorates Serilog's actual `ILoggerFactory`.
-Its loggers discard `BeginScope` before inherited properties can overwrite
+`UseApiDiagnosticLogging` decorates Serilog's actual `ILoggerFactory` through
+`LoggingScopeBoundary.IgnoreLoggingScopes` in `Explore.ServiceDefaults`, which the
+Split Blazor host also uses. Its loggers discard `BeginScope` before inherited properties can overwrite
 native event arguments. Logging, level checks, provider forwarding and disposal
 delegate to the original factory. `LoggerFilterOptions.CaptureScopes` alone
 cannot govern Serilog's replacement factory. Tests use this same production

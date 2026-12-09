@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Hosting;
 using NSubstitute;
@@ -510,6 +511,18 @@ public sealed class BlazorHostCompositionTests
         await app.InitializeBlazorHostAsync(BlazorHostProfile.Combined);
 
         await probe.DidNotReceive().EnsureReadyAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task AddBlazorHostServices_Split_LoggersIgnoreInheritedScopes()
+    {
+        var builder = CreateBuilder();
+        builder.AddBlazorHostServices(BlazorHostProfile.Split, new GracefulShutdownState());
+        await using var app = builder.Build();
+
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Explore.Blazor.ScopeProbe");
+
+        await Assert.That(logger.BeginScope(new Dictionary<string, object> { ["FailureCategory"] = "scope" })).IsNull();
     }
 
     private static WebApplicationBuilder CreateBuilder()

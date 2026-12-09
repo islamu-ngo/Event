@@ -101,12 +101,7 @@ public static class BlazorHostServiceCollectionExtensions
                 options,
                 ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto));
 
-            builder.Host.UseSerilog((context, services, loggerConfiguration) =>
-                loggerConfiguration.ReadFrom.Configuration(context.Configuration)
-                    .ReadFrom.Services(services)
-                    .Enrich.FromLogContext()
-                    .WithBffDiagnosticConfidentiality(),
-                writeToProviders: true);
+            builder.Host.UseBffDiagnosticLogging();
 
             builder.WebHost.ConfigureKestrel(options =>
             {

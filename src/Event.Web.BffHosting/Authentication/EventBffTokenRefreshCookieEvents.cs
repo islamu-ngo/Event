@@ -396,8 +396,7 @@ public class EventBffTokenRefreshCookieEvents(
 
     private static void LogRefreshFailed(ILogger logger, string? failureReason)
     {
-        // Emit closed, zero-placeholder literals so an ambient ILogger.BeginScope key
-        // (such as "Reason") can never collide with or overwrite the failure reason token.
+        // The reason is a closed vocabulary, so it is emitted as literal text and needs no logging argument.
         switch (failureReason)
         {
             case "missing_scheme":

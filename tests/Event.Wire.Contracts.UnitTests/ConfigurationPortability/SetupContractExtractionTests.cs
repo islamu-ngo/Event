@@ -14,9 +14,11 @@ public sealed class SetupContractExtractionTests
         var wireAssembly = typeof(ConfigurationManifestV1Alpha2).Assembly;
         await Assert.That(typeof(ConfigurationPortabilityJsonCodec).Assembly).IsEqualTo(wireAssembly);
         await Assert.That(typeof(LegalMarkdownCodec).Assembly).IsEqualTo(wireAssembly);
+        // Linux code coverage instruments assemblies in place and adds the netstandard facade, which is platform, not a package.
         await Assert.That(wireAssembly.GetReferencedAssemblies()
                 .Where(reference => reference.Name is not null
-                    && !reference.Name.StartsWith("System", StringComparison.Ordinal)))
+                    && !reference.Name.StartsWith("System", StringComparison.Ordinal)
+                    && reference.Name != "netstandard"))
             .IsEmpty().Because("Portable codecs must run without an application host or third-party packages.");
     }
 

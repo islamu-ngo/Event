@@ -326,8 +326,11 @@ public sealed partial class EventAuthorityPlanningProviderTests
 internal sealed class RequiresRetainingReadDatabaseAttribute()
     : SkipAttribute("This lock-order regression requires the SQL Server or InnoDB structured provider lane.")
 {
+    // Evaluated at discovery, so it reads only the provider name: binding a fixture here needs credentials that a
+    // lane may not set, and a throwing skip condition aborts discovery of the whole assembly.
     public override Task<bool> ShouldSkip(TestRegisteredContext _)
-        => Task.FromResult(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("Database__Provider"))
-            || PrimaryDatabaseProviderBehaviorFixture.Create().Provider is not
+        => Task.FromResult(!Enum.TryParse(Environment.GetEnvironmentVariable("Database__Provider"), ignoreCase: true,
+                out PrimaryDatabaseProvider provider)
+            || provider is not
                 (PrimaryDatabaseProvider.SqlServer or PrimaryDatabaseProvider.MySql or PrimaryDatabaseProvider.MariaDb));
 }

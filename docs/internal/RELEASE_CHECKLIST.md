@@ -105,7 +105,7 @@ Expected workflow artifact names:
   `test-results-blazor`, `test-results-standalone`, `test-results-integration` and `dependency-audit`
 - `coverage-fast-*` (one per fast test job) / `coverage-runtime` (advisory)
 - `openapi-contract-guard`
-- `security-test-evidence`
+- `security-test-evidence-api` / `security-test-evidence-distributed`
 - `workflow-security-evidence`
 - `cerbos-policy-evidence` / `cerbos-policy-publish-evidence`
 - `container-build-*`

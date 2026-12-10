@@ -382,6 +382,9 @@ jobs:
       COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
 
     steps:
+
+      - name: Ensure GNU time
+        run: test -x /usr/bin/time || (sudo apt-get update && sudo apt-get install -y time)
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -418,7 +421,7 @@ jobs:
           if [[ "$COLLECT_COVERAGE" == true ]]; then
             coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Infrastructure.Tests.cobertura.xml" --coverage-output-format cobertura)
           fi
-          /usr/bin/time -a -o "$GITHUB_STEP_SUMMARY" -f "drill-peak-rss-kb=%M infrastructure-tests" dotnet test --project tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --report-trx --report-trx-filename Explore.Infrastructure.Tests.trx --treenode-filter "/*/*/*/*[(Category!=Runtime)&(Category!=Quarantine)]" --minimum-expected-tests 3121 "${coverage_args[@]}"
+          /usr/bin/time -f "drill-peak-rss-kb=%M infrastructure-tests" dotnet test --project tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --report-trx --report-trx-filename Explore.Infrastructure.Tests.trx --treenode-filter "/*/*/*/*[(Category!=Runtime)&(Category!=Quarantine)]" --minimum-expected-tests 3121 "${coverage_args[@]}"
 
       - name: Validate coverage reports
         id: coverage_reports
@@ -566,6 +569,9 @@ jobs:
       COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
 
     steps:
+
+      - name: Ensure GNU time
+        run: test -x /usr/bin/time || (sudo apt-get update && sudo apt-get install -y time)
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -603,7 +609,7 @@ jobs:
           if [[ "$COLLECT_COVERAGE" == true ]]; then
             coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Blazor.Client.Tests.cobertura.xml" --coverage-output-format cobertura)
           fi
-          /usr/bin/time -a -o "$GITHUB_STEP_SUMMARY" -f "drill-peak-rss-kb=%M blazor-tests" dotnet test --project tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Explore.Blazor.Client.Tests.trx --minimum-expected-tests 3857 "${coverage_args[@]}"
+          /usr/bin/time -f "drill-peak-rss-kb=%M blazor-tests" dotnet test --project tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Explore.Blazor.Client.Tests.trx --minimum-expected-tests 3857 "${coverage_args[@]}"
 
       - name: Blazor Integration Tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-blazor-tests }}
@@ -614,7 +620,7 @@ jobs:
           if [[ "$COLLECT_COVERAGE" == true ]]; then
             coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Blazor.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
           fi
-          /usr/bin/time -a -o "$GITHUB_STEP_SUMMARY" -f "drill-peak-rss-kb=%M blazor-tests" dotnet test --project tests/Explore.Blazor.IntegrationTests/Explore.Blazor.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --maximum-parallel-tests 8 --report-trx --report-trx-filename Explore.Blazor.IntegrationTests.trx --minimum-expected-tests 1078 "${coverage_args[@]}"
+          /usr/bin/time -f "drill-peak-rss-kb=%M blazor-tests" dotnet test --project tests/Explore.Blazor.IntegrationTests/Explore.Blazor.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --maximum-parallel-tests 8 --report-trx --report-trx-filename Explore.Blazor.IntegrationTests.trx --minimum-expected-tests 1078 "${coverage_args[@]}"
 
       - name: Validate coverage reports
         id: coverage_reports
@@ -669,6 +675,9 @@ jobs:
       COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
 
     steps:
+
+      - name: Ensure GNU time
+        run: test -x /usr/bin/time || (sudo apt-get update && sudo apt-get install -y time)
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -705,7 +714,7 @@ jobs:
           if [[ "$COLLECT_COVERAGE" == true ]]; then
             coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Event.Standalone.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
           fi
-          /usr/bin/time -a -o "$GITHUB_STEP_SUMMARY" -f "drill-peak-rss-kb=%M standalone-tests" dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 117 "${coverage_args[@]}"
+          /usr/bin/time -f "drill-peak-rss-kb=%M standalone-tests" dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 117 "${coverage_args[@]}"
 
       - name: Validate coverage reports
         id: coverage_reports

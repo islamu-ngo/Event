@@ -640,52 +640,48 @@ A floor is lowered only in the commit that deletes tests, next to that deletion'
 summary shows one row per lane (outcome, executed count, floor, duration, TRX present or missing), written by
 the release engine's `summarize-test-lanes` from the lane's TRX file and the workflow's own command.
 
-Floors and budgets were measured on 2026-12-06 at `12527286c4`. CI counts and durations come from job
-`146096774123`; lanes CI had not reached come from local runs. Step timeouts are the measured duration plus 50 %,
-with a 5-minute minimum.
-
-Two lanes were first budgeted from local runs made while their tests were still failing fast, without coverage and
-on a 16-core workstation. Their first CI run (2026-12-09, run `48268020561`, 4 vCPU runner, coverage on) hit both
-caps. Their step timeouts are therefore **provisional**: the local green duration with CI's coverage arguments,
-times the CI-to-local factor measured on the Infrastructure lane (587 s in CI against 324 s locally, about 1.8),
-times 1.5 headroom. A measured green CI duration replaces them (`PR-CI-SPEED` task CI 0.1). The Build step cap
-(21 min) is only 14 % above its latest measurement (18.5 min) and is re-measured in the same scope.
+Floors were measured on 2026-12-06 at `12527286c4` (CI job `146096774123`; lanes CI had not reached come from
+local runs). Durations come from the first two runs of the parallel layout on 2026-12-10: pull-request run
+`48437119688` and coverage run `48438848287` (its fast lanes passed apart from one release-engineering test). Each
+timeout is the slower measurement plus 50 %. Step timeouts have a 5-minute minimum; job timeouts are rounded up to
+the next 5 minutes.
 
 | Job / lane | Floor | Source of the floor | Measured duration | Step timeout |
 |---|---:|---|---:|---:|
-| `analyzed-build` Build (analyzers on); lane jobs build their own projects without them | — | — | 13.5 min (CI 2026-12-06), 18.5 min (CI 2026-12-09) for the whole solution | 21 min |
-| `analyzed-build` Governance Gates | 69 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) + 1 lane-inventory rule | 4 s | 5 min |
-| `analyzed-build` Architecture Tests | 795 | CI 783 + the same 4 + the same 7 + the same 1 | 1.7 min | 5 min |
-| `setup-live-tests` SetupLive authority security gate | 41 | CI | 63.7 min (CI 2026-12-06), 78.3 min (CI 2026-12-09) | 96 min |
-| `unit-tests` Application | 5551 | CI | 62 s | 5 min |
-| `unit-tests` Domain | 4317 | CI | 12 s | 5 min |
-| `unit-tests` Distributed Ownership Harness | 255 | CI | 14 s | 5 min |
-| `infrastructure-tests` Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 10.3 min | 16 min |
-| `blazor-tests` Blazor Client | 3857 | local | 112 s | 5 min |
-| `blazor-tests` Blazor Integration | 1078 | local | 171 s local while tests were failing; at least 5.2 min in CI (hit the cap) | 12 min (provisional) |
-| `unit-tests` Wire Contracts | 87 | local | 6 s | 5 min |
-| `unit-tests` Generated Contract Tooling | 57 | local | 14 s | 5 min |
-| `unit-tests` Diagnostic Commands | 68 | local | 6 s | 5 min |
-| `standalone-tests` Standalone Host | 117 | local | 241 s local while tests were failing, 329 s local green with coverage; at least 7.2 min in CI (hit the cap) | 15 min (provisional) |
-| `analyzed-build` Release Engineering | 569 | local 534 + 35 decider and summary tests | 24 s | 5 min |
+| `analyzed-build` Build (whole solution, analyzers on) | — | — | 12.8 and 14.4 min | 21 min |
+| Lane builds (own projects, analyzers off) | — | — | 2.3 to 3.9 min | 5 min (unit, infrastructure, Blazor), 6 min (SetupLive, Standalone) |
+| `analyzed-build` Governance Gates | 69 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) + 1 lane-inventory rule | 6 s | 5 min |
+| `analyzed-build` Architecture Tests | 795 | CI 783 + the same 4 + the same 7 + the same 1 | 100 and 104 s | 5 min |
+| `setup-live-tests` SetupLive authority security gate | 41 | CI | 15.1 and 10.1 min | 23 min |
+| `unit-tests` Application | 5551 | CI | 52 and 67 s | 5 min |
+| `unit-tests` Domain | 4317 | CI | 14 and 18 s | 5 min |
+| `unit-tests` Distributed Ownership Harness | 255 | CI | 11 and 14 s | 5 min |
+| `infrastructure-tests` Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 8.2 and 9.0 min | 14 min |
+| `blazor-tests` Blazor Client | 3857 | local | 80 s | 5 min |
+| `blazor-tests` Blazor Integration | 1078 | local | 5.7 and 5.5 min | 9 min |
+| `unit-tests` Wire Contracts | 87 | local | 4 s | 5 min |
+| `unit-tests` Generated Contract Tooling | 57 | local | 13 and 18 s | 5 min |
+| `unit-tests` Diagnostic Commands | 68 | local | 12 and 15 s | 5 min |
+| `standalone-tests` Standalone Host | 117 | local | 8.9 and 7.0 min | 14 min |
+| `analyzed-build` Release Engineering | 569 | local 534 + 35 decider and summary tests | 30 s | 5 min |
 | `integration-tests` Issuance HTTP | 38 | discovery (no skip mechanism) | not yet measured | job budget |
 | `integration-tests` Persistence | 12124 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses, plus 2 snapshot tests | not yet measured | job budget |
 | `integration-tests` API | 9002 | discovery (no skip mechanism) | not yet measured | job budget |
 | `integration-tests` Infrastructure Email / RabbitMQ | 112 / 54 | discovery (no skip mechanism) | not yet measured | job budget |
 | `database-provider-matrix` lanes | unchanged (1, 2, 6, 16, 1) | provider contract owners; provider-conditional skips vary by engine | not yet measured | job budget |
 
-Until 2026-12-09 these ran in one serial job of about 131 minutes, 60 % of it the SetupLive gate and 14 % the
-analyzer build. Job budgets since the split are provisional until measured green runs replace them:
+Until 2026-12-09 every fast step ran in one serial job of about two hours, 60 % of it the SetupLive gate. The same
+checks now finish in 22 minutes of wall time.
 
-| Job | Job budget (provisional) |
-|---|---:|
-| `analyzed-build` | 45 min |
-| `static-checks` | 15 min |
-| `unit-tests` | 35 min |
-| `infrastructure-tests` | 40 min |
-| `setup-live-tests` | 120 min |
-| `blazor-tests` | 45 min |
-| `standalone-tests` | 45 min |
+| Job | Measured | Job timeout |
+|---|---:|---:|
+| `analyzed-build` | 16.6 and 18.2 min | 30 min |
+| `static-checks` | 2.6 and 3.1 min | 10 min |
+| `unit-tests` | 5.3 and 7.0 min | 15 min |
+| `infrastructure-tests` | 11.8 and 12.9 min | 20 min |
+| `setup-live-tests` | 20.4 and 15.2 min | 35 min |
+| `blazor-tests` | 10.5 and 10.9 min | 20 min |
+| `standalone-tests` | 13.6 and 11.3 min | 25 min |
 
 The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
 2026-04-25, and `PR-INTEGRATION-GREEN` Phase 4 replaces it, the provisional Persistence floor and the provider

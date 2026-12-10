@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SettingsDatabase = Explore.Tests.Shared.Settings.SmtpSettingsDatabase;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Secrets;
 using Explore.Application.Models;
 using Explore.Domain.Constants;
@@ -13,10 +14,13 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [Category(InfrastructureTestCategories.Email)]
 public sealed class SmtpConfigResolverTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task ResolveAsync_DeliveryDisabled_DoesNotReadSecrets()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Email.DeliveryEnabled, false);
         await fixture.AddCredentialsAsync(SecretScope.Instance);
@@ -32,7 +36,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_NoDeliverySetting_DefaultsToDisabled()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         var capability = await fixture.Capabilities.ResolveAsync(null);
 
         await Assert.That(capability.State).IsEqualTo(EmailDeliveryState.Disabled);
@@ -42,7 +46,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_EnabledAnonymousInstance_IsAvailable()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
 
         var capability = await fixture.Capabilities.ResolveAsync(fixture.TenantId);
@@ -62,7 +66,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_InstanceTransport_ResolvesOnlyInstanceCredentials()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.SetInstanceAsync(GovernanceSettingKeys.TenantDelegation.LockSmtp, false);
         await fixture.AddCredentialsAsync(SecretScope.Instance);
@@ -83,7 +87,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_TenantHostWithoutOwnBindings_DoesNotInheritInstanceCredentials()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.AddCredentialsAsync(SecretScope.Instance);
         await fixture.ConfigureTenantAsync();
@@ -103,7 +107,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_TenantEnablesOwnTransport_DoesNotEnableInstanceOrOtherTenants()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Email.DeliveryEnabled, false);
         await fixture.ConfigureTenantAsync();
@@ -129,7 +133,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_TenantEnableWithoutOwnHost_CannotActivateDisabledInstanceTransport()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Email.DeliveryEnabled, false);
         await fixture.SetInstanceAsync(GovernanceSettingKeys.TenantDelegation.LockSmtp, false);
@@ -148,7 +152,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_TenantCredentials_ComposesTenantTransport()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.ConfigureTenantAsync();
         await fixture.AddCredentialsAsync(SecretScope.Tenant);
@@ -166,7 +170,7 @@ public sealed class SmtpConfigResolverTests
     [Arguments(SecretScope.Tenant)]
     public async Task ResolveAsync_TenantCredentialsReturnedFromWrongOwner_FailsClosed(SecretScope returnedScope)
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.ConfigureTenantAsync();
         await fixture.AddCredentialsAsync(SecretScope.Tenant);
@@ -184,7 +188,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_TenantHostWithoutOwnSender_FailsClosed()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.SetInstanceAsync(GovernanceSettingKeys.TenantDelegation.LockSmtp, false);
         await fixture.SetTenantAsync(GovernanceSettingKeys.Email.SmtpHost, "smtp.tenant.test");
@@ -200,7 +204,7 @@ public sealed class SmtpConfigResolverTests
     [Arguments(true)]
     public async Task ResolveAsync_GovernanceLock_UsesInstanceTransport(bool explicitLock)
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.ConfigureTenantAsync();
         if (explicitLock)
@@ -219,7 +223,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_DisabledAfterResolution_DoesNotReuseTransportOrReadSecrets()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.AddCredentialsAsync(SecretScope.Instance);
         fixture.ResolveCredentials(SecretScope.Instance, null);
@@ -236,7 +240,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_EnabledWithoutHost_IsUnconfigured()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Email.DeliveryEnabled, true);
 
         var capability = await fixture.Capabilities.ResolveAsync(null);
@@ -249,7 +253,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_EnabledWithoutSender_IsMisconfigured()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Email.DeliveryEnabled, true);
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Email.SmtpHost, "smtp.instance.test");
 
@@ -262,12 +266,12 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_PartialCredentials_FailsClosed()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         fixture.Secrets.ResolveAsync(SecretDefinitionRegistry.Keys.Smtp.Username, null, Arg.Any<CancellationToken>())
             .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                 SecretDefinitionRegistry.Keys.Smtp.Username, Guid.CreateVersion7().ToString("N"),
-                SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, DateTimeOffset.UtcNow)));
+                SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, fixture.Database.Time.GetUtcNow())));
 
         var capability = await fixture.Capabilities.ResolveAsync(null);
 
@@ -278,7 +282,7 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_UnauthorizedCredentials_FailsClosed()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         await fixture.AddCredentialsAsync(SecretScope.Instance);
         fixture.Secrets.ResolveAsync(Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
@@ -293,11 +297,11 @@ public sealed class SmtpConfigResolverTests
     [Test]
     public async Task ResolveAsync_ResolvedEmptyCredentials_DoesNotDowngradeToAnonymous()
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         fixture.Secrets.ResolveAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>())
             .Returns(call => SecretResolutionResult.Resolved(new ResolvedSecret(call.ArgAt<string>(0),
-                string.Empty, SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, DateTimeOffset.UtcNow)));
+                string.Empty, SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, fixture.Database.Time.GetUtcNow())));
 
         await Assert.That((await fixture.Capabilities.ResolveAsync(null)).State)
             .IsEqualTo(EmailDeliveryState.Misconfigured);
@@ -312,7 +316,7 @@ public sealed class SmtpConfigResolverTests
     public async Task ResolveAsync_DeclaredCredentialsMissingFromAuthority_DoesNotDowngradeToAnonymous(
         SecretScope scope, bool completeBindings)
     {
-        await using var fixture = await SettingsDatabase.CreateAsync();
+        await using var fixture = await SettingsDatabase.CreateAsync(DatabaseTemplate);
         await fixture.ConfigureInstanceAsync();
         if (scope == SecretScope.Tenant)
             await fixture.ConfigureTenantAsync();

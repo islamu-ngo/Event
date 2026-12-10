@@ -75,6 +75,7 @@
     <PackageVersion Include="Microsoft.Extensions.Compliance.Redaction" Version="10.8.0" />
     <PackageVersion Include="Microsoft.Extensions.Telemetry" Version="10.10.0" />
     <PackageVersion Include="Microsoft.Extensions.Telemetry.Abstractions" Version="10.8.0" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.10.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.10" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.10" />
@@ -160,6 +161,7 @@
     <PackageVersion Include="Testcontainers.Redis" Version="4.13.0" />
     <PackageVersion Include="Testcontainers" Version="4.13.0" />
     <PackageVersion Include="TUnit" Version="1.63.0" />
+    <PackageVersion Include="TUnit.Core" Version="1.63.0" />
     <PackageVersion Include="Verify.TUnit" Version="31.28.0" />
     <PackageVersion Include="WebPush" Version="1.0.13" />
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />

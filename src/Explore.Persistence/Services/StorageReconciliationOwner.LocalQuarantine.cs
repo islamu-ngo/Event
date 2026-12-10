@@ -43,7 +43,7 @@ public sealed partial class StorageReconciliationOwner
             if (!LocalStorageQuarantine.CanEstablishCaseIdentity(LocalStorageQuarantine.ResolvePhysicalPath(binding, objectKey)))
                 return null;
             var work = LocalStorageQuarantine.Create(binding, objectKey, observedSize,
-                observedLastModifiedUtc, modifiedBeforeUtc, admissionReason, DateTime.UtcNow);
+                observedLastModifiedUtc, modifiedBeforeUtc, admissionReason, _clock.GetUtcNow().UtcDateTime);
             await using var fence = await RelationalNamedLock.AcquireTransactionAsync(
                 global, "local-storage-quarantine:" + work.PhysicalPathHash, ct);
             var existing = await global.Set<LocalStorageQuarantine>().AsNoTracking()
@@ -73,7 +73,7 @@ public sealed partial class StorageReconciliationOwner
         {
             if (native is not null)
                 return await native.ClaimAsync(batchSize, lease, ct);
-            DateTime now = DateTime.UtcNow;
+            DateTime now = _clock.GetUtcNow().UtcDateTime;
             var due = await global.Set<LocalStorageQuarantine>()
                 .Where(row => row.State == LocalStorageQuarantineState.Pending && row.NextAttemptAtUtc <= now
                     || row.State == LocalStorageQuarantineState.Processing && row.LeaseExpiresAtUtc <= now)
@@ -107,7 +107,7 @@ public sealed partial class StorageReconciliationOwner
             || claim.ProviderBindingId == Guid.Empty || claim.ExpectedSize < 0
             || claim.ExpectedLastModifiedUtc == default || claim.ExpectedLastModifiedUtc.Kind != DateTimeKind.Utc
             || claim.LeaseExpiresAtUtc == default || claim.LeaseExpiresAtUtc.Kind != DateTimeKind.Utc
-            || claim.LeaseExpiresAtUtc <= DateTime.UtcNow)
+            || claim.LeaseExpiresAtUtc <= _clock.GetUtcNow().UtcDateTime)
             return false;
         await using var global = await globalFactory.CreateDbContextAsync(cancellationToken);
         var native = LocalStorageQuarantineNativeOperations.TryBind(global, enrollment);
@@ -125,7 +125,7 @@ public sealed partial class StorageReconciliationOwner
             bool Matches(LocalStorageQuarantine? row) => row is not null
                 && row.State == LocalStorageQuarantineState.Processing
                 && row.ConcurrencyStamp == claim.ClaimStamp && row.LeaseExpiresAtUtc == claim.LeaseExpiresAtUtc
-                && row.LeaseExpiresAtUtc > DateTime.UtcNow
+                && row.LeaseExpiresAtUtc > _clock.GetUtcNow().UtcDateTime
                 && row.ProviderBindingId == claim.ProviderBindingId
                 && string.Equals(row.ObjectKey, claim.ObjectKey, StringComparison.Ordinal)
                 && row.ObservedSize == claim.ExpectedSize && row.ObservedLastModifiedUtc == claim.ExpectedLastModifiedUtc
@@ -181,7 +181,7 @@ public sealed partial class StorageReconciliationOwner
                 return await native.SettleAsync(id, claimStamp, outcome, retry, ct);
             var work = await global.Set<LocalStorageQuarantine>().SingleOrDefaultAsync(row => row.Id == id, ct);
             if (work is null) return false;
-            DateTime now = DateTime.UtcNow;
+            DateTime now = _clock.GetUtcNow().UtcDateTime;
             bool changed = retry is { } next ? work.TryRetry(claimStamp, now, next)
                 : outcome == LocalStorageQuarantineOutcome.Blocked ? work.TryBlock(claimStamp, now)
                 : work.TryComplete(claimStamp, outcome!.Value, now);

@@ -28,7 +28,7 @@ Use these rules for all test work across the repository. Keep tests small, deter
 - **bUnit: Use async interaction helpers**: Prefer `ClickAsync`, `InputAsync`, `ChangeAsync`, and `BlurAsync`.
 - **bUnit: Use `InvokeAsync()`**: Wrap parameter changes and component method calls in `InvokeAsync()`.
 - **Use `TimeProvider` / `FakeTimeProvider`**: Avoid `Task.Delay` and fragile timing; use deterministic, time-controlled assertions.
-- **Enforce the Yak-Shaving Quarantine Rule**: If a test failure reproduces on clean `develop` outside your task scope, log it in `*-context.md` / `dev/backlog/` and quarantine it; never derail feature work to fix pre-existing suite rot.
+- **Enforce the Yak-Shaving Quarantine Rule**: If a test failure reproduces on clean `develop` outside your task scope, log it in `*-context.md` / `dev/backlog/` and quarantine it (`[Category("Quarantine")]` plus a `quarantined_test` entry in `eng/enforcement/temporaries.json`; see `docs/internal/TESTING.md` § Quarantine); never derail feature work to fix pre-existing suite rot, and never add `[Skip]` or `[Retry]`.
 - **Ensure test names describe the behavior**: State the condition and expected outcome clearly.
 
 ### Don't

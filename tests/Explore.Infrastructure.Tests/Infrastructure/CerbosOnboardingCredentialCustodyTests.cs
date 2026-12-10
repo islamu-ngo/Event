@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Models;
@@ -14,10 +15,13 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel]
 public sealed class CerbosOnboardingCredentialCustodyTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task CompletedPublicationCannotSupplyCredentialsToAnotherOperation()
     {
-        await using var fixture = new Fixture();
+        await using var fixture = new Fixture(DatabaseTemplate);
         var credentials = FreshCredentials();
         var first = await fixture.Service.PublishAsync(oneTimeCredentials: credentials);
         var firstCount = fixture.Handler.RequestCount;
@@ -39,7 +43,7 @@ public sealed class CerbosOnboardingCredentialCustodyTests
     [Test]
     public async Task CancellationNeverQueuesCredentialsOrPublishesAnotherBatch()
     {
-        await using var fixture = new Fixture();
+        await using var fixture = new Fixture(DatabaseTemplate);
         fixture.Handler.Block = true;
         using var cancellation = new CancellationTokenSource();
         var entered = fixture.Handler.Entered.Task;
@@ -62,7 +66,7 @@ public sealed class CerbosOnboardingCredentialCustodyTests
         public RecordingHandler Handler { get; } = new();
         public AuthenticatedPolicyPackageTestService Service { get; }
 
-        public Fixture()
+        public Fixture(TestDatabaseTemplate databaseTemplate)
         {
             Directory.CreateDirectory(Path.Combine(_path, "_schemas"));
             File.WriteAllText(Path.Combine(_path, "islamuevent_event.yaml"),
@@ -77,7 +81,7 @@ public sealed class CerbosOnboardingCredentialCustodyTests
                 Endpoint = "https://pdp.example:3593",
                 IsInstanceDefault = true
             });
-            Service = new AuthenticatedPolicyPackageTestService(
+            Service = new AuthenticatedPolicyPackageTestService(databaseTemplate,
                 Options.Create(new CerbosPolicyPackageOptions { PoliciesPath = _path }),
                 Options.Create(new CerbosAdminApiSettings { Endpoints = ["https://admin.example"] }),
                 resolver, new CerbosAdminEndpointValidator(), factory,

@@ -8,9 +8,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Explore.Persistence.Repositories;
 
-public sealed partial class UserLocationPrivacyErasureRepository(ExploreDbContext dbContext)
+public sealed partial class UserLocationPrivacyErasureRepository(ExploreDbContext dbContext, TimeProvider? clock = null)
     : IUserLocationPrivacyErasureRepository, IUserPrivacyErasureRepository
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private EventDiscoveryDisclosureMutationScope.PrivateHomeErasureObservation? _homeObservation;
 
     public ISubjectPrivacyErasureSettlement? NativeSettlement { get; } =
@@ -182,7 +183,7 @@ public sealed partial class UserLocationPrivacyErasureRepository(ExploreDbContex
     {
         RequireId(subjectId, nameof(subjectId));
         string reason = TenantFilterBypassReasons.UserPrivacyErasure;
-        DateTime utcNow = DateTime.UtcNow;
+        DateTime utcNow = _clock.GetUtcNow().UtcDateTime;
         await FenceStorageCustodyAsync(subjectId, cancellationToken);
         await EraseRegistrationAnswerFilesAsync(subjectId, cancellationToken);
         ActorPii[] actorPictures = await dbContext.Set<ActorPii>()

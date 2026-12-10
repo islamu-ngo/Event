@@ -28,8 +28,12 @@ public sealed class SecretKitServingHostPreparationTests
             {
                 ["EVENT_DP_COMBINED_RING"] = input.Ring,
                 ["EVENT_DP_COMBINED_ADMISSION"] = input.Admission,
+                ["KEYCLOAK_ENDPOINT"] = "https://identity.example.test",
+                ["KEYCLOAK_REALM"] = "operators",
+                ["KEYCLOAK_CLIENT_ID"] = Guid.NewGuid().ToString("N"),
+                ["KEYCLOAK_BLAZOR_CLIENT_SECRET"] = clientSecret,
                 ["GOOGLE_CLIENT_ID"] = Guid.NewGuid().ToString("N"),
-                ["GOOGLE_CLIENT_SECRET"] = clientSecret,
+                ["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N"),
                 ["Database:Provider"] = "Sqlite",
                 ["Database:Name"] = databasePath
             }).Build();
@@ -58,7 +62,8 @@ public sealed class SecretKitServingHostPreparationTests
             descriptor.ServiceType == typeof(SecretAuthorityAcquisition))).IsEqualTo(1);
         await Assert.That(builder.Services.Single(descriptor =>
             descriptor.ServiceType == typeof(IExternalDataProtectionSource)).ImplementationInstance).IsSameReferenceAs(admitted);
-        await Assert.That(builder.Configuration["Google:ClientSecret"]).IsEqualTo(clientSecret);
+        await Assert.That(builder.Configuration["Keycloak:ClientSecret"]).IsEqualTo(clientSecret);
+        await Assert.That(builder.Configuration["Google:ClientSecret"]).IsNull();
         await using var provider = builder.Services.BuildServiceProvider();
         await Assert.That(provider.GetRequiredService<ExternalDataProtectionPartition>().Name).IsEqualTo("combined");
         var receipts = provider.GetRequiredService<AuthenticationCredentialAcquisitionReceipts>().Snapshot();

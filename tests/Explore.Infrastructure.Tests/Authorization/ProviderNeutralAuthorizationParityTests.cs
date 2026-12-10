@@ -12,6 +12,7 @@ using Cerbos.Api.V1.Effect;
 using Cerbos.Sdk;
 using Cerbos.Sdk.Builder;
 using Cerbos.Sdk.Response;
+using Event.Testing.Persistence;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
@@ -30,6 +31,9 @@ namespace Explore.Infrastructure.Tests.Authorization;
 
 public class ProviderNeutralAuthorizationParityTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private const string ArtifactDirectory = ".omo/evidence/authorization-platform-redesign/phase2-task23-parity";
     private const string ReportFileName = "adapter-contract-report.json";
     private static readonly Guid UserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -65,7 +69,7 @@ public class ProviderNeutralAuthorizationParityTests
         {
             foreach (var providerName in new[] { "local", "cerbos" })
             {
-                await using var human = new CurrentHumanPrincipalFixture(UserId, TenantId);
+                await using var human = await CurrentHumanPrincipalFixture.CreateAsync(DatabaseTemplate, UserId, TenantId);
                 if (providerName == "local")
                 {
                     await human.InitializeAsync(authenticate: scenario.Setup != Setup.MissingSubject);

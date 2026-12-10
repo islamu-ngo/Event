@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Diagnostics.Metrics;
+using Event.Testing.Persistence;
 using Explore.Application.Caching;
 using Explore.Application.Contracts.Admissions;
 using Explore.Application.Contracts.Infrastructure;
@@ -39,6 +40,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public sealed class CompositeOutboxMessageDispatcherTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -762,90 +766,66 @@ public sealed class CompositeOutboxMessageDispatcherTests
     [Test]
     public async Task SuccessfulRefundDispatchInvokesAdmissionReconciliationBeforeOutboxCompletion()
     {
-        string databasePath = Path.Combine(Path.GetTempPath(), $"refund-dispatch-{Guid.CreateVersion7():N}.db");
-        try
-        {
-            await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = databasePath,
-                Pooling = false
-            }.ToString());
-            await connection.OpenAsync();
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = databasePath
-            });
-            options.UseSqlite(connection).UseSnakeCaseNamingConvention();
-            await using var context = new ExploreDbContext(options.Options);
-            context.EnableTenantFilterBypass("Native refund dispatcher regression.");
-            await context.Database.EnsureCreatedAsync();
-            await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
-            Guid tenantId = Guid.CreateVersion7();
-            Guid paymentAttemptId = Guid.CreateVersion7();
-            PaidOrderAcceptanceSnapshot acceptance = RefundAcceptance(tenantId);
-            RefundAttempt attempt = RefundAttempt.Create(
-                Guid.CreateVersion7(),
-                tenantId,
-                paymentAttemptId,
-                acceptance,
-                "acct_example",
-                "pi_example",
-                $"refund:{Guid.CreateVersion7():N}",
-                500,
-                DateTime.UtcNow.AddMinutes(-2));
-            context.RefundAttempts.Add(attempt);
-            await context.SaveChangesAsync();
-            IRefundAttemptRepository refunds = new RefundAttemptRepository(context);
-            IRefundCreator creator = Substitute.For<IRefundCreator>();
-            creator.CreateAsync(Arg.Any<RefundCreateRequest>(), Arg.Any<CancellationToken>())
-                .Returns(RefundProviderResult.Observed(
-                    new RefundProviderObservation(
-                        "re_example",
-                        "pi_example",
-                        RefundProviderStatus.Succeeded,
-                        500,
-                        "EUR",
-                        0),
-                    "req_example"));
-            IAdmissionRefundRevocationService admissionRefund =
-                Substitute.For<IAdmissionRefundRevocationService>();
-            admissionRefund.ReconcileSucceededAsync(
-                    tenantId,
-                    attempt.Id,
-                    Arg.Any<CancellationToken>())
-                .Returns(new AdmissionRevocationResult(
-                    AdmissionRevocationOutcome.Applied, [], []));
-            CompositeOutboxMessageDispatcher dispatcher = CreateDispatcher(
-                Substitute.For<IEventPublishedNotificationFanoutService>(),
-                Substitute.For<IEventModerationNotificationFanoutService>(),
-                refundRepository: refunds,
-                refundCreator: creator,
-                admissionRefundRevocationService: admissionRefund);
-
-            await dispatcher.DispatchAsync(
-                RefundOutboxMessageFactory.CreateDispatch(attempt, DateTime.UtcNow));
-
-            await admissionRefund.Received(1).ReconcileSucceededAsync(
+        await using TestDatabase database = await DatabaseTemplate.CloneAsync();
+        await using ExploreDbContext context = await database.CreateGlobalContextAsync();
+        context.EnableTenantFilterBypass("Outbox refund dispatch regression.");
+        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        Guid tenantId = Guid.CreateVersion7();
+        Guid paymentAttemptId = Guid.CreateVersion7();
+        PaidOrderAcceptanceSnapshot acceptance = RefundAcceptance(tenantId);
+        RefundAttempt attempt = RefundAttempt.Create(
+            Guid.CreateVersion7(),
+            tenantId,
+            paymentAttemptId,
+            acceptance,
+            "acct_example",
+            "pi_example",
+            $"refund:{Guid.CreateVersion7():N}",
+            500,
+            database.Time.GetUtcNow().UtcDateTime.AddMinutes(-2));
+        context.RefundAttempts.Add(attempt);
+        await context.SaveChangesAsync();
+        IRefundAttemptRepository refunds = new RefundAttemptRepository(context);
+        IRefundCreator creator = Substitute.For<IRefundCreator>();
+        creator.CreateAsync(Arg.Any<RefundCreateRequest>(), Arg.Any<CancellationToken>())
+            .Returns(RefundProviderResult.Observed(
+                new RefundProviderObservation(
+                    "re_example",
+                    "pi_example",
+                    RefundProviderStatus.Succeeded,
+                    500,
+                    "EUR",
+                    0),
+                "req_example"));
+        IAdmissionRefundRevocationService admissionRefund =
+            Substitute.For<IAdmissionRefundRevocationService>();
+        admissionRefund.ReconcileSucceededAsync(
                 tenantId,
                 attempt.Id,
-                Arg.Any<CancellationToken>());
-            context.ChangeTracker.Clear();
-            RefundAttempt persisted = (await refunds.GetByIdAsync(tenantId, attempt.Id, CancellationToken.None))!;
-            await Assert.That(persisted.Status).IsEqualTo(RefundAttemptStatusEnum.Succeeded);
-            await Assert.That(persisted.DispatchToken).IsNotNull();
-            await Assert.That(await context.OutboxMessages.CountAsync(message =>
-                message.AggregateId == attempt.Id &&
-                message.EventType == RefundOutboxMessageFactory.ReconciliationRequested)).IsEqualTo(2);
-        }
-        finally
-        {
-            File.Delete(databasePath);
-            File.Delete(databasePath + "-shm");
-            File.Delete(databasePath + "-wal");
-        }
+                Arg.Any<CancellationToken>())
+            .Returns(new AdmissionRevocationResult(
+                AdmissionRevocationOutcome.Applied, [], []));
+        CompositeOutboxMessageDispatcher dispatcher = CreateDispatcher(
+            Substitute.For<IEventPublishedNotificationFanoutService>(),
+            Substitute.For<IEventModerationNotificationFanoutService>(),
+            refundRepository: refunds,
+            refundCreator: creator,
+            admissionRefundRevocationService: admissionRefund);
+
+        await dispatcher.DispatchAsync(
+            RefundOutboxMessageFactory.CreateDispatch(attempt, database.Time.GetUtcNow().UtcDateTime));
+
+        await admissionRefund.Received(1).ReconcileSucceededAsync(
+            tenantId,
+            attempt.Id,
+            Arg.Any<CancellationToken>());
+        context.ChangeTracker.Clear();
+        RefundAttempt persisted = (await refunds.GetByIdAsync(tenantId, attempt.Id, CancellationToken.None))!;
+        await Assert.That(persisted.Status).IsEqualTo(RefundAttemptStatusEnum.Succeeded);
+        await Assert.That(persisted.DispatchToken).IsNotNull();
+        await Assert.That(await context.OutboxMessages.CountAsync(message =>
+            message.AggregateId == attempt.Id &&
+            message.EventType == RefundOutboxMessageFactory.ReconciliationRequested)).IsEqualTo(2);
     }
 
     private static CompositeOutboxMessageDispatcher CreateDispatcher(

@@ -1,23 +1,42 @@
+using Event.Testing.Persistence;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Operations;
 using Explore.Infrastructure.Tests.Fixtures;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Infrastructure.Tests.Behaviors;
 
 public sealed class CurrentHumanPrincipalFixtureBorrowingTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task PostgresBorrowingRequiresStructuredPurposesBeforeAuthentication()
     {
-        using var context = new ExploreDbContext(new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseNpgsql().Options);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Database:Provider"] = "PostgreSql",
+                ["Database:Host"] = "127.0.0.1",
+                ["Database:Port"] = "5432",
+                ["Database:Database"] = "unused",
+                ["Database:Runtime:Username"] = "runtime_user",
+                ["Database:Runtime:Password"] = "unused"
+            })
+            .Build();
+        var factory = new TenantExploreDbContextFactory(PrimaryDatabaseConfiguration.BindRuntime(configuration));
+        Guid tenantId = Guid.CreateVersion7();
+        await using var context = await factory.CreateDbContextAsync(tenantId);
 
-        await Assert.That(() => new CurrentHumanPrincipalFixture(Guid.CreateVersion7(), Guid.CreateVersion7(),
+        await Assert.That(() => new CurrentHumanPrincipalFixture(Guid.CreateVersion7(), tenantId,
             borrowedContext: context)).Throws<ArgumentNullException>();
     }
 
@@ -25,10 +44,10 @@ public sealed class CurrentHumanPrincipalFixtureBorrowingTests
     public async Task SignedBorrowerRetainsItsTenantOwnerWhileInstanceChildrenOwnTheirContext()
     {
         Guid user = Guid.CreateVersion7(), tenant = Guid.CreateVersion7();
-        await using var database = new CurrentHumanPrincipalFixture(user, tenant);
+        await using var database = await CurrentHumanPrincipalFixture.CreateAsync(DatabaseTemplate, user, tenant);
         await database.InitializeAsync(authenticate: false);
         var original = database.Context;
-        var clock = new BorrowingClock();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2040, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
         await using (var human = new CurrentHumanPrincipalFixture(user, tenant, borrowedContext: original, timeProvider: clock))
         {
@@ -59,7 +78,7 @@ public sealed class CurrentHumanPrincipalFixtureBorrowingTests
                 await transaction.RollbackAsync();
             }
 
-            clock.Current = clock.Current.AddDays(2);
+            clock.Advance(TimeSpan.FromDays(2));
             var request = human.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!;
             await Assert.That(await human.Services.GetRequiredService<IHumanAuthenticationLifetimeObserver>()
                 .ObserveAsync(request.User, default)).IsNull();
@@ -71,11 +90,5 @@ public sealed class CurrentHumanPrincipalFixtureBorrowingTests
 
         await Assert.That(await original.Users.AnyAsync(row => row.Id == user)).IsTrue();
         await Assert.That(original.TenantFilterTenantId).IsEqualTo(tenant);
-    }
-
-    private sealed class BorrowingClock : TimeProvider
-    {
-        internal DateTimeOffset Current { get; set; } = new(2040, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Current;
     }
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Secrets;
@@ -19,6 +20,9 @@ namespace Explore.Infrastructure.Tests.Registration.SubmissionSinks;
 
 public sealed class RegistrationProviderSubmissionSinkAdapterTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task WebhookConnectionPolicyDenialIsPermanentBeforeHandoff()
     {
@@ -51,9 +55,9 @@ public sealed class RegistrationProviderSubmissionSinkAdapterTests
     [Test]
     public async Task CsvSinkStoresStableSubmissionFileAndMetadata()
     {
-        await using var environment = await StorageTestEnvironment.CreateAsync();
+        await using var environment = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var request = ManagedStorageBindingTests.CsvRequest(environment.Database.TenantId);
-        var sink = new CsvRegistrationProviderSubmissionSink(environment.Producer, environment.Objects, environment.Unit);
+        var sink = new CsvRegistrationProviderSubmissionSink(environment.Producer, environment.Objects, environment.Unit, environment.EnrollmentGate, environment.Time);
         await sink.AcceptAsync(request, CancellationToken.None);
         var stored = (await environment.Objects.GetAll()).Single();
         await Assert.That(stored.OwningResourceId).IsEqualTo(request.RegistrationSubmissionId);
@@ -129,7 +133,7 @@ public sealed class RegistrationProviderSubmissionSinkAdapterTests
             tuple.ProviderCode == "EXCEL_COMPATIBLE" ? StorageProviders.Local : "Sheet1!A:ZZ",
             ApiSecretBindingId,
             WebhookSecretBindingId,
-            DateTime.UtcNow);
+            TestDatabase.ClockStart.UtcDateTime);
         RegistrationProviderBinding binding = RegistrationProviderBinding.Create(
             TenantId,
             connection.Id,
@@ -140,7 +144,7 @@ public sealed class RegistrationProviderSubmissionSinkAdapterTests
             RegistrationProviderCompletionModeEnum.Callback,
             RegistrationProviderTrustLevelEnum.SelectedFields,
             WebhookSecretBindingId,
-            DateTime.UtcNow);
+            TestDatabase.ClockStart.UtcDateTime);
         binding.SetDraftProvisionedSurvey("spreadsheet", null);
 
         return new RegistrationProviderSubmissionSinkRequest(

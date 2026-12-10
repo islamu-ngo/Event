@@ -23,6 +23,7 @@ public sealed class ForwardedHeadersSecurityTests
         context.Request.Scheme = "http";
         context.Request.Host = new HostString("event.example", 8080);
         context.Request.PathBase = "/community";
+        context.Request.Headers["X-Forwarded-For"] = "198.51.100.99";
         context.Request.Headers["X-Forwarded-Proto"] = "https";
         context.Request.Headers["X-Forwarded-Host"] = "attacker.example";
         var options = new ForwardedHeadersOptions();

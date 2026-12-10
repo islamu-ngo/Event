@@ -151,7 +151,7 @@ public sealed class SetupAssistantArchitectureTests
                 "native build/test selector is missing");
         await Assert.That(ValidateCiGovernance(caller,
             reusable.Replace("--maximum-parallel-tests 1", "--maximum-parallel-tests 8",
-                StringComparison.Ordinal))).Contains("serial 35-case SetupLive gate is missing");
+                StringComparison.Ordinal))).Contains("serial 41-case SetupLive gate is missing");
         await Assert.That(ValidateCiGovernance(
             caller.Replace("contents: read", "contents: write", StringComparison.Ordinal),
             reusable)).Contains("caller workflow has write authority");
@@ -207,7 +207,7 @@ public sealed class SetupAssistantArchitectureTests
             violations.Add("native build/test selector is missing");
 
         var jobs = (YamlMappingNode)reusableRoot.Children[new YamlScalarNode("jobs")];
-        var fastJob = (YamlMappingNode)jobs.Children[new YamlScalarNode("build-and-test")];
+        var fastJob = (YamlMappingNode)jobs.Children[new YamlScalarNode("fast-tests")];
         var steps = (YamlSequenceNode)fastJob.Children[new YamlScalarNode("steps")];
         YamlMappingNode liveStep = steps.Children.OfType<YamlMappingNode>().Single(step =>
             step.Children.TryGetValue(new YamlScalarNode("id"), out YamlNode? id)
@@ -217,7 +217,7 @@ public sealed class SetupAssistantArchitectureTests
         [
             "tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj",
             "/*/*/*SetupLiveAuthoritySecurityTests/*",
-            "--minimum-expected-tests 35 --maximum-parallel-tests 1",
+            "--minimum-expected-tests 41 --maximum-parallel-tests 1",
             "--report-trx-filename SetupLiveAuthoritySecurityTests.trx",
             "--coverage-settings eng/coverage/product.config",
             "fast-SetupLiveAuthoritySecurityTests.cobertura.xml",
@@ -225,7 +225,7 @@ public sealed class SetupAssistantArchitectureTests
             "started=true"
         ];
         if (liveTokens.Any(token => !liveCommand.Contains(token, StringComparison.Ordinal)))
-            violations.Add("serial 35-case SetupLive gate is missing");
+            violations.Add("serial 41-case SetupLive gate is missing");
         if (!((YamlScalarNode)liveStep.Children[new YamlScalarNode("if")]).Value!
             .Contains("inputs.run-setup-tests", StringComparison.Ordinal))
             violations.Add("SetupLive gate is not routed");

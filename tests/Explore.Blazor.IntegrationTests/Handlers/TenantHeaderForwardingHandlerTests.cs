@@ -75,6 +75,7 @@ public class TenantHeaderForwardingHandlerTests
         tenantAccessor.TenantSlug.Returns((string?)null);
 
         var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
         httpContext.Request.Host = new HostString("bff.example.com");
         httpContext.Request.Headers["X-Forwarded-Host"] = "attacker.example";
 
@@ -101,6 +102,7 @@ public class TenantHeaderForwardingHandlerTests
         tenantAccessor.TenantSlug.Returns("acme");
 
         var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
         httpContext.Request.Host = new HostString("bff.example.com");
 
         var httpContextAccessor = new HttpContextAccessor { HttpContext = httpContext };

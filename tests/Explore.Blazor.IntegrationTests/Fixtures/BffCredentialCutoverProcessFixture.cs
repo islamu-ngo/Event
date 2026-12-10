@@ -135,7 +135,7 @@ internal sealed class BffCredentialCutoverProcessFixture : IAsyncDisposable
         start.Environment["EVENT_DP_BFF_ADMISSION_SHA256"] = protection.AdmissionSha256;
         start.Environment["EVENT_DP_BFF_MINIMUM_GENERATION"] = protection.MinimumGeneration
             .ToString(System.Globalization.CultureInfo.InvariantCulture);
-        start.Environment["AUTHENTICATION_PROVIDER"] = "keycloak";
+        start.Environment["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "keycloak";
         start.Environment["AUTHENTICATION_CREDENTIAL_PROFILE_REVISION"] = Guid.NewGuid().ToString();
         start.Environment["KEYCLOAK_ENDPOINT"] = keycloak.Authority[..keycloak.Authority.IndexOf("/realms/", StringComparison.Ordinal)];
         start.Environment["KEYCLOAK_REALM"] = BffKeycloakFixture.RealmName;

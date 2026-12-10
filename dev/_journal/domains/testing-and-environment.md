@@ -474,3 +474,34 @@ dotnet run --project tests/Explore.Blazor.IntegrationTests/Explore.Blazor.Integr
 - [x] Architectural invariants promoted to [ADR-bounded-test-execution-profiles](../../docs/internal/adr/ADR-bounded-test-execution-profiles.md), `AGENTS.md`, `docs/internal/TESTING.md`, `docs/internal/OPERATIONS.md`, and `docs/public/documentation/readme/contributing/local-development.md`.
 
 ---
+
+[2026-12-08 Europe/Brussels] — Fail-fast CI and disabled caller inputs hid 7 weeks of test rot
+
+**Context**: Investigating 497 failures in `Explore.Infrastructure.Tests` on `develop` and PRs #99/#100 during the `test-suite-restoration` (`PR-SUITE-TRUTH`) programme.
+
+**Symptom / Observation**: Every PR and `develop` run after 2026-10-13 stopped in the first failing step of the single `build-and-test` job (initially a whitespace check, later `Explore.Infrastructure.Tests` failing with 497 errors in run 47654128938 / job 146096774123). All later fast-lane test steps (`Explore.Blazor.Client.Tests`, `Explore.Blazor.IntegrationTests`, `Event.Wire.Contracts.UnitTests`, `Event.Standalone.IntegrationTests`) were skipped without running, hiding 84 additional fast-lane failures and 6 real production defects (in storage upload/deletion/reconciliation, event-resource upload/settlement/heavy redaction, tenant lifecycle transitions, bootstrap provider validation ordering, moderation case concurrency stamp rotation, and BFF diagnostic log scope overwriting). Simultaneously, `.github/workflows/test.yml:117` passed `run-integration-tests: false`, keeping the PostgreSQL integration and database-provider matrix lanes out of every PR merge gate since 2026-04-25; on `develop` pushes, those jobs were also skipped because they depended on the failed fast job.
+
+**Root Cause**: Two workflow-architecture gaps compounded: (1) a fail-fast single job caused the earliest failing step to short-circuit every downstream lane and omit its TRX evidence, while dependent integration/provider jobs waited on fast-lane pass instead of build success; (2) GitHub branch protection reports a skipped required job as success, and the required caller explicitly disabled `run-integration-tests` without an aggregate decider or per-lane `--minimum-expected-tests` floors. On top of that, 590 test sites hand-built `ExploreDbContext` and 246 files manually called `BindTenantLease()`, so routine production persistence hardening broke hundreds of unexecuted tests silently.
+
+**Resolution**: Delivered `PR-SUITE-TRUTH` (`feat/test-suite-restoration-truth`, PR #101):
+- Converted `.github/workflows/_build-test.yml` to fail-late post-build execution (`!cancelled() && steps.build.outcome == 'success'`), decoupled `integration-tests` and `database-provider-matrix` to depend on `needs.fast-tests.outputs.build-ok == 'true'`, added `--minimum-expected-tests` floors to every lane, and added an unconditional `if: always()` `required-check` (`Build & Test`) job driven by native C# commands `decide-required-check` (`095358e40d`) and `summarize-test-lanes` (`d336cdbaa4`, `19a6401631`), guarded by `EnforcementParityTests`.
+- Introduced `tests/Event.Testing.Persistence` (`480c846d5b`, `7563d60006`) so tests clone production-migrated SQLite templates via serialized online backup and resolve contexts from `ConfigurePersistenceServices`; extended `Explore.AssuranceAudit` census ratchets (`INV-TEST-001`..`INV-TEST-004`) over `tests/` (`4236814c2b`) and wired quarantine into `eng/enforcement/temporaries.json` (`7b91bed59c`).
+- Fixed all 6 uncovered production defects (storage enrollment gate `cb551d8ca9`, bootstrap provider validation order `9a6d57605e`, moderation case stamp rotation `74e222763d`, BFF diagnostic scope overwrite `18e32ef864` and `5c78b96356`, tenant lifecycle gate `2d313d5a03`, event-resource upload gate `c86d6dde62`), renamed the misleading portable moderation-recipe field `credentials` to `entitlementLifecycle` (`1cdb9b5b11`, a verifier false positive, not a defect), and greened every fast lane locally in Release: Architecture Governance 68/68, Architecture 794/794, Domain 4,318/4,318, Application 5,552/5,552, Infrastructure 3,126/3,126, Blazor Client 3,858/3,858, Blazor Integration 1,081/1,081, Wire Contracts 87/87, Generated Contracts 57/57, Diagnostic 68/68, Standalone 117/117, Distributed Harness 255/255, ReleaseEngineering 569/569; `census_within_ratchet: 8445`. Promoting integration and provider lanes into the required PR caller remains tracked for `PR-INTEGRATION-GREEN` Phase 5.
+
+**Why This Matters for Future Work**: Never structure a multi-suite CI gate as a fail-fast step chain or allow a required check to succeed when a lane was skipped or ran zero tests. Always run independent lanes after a verified build, require explicit minimum test floors and TRX summaries, and enforce workflow/caller invariants with architecture parity tests (`EnforcementParityTests`) rather than manual vigilance.
+
+**References**:
+- `.github/workflows/_build-test.yml`
+- `.github/workflows/test.yml`
+- `eng/release/src/ISLAMU.ReleaseEngineering/RequiredCheckDecision.cs`
+- `eng/release/src/ISLAMU.ReleaseEngineering/TestLaneSummary.cs`
+- `tests/Event.Architecture.Tests/EnforcementParityTests.cs`
+- `docs/internal/adr/ADR-test-quarantine-and-fail-late-ci.md`
+- `docs/internal/CI_CD_GOVERNANCE.md`
+- `docs/internal/TESTING.md`
+- PR #101 (`095358e40d`..`7563d60006`)
+
+**Promotion Consideration**:
+- [x] Architectural decisions and CI invariants promoted to `docs/internal/adr/ADR-test-quarantine-and-fail-late-ci.md`, `docs/internal/CI_CD_GOVERNANCE.md`, `docs/internal/TESTING.md`, `.agents/contract/invariants.json` (`INV-TEST-001`..`INV-TEST-004`), and `tests/Event.Architecture.Tests/EnforcementParityTests.cs`.
+
+---

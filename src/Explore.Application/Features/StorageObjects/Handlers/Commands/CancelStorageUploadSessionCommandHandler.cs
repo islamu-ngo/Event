@@ -22,6 +22,8 @@ public class CancelStorageUploadSessionCommandHandler
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly BusinessMetrics _metrics;
+    private readonly IEventDiscoveryEnrollmentGate _enrollmentGate;
+    private readonly TimeProvider _clock;
     private readonly EventResourceFileUploadWorkflow? _resourceUploads;
 
     public CancelStorageUploadSessionCommandHandler(
@@ -33,7 +35,9 @@ public class CancelStorageUploadSessionCommandHandler
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
         BusinessMetrics metrics,
-        EventResourceFileUploadWorkflow? resourceUploads = null)
+        IEventDiscoveryEnrollmentGate enrollmentGate,
+        EventResourceFileUploadWorkflow? resourceUploads = null,
+        TimeProvider? clock = null)
     {
         _storagePolicyResolver = storagePolicyResolver;
         _uploadSessionRepository = uploadSessionRepository;
@@ -43,7 +47,9 @@ public class CancelStorageUploadSessionCommandHandler
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _metrics = metrics;
+        _enrollmentGate = enrollmentGate;
         _resourceUploads = resourceUploads;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<StorageUploadSessionResult> ExecuteAsync(
@@ -73,6 +79,9 @@ public class CancelStorageUploadSessionCommandHandler
     {
         var policy = await _storagePolicyResolver.ResolveAsync(tenantId, cancellationToken);
 
+        await using var enrollment = _enrollmentGate.TryRequireCurrent()
+            ? null
+            : await _enrollmentGate.AcquireAsync(cancellationToken);
         var response = await _unitOfWork.ExecuteInTransactionAsync(
             async ct => await CancelSessionAsync(request.UploadSessionId, tenantId, policy, ct),
             cancellationToken);
@@ -141,7 +150,7 @@ public class CancelStorageUploadSessionCommandHandler
             await _usageCounterRepository.Update(counter);
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.GetUtcNow().UtcDateTime;
         if (session.ExpiresAt <= utcNow)
         {
             session.MarkExpired(utcNow);
@@ -163,7 +172,7 @@ public class CancelStorageUploadSessionCommandHandler
         // Never-started generic reservations have no object key or provider write.
         if (session.ObjectKey is null) return;
         var admitted = await _storageLifecycle.TryQueueRetirementAsync(
-            session.TenantId, session.Id, DateTime.UtcNow, cancellationToken);
+            session.TenantId, session.Id, _clock.GetUtcNow().UtcDateTime, cancellationToken);
         if (admitted != StorageRetirementAdmission.Pending)
             throw new InvalidOperationException("Closed upload requires exact retained cleanup custody.");
     }

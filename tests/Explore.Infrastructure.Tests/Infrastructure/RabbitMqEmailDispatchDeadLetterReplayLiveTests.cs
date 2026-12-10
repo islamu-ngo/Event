@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Text;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Telemetry;
@@ -9,10 +10,7 @@ using Explore.Domain.Enums;
 using Explore.Infrastructure.Messaging;
 using Explore.Infrastructure.Tests.Fixtures;
 using Explore.Persistence;
-using Explore.Persistence.Database;
-using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.Repositories;
-using Explore.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +29,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel("RabbitMqBroker")]
 public sealed class RabbitMqEmailDispatchDeadLetterReplayLiveTests(RabbitMqContainerFixture rabbitMq)
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [Test]
@@ -40,19 +41,16 @@ public sealed class RabbitMqEmailDispatchDeadLetterReplayLiveTests(RabbitMqConta
     public async Task ReplayWorker_PreservesDurableResetAndMissingOutboxParking(bool exists)
     {
         var settings = CreateSettings(rabbitMq);
-        await using var database = new PersistedEmailDispatchScenario.DispatchDatabase();
+        await using var database = await PersistedEmailDispatchScenario.DispatchDatabase.CreateAsync(DatabaseTemplate);
         EmailDispatchPointer pointer;
-        await using (var writer = database.CreateContext())
+        await using (var writer = await database.CreateGlobalContextAsync())
         {
-            await writer.Database.EnsureCreatedAsync();
-            await SqliteDatabaseInitializer.InitializeAsync(writer, CancellationToken.None);
-            await LookupTableSeeder.SeedAsync(writer, CancellationToken.None);
             await database.SeedAsync(writer, "Replay notification", "Replay storage fixture.");
             var dispatch = await writer.EmailDispatchOutbox.IgnoreQueryFilters().SingleAsync();
             if (exists)
             {
                 dispatch.Status = EmailDispatchStatus.DeadLettered;
-                dispatch.DeadLetteredAt = DateTime.UtcNow;
+                dispatch.DeadLetteredAt = database.Database.Time.GetUtcNow().UtcDateTime;
                 dispatch.LastFailureCategory = "broker_rejected";
                 dispatch.LastError = "broker_rejected";
                 var delivery = await writer.NotificationDeliveries.IgnoreQueryFilters().SingleAsync();
@@ -67,7 +65,7 @@ public sealed class RabbitMqEmailDispatchDeadLetterReplayLiveTests(RabbitMqConta
             }
         }
         var services = new ServiceCollection();
-        services.AddScoped(_ => database.CreateContext(database.TenantId));
+        services.AddScoped(_ => database.CreateTenantContextAsync(database.TenantId).GetAwaiter().GetResult());
         services.AddScoped<IEmailDispatchOutboxRepository, EmailDispatchOutboxRepository>();
         services.AddScoped<IUnitOfWork, EfCoreUnitOfWork>();
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
@@ -131,7 +129,7 @@ public sealed class RabbitMqEmailDispatchDeadLetterReplayLiveTests(RabbitMqConta
             replay.Dispose();
         }
 
-        await using var context = database.CreateContext(database.TenantId);
+        await using var context = await database.CreateTenantContextAsync(database.TenantId);
         var persisted = await context.EmailDispatchOutbox.AsNoTracking().SingleAsync();
         await Assert.That(persisted.Status).IsEqualTo(EmailDispatchStatus.Pending);
         await Assert.That(persisted.DeadLetteredAt).IsNull();

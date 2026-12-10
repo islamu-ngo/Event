@@ -115,7 +115,7 @@ public sealed record ConfigurationModerationRecipeV1
     public required ConfigurationModerationPrivateDisclosureMode PrivateDisclosure { get; init; }
     public required ConfigurationModerationSettlementMode Settlement { get; init; }
     public required ConfigurationModerationCapacityMode Capacity { get; init; }
-    public required ConfigurationModerationCredentialMode Credentials { get; init; }
+    public required ConfigurationModerationCredentialMode EntitlementLifecycle { get; init; }
     public required ConfigurationModerationNotificationMode Notifications { get; init; }
     public required ConfigurationModerationRecognitionMode Recognition { get; init; }
     public required ConfigurationModerationPendingWorkMode PendingWork { get; init; }

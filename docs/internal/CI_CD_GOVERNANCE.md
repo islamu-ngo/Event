@@ -52,6 +52,55 @@ Workflow architecture checks verify the native command wiring, read-only
 authority, fork-safe secret handling and serial Setup execution. They do not
 require the retired inline path-glob list to remain in the workflow shell script.
 
+## Fail-late lanes and the always-running required check
+
+**Problem it solves.** Until 2026-12-06 the required check was one job of about twenty steps. GitHub skips every
+step after the first failure, and reports a skipped job as success. A failing whitespace check therefore hid
+every test lane on `develop` from 2026-10-13 to 2026-12-06, and the integration and provider jobs, which
+depended on that job, were skipped as well. Nobody could see which lanes were red, or how many.
+
+**Mechanism.** `.github/workflows/_build-test.yml` now has five parts:
+
+1. `fast-tests` (check name `Fast Tests`) builds once with every analyzer family (the `analyzer-build` gate,
+   step id `build`). Every later step, including lint, the dependency audits and the governance gates, runs on
+   `${{ !cancelled() && steps.build.outcome == 'success' }}`, plus that lane's unchanged selection input. A red
+   lane fails the job but never hides another lane. The job exports `build-ok`.
+2. `integration-tests` and `database-provider-matrix` depend only on `needs.fast-tests.outputs.build-ok`, not on
+   the fast lanes passing. Inside them, lanes run after their own build (integration) or migrations (provider).
+3. Every `dotnet test` step declares `--minimum-expected-tests`, so a lane that silently runs fewer tests fails.
+   Each job writes one summary row per lane with `summarize-test-lanes`. Floors, measured durations and step
+   timeouts are recorded in [Testing § Required check, lane floors and budgets](TESTING.md#required-check-lane-floors-and-budgets).
+4. `required-check` (check name **`Build & Test`**, so the branch-protection context stays
+   `run-tests / Build & Test`) runs `if: ${{ always() }}`, needs exactly the three lane jobs and calls
+   `release-engine decide-required-check <needs-json-file> <enabled-lanes> --summary <path>`. The command passes
+   only when every lane job succeeded, or was skipped because the caller disabled it. It fails on `failure`, on
+   `cancelled`, on a lane skipped while enabled, and on any needs or lane input it cannot read with certainty.
+   Coverage upload jobs are not inputs, so a Codecov outage cannot decide the check.
+5. `quarantined-tests` (check name `Quarantined Tests (reporting only)`) runs the tests registered as
+   `quarantined_test` temporaries in `eng/enforcement/temporaries.json` (`[Category=Quarantine]`), each in its
+   project's lane environment, and writes the ledger rows and the outcome to its summary. Every gating lane
+   excludes that category, and `required-check` does not need this job, so a registered, expiring quarantine is
+   reported on every run without blocking unrelated work. It uses no `continue-on-error`: a quarantined failure
+   shows as a red, non-required check. See [Testing § Quarantine](TESTING.md#quarantine).
+
+**Enforcement.** `EnforcementParityTests` (Governance category) proves the shape on every build:
+`RequiredAggregateRunsAlways`, `RequiredAggregateNeedsEveryLane` (the aggregate needs every gating job that
+runs `dotnet test` and nothing else), `QuarantinedTestsRunInTheirOwnLaneAndDecideNoRequiredOne` (every gating
+lane excludes `Category=Quarantine`, exactly one job runs only quarantined tests, and the aggregate never needs
+it), `PostBuildConditionReferencesDeclaredBuildGate` (`steps.build` is the declared analyzer build, and no
+condition reads a later or missing step), `EveryTestLaneDeclaresAFloor`, and the existing ban on
+`continue-on-error`. `eng/enforcement/policy.json` declares `required_check`, `build_step` and the one added gate
+condition.
+
+**Integration lanes on pull requests.** The required caller (`test.yml`) still passes
+`run-integration-tests: false`, so on pull requests the integration and provider jobs are skipped as disabled
+and the decider passes them. `dev/active/test-suite-restoration` greens them and promotes them into this check
+in `PR-INTEGRATION-GREEN` Phase 5. Until then `coverage.yml` and the deploy workflows run them.
+
+**Supersession.** This delivers the always-running aggregator that `ci-cd-production-assurance` § 5.2 planned
+for the reusable `build-and-test` job. That programme keeps its other § 5.2 items (job parallelization and
+evidence reuse).
+
 ## Security integration and benchmark execution
 
 `security-tests.yml` uses `select-security-changes` from `ISLAMU.ReleaseEngineering` to decide whether container-backed security integration tests must run. Documentation-only Markdown changes (`README.md`, `AGENTS.md`, `PROJECTS.md`, `docs/public/**/*.md`, `docs/internal/**/*.md`, `dev/**/*.md`, `islamic-value-sensitive-design/**/*.md`), agent skills/rules (`.agents/**`), and isolated release tooling (`eng/release/**`) skip container security tests, while any runtime, security (`eng/security/**`), build, workflow, schema, or unknown/malformed path fails safe to `run-tests=true`.
@@ -305,7 +354,7 @@ Recommended checks after the PR1-PR8 governance baseline stabilizes:
 
 | Check | Workflow | Job name | Branch-protection status | Notes |
 |---|---|---|---:|---|
-| Fast build/test | `Build & Test` (`.github/workflows/test.yml`) | `run-tests` / reusable `build-and-test` | Ready after repository-side check-name verification | Always-present wrapper detects build/test-relevant paths and intentionally no-ops for dedicated docs/schema/ops-only changes. Keep name stable unless branch protection is migrated. |
+| Fast build/test | `Build & Test` (`.github/workflows/test.yml`) | `run-tests` / reusable `required-check` (named `Build & Test`) | Required | Always-present wrapper detects build/test-relevant paths and intentionally no-ops for dedicated docs/schema/ops-only changes. The always-running `required-check` job decides the check from the `fast-tests`, `integration-tests` and `database-provider-matrix` results; the lane jobs report as `Fast Tests`, `Integration Tests` and `Database Provider (…)`. Keep the name stable unless branch protection is migrated. |
 | Workflow security | `Workflow Security` (`.github/workflows/workflow-security.yml`) | `Workflow Security` | Ready after repository-side check-name verification | Always-present wrapper validates action SHA pins, Dependabot action-update policy, workflow cache policy, actionlint, and medium-or-higher zizmor findings for workflow-governance changes. |
 | OpenAPI drift | `OpenAPI Contract Guard` | `OpenAPI Contract Guard` | Required | Always-present workflow with internal no-op detection for unrelated changes. |
 | Code scanning | `CodeQL Advanced` | `Analyze (csharp)`, `Analyze (javascript-typescript)`, `Analyze (actions)` | Ready after repository-side check-name verification | Always-present detector keeps matrix checks present, runs analysis for CodeQL-relevant changes and schedule/manual dispatch, and intentionally no-ops for ignored docs/ops-only paths. C# uses manual Release build. Keep schedule enabled. Repository CodeQL default setup must remain disabled while this advanced workflow owns uploads. |
@@ -513,7 +562,7 @@ retained SetupLive security routing.
 `Event SetupLive authority security gate` is a separate retained step with ID
 `test_setup`, not part of the soon-to-be-removed seven-project test loop.
 It runs `SetupLiveAuthoritySecurityTests` with
-`--minimum-expected-tests 35 --maximum-parallel-tests 1`, retains
+`--minimum-expected-tests 41 --maximum-parallel-tests 1`, retains
 `SetupLiveAuthoritySecurityTests.trx`, and appends the existing optional
 Cobertura arguments. Coverage validation observes that step's `started` output.
 There is no legacy tool-test loop or coverage owner.
@@ -523,8 +572,9 @@ and before this SetupLive gate. Structural failures therefore surface before
 long-running security checks; the Architecture command, selection condition,
 step ID and TRX evidence are unchanged. A passing Architecture step does not
 replace SetupLive or any later selected suite: all retained gates must pass.
-An early Architecture failure still fails `Build & Test` and retains its TRX;
-runtime suites skipped by fail-fast ordering are not passing evidence.
+An Architecture failure fails `Build & Test` and retains its TRX, and every later
+selected suite still runs and reports its own result (fail-late; see
+[Fail-late lanes](#fail-late-lanes-and-the-always-running-required-check)).
 
 `Focused Grant Settlement` (`grant-settlement-tests.yml`) is a supplementary PR
 and manual workflow, independent of the required `Build & Test` job. It builds
@@ -733,13 +783,14 @@ its producer. The upload retains diagnostic output on failure; human step
 summaries are not evidence receipts. See [Security Verification](SECURITY_VERIFICATION.md)
 for sidecar admission and the separate final provider/operational/provenance gate.
 
-The required `Build & Test` job has a bounded 45-minute budget. PR #71 run
-`37390746175` exhausted the former 30-minute job deadline during Standalone Host
-Tests after the preceding suites passed, which cancelled the required gate and
-skipped dependent integration/provider verification. This budget adjustment
-retains every selection, assertion and per-test deadline; it does not treat
-cancellation as success. Confirm completion on the fresh run rather than
-counting the cancelled run or its skipped downstream jobs as evidence.
+The `fast-tests` job has a bounded 155-minute budget and every lane step its own
+timeout: the measured 2026-12-06 duration plus 50 % (5-minute minimum), recorded
+in [Testing § Required check, lane floors and budgets](TESTING.md#required-check-lane-floors-and-budgets).
+History: PR #71 run `37390746175` exhausted a former 30-minute deadline during
+Standalone Host Tests, which cancelled the required gate and skipped dependent
+integration/provider verification; the next 45- and 120-minute budgets were not
+derived from measurements. A timeout or cancellation is never success: the
+`required-check` job reports a cancelled lane as a failure.
 
 The existing database-provider matrix includes the API-key issuance contract as an
 explicit runtime step, not a hidden dependency of the fast required gate. It selects
@@ -750,9 +801,12 @@ That authority is selected at matrix job scope, before migration startup; select
 it only in the later issuance step leaves migrations unable to bind their secrets.
 Required check names, permissions and runtime-lane promotion policy remain unchanged.
 
-Runtime, stress, and manual visual lanes remain advisory until their known flaky or deferred tests are tracked with owner, first-seen date, evidence source, and promotion/removal criteria in [TEST_RELIABILITY.md](TEST_RELIABILITY.md). This keeps nightly/manual failures actionable instead of silently normalizing noisy failures.
-
-Do not promote stress, security, or runtime lanes to required status while a blocking reliability item lacks an owner or removal condition. When a tracked item is fixed, remove the skip in code and update `TEST_RELIABILITY.md` in the same PR. API-contract-specific skips remain governed by [API_CONTRACT_TEST_DEBT.md](API_CONTRACT_TEST_DEBT.md).
+Runtime, stress, and manual visual lanes remain advisory until they meet the promotion checklist in
+[Testing § Promoting a lane to the required check](TESTING.md#promoting-a-lane-to-the-required-check). A known
+failure in any lane is never skipped or retried: it is fixed, or quarantined as an owned, expiring
+`quarantined_test` temporary that still runs in the reporting-only `quarantined-tests` job
+([Testing § Quarantine](TESTING.md#quarantine)). The change that fixes a quarantined test removes its
+`[Category("Quarantine")]` and its ledger entry together.
 
 ### OpenAPI Breaking-Change Evidence
 
@@ -772,8 +826,6 @@ boundary and making clean-runner execution independent of local build outputs.
 The drift step creates its evidence directory before writing the diff and
 copying generated contracts. It must not rely on the later breaking-change
 report step to create that directory.
-
-The guard also runs `.ci/scripts/validate-api-contract-skip-inventory.cs` against [API_CONTRACT_TEST_DEBT.md](API_CONTRACT_TEST_DEBT.md). Any skipped integration test whose code skip reason includes `Category: API contract` must be listed in that inventory with a source file, owner, and removal condition. This keeps deferred route-name/HATEOAS contract enforcement visible while the owning `api-contract-stabilization` work finishes.
 
 Intentional breaking API changes must also update [API_CHANGELOG.md](API_CHANGELOG.md#breaking-change-evidence) in the same pull request. The changelog entry must identify the affected route, operation, schema, or generated client method; explain old and new behavior; identify affected clients or operator workflows; provide migration guidance or a compatibility window; name the release or target milestone; and link retained `openapi-contract-guard` evidence when available.
 
@@ -827,7 +879,7 @@ See [Sonar's automatic-analysis configuration](https://docs.sonarsource.com/sona
 | Infrastructure email runtime tests | Conditional | Integration callers | `Explore.Infrastructure.Tests` `Email` category runs in the integration job as Mailpit/Testcontainers evidence; promote beyond conditional only after reliability data is tracked. |
 | PostgreSQL-backed integration tests | Conditional | Deploy callers | Required for integration/deploy callers; add a schedule only after reliability and runtime cost are acceptable. |
 | OpenAPI generated-artifact drift | Yes | No | Required after PR2 baseline. |
-| Skipped API contract test inventory | Yes | No | `OpenAPI Contract Guard` fails when a `Category: API contract` skip is missing from `docs/API_CONTRACT_TEST_DEBT.md` or lacks owner/removal evidence. |
+| Skipped or retried tests | Yes | No | `Governance Census` fails on any `[Skip]` or `[Retry]` (`INV-TEST-004`, baseline zero); a known failure is quarantined in `eng/enforcement/temporaries.json` and runs in the reporting-only `Quarantined Tests` job. |
 | OpenAPI breaking-change changelog evidence | Yes | Scheduled/manual evidence | `OpenAPI Contract Guard` fails PR/push/merge-queue runs when `oasdiff` detects breaking changes without a same-diff `docs/API_CHANGELOG.md` update. Breaking changes with changelog evidence remain reviewer/release evidence. |
 | Release-impact PR metadata | Yes | No | `Release Impact Check` blocks PRs whose security, migration, configuration, OpenAPI, or operator-impact paths lack matching PR-template evidence. |
 | `oasdiff` breaking-change report | Changelog gate | Yes | PR/push/merge-queue runs fail on detected breaking changes unless `docs/API_CHANGELOG.md` changes in the same diff. Scheduled/manual reports remain evidence-only. |
@@ -938,7 +990,7 @@ Use [CI_CD_RUNBOOKS.md](CI_CD_RUNBOOKS.md) for the approved rerun and emergency 
 | Evidence | First triage question | Expected maintainer action |
 |---|---|---|
 | Fast/integration TRX, build/analyzer warning logs, and NuGet vulnerability summaries | Which project/test failed, and did the failure occur before or after build? Are new analyzer/compiler warnings visible in the retained build log? Did the NuGet audit classify any direct/transitive advisory by severity? | Open the TRX/build/dependency artifact first, then the job summary. Assign test failures to the owning project area, warning regressions to the project that introduced the new warning output, and dependency advisories by direct/transitive relationship plus severity. |
-| OpenAPI drift, skipped contract inventory, `oasdiff`, and advisory Spectral artifacts | Did `schemas/openapi_islamu-event.json`, API inventory, or generated NSwag client change intentionally? Are skipped API contract tests still listed in `docs/API_CONTRACT_TEST_DEBT.md` with owner/removal criteria? Did `oasdiff` detect breaking changes, and did the same diff update `docs/API_CHANGELOG.md`? Did low-noise Spectral report API metadata or operation-shape drift? | If intentional, require API changelog/release evidence; if accidental, regenerate through the documented OpenAPI workflow commands. Treat `oasdiff` findings with changelog evidence and all Spectral findings as reviewer evidence until stricter rules are promoted. |
+| OpenAPI drift, `oasdiff`, and advisory Spectral artifacts | Did `schemas/openapi_islamu-event.json`, API inventory, or generated NSwag client change intentionally? Did `oasdiff` detect breaking changes, and did the same diff update `docs/API_CHANGELOG.md`? Did low-noise Spectral report API metadata or operation-shape drift? | If intentional, require API changelog/release evidence; if accidental, regenerate through the documented OpenAPI workflow commands. Treat `oasdiff` findings with changelog evidence and all Spectral findings as reviewer evidence until stricter rules are promoted. |
 | Workflow security evidence | Did action pins, Dependabot policy, cache policy, actionlint, or zizmor fail? | Treat as a CI/CD security defect. Fix workflow YAML or document a time-bounded exception with owner/date/removal condition. |
 | OpenSSF Scorecard SARIF | Is the finding actionable for this repository, or informational posture drift? | Keep advisory unless a repeated high-signal finding is accepted into the required baseline. Record false positives before promotion. |
 | Secret-scanning SARIF/text | Is this a newly introduced secret or a legacy history finding? | Newly introduced findings block and require secret rotation/removal. Legacy scheduled/manual findings need triage or baseline before history-wide blocking. |

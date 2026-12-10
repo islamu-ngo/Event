@@ -122,7 +122,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
             services.Configure<MvcOptions>(options => options.Filters.Add(new ForeignErasureFilter(probe))))))
         {
             using HttpClient administrator = host.CreateClient(ClientOptions());
-            string administratorBearer = await CompleteFirstUseAndLoginAsync(administrator, deployment.Subject,
+            string administratorBearer = await CompleteFirstUseAndLoginAsync(administrator, deployment.Subject.ToString("D"),
                 deployment.InitialPassword, cancellationToken);
             administrator.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", administratorBearer);
             await ActivateDirectoryAsync(administrator, cancellationToken);
@@ -346,10 +346,11 @@ public sealed class PrivacyErasureStartupRecoveryTests
     private static async Task<(Guid User, string Bearer)> CreateOrdinaryLocalAsync(
         WebApplicationFactory<StandaloneHostMarker> host, HttpClient administrator, CancellationToken cancellationToken)
     {
+        string email = $"privacy-{Guid.CreateVersion7():N}@example.test";
         using HttpResponseMessage created = await administrator.PostAsJsonAsync("/api/instance/local-identities", new
         {
             operationId = Guid.CreateVersion7(),
-            email = $"privacy-{Guid.CreateVersion7():N}@example.test",
+            email,
             firstName = "Synthetic",
             lastName = "Ordinary"
         }, cancellationToken);
@@ -358,7 +359,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
         Guid subject = issue.GetProperty("operation").GetProperty("receipt").GetProperty("localSubjectId").GetGuid();
         string temporary = issue.GetProperty("temporaryPassword").GetString()!;
         using HttpClient client = host.CreateClient(ClientOptions());
-        return (subject, await CompleteFirstUseAndLoginAsync(client, subject, temporary, cancellationToken));
+        return (subject, await CompleteFirstUseAndLoginAsync(client, email, temporary, cancellationToken));
     }
 
     private static async Task ActivateDirectoryAsync(HttpClient administrator, CancellationToken cancellationToken)
@@ -396,11 +397,11 @@ public sealed class PrivacyErasureStartupRecoveryTests
     }
 
     private static async Task<string> CompleteFirstUseAndLoginAsync(
-        HttpClient client, Guid subject, string temporaryPassword, CancellationToken cancellationToken)
+        HttpClient client, string identifier, string temporaryPassword, CancellationToken cancellationToken)
     {
         using HttpResponseMessage initial = await client.PostAsJsonAsync("/api/auth/local/login", new
         {
-            identifier = subject.ToString("D"),
+            identifier,
             password = temporaryPassword
         }, cancellationToken);
         await Assert.That(initial.StatusCode).IsEqualTo(HttpStatusCode.OK);
@@ -415,7 +416,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
         client.DefaultRequestHeaders.Authorization = null;
         using HttpResponseMessage normal = await client.PostAsJsonAsync("/api/auth/local/login", new
         {
-            identifier = subject.ToString("D"),
+            identifier,
             password
         }, cancellationToken);
         await Assert.That(normal.StatusCode).IsEqualTo(HttpStatusCode.OK);

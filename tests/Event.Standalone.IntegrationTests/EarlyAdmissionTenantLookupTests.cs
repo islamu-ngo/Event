@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Threading.Channels;
 using Event.Standalone.IntegrationTests.Fixtures;
+using Explore.Application.Contracts.Operations;
+using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Models.Tenants;
 using Explore.Application.Settings;
@@ -64,6 +66,21 @@ public sealed class EarlyAdmissionTenantLookupTests
                 SettingKey = GovernanceSettingKeys.Domains.TenantCustomDomain,
                 Value = SettingValueSerializer.Serialize("community.example.test")
             });
+            await db.SaveChangesAsync();
+        }
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            await using var mutation = await scope.ServiceProvider
+                .GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+                .CreateAsync(new PolicyMutationScope(null), default);
+            var db = mutation.Services.GetRequiredService<ExploreDbContext>();
+            await using var human = await mutation.Services
+                .GetRequiredService<IHumanSecuritySourceGate>()
+                .AcquireAsync();
+            await using var discovery = await mutation.Services
+                .GetRequiredService<IEventDiscoveryEnrollmentGate>()
+                .AcquireAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
             foreach (var key in new[] { GovernanceSettingKeys.Routing.ResolverCustomDomainEnabled,
                          GovernanceSettingKeys.Domains.AllowTenantCustomDomain })
             {
@@ -79,6 +96,7 @@ public sealed class EarlyAdmissionTenantLookupTests
                 else setting.Value = "true";
             }
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
             scope.ServiceProvider.GetRequiredService<IResolverConfigService>().InvalidateCache();
         }
 

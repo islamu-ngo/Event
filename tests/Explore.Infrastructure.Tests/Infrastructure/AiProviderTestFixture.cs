@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure.Ai;
 using Explore.Application.Contracts.Secrets;
 using Explore.Application.Telemetry;
@@ -18,10 +19,13 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public abstract class AiProviderTestBase
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     internal AiProviderTestFixture Fixture { get; private set; } = null!;
 
     [Before(Test)]
-    public async Task InitializeAiSettings() => Fixture = await AiProviderTestFixture.CreateAsync();
+    public async Task InitializeAiSettings() => Fixture = await AiProviderTestFixture.CreateAsync(DatabaseTemplate);
 
     [After(Test)]
     public async Task DisposeAiSettings() => await Fixture.DisposeAsync();
@@ -55,8 +59,8 @@ internal sealed class AiProviderTestFixture : IAsyncDisposable
     public AiProviderSettingsValidator Validator { get; }
     public string Credential { get; } = Guid.CreateVersion7().ToString("N");
 
-    public static async Task<AiProviderTestFixture> CreateAsync() =>
-        new(await SmtpSettingsDatabase.CreateAsync());
+    public static async Task<AiProviderTestFixture> CreateAsync(TestDatabaseTemplate template) =>
+        new(await SmtpSettingsDatabase.CreateAsync(template));
 
     private SecretResolutionResult Lookup(string key, SecretScope scope, Guid? scopeId, string qualifier) =>
         _secrets.GetValueOrDefault((key, scope, scopeId, qualifier), SecretResolutionResult.Unconfigured);
@@ -76,7 +80,7 @@ internal sealed class AiProviderTestFixture : IAsyncDisposable
     {
         value ??= Guid.CreateVersion7().ToString("N");
         SetSecret(key, scope, scopeId, qualifier, SecretResolutionResult.Resolved(new ResolvedSecret(
-            key, value, SecretSourceType.EnvironmentVariable, scope, scopeId, DateTimeOffset.UtcNow)));
+            key, value, SecretSourceType.EnvironmentVariable, scope, scopeId, Database.Database.Time.GetUtcNow())));
         return value;
     }
 

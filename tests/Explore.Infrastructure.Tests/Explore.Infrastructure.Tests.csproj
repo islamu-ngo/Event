@@ -4,6 +4,7 @@
        so Local and Cerbos can never drift onto different scenario sets. -->
   <ItemGroup>
     <Compile Include="..\Shared\AssuranceOwnershipContext.cs" Link="Fixtures\AssuranceOwnershipContext.cs" />
+    <Compile Include="..\Shared\Hosting\CollectableTestHost.cs" Link="Fixtures\CollectableTestHost.cs" />
     <Compile Include="..\Shared\Authorization\ProviderNeutralCorpus.cs" Link="Authorization\ProviderNeutralCorpus.cs" />
     <Compile Include="..\Shared\Settings\SmtpSettingsDatabase.cs" Link="Settings\SmtpSettingsDatabase.cs" />
     <Compile Include="..\Shared\Settings\VisitorReadPolicyTestAuthority.cs" Link="Settings\VisitorReadPolicyTestAuthority.cs" />
@@ -39,6 +40,7 @@
     <ProjectReference Include="..\..\src\Explore.Infrastructure\Explore.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Explore.API\Explore.API.csproj" />
     <ProjectReference Include="..\..\src\Explore.Persistence\Explore.Persistence.csproj" />
+    <ProjectReference Include="..\Event.Testing.Persistence\Event.Testing.Persistence.csproj" />
   </ItemGroup>
 
   <ItemGroup>

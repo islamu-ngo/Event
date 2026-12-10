@@ -3,6 +3,8 @@ using Cerbos.Api.V1.Effect;
 using Cerbos.Sdk;
 using Cerbos.Sdk.Builder;
 using Cerbos.Sdk.Response;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Authentication;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Identity;
@@ -20,9 +22,9 @@ using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
 using Grpc.Core;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -31,6 +33,9 @@ namespace Explore.Infrastructure.Tests.Authorization;
 
 public sealed partial class TenantAuthorityMembershipParityTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     public enum MembershipState { Active, Suspended, Banned, Removed, Deleted, Revoked }
 
     [Test]
@@ -43,8 +48,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     public async Task Enumeration_MatchesBoolean_WithoutNarrowingInventory(
         MembershipState state, bool expectedAuthority, bool expectedInventory)
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(state);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, state);
         var grants = new TenantUserRoleGrantRepository(database.Context);
         var inventory = await grants.GetByUserId(database.UserId);
         await Assert.That(inventory.Any(g => g.TenantId == database.TenantId)).IsEqualTo(expectedInventory);
@@ -75,8 +79,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     [Arguments(TenantStatusEnum.Purged)]
     public async Task ActiveMembership_AuthorityDoesNotIntroduceTenantLifecycleFiltering(TenantStatusEnum status)
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(MembershipState.Active, status);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, MembershipState.Active, status);
         var admin = database.CreateAdmin();
         await Assert.That(await admin.IsTenantAdminAsync(database.TenantId)).IsTrue();
         await Assert.That(await admin.GetAdminTenantIdsAsync()).Contains(database.TenantId);
@@ -98,8 +101,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     public async Task SelectedProvider_CategoryDelete_UsesPersistedMembershipEligibility(
         MembershipState state, bool expectedAuthority, string providerName)
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(state);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, state);
         foreach (var machineOwner in new[] { false, true })
             foreach (var batch in new[] { false, true })
             {
@@ -143,8 +145,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     [Test]
     public async Task UserOwnedMachine_LocalRequiresScopeAndOwnerAuthorityInExactTenant()
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(MembershipState.Active);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, MembershipState.Active);
         foreach (var batch in new[] { false, true })
             foreach (var scenario in new[] { "read-only-scope", "foreign-owner", "wrong-key-tenant" })
             {
@@ -172,8 +173,7 @@ public sealed partial class TenantAuthorityMembershipParityTests
     [Test]
     public async Task LocalOrdinaryUserMayEraseOnlyTheirOwnSubject()
     {
-        await using var database = new AuthorityDatabase();
-        await database.InitializeAsync(MembershipState.Revoked);
+        await using var database = await AuthorityDatabase.CreateAsync(DatabaseTemplate, MembershipState.Revoked);
         var admin = database.CreateAdmin();
         await Assert.That(await admin.IsTenantAdminAsync(database.TenantId)).IsFalse();
         using var cache = new MemoryCache(new MemoryCacheOptions());
@@ -232,68 +232,105 @@ public sealed partial class TenantAuthorityMembershipParityTests
         }
     }
 
-    private sealed class AuthorityDatabase : IAsyncDisposable, IGlobalExploreDbContextFactory
+    private sealed class AuthorityDatabase : IAsyncDisposable
     {
-        private readonly SqliteConnection _connection = new(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(Path.GetTempPath(), $"membership-parity-{Guid.CreateVersion7():N}.db"),
-            Pooling = false
-        }.ToString());
+        private readonly TestDatabase _database;
+        private readonly IGlobalExploreDbContextFactory _globalFactory;
+        private readonly CurrentHumanPrincipalFixture _human;
         public ExploreDbContext Context { get; }
-        public Guid UserId { get; } = Guid.CreateVersion7();
-        public Guid ForeignUserId { get; } = Guid.CreateVersion7();
-        public Guid TenantId { get; } = Guid.CreateVersion7();
-        public Guid SecondTenantId { get; } = Guid.CreateVersion7();
-        public Guid ForeignTenantId { get; } = Guid.CreateVersion7();
-        private CurrentHumanPrincipalFixture _human = null!;
+        public Guid UserId { get; }
+        public Guid ForeignUserId { get; }
+        public Guid TenantId { get; }
+        public Guid SecondTenantId { get; }
+        public Guid ForeignTenantId { get; }
         public MachinePrincipalAccessor Machine => _human.Machine;
 
-        public AuthorityDatabase()
+        private AuthorityDatabase(
+            TestDatabase database,
+            ExploreDbContext context,
+            CurrentHumanPrincipalFixture human,
+            Guid userId,
+            Guid foreignUserId,
+            Guid tenantId,
+            Guid secondTenantId,
+            Guid foreignTenantId)
         {
-            Context = new ExploreDbContext(new DbContextOptionsBuilder<ExploreDbContext>()
-                .UseSqlite(_connection).UseSnakeCaseNamingConvention().Options);
+            _database = database;
+            _globalFactory = database.Services.GetRequiredService<IGlobalExploreDbContextFactory>();
+            Context = context;
+            _human = human;
+            UserId = userId;
+            ForeignUserId = foreignUserId;
+            TenantId = tenantId;
+            SecondTenantId = secondTenantId;
+            ForeignTenantId = foreignTenantId;
         }
 
-        public async Task InitializeAsync(MembershipState state, TenantStatusEnum tenantStatus = TenantStatusEnum.Active)
+        public static async Task<AuthorityDatabase> CreateAsync(
+            TestDatabaseTemplate template,
+            MembershipState state,
+            TenantStatusEnum tenantStatus = TenantStatusEnum.Active)
         {
-            await _connection.OpenAsync();
-            await Context.Database.EnsureCreatedAsync();
-            Context.RoleScopes.Add(new RoleScope { Id = (int)RoleScopeEnum.Tenant, MasterCode = "tenant", FullName = "Tenant" });
-            Context.Roles.AddRange(
-                new Role { Id = (int)RoleEnum.TenantAdmin, MasterCode = "tenant.admin", FullName = "Admin", Scope = RoleScopeEnum.Tenant },
-                new Role { Id = (int)RoleEnum.TenantMember, MasterCode = "tenant.member", FullName = "Member", Scope = RoleScopeEnum.Tenant });
-            foreach (var status in Enum.GetValues<TenantStatusEnum>())
-                Context.TenantStatuses.Add(new TenantStatus { Id = (int)status, MasterCode = status.ToString(), FullName = status.ToString(), IsActiveState = status == TenantStatusEnum.Active });
-            foreach (var userId in new[] { UserId, ForeignUserId })
-                Context.Users.Add(new User
+            TestDatabase database = await template.CloneAsync();
+            try
+            {
+                User user = await new UserBuilder().WithName("Authority", "Member").SaveAsync(database);
+                User foreignUser = await new UserBuilder().WithName("Authority", "Member").SaveAsync(database);
+                Tenant tenant = await new TenantBuilder()
+                    .WithFullName("Authority tenant")
+                    .WithStatus(tenantStatus)
+                    .SaveAsync(database);
+                Tenant secondTenant = await new TenantBuilder()
+                    .WithFullName("Authority tenant")
+                    .SaveAsync(database);
+                Tenant foreignTenant = await new TenantBuilder()
+                    .WithFullName("Authority tenant")
+                    .SaveAsync(database);
+
+                await using (ExploreDbContext seed = await database.CreateGlobalContextAsync())
                 {
-                    Id = userId,
-                    Pii = new UserPii
+                    AddMembership(seed, tenant.Id, user.Id, state);
+                    AddMembership(seed, secondTenant.Id, user.Id, MembershipState.Active);
+                    AddMembership(seed, foreignTenant.Id, foreignUser.Id, MembershipState.Active);
+                    await seed.SaveChangesAsync();
+                }
+
+                ExploreDbContext context = await database.CreateTenantContextAsync(tenant.Id);
+                try
+                {
+                    database.Time.SetUtcNow(CurrentHumanPrincipalFixture.DefaultClockStart);
+                    var human = new CurrentHumanPrincipalFixture(user.Id, tenant.Id, database.DatabasePath, timeProvider: database.Time);
+                    try
                     {
-                        Email = $"{userId}@example.test",
-                        FirstName = "Authority",
-                        LastName = "Member"
+                        await human.InitializeAsync();
+                        return new(database, context, human, user.Id, foreignUser.Id, tenant.Id, secondTenant.Id, foreignTenant.Id);
                     }
-                });
-            AddMembership(TenantId, UserId, state, tenantStatus);
-            AddMembership(SecondTenantId, UserId, MembershipState.Active, TenantStatusEnum.Active);
-            AddMembership(ForeignTenantId, ForeignUserId, MembershipState.Active, TenantStatusEnum.Active);
-            await Context.SaveChangesAsync();
-            Context.ChangeTracker.Clear();
-            Context.TenantContext = new TenantContext(TenantId);
-            _human = new CurrentHumanPrincipalFixture(UserId, TenantId,
-                new SqliteConnectionStringBuilder(_connection.ConnectionString).DataSource);
-            await _human.InitializeAsync();
+                    catch
+                    {
+                        await human.DisposeAsync();
+                        throw;
+                    }
+                }
+                catch
+                {
+                    await context.DisposeAsync();
+                    throw;
+                }
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
         }
 
-        private void AddMembership(Guid tenantId, Guid userId, MembershipState state, TenantStatusEnum tenantStatus)
+        private static void AddMembership(ExploreDbContext context, Guid tenantId, Guid userId, MembershipState state)
         {
-            var tenant = new Tenant { Id = tenantId, FullName = "Authority tenant", Slug = tenantId.ToString(), TenantStatusId = (int)tenantStatus, TenantStatus = null! };
             var membership = new TenantUser
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = tenantId,
-                Tenant = tenant,
+                Tenant = null!,
                 UserId = userId,
                 User = null!,
                 StatusId = (int)(state switch
@@ -305,13 +342,13 @@ public sealed partial class TenantAuthorityMembershipParityTests
                 }),
                 IsDeleted = state == MembershipState.Deleted
             };
-            Context.TenantUsers.Add(membership);
+            context.TenantUsers.Add(membership);
             foreach (var role in new[] { RoleEnum.TenantAdmin, RoleEnum.TenantMember })
-                Context.TenantUserRoleGrants.Add(new TenantUserRoleGrant
+                context.TenantUserRoleGrants.Add(new TenantUserRoleGrant
                 {
                     Id = Guid.CreateVersion7(),
                     TenantId = tenantId,
-                    Tenant = tenant,
+                    Tenant = null!,
                     TenantUserId = membership.Id,
                     TenantUser = membership,
                     RoleId = (int)role,
@@ -323,16 +360,9 @@ public sealed partial class TenantAuthorityMembershipParityTests
 
         public AdminContext CreateAdmin() => new(
             new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, UserId.ToString())], "test")) } },
-            new AdministrativeAuthorityRepository(this),
+            new AdministrativeAuthorityRepository(_globalFactory),
             new OrganizationMemberRepository(Context), new GroupMemberRepository(Context),
-            new ExternalLoginAuthenticationRepository(this, null), NullLogger<AdminContext>.Instance);
-
-        public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new ExploreDbContext(new DbContextOptionsBuilder<ExploreDbContext>()
-                .UseSqlite(_connection.ConnectionString).UseSnakeCaseNamingConvention().Options));
-        }
+            new ExternalLoginAuthenticationRepository(_globalFactory, null), NullLogger<AdminContext>.Instance);
 
         public RuntimeAuthorizationProvider CreateProvider(string providerName, IMemoryCache cache,
             IMachinePrincipalAccessor machine, CategoryPolicyBoundary remote)
@@ -359,14 +389,9 @@ public sealed partial class TenantAuthorityMembershipParityTests
 
         public async ValueTask DisposeAsync()
         {
-            string path = _connection.DataSource;
-            if (_human is not null)
-                await _human.DisposeAsync();
+            await _human.DisposeAsync();
             await Context.DisposeAsync();
-            await _connection.DisposeAsync();
-            File.Delete(path);
-            File.Delete(path + "-wal");
-            File.Delete(path + "-shm");
+            await _database.DisposeAsync();
         }
     }
 

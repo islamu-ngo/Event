@@ -28,15 +28,28 @@ public sealed class SecretKitHostAdmissionTests
     [Test]
     [Arguments("GOOGLE_CLIENT_ID")]
     [Arguments("GOOGLE_CLIENT_SECRET")]
-    public async Task PartialGoogleGroupCannotPublishMaterialOrAcquisitionEvidence(string missingKey)
+    public async Task RetiredGoogleCredentialsCannotPublishMaterialOrAcquisitionEvidence(string retiredKey)
     {
         var values = new Dictionary<string, string?>
         {
             ["GOOGLE_CLIENT_ID"] = Guid.NewGuid().ToString("N"),
             ["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N")
         };
-        values.Remove(missingKey);
-        await AssertGroupRejected(values);
+        values.Remove(retiredKey);
+        using var authority = (ConfigurationRoot)new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        await using var owner = SecretAuthorityAcquisition.OpenLocal(
+            new(SecretAuthorityKind.Environment, "Testing", SecretConsumerRole.Bff), authority);
+        var builder = new ConfigurationBuilder().AddInMemoryCollection(values);
+        var receipts = new AuthenticationCredentialAcquisitionReceipts();
+
+        await builder.AddPreparedBffConfigurationAsync(owner, receipts);
+
+        using var configuration = (ConfigurationRoot)builder.Build();
+        await Assert.That(configuration["Google:ClientId"]).IsNull();
+        await Assert.That(configuration["Google:ClientSecret"]).IsNull();
+        await Assert.That(configuration["GOOGLE_CLIENT_ID"]).IsNull();
+        await Assert.That(configuration["GOOGLE_CLIENT_SECRET"]).IsNull();
+        await Assert.That(receipts.Snapshot()).IsEmpty();
     }
 
     [Test]
@@ -52,12 +65,11 @@ public sealed class SecretKitHostAdmissionTests
 
     [Test]
     [Arguments("KEYCLOAK_BLAZOR_CLIENT_SECRET")]
-    [Arguments("GOOGLE_CLIENT_SECRET")]
+    [Arguments("ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS")]
     public async Task WhitespaceCredentialCannotProduceAcquisitionEvidence(string key)
     {
         var values = KeycloakValues();
-        values["GOOGLE_CLIENT_ID"] = Guid.NewGuid().ToString("N");
-        values["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N");
+        values["ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS"] = Guid.NewGuid().ToString("N");
         values[key] = " ";
         await AssertGroupRejected(values);
     }
@@ -65,13 +77,12 @@ public sealed class SecretKitHostAdmissionTests
     [Test]
     [Arguments("KEYCLOAK_BLAZOR_CLIENT_SECRET", "")]
     [Arguments("KEYCLOAK_BLAZOR_CLIENT_SECRET", "${UNRESOLVED}")]
-    [Arguments("GOOGLE_CLIENT_SECRET", "")]
-    [Arguments("GOOGLE_CLIENT_SECRET", "${UNRESOLVED}")]
+    [Arguments("ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS", "")]
+    [Arguments("ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS", "${UNRESOLVED}")]
     public async Task InvalidCredentialCannotProduceAcquisitionEvidence(string key, string value)
     {
         var values = KeycloakValues();
-        values["GOOGLE_CLIENT_ID"] = Guid.NewGuid().ToString("N");
-        values["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N");
+        values["ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS"] = Guid.NewGuid().ToString("N");
         values[key] = value;
         await AssertGroupRejected(values);
     }
@@ -91,7 +102,7 @@ public sealed class SecretKitHostAdmissionTests
     public async Task LaterGroupFailureCannotPublishEarlierCompleteGroupOrReceipts()
     {
         var values = KeycloakValues();
-        values["GOOGLE_CLIENT_SECRET"] = Guid.NewGuid().ToString("N");
+        values["ATPROTO_OAUTH_CLIENT_PRIVATE_JWKS"] = "${UNRESOLVED}";
         await AssertGroupRejected(values);
     }
 

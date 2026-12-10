@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
@@ -21,6 +22,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure.Webhooks;
 
 public sealed class WebhookDeliveryDrainServiceTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task ProcessBatchAsync_WhenConnectionPolicyRejects_DoesNotScheduleRetry()
     {
@@ -47,7 +51,7 @@ public sealed class WebhookDeliveryDrainServiceTests
     [Arguments("cleared")]
     public async Task ProcessBatchAsync_WhenNativeCustodyChangesDuringPreflight_DoesNotSendOrOverwrite(string invalidation)
     {
-        await using var fixture = await WebhookPostAwaitCustodyFixture.CreateAsync();
+        await using var fixture = await WebhookPostAwaitCustodyFixture.CreateAsync(DatabaseTemplate);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var processing = fixture.Service.ProcessBatchAsync(cancellation.Token);
         await fixture.AwaitPreflightAsync(processing);
@@ -68,7 +72,7 @@ public sealed class WebhookDeliveryDrainServiceTests
     [Test]
     public async Task ProcessBatchAsync_WhenNativeCustodySurvivesPreflight_SendsAndSettlesOriginalClaim()
     {
-        await using var fixture = await WebhookPostAwaitCustodyFixture.CreateAsync();
+        await using var fixture = await WebhookPostAwaitCustodyFixture.CreateAsync(DatabaseTemplate);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var processing = fixture.Service.ProcessBatchAsync(cancellation.Token);
         await fixture.AwaitPreflightAsync(processing);
@@ -92,16 +96,16 @@ public sealed class WebhookDeliveryDrainServiceTests
     [Test]
     public async Task NativeClaimReadRejectsUnselectedOrForeignTenantAuthority()
     {
-        await using var fixture = await WebhookPostAwaitCustodyFixture.CreateAsync();
+        await using var fixture = await WebhookPostAwaitCustodyFixture.CreateAsync(DatabaseTemplate);
         await using var selected = await fixture.Runtime.CreateDbContextAsync(fixture.TenantId);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             new WebhookLocalTargetRepository(selected).GetActiveClaimAsync(
                 Guid.CreateVersion7(), fixture.TargetId, Guid.CreateVersion7(), 1,
-                DateTimeOffset.UtcNow, CancellationToken.None));
+                fixture.Time.GetUtcNow(), CancellationToken.None));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             new WebhookLocalTargetRepository(selected).GetActiveClaimAsync(
                 Guid.Empty, fixture.TargetId, Guid.CreateVersion7(), 1,
-                DateTimeOffset.UtcNow, CancellationToken.None));
+                fixture.Time.GetUtcNow(), CancellationToken.None));
     }
 
     [Test]

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
@@ -18,6 +19,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel]
 public class CerbosPolicyPackageServiceTests : IDisposable
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private sealed class ManifestReplacementLogger(Action replace) : ILogger<CerbosPolicyPackageService>
     {
         public bool Replaced { get; private set; }
@@ -994,7 +998,7 @@ public class CerbosPolicyPackageServiceTests : IDisposable
                 $"{{\"metadata\":{{\"hash\":\"{policy.Hash}\",\"storeIdentifier\":\"{policy.Id}\"}}}}"))
         + "]}";
 
-    private static AuthenticatedPolicyPackageTestService CreateService(
+    private AuthenticatedPolicyPackageTestService CreateService(
         string policiesRoot,
         int maxPoliciesPerRequest = 100,
         RecordingMessageHandler? handler = null,
@@ -1022,7 +1026,7 @@ public class CerbosPolicyPackageServiceTests : IDisposable
             Mode = CerbosMode.Instance,
             IsInstanceDefault = true
         });
-        return new AuthenticatedPolicyPackageTestService(
+        return new AuthenticatedPolicyPackageTestService(DatabaseTemplate,
             options,
             adminOptions,
             configResolver,

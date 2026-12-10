@@ -73,7 +73,6 @@ public sealed partial class CombinedEventResourceTransportTests
         await using (var scope = selected.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            db.EnableTenantFilterBypass("Seed one combined final-lease resource and its captured private file.");
             var actor = await db.Actors.SingleAsync(row => row.UserId == deployment.Subject);
             var unscanned = await db.SystemSettings.SingleOrDefaultAsync(row =>
                 row.SettingKey == GovernanceSettingKeys.EventResources.AllowUnscannedDocuments);
@@ -169,7 +168,6 @@ public sealed partial class CombinedEventResourceTransportTests
             await Assert.That(Encoding.UTF8.GetString(body)).DoesNotContain("%PDF");
             await using var verification = selected.Services.CreateAsyncScope();
             var db = verification.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            db.EnableTenantFilterBypass("Verify committed withdrawal happened after preparation, before final lease.");
             await Assert.That((await db.EventResources.AsNoTracking().SingleAsync(row => row.Id == resourceId)).PublicationStateId)
                 .IsEqualTo((int)EventResourcePublicationStateEnum.Withdrawn);
         }
@@ -270,7 +268,6 @@ public sealed partial class CombinedEventResourceTransportTests
             {
                 await using var scope = context.HttpContext.RequestServices.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-                db.EnableTenantFilterBypass("Commit one exact resource withdrawal at the native result boundary.");
                 var resource = await db.EventResources.SingleAsync(row => row.Id == resourceId);
                 resource.Withdraw(resource.ConcurrencyStamp, resource.CreatedBy!.Value, DateTime.UtcNow);
                 await db.SaveChangesAsync();

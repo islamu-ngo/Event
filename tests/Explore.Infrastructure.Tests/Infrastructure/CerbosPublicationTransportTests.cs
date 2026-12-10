@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Models;
@@ -18,6 +19,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel]
 public sealed class CerbosPublicationTransportTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task PackagePublisherPreservesByoClassificationThroughRegisteredRefitTransport()
     {
@@ -48,7 +52,7 @@ public sealed class CerbosPublicationTransportTests
                 Mode = CerbosMode.CustomEndpoint,
                 IsInstanceDefault = false
             });
-            var publisher = new AuthenticatedPolicyPackageTestService(
+            var publisher = new AuthenticatedPolicyPackageTestService(DatabaseTemplate,
                 Options.Create(new CerbosPolicyPackageOptions { PoliciesPath = path }),
                 provider.GetRequiredService<IOptions<CerbosAdminApiSettings>>(),
                 resolver, provider.GetRequiredService<CerbosAdminEndpointValidator>(),

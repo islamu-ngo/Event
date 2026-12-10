@@ -34,6 +34,7 @@ using Explore.Persistence.Security;
 using Explore.Persistence.Schema;
 using Explore.Persistence.Seed;
 using Explore.ServiceDefaults.DataProtection;
+using Explore.Tests.Shared.Hosting;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics;
@@ -65,7 +66,8 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
 {
     private static readonly SemaphoreSlim EnvironmentOwner = new(1, 1);
     private readonly Dictionary<string, string?> previousEnvironment = [];
-    private readonly Func<ExploreDbContext> createDatabase;
+    private readonly Func<Task<ExploreDbContext>> createGlobalDatabase;
+    private readonly Func<Guid, Task<ExploreDbContext>>? createTenantDatabase;
     private SettingsHost host = null!;
     private HttpClient client = null!;
     private string accessToken = null!;
@@ -74,15 +76,53 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
     private string? ownedPasswordBlocklistPath;
     internal Guid ActorId { get; private set; }
 
-    private AuthenticatedSettingsFixture(Func<ExploreDbContext> createDatabase) =>
-        this.createDatabase = createDatabase;
+    /// <summary>The API host's root services, for tests that check the host is released after disposal.</summary>
+    internal IServiceProvider HostServices => host.Services;
+
+    private AuthenticatedSettingsFixture(
+        Func<Task<ExploreDbContext>> createGlobalDatabase,
+        Func<Guid, Task<ExploreDbContext>>? createTenantDatabase)
+    {
+        this.createGlobalDatabase = createGlobalDatabase;
+        this.createTenantDatabase = createTenantDatabase;
+    }
 
     internal static Task<AuthenticatedSettingsFixture> CreateAsync(
         Func<ExploreDbContext> createDatabase, IInterceptor? interceptor = null) =>
-        CreateCoreAsync(createDatabase, interceptor, configurePostgres: null);
+        CreateCoreAsync(() => Task.FromResult(createDatabase()), null, interceptor, configurePostgres: null);
+
+    internal static Task<AuthenticatedSettingsFixture> CreateAsync(
+        IGlobalExploreDbContextFactory globalFactory,
+        ITenantExploreDbContextFactory tenantFactory,
+        IInterceptor? interceptor = null)
+    {
+        ArgumentNullException.ThrowIfNull(globalFactory);
+        ArgumentNullException.ThrowIfNull(tenantFactory);
+        return CreateCoreAsync(
+            () => globalFactory.CreateDbContextAsync(),
+            tenantId => tenantFactory.CreateDbContextAsync(tenantId),
+            interceptor,
+            configurePostgres: null);
+    }
+
+    private static Task<AuthenticatedSettingsFixture> CreateCoreAsync(
+        Func<ExploreDbContext> createDatabase, IInterceptor? interceptor,
+        Func<ExploreDbContext, Dictionary<string, string?>, Task>? configurePostgres,
+        Action<SanitizedRequestFailure>? requestFailureObserver = null,
+        Action<Dictionary<string, string?>>? configure = null,
+        Action<IServiceCollection>? configureServices = null,
+        PrivacyErasureAuthorityTopology privacyAuthorityTopology = PrivacyErasureAuthorityTopology.CoLocated,
+        DeploymentMode deploymentMode = DeploymentMode.SingleTenant,
+        bool createDefaultTenant = true) =>
+        CreateCoreAsync(
+            () => Task.FromResult(createDatabase()), null, interceptor, configurePostgres,
+            requestFailureObserver, configure, configureServices, privacyAuthorityTopology,
+            deploymentMode, createDefaultTenant);
 
     private static async Task<AuthenticatedSettingsFixture> CreateCoreAsync(
-        Func<ExploreDbContext> createDatabase, IInterceptor? interceptor,
+        Func<Task<ExploreDbContext>> createGlobalDatabase,
+        Func<Guid, Task<ExploreDbContext>>? createTenantDatabase,
+        IInterceptor? interceptor,
         Func<ExploreDbContext, Dictionary<string, string?>, Task>? configurePostgres,
         Action<SanitizedRequestFailure>? requestFailureObserver = null,
         Action<Dictionary<string, string?>>? configure = null,
@@ -92,7 +132,7 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
         bool createDefaultTenant = true)
     {
         await EnvironmentOwner.WaitAsync(TestContext.Current!.Execution.CancellationToken);
-        var fixture = new AuthenticatedSettingsFixture(createDatabase);
+        var fixture = new AuthenticatedSettingsFixture(createGlobalDatabase, createTenantDatabase);
         try
         {
             fixture.SetEnvironment("SECRET_PROVIDER", "Environment");
@@ -157,7 +197,7 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
                 configuration["Authentication:Local:PasswordBlocklistPath"]);
             fixture.SetEnvironment("Authentication__Local__PasswordBlocklistSha256",
                 configuration["Authentication:Local:PasswordBlocklistSha256"]);
-            await using var seed = createDatabase();
+            await using var seed = await createGlobalDatabase();
             if (configurePostgres is null)
             {
                 string path = new SqliteConnectionStringBuilder(seed.Database.GetConnectionString()).DataSource;
@@ -207,7 +247,7 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
                 || pair.Key.StartsWith("PrivacyErasureAuthorityEmbedded:", StringComparison.Ordinal)))
                 fixture.SetEnvironment(item.Key.Replace(":", "__", StringComparison.Ordinal), item.Value);
             SanitizedRequestFailure? observedFailure = null;
-            fixture.host = new SettingsHost(configuration, createDatabase, interceptor, failure =>
+            fixture.host = new SettingsHost(configuration, createGlobalDatabase, createTenantDatabase, interceptor, failure =>
             {
                 observedFailure = failure;
                 requestFailureObserver?.Invoke(failure);
@@ -367,9 +407,10 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
             throw new InvalidOperationException($"Local settings account creation failed: {created.Outcome}.");
         var receipt = created.Receipt!;
         ActorId = receipt.LocalSubjectId;
-        await using (var seed = createDatabase())
+        await using (var seed = await createGlobalDatabase())
         {
-            seed.BindTenantLease();
+            if (createTenantDatabase is null)
+                seed.BindTenantLease();
             seed.Users.Add(new User
             {
                 Id = ActorId,
@@ -423,7 +464,7 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
         identity.EmailConfirmed = true;
         if (!(await manager.UpdateAsync(identity)).Succeeded)
             throw new InvalidOperationException("Local settings email verification failed.");
-        await using (var seed = createDatabase())
+        await using (var seed = await createGlobalDatabase())
         {
             (await seed.Users.SingleAsync(row => row.Id == ActorId)).EmailVerified = true;
             await seed.SaveChangesAsync();
@@ -437,8 +478,9 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (tenantId is { } tenant)
         {
-            await using var seed = createDatabase();
-            seed.BindTenantLease();
+            await using var seed = await createGlobalDatabase();
+            if (createTenantDatabase is null)
+                seed.BindTenantLease();
             await using var humanGate = new HumanSecuritySourceGate(seed);
             await using var humanLease = await humanGate.AcquireAsync(cancellationToken);
             await using var discoveryGate = new EventDiscoveryEnrollmentGate(seed);
@@ -512,8 +554,9 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (ambientTenantId is { } tenant)
         {
-            await using var seed = createDatabase();
-            seed.BindTenantLease();
+            await using var seed = await createGlobalDatabase();
+            if (createTenantDatabase is null)
+                seed.BindTenantLease();
             await using var humanGate = new HumanSecuritySourceGate(seed);
             await using var humanLease = await humanGate.AcquireAsync(cancellationToken);
             await using var discoveryGate = new EventDiscoveryEnrollmentGate(seed);
@@ -686,7 +729,9 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
     }
 
     private sealed class SettingsHost(
-        Dictionary<string, string?> configuration, Func<ExploreDbContext> createDatabase,
+        Dictionary<string, string?> configuration,
+        Func<Task<ExploreDbContext>> createGlobalDatabase,
+        Func<Guid, Task<ExploreDbContext>>? createTenantDatabase,
         IInterceptor? interceptor, Action<SanitizedRequestFailure>? requestFailureObserver,
         Action<IServiceCollection>? configureServices) : WebApplicationFactory<Program>
     {
@@ -701,6 +746,7 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
             builder.ConfigureAppConfiguration((_, settings) => settings.AddInMemoryCollection(configuration));
             builder.ConfigureTestServices(services =>
             {
+                services.AddCollectableTestHost();
                 configureServices?.Invoke(services);
                 if (requestFailureObserver is not null)
                     services.Insert(0, ServiceDescriptor.Singleton<IExceptionHandler>(new RequestFailureObserver(requestFailureObserver)));
@@ -723,10 +769,20 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
                 {
                     if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
                         return selected;
+                    if (createTenantDatabase is not null)
+                    {
+                        ExploreDbContext leased = RuntimeRequests
+                            && provider.GetService<ITenantContext>() is { TenantId: var tenantId }
+                            && tenantId != Guid.Empty
+                                ? createTenantDatabase(tenantId).GetAwaiter().GetResult()
+                                : createGlobalDatabase().GetAwaiter().GetResult();
+                        leased.CurrentUserService = provider.GetService<ICurrentUserService>();
+                        return leased;
+                    }
                     var context = RuntimeRequests
                         && configuration["Database:Provider"] == nameof(PrimaryDatabaseProvider.PostgreSql)
                         ? new ExploreDbContext(provider.GetRequiredService<DbContextOptions<ExploreDbContext>>())
-                        : createDatabase();
+                        : createGlobalDatabase().GetAwaiter().GetResult();
                     context.ClearTenantFilterBypass();
                     if (RuntimeRequests)
                         context.TenantContext = provider.GetService<ITenantContext>();

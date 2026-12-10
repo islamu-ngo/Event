@@ -152,7 +152,7 @@ public sealed class BffIdentityMigrationAnchorTests
     {
         const string equalSubject = "equal-opaque-value";
         const string differentSession = "different-session-value";
-        string[] schemes = ["Cookies", "Keycloak", "Google", "Atproto"];
+        string[] schemes = ["Cookies", "Keycloak", "Atproto"];
         var rateKeys = new HashSet<string>(StringComparer.Ordinal);
         var setupKeys = new HashSet<string>(StringComparer.Ordinal);
         var adminKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -208,13 +208,24 @@ public sealed class BffIdentityMigrationAnchorTests
             await Assert.That(circuitStore.ResolveByUserId(circuit.PartitionKey).Found).IsTrue();
         }
 
-        await Assert.That(rateKeys.Count).IsEqualTo(4);
-        await Assert.That(setupKeys.Count).IsEqualTo(4);
-        await Assert.That(adminKeys.Count).IsEqualTo(4);
-        await Assert.That(circuitKeys.Count).IsEqualTo(4);
-        await Assert.That(refreshKeys.Count).IsEqualTo(4);
-        await Assert.That(handler.RequestCount).IsEqualTo(4);
-        await Assert.That(allPurposeKeys.Count).IsEqualTo(20);
+        await Assert.That(rateKeys.Count).IsEqualTo(3);
+        await Assert.That(setupKeys.Count).IsEqualTo(3);
+        await Assert.That(adminKeys.Count).IsEqualTo(3);
+        await Assert.That(circuitKeys.Count).IsEqualTo(3);
+        await Assert.That(refreshKeys.Count).IsEqualTo(3);
+        await Assert.That(handler.RequestCount).IsEqualTo(3);
+        await Assert.That(allPurposeKeys.Count).IsEqualTo(15);
+
+        var retiredGoogle = Principal([
+            new Claim("sub", equalSubject),
+            new Claim(ClaimTypes.NameIdentifier, equalSubject),
+            new Claim("sid", differentSession)
+        ], "Google");
+        await Assert.That(retiredGoogle.TryGetRatePartitionIdentity(out _)).IsFalse();
+        await Assert.That(retiredGoogle.TryGetSetupSessionIdentity(out _)).IsFalse();
+        await Assert.That(retiredGoogle.TryGetAdminSubject(out _)).IsFalse();
+        await Assert.That(retiredGoogle.TryGetCircuitSubject(out _)).IsFalse();
+        await Assert.That(retiredGoogle.TryGetSessionRefreshSubject(out _)).IsFalse();
 
         await using var rateApp = await CreateSchemeRateAppAsync(equalSubject);
         foreach (string scheme in schemes)

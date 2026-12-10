@@ -919,10 +919,10 @@ public sealed class BffRegistrationPaymentEndpointTests
                 }
                 if (timeProvider is not null)
                 {
-                    services.RemoveAll<TimeProvider>();
-                    services.AddSingleton(timeProvider);
-                    services.Replace(ServiceDescriptor.Singleton<IExternalDataProtectionSource>(
-                        new ExternalDataProtectionTestAuthority("bff", timeProvider)));
+                    services.RemoveAll<RegistrationPaymentCheckoutTicketStore>();
+                    services.AddSingleton(provider => new RegistrationPaymentCheckoutTicketStore(
+                        provider.GetRequiredService<IDataProtectionProvider>(),
+                        timeProvider));
                 }
             });
         });

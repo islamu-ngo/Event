@@ -104,6 +104,15 @@ services.AddMcpServer()
 
 > **AOT warning:** `.WithToolsFromAssembly()` uses reflection and is not compatible with Native AOT. Use `.WithTools<T>()` for AOT scenarios.
 
+> **Lifetime warning (this repository):** without serializer options, every tool, prompt and resource is created
+> under the static `McpJsonUtilities.DefaultOptions`, and Microsoft.Extensions.AI's descriptor cache then keeps each
+> disposed service provider alive (modelcontextprotocol/csharp-sdk#1898), which grows any process that builds many
+> hosts, such as a test suite. The API registers its server only through `AddExploreMcpServer` in
+> `src/Explore.API/Mcp/McpServerComposition.cs`, which passes one host-owned `JsonSerializerOptions` copy to
+> `.WithTools<T>(options)` and `.WithPrompts<T>(options)` and registers resources through `WithOwnedResources<T>`,
+> because the SDK's `.WithResources<T>()` has no options overload (temporary `TMP-MCP-001`).
+> `McpServerCompositionTests` fails if a disposed composition stays reachable.
+
 ## Dynamic Tool Creation
 
 Create tools at runtime without attribute-decorated classes:

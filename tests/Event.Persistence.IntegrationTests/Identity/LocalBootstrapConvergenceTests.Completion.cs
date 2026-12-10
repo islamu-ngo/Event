@@ -21,7 +21,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task InvalidDeploymentAddress_DisablesBackgroundLinksWithoutBlockingProfileSave()
     {
-        await using var scenario = await CompletionFixture.CreateAsync(interactive: true);
+        await using var scenario = await CreateCompletionFixtureAsync(interactive: true);
         scenario.Configuration["PUBLIC_BASE_URL"] = "ftp://invalid.example.test";
         var response = await scenario.SaveProfileAsync(new SelfHostOnboardingProfileDto
         {
@@ -39,7 +39,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Arguments(true)]
     public async Task ProfileWrites_DeploymentUrlOverridesSubmittedDomain(bool complete)
     {
-        await using var scenario = await CompletionFixture.CreateAsync(interactive: true);
+        await using var scenario = await CreateCompletionFixtureAsync(interactive: true);
         scenario.Configuration["PUBLIC_BASE_URL"] = "https://platform.example.test:9443/community";
         var profile = new SelfHostOnboardingProfileDto { SiteName = "Public site", PublicUrl = "https://other.example.test" };
         var command = await scenario.InteractiveCommandAsync();
@@ -61,7 +61,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ConfiguredCompletion_CommitsRolesTenantSettingsAndBootstrapAsOneStateChange()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         var response = await scenario.ClaimAsync();
 
         await Assert.That(response.IsSuccess).IsTrue();
@@ -81,7 +81,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Arguments(6)]
     public async Task ConfiguredCompletion_FailureBeforeOrAfterIntermediateWritesRollsBackEverything(int failingWrite)
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         string originalSettings = await scenario.ReadSettingsAsync();
         scenario.FailAtWrite = failingWrite;
 
@@ -110,7 +110,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Arguments("instance_operator_identity_integrity_error", null)]
     public async Task CompletionWithoutLegalIdentity_CreatesPrivateAdministration(string failureCode, string? reasonCode)
     {
-        await using var scenario = await CompletionFixture.CreateAsync(legalIdentity: false);
+        await using var scenario = await CreateCompletionFixtureAsync(legalIdentity: false);
         if (failureCode != "instance_operator_identity_missing")
         {
             string payload = failureCode == "instance_operator_identity_integrity_error" ? "{invalid" :
@@ -146,7 +146,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task InteractiveCompletion_RequiresNoDirectoryLegalIdentity()
     {
-        await using var scenario = await CompletionFixture.CreateAsync(interactive: true);
+        await using var scenario = await CreateCompletionFixtureAsync(interactive: true);
         var command = await scenario.InteractiveCommandAsync();
         var response = await scenario.CompleteInteractiveAsync(command with
         {
@@ -159,7 +159,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task InteractiveCompletion_DoesNotEvaluateExternalReadinessInsideTransaction()
     {
-        await using var scenario = await CompletionFixture.CreateAsync(interactive: true);
+        await using var scenario = await CreateCompletionFixtureAsync(interactive: true);
         var response = await scenario.CompleteInteractiveAsync(await scenario.InteractiveCommandAsync());
         await Assert.That(response.IsSuccess).IsTrue();
         await Assert.That(scenario.ExternalReadinessCallsOutsideTransaction).IsGreaterThan(0);
@@ -170,7 +170,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ConfiguredCompletion_WithoutIdentity_CreatesAuthoritativeDrafts()
     {
-        await using var scenario = await CompletionFixture.CreateAsync(legalIdentity: false);
+        await using var scenario = await CreateCompletionFixtureAsync(legalIdentity: false);
         var response = await scenario.ClaimAsync();
         await Assert.That(response.IsSuccess).IsTrue();
         await Assert.That((await scenario.ReadTenantAsync())!.TenantStatusId).IsEqualTo((int)TenantStatusEnum.Provisioning);
@@ -183,7 +183,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ConfiguredMultiTenantCompletion_CreatesNoDefaultTenant()
     {
-        await using var scenario = await CompletionFixture.CreateAsync(legalIdentity: false, mode: DeploymentMode.MultiTenant);
+        await using var scenario = await CreateCompletionFixtureAsync(legalIdentity: false, mode: DeploymentMode.MultiTenant);
         var response = await scenario.ClaimAsync();
         await Assert.That(response.IsSuccess).IsTrue();
         await Assert.That(await scenario.ReadTenantAsync()).IsNull();
@@ -194,7 +194,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ExistingActiveDefault_IsPreservedWithoutReplacingItsDocuments()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         scenario.Context.Tenants.Add(new Tenant
         {
             Id = PlatformDefaults.DefaultTenantId,
@@ -229,7 +229,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task PostCommitEffects_AreNotVisibleUntilTheTransactionCommits()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         bool observedCommit = false;
         scenario.BeforeCommit = () =>
         {
@@ -246,7 +246,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ExactCompletedConfiguredReplay_ReconcilesMandatoryPostCommitEffectsOnce()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         var first = await scenario.ClaimAsync();
         scenario.ResetObservation();
         var replay = await scenario.ClaimAsync();
@@ -260,7 +260,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task PostCommitReconciliation_DoesNotUseCanceledRequestToken()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         using var cancellation = new CancellationTokenSource();
         // Cancel at the final physical commit acknowledgement, not before a cancellable
         // relational commit. Both the enrollment and privacy gate have now committed.
@@ -274,9 +274,9 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task InteractiveAndConfiguredCommands_ReachTheSameAtomicCompletionOperation()
     {
-        await using var configured = await CompletionFixture.CreateAsync();
+        await using var configured = await CreateCompletionFixtureAsync();
         var configuredResponse = await configured.ClaimAsync();
-        await using var interactive = await CompletionFixture.CreateAsync(interactive: true);
+        await using var interactive = await CreateCompletionFixtureAsync(interactive: true);
         var interactiveResponse = await interactive.CompleteInteractiveAsync(await interactive.InteractiveCommandAsync());
         await Assert.That(configuredResponse.IsSuccess).IsTrue();
         await Assert.That(interactiveResponse.IsSuccess).IsTrue();
@@ -288,7 +288,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task CompletedConfiguredClaim_DifferentActorCannotAcquireAuthority()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         var initial = await scenario.ClaimAsync();
         int effects = scenario.PostCommitEffects.Count;
         Guid attacker = Guid.CreateVersion7();
@@ -305,7 +305,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ExactProviderAccountGenerationAndFingerprintCompleteWithExactEvidence()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         var pending = (await scenario.ReadBootstrapAsync())!;
         var response = await scenario.ClaimAsync();
         var completed = (await scenario.ReadBootstrapAsync())!;
@@ -321,7 +321,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task LocalIdentityProviderCanClaimConfiguredAdministratorExactlyOnce()
     {
-        await using var scenario = await CompletionFixture.CreateAsync(providerKind: AuthenticationProviderKind.Local);
+        await using var scenario = await CreateCompletionFixtureAsync(providerKind: AuthenticationProviderKind.Local);
         var unprovisioned = await scenario.ClaimAsync();
         await Assert.That(unprovisioned.IsSuccess).IsFalse();
         await Assert.That(unprovisioned.FailureCode).IsEqualTo("local_bootstrap_authority_invalid");
@@ -369,7 +369,7 @@ public sealed partial class LocalBootstrapConvergenceTests
     [Test]
     public async Task ExactCompletedReplayReturnsOriginalBootstrapWithoutWritesAndReconcilesEffects()
     {
-        await using var scenario = await CompletionFixture.CreateAsync();
+        await using var scenario = await CreateCompletionFixtureAsync();
         var initial = await scenario.ClaimAsync();
         await Assert.That(initial.IsSuccess).IsTrue();
         Guid bootstrapId = (await scenario.ReadBootstrapAsync())!.Id;

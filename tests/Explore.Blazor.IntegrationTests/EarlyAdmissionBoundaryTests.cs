@@ -59,18 +59,22 @@ public sealed class EarlyAdmissionBoundaryTests
     {
         await using var host = await AdmissionHost.CreateAsync();
         Task<int>[] admitted = Enumerable.Range(0, 8).Select(_ => host.DispatchAsync()).ToArray();
+        Task<int>[] queued = [];
         try
         {
             for (int i = 0; i < admitted.Length; i++)
                 await host.Entered.Reader.ReadAsync().AsTask().WaitAsync(Deadline);
+            queued = Enumerable.Range(0, 32).Select(_ => host.DispatchAsync()).ToArray();
             await Assert.That(await host.DispatchAsync().WaitAsync(Deadline)).IsEqualTo(429);
             await Assert.That(host.Validations).IsEqualTo(8);
         }
         finally
         {
             host.Release.TrySetResult();
-            await Task.WhenAll(admitted).WaitAsync(Deadline);
+            int[] statuses = await Task.WhenAll(admitted.Concat(queued)).WaitAsync(Deadline);
+            await Assert.That(statuses.All(status => status == 200)).IsTrue();
         }
+        await Assert.That(host.Validations).IsEqualTo(40);
         await Assert.That(await host.DispatchAsync().WaitAsync(Deadline)).IsEqualTo(200);
 
         await using var canceledHost = await AdmissionHost.CreateAsync();

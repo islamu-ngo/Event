@@ -56,7 +56,7 @@ public sealed class LocalBffCredentialReplacementTests
 
     public enum InvalidBrowserBody { MissingPassword, BlankPassword, TooLongPassword, UnknownAuthority }
     public enum InvalidProtectedCookie { Tampered, Expired }
-    public enum ChangedAdmission { OtherProvider, MissingProvider, NullProvider, ProviderUnavailable, OnboardingChanged, OnboardingUnavailable }
+    public enum ChangedAdmission { KeycloakAuthority, NoneAuthority, BlankAuthority, UnsupportedAuthority, OnboardingChanged, OnboardingUnavailable }
     public enum ChangedCircuitProvider { Missing, Conflicting }
     public enum RevokedCookieAuthority
     {
@@ -940,10 +940,10 @@ public sealed class LocalBffCredentialReplacementTests
     }
 
     [Test]
-    [Arguments(ChangedAdmission.OtherProvider)]
-    [Arguments(ChangedAdmission.MissingProvider)]
-    [Arguments(ChangedAdmission.NullProvider)]
-    [Arguments(ChangedAdmission.ProviderUnavailable)]
+    [Arguments(ChangedAdmission.KeycloakAuthority)]
+    [Arguments(ChangedAdmission.NoneAuthority)]
+    [Arguments(ChangedAdmission.BlankAuthority)]
+    [Arguments(ChangedAdmission.UnsupportedAuthority)]
     [Arguments(ChangedAdmission.OnboardingChanged)]
     [Arguments(ChangedAdmission.OnboardingUnavailable)]
     public async Task ReplacementRechecksCurrentAdmissionRatherThanCachedLoginState(ChangedAdmission change)
@@ -952,6 +952,19 @@ public sealed class LocalBffCredentialReplacementTests
         using (HttpResponseMessage login = await fixture.LoginAsync())
             await Assert.That(login.StatusCode).IsEqualTo(HttpStatusCode.OK);
         fixture.Transport.AdmissionChange = change;
+        var configuration = fixture.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+        if (change is ChangedAdmission.KeycloakAuthority or ChangedAdmission.NoneAuthority
+            or ChangedAdmission.BlankAuthority or ChangedAdmission.UnsupportedAuthority)
+        {
+            configuration["Authentication:CredentialAuthority"] = change switch
+            {
+                ChangedAdmission.KeycloakAuthority => "keycloak",
+                ChangedAdmission.NoneAuthority => "none",
+                ChangedAdmission.BlankAuthority => "",
+                ChangedAdmission.UnsupportedAuthority => "google",
+                _ => throw new ArgumentOutOfRangeException(nameof(change))
+            };
+        }
         using HttpRequestMessage request = await fixture.ReplacementRequestAsync(NewPassword());
 
         using HttpResponseMessage response = await fixture.Client.SendAsync(request, CancellationToken);
@@ -982,7 +995,7 @@ public sealed class LocalBffCredentialReplacementTests
             _factory = _root.WithWebHostBuilder(builder =>
             {
                 if (serveStaticAssets) builder.UseStaticWebAssets();
-                if (deploymentLocalOverride) builder.UseSetting("Authentication:Provider", "local");
+                if (deploymentLocalOverride) builder.UseSetting("Authentication:CredentialAuthority", "local");
                 builder.ConfigureTestServices(services =>
                 {
                     if (sessionAuthority is not null)
@@ -1508,29 +1521,20 @@ public sealed class LocalBffCredentialReplacementTests
             }
             if (path.Equals("/api/InstanceOnboarding/status", StringComparison.OrdinalIgnoreCase))
             {
+                if (AdmissionChange.HasValue) CurrentAdmissionObserved = true;
                 if (AdmissionChange == ChangedAdmission.OnboardingUnavailable)
                 {
-                    CurrentAdmissionObserved = true;
                     return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
                 }
                 if (AdmissionChange == ChangedAdmission.OnboardingChanged)
                 {
-                    CurrentAdmissionObserved = true;
                     return Json(new { isCompleted = false, state = "ConfiguredAdministratorPending", mode = "ConfiguredAdministrator", provider = "Keycloak", generation = 2 });
                 }
                 return Json(new { isCompleted = true, state = "Completed", mode = "Interactive", generation = 1, selectedDeploymentMode = "SingleTenant" });
             }
             if (path.Equals("/api/instanceonboarding/auth-provider-configuration", StringComparison.OrdinalIgnoreCase))
             {
-                if (AdmissionChange.HasValue) CurrentAdmissionObserved = true;
-                return AdmissionChange switch
-                {
-                    ChangedAdmission.OtherProvider => Json(new { primaryProviderId = 1 }),
-                    ChangedAdmission.MissingProvider => Json(new { }),
-                    ChangedAdmission.NullProvider => Json(new { primaryProviderId = (int?)null }),
-                    ChangedAdmission.ProviderUnavailable => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
-                    _ => Json(new { primaryProviderId = 4 })
-                };
+                return Json(new { credentialAuthority = "local", atprotoEnabled = false });
             }
             if (path.EndsWith("/admin-authority", StringComparison.OrdinalIgnoreCase))
                 return Json(new
@@ -1543,7 +1547,7 @@ public sealed class LocalBffCredentialReplacementTests
                 });
             if (path.EndsWith("/sync", StringComparison.OrdinalIgnoreCase))
                 return Json(new { isSuccess = true, id = _userId });
-            return Json(new { primaryProviderId = 4, atprotoLoginEnabled = false });
+            return Json(new { credentialAuthority = "local", atprotoEnabled = false });
         }
 
         private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };

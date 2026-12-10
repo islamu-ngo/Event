@@ -11,9 +11,11 @@ namespace Explore.Persistence.Services;
 
 /// <summary>Independent, purpose-bound custody for metadata and local orphan reconciliation.</summary>
 public sealed partial class StorageReconciliationOwner(
-    IGlobalExploreDbContextFactory globalFactory, PostgresNativeQueueEnrollment? enrollment = null)
+    IGlobalExploreDbContextFactory globalFactory, PostgresNativeQueueEnrollment? enrollment = null,
+    TimeProvider? clock = null)
     : IStorageReconciliationOwner, ILocalStorageQuarantineOwner
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     public async Task<IReadOnlyList<StorageReconciliationSnapshot>> ListMissingBackingCandidatesAsync(
         DateTime createdBeforeUtc, int limit, CancellationToken cancellationToken)
     {

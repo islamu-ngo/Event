@@ -860,8 +860,9 @@ public sealed class AnonymousRetentionProviderDrainTests
             });
             var producers = services.GetRequiredService<IStorageProducerOperationRepository>();
             var unitOfWork = services.GetRequiredService<IUnitOfWork>();
+            var enrollmentGate = services.GetRequiredService<IEventDiscoveryEnrollmentGate>();
             var sink = new CsvRegistrationProviderSubmissionSink(
-                new ManagedStorageProducer(bindings, producers, unitOfWork), producers, unitOfWork, clock);
+                new ManagedStorageProducer(bindings, producers, unitOfWork, clock), producers, unitOfWork, enrollmentGate, clock);
             return new RegistrationProviderRegistry([sink]);
         }
 

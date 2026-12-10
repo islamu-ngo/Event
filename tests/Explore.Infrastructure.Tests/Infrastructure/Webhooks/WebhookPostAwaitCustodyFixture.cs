@@ -1,7 +1,8 @@
-using Explore.Persistence.Database.ProviderPrimitives;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Security.Cryptography;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Webhooks;
@@ -12,8 +13,8 @@ using Explore.Infrastructure.Configuration;
 using Explore.Infrastructure.Webhooks;
 using Explore.Persistence;
 using Explore.Persistence.Database;
+using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.Repositories;
-using Explore.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,28 +26,22 @@ namespace Explore.Infrastructure.Tests.Infrastructure.Webhooks;
 
 internal sealed class WebhookPostAwaitCustodyFixture : IAsyncDisposable
 {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"webhook-custody-{Guid.CreateVersion7():N}.db");
+    private readonly TestDatabase _database;
     private readonly TaskCompletionSource _preflightEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _resumePreflight = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Meter _meter = new(BusinessMetrics.MeterName);
     private readonly Transport _transport = new();
     private readonly HttpClient _client;
     private readonly ServiceProvider _services;
-    private readonly GlobalExploreDbContextFactory _global;
     private readonly IConfiguration _secrets = Substitute.For<IConfiguration>();
     private readonly string _secret = "whsec_" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
-    private WebhookPostAwaitCustodyFixture()
+    private WebhookPostAwaitCustodyFixture(TestDatabase database)
     {
-        var options = new PrimaryDatabaseConnectionOptions
-        {
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Role = PrimaryDatabaseRole.Runtime,
-            Database = _path
-        };
-        Runtime = new TenantExploreDbContextFactory(options);
-        _global = new GlobalExploreDbContextFactory(options with { Role = PrimaryDatabaseRole.Global });
-        var admission = new WebhookLocalDeliveryAdmission(new AdmissionFactory(_global));
+        _database = database;
+        Runtime = database.Services.GetRequiredService<ITenantExploreDbContextFactory>();
+        var admission = new WebhookLocalDeliveryAdmission(
+            database.Services.GetRequiredService<IWebhookLocalDeliveryAdmissionDbContextFactory>());
         var policy = new WebhookDeliveryGovernancePolicy(16, 4, 1, 10, 8, 15, 5, "custody-test-v1");
         var governance = Substitute.For<IWebhookDeliveryGovernanceResolver>();
         governance.ResolveAsync(Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
@@ -73,7 +68,7 @@ internal sealed class WebhookPostAwaitCustodyFixture : IAsyncDisposable
         _services = new ServiceCollection()
             .AddSingleton(Substitute.For<ICurrentUserService>())
             .AddSingleton(Substitute.For<IMachinePrincipalAccessor>())
-            .AddSingleton<TimeProvider>(TimeProvider.System)
+            .AddSingleton<TimeProvider>(database.Time)
             .AddSingleton<IWebhookRetentionPolicyResolver>(new WebhookRetentionPolicyResolver(
                 new OptionsMonitor<WebhookRetentionSettings>(new WebhookRetentionSettings())))
             .AddSingleton(governance)
@@ -92,81 +87,94 @@ internal sealed class WebhookPostAwaitCustodyFixture : IAsyncDisposable
             admission,
             new WebhookLocalDeliveryExecutionScopeFactory(Runtime, _services.GetRequiredService<IServiceScopeFactory>()),
             new ClientFactory(_client),
-            new WebhookSignatureService(),
+            new WebhookSignatureService(database.Time),
             new WebhookEndpointSafetyPolicy(webhookOptions),
             new WebhookRetryScheduler(),
             new WebhookEndpointSecretResolver(_secrets),
             Options.Create(new WebhookDeliveryProcessorSettings()),
             webhookOptions,
             new BusinessMetrics(meters),
-            NullLogger<WebhookDeliveryDrainService>.Instance);
+            NullLogger<WebhookDeliveryDrainService>.Instance,
+            database.Time);
         _secrets.ClearReceivedCalls();
     }
 
-    internal TenantExploreDbContextFactory Runtime { get; }
+    internal ITenantExploreDbContextFactory Runtime { get; }
+    internal TimeProvider Time => _database.Time;
     internal WebhookDeliveryDrainService Service { get; }
     internal Guid TenantId { get; private set; }
     internal Guid TargetId { get; private set; }
     internal int TransportCalls => _transport.Calls;
     internal int SecretReads => _secrets.ReceivedCalls().Count();
     internal byte[] Payload => _transport.Payload;
-    internal bool SignatureValid => new WebhookSignatureService().Verify(
+    internal bool SignatureValid => new WebhookSignatureService(_database.Time).Verify(
         _transport.Payload, _transport.Headers, new WebhookSecretMaterial(_secret, 1)).IsValid;
 
-    internal static async Task<WebhookPostAwaitCustodyFixture> CreateAsync()
+    internal static async Task<WebhookPostAwaitCustodyFixture> CreateAsync(TestDatabaseTemplate template)
     {
-        var fixture = new WebhookPostAwaitCustodyFixture();
-        await using var setup = await fixture._global.CreateDbContextAsync();
-        await setup.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(setup);
-        var now = DateTimeOffset.UtcNow.AddMinutes(-1);
-        fixture.TenantId = Guid.CreateVersion7();
-        var tenant = new Tenant
+        TestDatabase database = await template.CloneAsync();
+        WebhookPostAwaitCustodyFixture fixture;
+        try
         {
-            Id = fixture.TenantId,
-            FullName = "Webhook custody tenant",
-            Slug = $"webhook-custody-{fixture.TenantId:N}",
-            TenantStatusId = (int)TenantStatusEnum.Active,
-            TenantStatus = null!,
-            CreatedAt = now.UtcDateTime
-        };
-        var consumer = new WebhookConsumer
+            fixture = new WebhookPostAwaitCustodyFixture(database);
+        }
+        catch
         {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenant.Id,
-            ConsumerKind = WebhookConsumerKind.Tenant,
-            Name = "Custody consumer",
-            Status = WebhookConsumerStatus.Active,
-            ProviderMode = WebhookProviderMode.Local,
-            ConfigurationVersion = 1,
-            CreatedAt = now.UtcDateTime
-        };
-        var endpoint = new WebhookEndpoint
+            await database.DisposeAsync();
+            throw;
+        }
+        try
         {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenant.Id,
-            ConsumerId = consumer.Id,
-            Url = "https://8.8.8.8/webhook",
-            Status = WebhookEndpointStatus.Active,
-            SecretRef = "custody-test",
-            SecretVersion = 1,
-            SecretActivatedAt = now.AddMinutes(-1).UtcDateTime,
-            ConfigurationVersion = 1,
-            MaxAttempts = 8,
-            TimeoutSeconds = 15,
-            CreatedAt = now.UtcDateTime
-        };
-        var message = WebhookMessage.Create(tenant.Id, "event.published", $"custody-{Guid.CreateVersion7():N}",
-            "Event", Guid.CreateVersion7(), consumer.Id, "{\"type\":\"event.published\"}"u8,
-            "application/json", "utf-8", now.UtcDateTime, now.AddDays(14).UtcDateTime, now.UtcDateTime);
-        var plan = WebhookDeliveryPlanSnapshot.Create(tenant.Id, message.Id, consumer.Id, WebhookProviderMode.Local,
-            "consumer-v1", "contract-v1", "standard", "retention-v1", now.AddDays(14), now.AddDays(30),
-            now.AddDays(90), now.AddDays(90), now.AddDays(30), now);
-        var target = WebhookLocalTargetSnapshot.Create(plan, endpoint, 1, now.AddMinutes(-1), null, now);
-        fixture.TargetId = target.Id;
-        setup.AddRange(tenant, consumer, endpoint, message, plan, target);
-        await setup.SaveChangesAsync();
-        return fixture;
+            // WebhookEndpointRepository fences claims against max(observedAt, DateTimeOffset.UtcNow)
+            // to prevent backdated lease settlement; anchor the fake clock past wall-clock time.
+            database.Time.SetUtcNow(new DateTimeOffset(2040, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            var now = database.Time.GetUtcNow().AddMinutes(-1);
+            Tenant tenant = await new TenantBuilder().WithFullName("Webhook custody tenant").SaveAsync(database);
+            fixture.TenantId = tenant.Id;
+            await using var setup = await database.CreateGlobalContextAsync();
+            var consumer = new WebhookConsumer
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConsumerKind = WebhookConsumerKind.Tenant,
+                Name = "Custody consumer",
+                Status = WebhookConsumerStatus.Active,
+                ProviderMode = WebhookProviderMode.Local,
+                ConfigurationVersion = 1,
+                CreatedAt = now.UtcDateTime
+            };
+            var endpoint = new WebhookEndpoint
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConsumerId = consumer.Id,
+                Url = "https://8.8.8.8/webhook",
+                Status = WebhookEndpointStatus.Active,
+                SecretRef = "custody-test",
+                SecretVersion = 1,
+                SecretActivatedAt = now.AddMinutes(-1).UtcDateTime,
+                ConfigurationVersion = 1,
+                MaxAttempts = 8,
+                TimeoutSeconds = 15,
+                CreatedAt = now.UtcDateTime
+            };
+            var message = WebhookMessage.Create(tenant.Id, "event.published", $"custody-{Guid.CreateVersion7():N}",
+                "Event", Guid.CreateVersion7(), consumer.Id, "{\"type\":\"event.published\"}"u8,
+                "application/json", "utf-8", now.UtcDateTime, now.AddDays(14).UtcDateTime, now.UtcDateTime);
+            var plan = WebhookDeliveryPlanSnapshot.Create(tenant.Id, message.Id, consumer.Id, WebhookProviderMode.Local,
+                "consumer-v1", "contract-v1", "standard", "retention-v1", now.AddDays(14), now.AddDays(30),
+                now.AddDays(90), now.AddDays(90), now.AddDays(30), now);
+            var target = WebhookLocalTargetSnapshot.Create(plan, endpoint, 1, now.AddMinutes(-1), null, now);
+            fixture.TargetId = target.Id;
+            setup.AddRange(consumer, endpoint, message, plan, target);
+            await setup.SaveChangesAsync();
+            return fixture;
+        }
+        catch
+        {
+            await fixture.DisposeAsync();
+            throw;
+        }
     }
 
     internal async Task AwaitPreflightAsync(Task processing)
@@ -188,7 +196,7 @@ internal sealed class WebhookPostAwaitCustodyFixture : IAsyncDisposable
         var target = await competitor.WebhookLocalTargetSnapshots
             .Include(row => row.WebhookMessage).Include(row => row.WebhookEndpoint)
             .SingleAsync(row => row.Id == TargetId);
-        var now = DateTimeOffset.UtcNow;
+        var now = _database.Time.GetUtcNow();
         switch (invalidation)
         {
             case "paused":
@@ -240,9 +248,7 @@ internal sealed class WebhookPostAwaitCustodyFixture : IAsyncDisposable
         _client.Dispose();
         _meter.Dispose();
         await _services.DisposeAsync();
-        File.Delete(_path);
-        File.Delete(_path + "-wal");
-        File.Delete(_path + "-shm");
+        await _database.DisposeAsync();
     }
 
     internal sealed record CustodyState(
@@ -250,12 +256,6 @@ internal sealed class WebhookPostAwaitCustodyFixture : IAsyncDisposable
         DateTimeOffset? LeaseExpiresAt, long ConcurrencyVersion, WebhookEndpointStatus EndpointStatus,
         int ConsecutiveFailures, DateTime? LastSuccessAt, DateTime? PayloadClearedAt,
         DateTime PayloadRetentionUntil, int Attempts, int Audits);
-
-    private sealed class AdmissionFactory(GlobalExploreDbContextFactory factory) : IWebhookLocalDeliveryAdmissionDbContextFactory
-    {
-        public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
-            factory.CreateDbContextAsync(cancellationToken);
-    }
 
     private sealed class OptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {

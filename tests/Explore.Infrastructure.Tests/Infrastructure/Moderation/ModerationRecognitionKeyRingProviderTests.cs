@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Moderation;
 using Explore.Application.Contracts.Secrets;
 using Explore.Application.Configuration;
@@ -12,16 +13,17 @@ using Explore.Persistence.Privacy.ErasureAuthority.Repositories;
 using Explore.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Explore.Infrastructure.Tests.Infrastructure.Moderation;
 
 public sealed class ModerationRecognitionKeyRingProviderTests
 {
-    private sealed class Clock : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 10, 10, 12, 0, 0, TimeSpan.Zero);
-    }
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
+    private static readonly DateTimeOffset Now = new(2026, 10, 10, 12, 0, 0, TimeSpan.Zero);
 
     [Test]
     public async Task LifecycleObservationResolvesActualMaterialOnlyThroughExactInstanceSecretContract()
@@ -29,9 +31,8 @@ public sealed class ModerationRecognitionKeyRingProviderTests
         var resolver = Substitute.For<ISecretResolver>();
         var trustDomain = Guid.CreateVersion7();
         var material = RandomNumberGenerator.GetBytes(32);
-        var clock = new Clock();
-        var now = clock.GetUtcNow();
-        await using var guard = new NativeGuard(clock);
+        await using var guard = await NativeGuard.CreateAsync(DatabaseTemplate);
+        var now = guard.Clock.GetUtcNow();
         try
         {
             var payload = JsonSerializer.Serialize(new
@@ -48,7 +49,7 @@ public sealed class ModerationRecognitionKeyRingProviderTests
                 .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                     ModerationRecognitionKeyRing.SecretSettingKey, payload, SecretSourceType.Infisical,
                     SecretScope.Instance, null, now, Guid.CreateVersion7().ToString("N"))));
-            var provider = new ModerationRecognitionKeyRingProvider(resolver, clock, guard.Repository);
+            var provider = new ModerationRecognitionKeyRingProvider(resolver, guard.Clock, guard.Repository);
             using var ring = await provider.ObserveAsync(trustDomain, CancellationToken.None);
             using var borrowed = ring.BorrowWritingKey(trustDomain, "selected", 1);
             using var expected = new ModerationRecognitionKey(trustDomain, "selected", 1, material);
@@ -78,8 +79,8 @@ public sealed class ModerationRecognitionKeyRingProviderTests
             _ => SecretResolutionResult.Invalid
         };
         resolver.ResolveAsync(Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(result);
-        await using var guard = new NativeGuard(new Clock());
-        var provider = new ModerationRecognitionKeyRingProvider(resolver, new Clock(), guard.Repository);
+        await using var guard = await NativeGuard.CreateAsync(DatabaseTemplate);
+        var provider = new ModerationRecognitionKeyRingProvider(resolver, guard.Clock, guard.Repository);
         await Assert.That(async () => { using var ring = await provider.ResolveAsync(Guid.CreateVersion7(), CancellationToken.None); })
             .Throws<InvalidOperationException>().WithMessage("moderation_recognition_ring_unavailable");
     }
@@ -90,8 +91,8 @@ public sealed class ModerationRecognitionKeyRingProviderTests
         var resolver = Substitute.For<ISecretResolver>();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await using var guard = new NativeGuard(new Clock());
-        var provider = new ModerationRecognitionKeyRingProvider(resolver, new Clock(), guard.Repository);
+        await using var guard = await NativeGuard.CreateAsync(DatabaseTemplate);
+        var provider = new ModerationRecognitionKeyRingProvider(resolver, guard.Clock, guard.Repository);
         await Assert.That(async () => { using var ring = await provider.ResolveAsync(Guid.CreateVersion7(), cancellation.Token); })
             .Throws<OperationCanceledException>();
     }
@@ -101,12 +102,12 @@ public sealed class ModerationRecognitionKeyRingProviderTests
     {
         var resolver = Substitute.For<ISecretResolver>();
         var payload = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+        await using var guard = await NativeGuard.CreateAsync(DatabaseTemplate);
         resolver.ResolveAsync(Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
             .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                 ModerationRecognitionKeyRing.SecretSettingKey, payload, SecretSourceType.EnvironmentVariable,
-                SecretScope.Instance, null, new Clock().GetUtcNow(), Guid.CreateVersion7().ToString("N"))));
-        await using var guard = new NativeGuard(new Clock());
-        var provider = new ModerationRecognitionKeyRingProvider(resolver, new Clock(), guard.Repository);
+                SecretScope.Instance, null, guard.Clock.GetUtcNow(), Guid.CreateVersion7().ToString("N"))));
+        var provider = new ModerationRecognitionKeyRingProvider(resolver, guard.Clock, guard.Repository);
         await Assert.That(async () => { using var ring = await provider.ResolveAsync(Guid.CreateVersion7(), CancellationToken.None); })
             .Throws<InvalidOperationException>().WithMessage("moderation_recognition_ring_invalid");
     }
@@ -115,20 +116,42 @@ public sealed class ModerationRecognitionKeyRingProviderTests
     // a permissive fake; successful lifecycle/transaction behavior has genuine SQLite witnesses.
     private sealed class NativeGuard : IAsyncDisposable
     {
-        private readonly ExploreDbContext context = new(new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseSqlite("Data Source=:memory:").Options);
+        private readonly TestDatabase database;
+        private readonly ExploreDbContext context;
         private readonly ModerationRecognitionKeyLifecycleReplicaOwner replica = new();
+        public FakeTimeProvider Clock => database.Time;
         public ModerationRecognitionKeyLifecycleRepository Repository { get; }
-        public NativeGuard(TimeProvider clock)
+
+        private NativeGuard(TestDatabase database, ExploreDbContext context)
         {
+            this.database = database;
+            this.context = context;
             var authority = new EmbeddedPrivacyErasureAuthorityRepository(new AuthorityFactory(),
-                clock, Options.Create(new PrivacyErasureOptions()));
-            Repository = new(context, authority, authority, replica, clock);
+                database.Time, Options.Create(new PrivacyErasureOptions()));
+            Repository = new(context, authority, authority, replica, database.Time);
         }
+
+        public static async Task<NativeGuard> CreateAsync(TestDatabaseTemplate template)
+        {
+            TestDatabase database = await template.CloneAsync();
+            try
+            {
+                database.Time.SetUtcNow(Now);
+                ExploreDbContext context = await database.CreateGlobalContextAsync();
+                return new(database, context);
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
+        }
+
         public async ValueTask DisposeAsync()
         {
             replica.Dispose();
             await context.DisposeAsync();
+            await database.DisposeAsync();
         }
     }
 

@@ -1,5 +1,6 @@
 namespace Explore.Infrastructure.Tests.Settings;
 
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
@@ -20,6 +21,9 @@ using TUnit.Core;
 
 public sealed class TypedSettingsDocumentResolverTests : IDisposable
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private readonly ITenantSettingsDocumentRepository _repository;
     private readonly MemoryCache _cache;
     private readonly TypedSettingsDocumentResolver _resolver;
@@ -225,7 +229,7 @@ public sealed class TypedSettingsDocumentResolverTests : IDisposable
     [Test]
     public async Task ConfigureInfrastructureServices_RegistersTypedResolverAlongsideCurrentScalarResolverDuringCutover()
     {
-        await using var fixture = await SmtpSettingsDatabase.CreateAsync();
+        await using var fixture = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         var services = new ServiceCollection();
         IConfiguration configuration = new ConfigurationBuilder().Build();
         services.AddLogging();
@@ -240,6 +244,7 @@ public sealed class TypedSettingsDocumentResolverTests : IDisposable
         services.AddScoped<IEmailDeliverySettingsWriter>(_ => Substitute.For<IEmailDeliverySettingsWriter>());
         services.AddScoped<IEventResourceSettingsWriter>(_ => Substitute.For<IEventResourceSettingsWriter>());
         services.AddScoped<ITenantSettingsDocumentRepository>(_ => new TenantSettingsDocumentRepository(fixture.Context));
+        services.AddScoped<IAtprotoFederationSettingRepository>(_ => new AtprotoFederationSettingRepository(fixture.Context, null));
 
         services.ConfigureInfrastructureServices(configuration);
 

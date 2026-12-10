@@ -5,6 +5,7 @@ using System.Text.Json;
 using CarpaNet.OAuth;
 using CarpaNet.OAuth.Crypto;
 using CarpaNet.OAuth.Storage;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
@@ -38,6 +39,9 @@ namespace Explore.Infrastructure.Tests.Federation;
 
 public sealed class AtprotoOAuthSecurityGatewayTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private const string Did = "did:plc:gateway-user";
     private static readonly AtprotoDid ParsedDid = AtprotoDid.Parse(Did);
     private const string Pds = "https://pds.example/";
@@ -108,7 +112,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
     public async Task PdsDidMismatchReturnsTypedFailureBeforeIdentityOrSessionWrites()
     {
         var fixture = CreateFixture("did:plc:substituted-user");
-        await using var visitorSettings = await SmtpSettingsDatabase.CreateAsync();
+        await using var visitorSettings = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         var configuration = new ConfigurationBuilder().Build();
         var systemSettings = SystemSettingRepository.CreateReadOnly(visitorSettings.Context, visitorSettings.MutationLock);
         using var metadataServices = new ServiceCollection().BuildServiceProvider();
@@ -160,11 +164,11 @@ public sealed class AtprotoOAuthSecurityGatewayTests
                 CreateTenantLifecycleAccessService(visitorSettings.Context)),
             tenantContext,
             configuration,
-            TimeProvider.System,
+            visitorSettings.Database.Time,
             new Explore.Application.Services.PrivacyIdentityFenceOperation(
                 Substitute.For<Explore.Application.Contracts.PrivacyErasure.IPrivacyIdentityFenceAuthority>(),
                 Substitute.For<Explore.Application.Contracts.Moderation.IModerationRecognitionContinuity>(),
-                TimeProvider.System, externalLogins,
+                visitorSettings.Database.Time, externalLogins,
                 () => throw new InvalidOperationException("A rejected DID cannot settle human enrollment.")),
             null!, Substitute.For<ITenantUserRepository>()); // DID mismatch fails before a native membership participant can be acquired.
         var payload = JsonSerializer.SerializeToUtf8Bytes(CreateSession());
@@ -194,7 +198,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
         var tenantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var expired = CreateSession();
-        expired.TokenSet.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        expired.TokenSet.ExpiresAt = DateTimeOffset.UnixEpoch;
         await PersistCurrentSessionAsync(fixture, tenantId, userId, expired);
 
         var result = await fixture.Gateway.RefreshAsync(
@@ -249,7 +253,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
         var tenantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         OAuthSessionData expired = CreateSession();
-        expired.TokenSet.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        expired.TokenSet.ExpiresAt = DateTimeOffset.UnixEpoch;
         await PersistCurrentSessionAsync(fixture, tenantId, userId, expired);
         var refreshLock = new BlockingRefreshLock(released: false);
         fixture.Transport.RefreshLeaseHeld = () => refreshLock.IsHeld;
@@ -291,7 +295,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
         var tenantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         OAuthSessionData expired = CreateSession();
-        expired.TokenSet.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        expired.TokenSet.ExpiresAt = DateTimeOffset.UnixEpoch;
         await PersistCurrentSessionAsync(fixture, tenantId, userId, expired);
         fixture.TokenRepository.UpdateAtprotoSessionAsync(
                 Arg.Any<UserAuthenticationToken>(),
@@ -570,7 +574,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
                     SecretSourceType.Infisical,
                     SecretScope.Instance,
                     null,
-                    DateTimeOffset.UtcNow));
+                    TestDatabase.ClockStart));
             });
         var environment = Substitute.For<IHostEnvironment>();
         environment.EnvironmentName.Returns(Environments.Production);
@@ -674,7 +678,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
                 Scope = InfrastructureAtprotoOAuthTransportFactory.RequiredScope,
                 AccessToken = AccessToken,
                 RefreshToken = "gateway-refresh-canary",
-                ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
+                ExpiresAt = new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero)
             },
             ClientId = "https://events.example.com/oauth/client-metadata.json",
             RedirectUri = "https://events.example.com/signin-atproto",

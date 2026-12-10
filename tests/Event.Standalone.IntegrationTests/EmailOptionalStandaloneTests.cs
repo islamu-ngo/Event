@@ -12,6 +12,7 @@ using Explore.Application.Contracts.Services;
 using Explore.Application.DTOs.Onboarding;
 using Explore.Application.DTOs.Instance;
 using Explore.Application.DTOs.TenantSettingsDocuments;
+using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Application.Models.Common;
 using Explore.Application.Contracts.Operations;
@@ -94,7 +95,7 @@ public sealed class EmailOptionalStandaloneTests
             protectedValue = host.Services.GetRequiredService<IDataProtectionProvider>()
                 .CreateProtector("native-standalone-restart-proof").Protect("restart-continuity");
             keyCount = await scope.ServiceProvider.GetRequiredService<DataProtectionKeyContext>().DataProtectionKeys.CountAsync();
-            await Assert.That(keyCount).IsGreaterThan(0);
+            await Assert.That(keyCount).IsEqualTo(0);
 
             using (var enabled = await client.PatchAsJsonAsync(SmtpPath, new PatchInstanceSmtpSettingsDto
             {
@@ -226,21 +227,11 @@ public sealed class EmailOptionalStandaloneTests
             client.Timeout = RequestTimeout;
             await using var scope = host.Services.CreateAsyncScope();
             var services = scope.ServiceProvider;
-            await services.GetRequiredService<IInstanceSmtpSettingService>().ApplySettingsAsync(new InstanceSmtpSettingsDto
-            {
-                Host = "smtp.example.test",
-                Port = 587,
-                Security = "StartTls",
-                FromAddress = "sender@example.test",
-                FromName = "Sender",
-                TimeoutSeconds = 30
-            }, enableDelivery: true);
-            // The Local setup-secret surface intentionally does not authorize general profile/SMTP
-            // HTTP routes. Exercise the real command here, without inventing new provider authority.
+            await SeedExplicitSmtpPolicyAsync(services);
             _ = await services.GetRequiredService<IInstanceGovernanceSettingService>().ReadSettingsAsync();
             foreach (string contact in new[] { "support@example.test", "changed@example.test" })
             {
-                await SaveSupportContactAsync(services, " " + contact + " ");
+                await SaveSupportContactAsync(client, setupSecret, " " + contact + " ");
                 await AssertProfileAndSenderAsync(services, contact);
             }
         }
@@ -250,7 +241,7 @@ public sealed class EmailOptionalStandaloneTests
             client.Timeout = RequestTimeout;
             await using var scope = restarted.Services.CreateAsyncScope();
             await AssertProfileAndSenderAsync(scope.ServiceProvider, "changed@example.test");
-            await SaveSupportContactAsync(scope.ServiceProvider, null);
+            await SaveSupportContactAsync(client, setupSecret, null);
             await AssertProfileAndSenderAsync(scope.ServiceProvider, null);
         }
         await using (var restartedCleared = deployment.CreateHost())
@@ -412,19 +403,65 @@ public sealed class EmailOptionalStandaloneTests
         await Assert.That(contact).IsEqualTo(expected);
     }
 
-    private static async Task SaveSupportContactAsync(IServiceProvider services, string? contact)
+    private static async Task SaveSupportContactAsync(HttpClient client, string setupSecret, string? contact)
     {
-        var saved = await services.GetRequiredService<ICommandHandler<SaveInstanceOnboardingProfileCommand, BaseCommandResponse<Guid>>>().ExecuteAsync(new SaveInstanceOnboardingProfileCommand
+        using var request = new HttpRequestMessage(HttpMethod.Patch, "/api/InstanceOnboarding/profile")
         {
-            Profile = new SelfHostOnboardingProfileDto
+            Content = JsonContent.Create(new SelfHostOnboardingProfileDto
             {
                 SiteName = "Public directory",
                 SupportEmail = contact,
                 Locale = "en",
                 TimeZone = "UTC"
+            })
+        };
+        request.Headers.Add("X-Setup-Secret", setupSecret);
+        using var response = await client.SendAsync(request);
+        await AssertStatusAsync(response, HttpStatusCode.OK);
+        var saved = await response.Content.ReadFromJsonAsync<BaseCommandResponse<Guid>>();
+        await Assert.That(saved?.IsSuccess).IsTrue();
+    }
+
+    private static async Task SeedExplicitSmtpPolicyAsync(IServiceProvider services)
+    {
+        await using var mutation = await services
+            .GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new PolicyMutationScope(null), default);
+        var database = mutation.Services.GetRequiredService<ExploreDbContext>();
+        var entries = new (string Key, string Value, SettingValueType ValueType)[]
+        {
+            (GovernanceSettingKeys.Email.DeliveryEnabled, "true", SettingValueType.Boolean),
+            (GovernanceSettingKeys.Email.SmtpHost, JsonSerializer.Serialize("smtp.example.test"), SettingValueType.String),
+            (GovernanceSettingKeys.Email.SmtpPort, "587", SettingValueType.Integer),
+            (GovernanceSettingKeys.Email.SmtpSecurity, JsonSerializer.Serialize("StartTls"), SettingValueType.String),
+            (GovernanceSettingKeys.Email.FromAddress, JsonSerializer.Serialize("sender@example.test"), SettingValueType.String),
+            (GovernanceSettingKeys.Email.FromName, JsonSerializer.Serialize("Sender"), SettingValueType.String),
+            (GovernanceSettingKeys.Email.SmtpTimeoutSeconds, "30", SettingValueType.Integer),
+            (GovernanceSettingKeys.Email.SmtpSkipCertValidation, "false", SettingValueType.Boolean)
+        };
+        await using var human = await mutation.Services.GetRequiredService<IHumanSecuritySourceGate>().AcquireAsync();
+        await using var discovery = await mutation.Services.GetRequiredService<IEventDiscoveryEnrollmentGate>().AcquireAsync();
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        foreach (var (key, value, valueType) in entries)
+        {
+            var existing = await database.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == key);
+            if (existing is null)
+            {
+                database.SystemSettings.Add(new Explore.Domain.SystemSetting
+                {
+                    Id = Guid.CreateVersion7(),
+                    SettingKey = key,
+                    Value = value,
+                    ValueType = valueType
+                });
             }
-        }, CancellationToken.None);
-        await Assert.That(saved.IsSuccess).IsTrue();
+            else
+            {
+                existing.Value = value;
+            }
+        }
+        await database.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     private static async Task AssertProfileAndSenderAsync(IServiceProvider services, string? contact)

@@ -162,7 +162,7 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
         var handler = new FinalizeStorageUploadSessionCommandHandler(Substitute.For<IStorageProviderBindingService>(), policy,
             sessions, new StorageUsageCounterRepository(context), new StorageObjectRepository(context),
             new PrivacyErasureStateRepository(context), new EventResourceStorageLifecycleRepository(context),
-            tenant, user, new EfCoreUnitOfWork(context), metrics, workflow.Workflow);
+            tenant, user, new EfCoreUnitOfWork(context), metrics, new EventDiscoveryEnrollmentGate(context), workflow.Workflow);
         var result = await EventResourceUploadTestConsumer.ConsumeAsync(handler.ExecuteAsync(command, default));
         await Assert.That(result.IsSuccess).IsTrue();
         await using var read = database.CreateTenantContext(seed.TenantId);
@@ -174,7 +174,8 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
             pending.Id.ToString("D"), new StorageObjectCollectionAuthorizationFacts(seed.TenantId), default);
         await Assert.That(bound.Facts is EventResourceUploadAuthorizationFacts).IsTrue();
         var cancel = new CancelStorageUploadSessionCommandHandler(policy, sessions, new StorageUsageCounterRepository(context),
-            new EventResourceStorageLifecycleRepository(context), tenant, user, new EfCoreUnitOfWork(context), metrics, workflow.Workflow);
+            new EventResourceStorageLifecycleRepository(context), tenant, user, new EfCoreUnitOfWork(context), metrics,
+            new EventDiscoveryEnrollmentGate(context), workflow.Workflow);
         await Assert.That((await EventResourceUploadTestConsumer.ConsumeAsync(
             cancel.ExecuteAsync(cancelCommand, default))).Id!.Status).IsEqualTo(StorageUploadSessionStates.Canceled);
     }
@@ -1188,7 +1189,8 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
         return new(new EventResourceFileUploadWorkflow(repository, new StorageUploadSessionRepository(context), new StorageObjectRepository(context),
             new StorageUsageCounterRepository(context), new PrivacyErasureStateRepository(context), policy, providers, unit,
             new EventResourceUploadMutationBoundary(context, database.Privacy.Authority(context, new Clock()), moderation, new Clock()),
-            Lifecycle(context), authority, tenant, user, Substitute.For<IMachinePrincipalAccessor>(), new Clock()));
+            Lifecycle(context), authority, tenant, user, Substitute.For<IMachinePrincipalAccessor>(), new Clock(),
+            new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context)));
     }
 
     private ManagementRequest Management(ExploreDbContext context, Seed seed, bool allowUnscanned = false,
@@ -1242,7 +1244,8 @@ public sealed partial class EventResourceFileUploadTests(EventResourceFileUpload
     }
 
     private static EventResourceStorageLifecycleService Lifecycle(ExploreDbContext context) =>
-        new(new EventResourceStorageLifecycleRepository(context), new EfCoreUnitOfWork(context), new Clock());
+        new(new EventResourceStorageLifecycleRepository(context), new EfCoreUnitOfWork(context), new Clock(),
+            new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context));
 
     private static CreateEventResourceUploadSessionDto Intent(Guid version) => new()
     {

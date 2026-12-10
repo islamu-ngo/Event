@@ -233,7 +233,8 @@ public sealed class AnonymousRetentionProviderHandoffTests
         });
         var producers = fixture.Services.GetRequiredService<IStorageProducerOperationRepository>();
         var unitOfWork = fixture.Services.GetRequiredService<IUnitOfWork>();
-        return new(new ManagedStorageProducer(bindings, producers, unitOfWork), producers, unitOfWork, clock);
+        var enrollmentGate = fixture.Services.GetRequiredService<IEventDiscoveryEnrollmentGate>();
+        return new(new ManagedStorageProducer(bindings, producers, unitOfWork, clock), producers, unitOfWork, enrollmentGate, clock);
     }
 
     internal static RegistrationProviderSubmissionSinkRequest Request(string provider, DateTime? deadline, Guid? tenantIdOverride = null)

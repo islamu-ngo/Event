@@ -15,7 +15,7 @@ public static partial class RateLimitingExtensions
     private static void AddAnonymousRegistrationRateLimiting(IServiceCollection services)
     {
         // Resolve final native host configuration, including composed-host overrides, when options initialize.
-        services.AddOptions<RateLimiterOptions>().Configure<IConfiguration>((options, configuration) =>
+        services.AddOptions<RateLimiterOptions>().Configure<IConfiguration, OwnedRateLimiters>((options, configuration, owned) =>
         {
             IConfiguration section = configuration.GetSection("RateLimiting:AnonymousRegistration");
             int ipLimit = Bounded("IpPermitLimit", 10, 1, 1000);
@@ -27,19 +27,19 @@ public static partial class RateLimitingExtensions
 
             options.AddPolicy(AnonymousRegistrationPolicy, context =>
                 Window($"ip:{NetworkBucket(context, subnet: false)}", ipLimit));
-            options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+            options.GlobalLimiter = owned.Own(PartitionedRateLimiter.CreateChained(
                 options.GlobalLimiter!,
-                PartitionedRateLimiter.Create<HttpContext, string>(context => IsAnonymousIntake(context)
+                owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(context => IsAnonymousIntake(context)
                     ? Window($"subnet:{NetworkBucket(context, subnet: true)}", subnetLimit)
-                    : RateLimitPartition.GetNoLimiter("not-anonymous-intake")),
-                PartitionedRateLimiter.Create<HttpContext, string>(context => IsAnonymousIntake(context)
+                    : RateLimitPartition.GetNoLimiter("not-anonymous-intake"))),
+                owned.Own(PartitionedRateLimiter.Create<HttpContext, string>(context => IsAnonymousIntake(context)
                     ? RateLimitPartition.GetConcurrencyLimiter(AnonymousRegistrationPolicy, _ => new ConcurrencyLimiterOptions
                     {
                         PermitLimit = concurrencyLimit,
                         QueueLimit = queueLimit,
                         QueueProcessingOrder = QueueProcessingOrder.OldestFirst
                     })
-                    : RateLimitPartition.GetNoLimiter("not-anonymous-intake")));
+                    : RateLimitPartition.GetNoLimiter("not-anonymous-intake")))));
 
             int Bounded(string name, int fallback, int minimum, int maximum)
             {

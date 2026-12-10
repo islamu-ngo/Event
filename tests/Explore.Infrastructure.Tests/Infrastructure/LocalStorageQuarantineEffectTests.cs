@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Explore.Application.Models.Storage;
 using Explore.Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -7,6 +8,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public sealed class LocalStorageQuarantineEffectTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments("move")]
     [Arguments("lost_acknowledgement")]
@@ -28,13 +32,13 @@ public sealed class LocalStorageQuarantineEffectTests
             byte[] bytes = Guid.CreateVersion7().ToByteArray();
             await File.WriteAllBytesAsync(source, bytes);
             await using var custody = await LocalQuarantineClaimFixture.CreateAsync(
-                root, "orphan.bin", bytes.Length, File.GetLastWriteTimeUtc(source));
+                DatabaseTemplate, root, "orphan.bin", bytes.Length, File.GetLastWriteTimeUtc(source));
             var input = custody.Input;
             Guid id = input.QuarantineId;
             string destination = Path.Combine(root, ".quarantine", "reconciliation", id.ToString("N"));
             if (scenario is "lost_acknowledgement" or "both_present")
             {
-                var first = await provider.QuarantineAsync(input, custody.Owner, TimeProvider.System, default);
+                var first = await provider.QuarantineAsync(input, custody.Owner, custody.Time, default);
                 await Assert.That(first.Outcome).IsEqualTo(FileStorageQuarantineOutcome.Moved);
                 if (scenario == "both_present")
                     await File.WriteAllBytesAsync(source, bytes);
@@ -55,12 +59,12 @@ public sealed class LocalStorageQuarantineEffectTests
                 using var cancellation = new CancellationTokenSource();
                 cancellation.Cancel();
                 await Assert.ThrowsAsync<OperationCanceledException>(
-                    () => provider.QuarantineAsync(input, custody.Owner, TimeProvider.System, cancellation.Token));
+                    () => provider.QuarantineAsync(input, custody.Owner, custody.Time, cancellation.Token));
                 await Assert.That(await File.ReadAllBytesAsync(source)).IsEquivalentTo(bytes);
                 await Assert.That(File.Exists(destination)).IsFalse();
                 return;
             }
-            var result = await provider.QuarantineAsync(input, custody.Owner, TimeProvider.System, default);
+            var result = await provider.QuarantineAsync(input, custody.Owner, custody.Time, default);
             var expected = scenario switch
             {
                 "move" => FileStorageQuarantineOutcome.Moved,

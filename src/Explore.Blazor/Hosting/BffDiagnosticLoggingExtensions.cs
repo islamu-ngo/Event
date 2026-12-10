@@ -1,3 +1,4 @@
+using Explore.ServiceDefaults.Diagnostics;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -8,6 +9,21 @@ namespace Explore.Blazor.Hosting;
 /// <summary>Configures the split BFF's native diagnostic boundary before export.</summary>
 public static class BffDiagnosticLoggingExtensions
 {
+    /// <summary>
+    /// Routes BFF logging through Serilog behind the diagnostic boundary: inherited
+    /// <c>ILogger.BeginScope</c> state never reaches Serilog, so a scope key cannot replace an
+    /// argument bound by the native event, and only those arguments are exported.
+    /// </summary>
+    public static IHostBuilder UseBffDiagnosticLogging(this IHostBuilder builder) =>
+        builder.UseSerilog(
+                (context, services, loggerConfiguration) => loggerConfiguration
+                    .ReadFrom.Configuration(context.Configuration)
+                    .ReadFrom.Services(services)
+                    .Enrich.FromLogContext()
+                    .WithBffDiagnosticConfidentiality(),
+                writeToProviders: true)
+            .ConfigureServices((_, services) => services.IgnoreLoggingScopes());
+
     public static LoggerConfiguration WithBffDiagnosticConfidentiality(this LoggerConfiguration configuration) =>
         configuration.Enrich.With(new BffDiagnosticLogEnricher())
             .Filter.ByExcluding(logEvent =>
@@ -27,6 +43,7 @@ public static class BffDiagnosticLoggingExtensions
     {
         public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
         {
+            // Names alone are not authority: retain only the arguments this native event binds.
             var ownedFields = logEvent.MessageTemplate.Tokens.OfType<PropertyToken>()
                 .Select(token => token.PropertyName).ToHashSet(StringComparer.Ordinal);
             foreach (string name in logEvent.Properties.Keys.ToArray())

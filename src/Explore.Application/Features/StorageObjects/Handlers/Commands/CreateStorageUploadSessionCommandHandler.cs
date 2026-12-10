@@ -29,6 +29,7 @@ public class CreateStorageUploadSessionCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly BusinessMetrics _metrics;
     private readonly IStorageProviderBindingService _bindings;
+    private readonly TimeProvider _clock;
 
     public CreateStorageUploadSessionCommandHandler(
         IStoragePolicyResolver storagePolicyResolver,
@@ -39,7 +40,8 @@ public class CreateStorageUploadSessionCommandHandler
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
         BusinessMetrics metrics,
-        IStorageProviderBindingService bindings)
+        IStorageProviderBindingService bindings,
+        TimeProvider? clock = null)
     {
         _storagePolicyResolver = storagePolicyResolver;
         _uploadSessionRepository = uploadSessionRepository;
@@ -50,6 +52,7 @@ public class CreateStorageUploadSessionCommandHandler
         _unitOfWork = unitOfWork;
         _metrics = metrics;
         _bindings = bindings;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<BaseCommandResponse<StorageUploadSessionDto>> ExecuteAsync(
@@ -202,7 +205,7 @@ public class CreateStorageUploadSessionCommandHandler
             ReservedBytes = usageBeforeReserve.ReservedBytes + dto.ExpectedSizeBytes
         };
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.GetUtcNow().UtcDateTime;
         var binding = await _bindings.CaptureAsync(policy.Provider, tenantId, cancellationToken);
         var session = new StorageUploadSession
         {

@@ -1,0 +1,2518 @@
+{
+  "invariant": "INV-TEST-001",
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoSessionControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoSessionControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Authentication/HumanTenantRetirementCustodyInvariantTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Authentication/PersistedApiKeyProofTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Controllers/LocalAuthControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ActorControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ActorModerationControllerContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/AiAssistantControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/AiAssistantControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 12,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/AiAssistantModelDiscoverySecurityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 10,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ApiKeyAuthenticationLoggingTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/AtprotoEventDiscoveryApiTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 12,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Calendar/EventControllerCalendarTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Calendar/GuestRegistrationCalendarAffordanceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ConfigurationImportSessionControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/CustomPropertyDefinitionControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventAddOnPublicationControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventDayControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventLifecycleDeleteControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventLocationGovernanceTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventLocationGovernanceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventLocationPrivacyMcpContractTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventLocationPrivacyMcpContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 36,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventOrdinaryResponseClockTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 13,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventPromotionsControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventPromotionsControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 17,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventReportRemedyHttpContractTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventReportRemedyHttpContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventReportsControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventReportsControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventSessionAgendaItemControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventSessionControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 14,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventSessionLanguageControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventTicketingControllerContractTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/EventTicketingControllerContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 16,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ExceptionHandlingIntegrationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/FooterAuthorizationTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/FooterAuthorizationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/AiAssistantHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/EventLocationHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/EventReportingIntakeHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/EventTeamHateoasTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/EventTeamHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/GroupMemberHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/HateoasAuthorizationEvaluatorTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/HateoasAuthorizationEvaluatorTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/OrganizationMemberHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/StorageAdminHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/TemplateSyncHateoasTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/TenantFooterSettingsLinkPolicyTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/IncomingWebhookFrameworkTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/IncomingWebhookFrameworkTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/InstanceModerationReportingSettingsControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/InstanceSettingGroupApiTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 11,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/InstanceSettingGroupApiTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/InstanceStorageAdminControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/InstanceStorageAdminControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 11,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/LegalDocumentsControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/LocationPrivateHomeApiTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/LocationPrivateHomeApiTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/McpAiAssistantAdapterTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/McpAiAssistantAdapterTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/McpProjectedToolTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/McpProjectedToolTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Middleware/MiddlewareOrderTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ModerationIntegrationControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ModerationIntegrationControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ModerationPolicyPublicationControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ModerationReconciliationCursorTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ModerationReportControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ModerationReportControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ModerationReportingRoutingControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/NativeRegistrationSubmissionHttpTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PaidCheckoutGovernanceApiContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PaidEventPolicySettingsApiTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PaidEventPolicySettingsApiTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ParticipationRequirementAttachmentControllerContractTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ParticipationRequirementAttachmentControllerContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PaymentReconciliationDrainJobTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PaymentReconciliationQuartzRestartTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PlatformMonetizationSettingsApiTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PlatformMonetizationSettingsApiTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ProblemDetailsContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PublicExperienceHomeDiscoveryControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/PublicExperienceIdentityAvailabilityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 9,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/QueueDrainReadinessHealthCheckTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/RegistrationFinalizationDrainJobTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/RegistrationFinalizationDrainJobTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/RegistrationFormsControllerContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 36,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/RegistrationOrderControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 10,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/RegistrationOrderControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 43,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/RegistrationPaymentHttpSecurityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ReportingIntakeSettingsApiTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/ReportingIntakeSettingsApiTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/SecuritySinkConfidentialityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/SettingsControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 13,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/Snapshots/HateoasSnapshotTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/StartupWorkerDiagnosticConfidentialityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/StorageObjectControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/StorageUploadSessionControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/StorageUploadSessionControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 10,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/StripePaymentWebhookOrderingTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/StudioControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/StudioControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/TenantOnboardingCompletionContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/TenantSettingsDocumentsControllerPortContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/TenantStorageSettingsControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/TenantStorageSettingsControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/UserControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 8,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/UserExternalLoginIntegrationTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/UserExternalLoginIntegrationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 25,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhookBulkReplayOperationsTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhookBulkReplayOperationsTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhookPortalHalAuthorityTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhookPortalHalAuthorityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhookProviderPublicationOperationsTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhookProviderPublicationOperationsTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhooksControllerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 24,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Features/WebhooksControllerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 23,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.API.IntegrationTests/Privacy/PrivacyErasureReadinessHealthCheckTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 18,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Common/AtprotoPublicationPlannerTestFactory.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Common/EventLocationAttachmentServiceTestFixture.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Agenda/AgendaProjectionTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationCommandHandlerTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationCommandHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/ConfigurationManifest/ConfigurationManifestEventResourceRoutingTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EmailDispatch/Queries/GetEmailDispatchStatusQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventAgendaItems/Queries/EventAgendaItemLocationPrivacyHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventAgendaItems/Queries/GetEventAgendaItemDetailRequestHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventAgendaItems/Queries/GetEventAgendaItemsByEventRequestHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventAggregateViews/Queries/GetEventWithSessionsAggregateViewQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventCustomPropertyProjections/Queries/GetCustomPropertyProjectionStatusQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventLocations/Commands/EventLocationPolicyExactCacheInvalidationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventLocations/Queries/PublicEventLocationProjectionTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 13,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventOrganizerClaims/Commands/SubmitEventOrganizerClaimCommandHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 9,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventReporting/Queries/GetModerationReportDetailRequestHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventRoleAssignments/EventTeamAuthorizationBoundaryTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventRoleAssignments/EventTeamAuthorizationBoundaryTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventSessionGroups/Queries/EventSessionGroupLocationPrivacyHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventSessionTemplateSync/EventSessionTemplateDiffServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 9,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventSessions/Commands/CreateEventSessionCommandSecurityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventSessions/Queries/GetEventSessionDetailsRequestHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/EventTemplateSync/EventTemplateDiffServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryIdentityCorrectionNotificationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 9,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryResponseAuthorityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Federation/AtprotoSettledAccountBindingTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Federation/GetPublicEventDiscoveryClockTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceAdmin/Commands/TenantIdentityActivationConcurrencyTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceAdmin/Commands/TenantIdentityActivationConcurrencyTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceAdmin/Queries/GetInstanceOperationsQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceAdmin/Queries/GetInstanceOverviewQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceAdmin/Queries/GetInstanceTenantEffectiveConfigurationQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceOnboarding/InstanceOnboardingCompletionOperationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 12,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceOnboarding/InstanceOperatorIdentityCommandTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/InstanceOnboarding/KeycloakOperatorContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Locations/Commands/LocationAddressWriteContractTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Notifications/Commands/MarkAllNotificationsAsReadCommandHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Notifications/Commands/MarkNotificationAsReadCommandHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Notifications/Queries/GetNotificationByIdQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Notifications/Queries/GetUnreadCountQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/OrganizerPaymentConnections/OrganizerPaymentConnectionHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/PublicExperience/HomeDiscoveryAllocationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/RegistrationOrders/Commands/RegistrationParticipantCommandHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 10,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/RegistrationOrders/GetRegistrationCheckoutCompositionQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/RegistrationOrders/GetRegistrationOrderParticipantsQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Users/Queries/GetUserRequestHandlerPrivacyErasureTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Users/TenantNavigationOwnershipTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Users/UserMappingHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Webhooks/Queries/GetWebhookEventTypesQueryHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Webhooks/WebhookOwnershipScopeResolverTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Features/Webhooks/WebhookOwnershipScopeResolverTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 9,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Moderation/ModerationNoticeNativeMaterializerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Notifications/NotificationFanoutOccurrenceHandoffServiceTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Notifications/NotificationFanoutOccurrenceHandoffServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 12,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/EventAspectMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/EventAssignmentMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/EventCatalogMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/EventClaimMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/EventDayMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/EventSessionMappingHandlerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 18,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/FooterMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/TenantMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Profiles/TenantNavigationMapperTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/AdmissionRecoveryAuditServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/EventDetailsProjectionServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/EventResourceAuditRetentionServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/ImageReferenceEligibilityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/NotificationRefreshStreamServiceTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/NotificationRefreshStreamServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/PrivacyIdentityFenceOperationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/Registration/PaidOrderAcceptanceFreshnessServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Services/TicketPurchaseActorOwnershipTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Settings/AtprotoFederationSettingsCommandRoutingTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Application.UnitTests/Settings/EventResourceGovernancePolicyReaderTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 10,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceAuthoritySnapshotPersistenceTests.Governance.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceAuthoritySnapshotPersistenceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceCleanupTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceDiscoveryQueryTests.Fixture.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceDiscoveryQueryTests.ModerationManagementFixture.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceFileProviderContractAssertions.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceFileUploadTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceManagementPersistenceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceParentModerationPersistenceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/EventResourceStorageCleanupTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/InstanceBootstrapStateReaderTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecognitionKeyLifecycleNativeTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecognitionResourceConsumerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/RegistrationPaymentAttemptPersistenceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 12,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/Repositories/AtprotoEventPublicationRepositoryTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/Repositories/EventAiReferenceRepositoryTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/Repositories/ImportEventAmbiguousCommitPersistenceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/Repositories/RegistrationInventoryHoldConcurrencyTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Event.Persistence.IntegrationTests/Repositories/WebhookPublicationClaimRepositoryTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Authorization/EventResourceGenericFallbackBoundaryTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Authorization/EventResourceParentPolicyRouteTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Authorization/FallbackAuthorizationMachineCallerTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Authorization/InstanceScopedBatchAuthorizationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Authorization/LocalProviderParityLaneTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Authorization/OrganizationEvidenceBatchAuthorizationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Authorization/RegistrationOrderFallbackAuthorizationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Behaviors/AdminClaimsTransformationTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 10,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Behaviors/AdminClaimsTransformationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Behaviors/AdminContextTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 16,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Behaviors/AdminContextTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 98,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Behaviors/FallbackAuthorizationServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Behaviors/RuntimeAuthorizationProviderTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/AtprotoAdapterDidBoundaryTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/AtprotoJetstreamRuntimeStoreTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/AtprotoJetstreamRuntimeStoreTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 12,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/AtprotoOAuthSecurityGatewayTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/AtprotoOAuthSecurityGatewayTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 20,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/AtprotoPublicationPayloadBuilderTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/RepositoryBackedOAuthSessionStoreTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Federation/RepositoryBackedOAuthSessionStoreTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/AdmissionCompositeDispatchTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 13,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/CompositeOutboxMessageDispatcherTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/CompositeOutboxMessageDispatcherTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 22,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/ConfigurationManifest/ConfigurationManifestStartupCompositionTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/EmailDispatchDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/EmailDispatchRetentionTelemetryTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/KeycloakAccountAuthorityLifecycleEmailServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Listmonk/IntegrationSyncDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 16,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Listmonk/IntegrationSyncDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/ReportProviderSyncDispatcherTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 6,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Moderation/ReportProviderSyncDispatcherTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/NotificationFanoutProcessorTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/WebPush/WebPushDispatchDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 12,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/WebPush/WebPushDispatchDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/IncomingWebhookDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/SvixAppPortalServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/SvixPortalCapabilityCeilingTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookBulkReplayServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookDeliveryDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 15,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookDeliveryDrainServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 4,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderDispatchIdentityTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderDispatchIdentityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderPublicationDiagnosticTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderResolverTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 5,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderResolverTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 20,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Infrastructure/Webhooks/WebhookProviderUnknownReconciliationTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Payments/Stripe/StripeConnectAccountAdapterTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 13,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Payments/Stripe/StripeConnectAccountAdapterTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 14,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Payments/Stripe/StripePaymentWebhookVerifierTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Payments/Stripe/StripePaymentWebhookVerifierTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Payments/Stripe/StripeRefundWebhookTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Payments/Stripe/StripeRefundWebhookTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Registration/AdmissionRecoveryEmailDeliveryChannelTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Secrets/RetainedStorageSecretTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 3,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Secrets/SecretKitResolverOwnershipTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Secrets/SecretResolverBindingTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Secrets/SetupSecretBindingCommitmentAuthorityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Services/ModuleDiscoveryAuthorityTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Settings/HierarchicalSettingsResolverTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 15,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Settings/HierarchicalSettingsResolverTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 7,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs",
+      "fingerprint": "test-internal-port-received",
+      "count": 2,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    },
+    {
+      "path": "tests/Explore.Infrastructure.Tests/SupportAccess/SupportAccessSessionServiceTests.cs",
+      "fingerprint": "test-internal-port-substitute",
+      "count": 1,
+      "kind": "current_issue",
+      "owner": "maintainers",
+      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
+      "expires_on": "2027-03-31"
+    }
+  ],
+  "total": 1431
+}

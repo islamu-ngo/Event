@@ -1,5 +1,6 @@
 using Amazon.S3;
 using Amazon.S3.Model;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Secrets;
 using Explore.Application.Models;
@@ -17,13 +18,16 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel("StorageTargetSqlite")]
 public sealed class ObjectStorageServiceTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments(null, false)]
     [Arguments("original-version", true)]
     [Arguments(null, true)]
     public async Task GeneratePresignedDownloadUrl_UsesCapturedTargetAndRequiresExactVersion(string? version, bool versioned)
     {
-        await using var environment = await StorageTestEnvironment.CreateAsync();
+        await using var environment = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var config = CreateConfig();
         var configResolver = Substitute.For<IS3ConfigResolver>();
         var clientFactory = Substitute.For<IS3ClientFactory>();
@@ -47,7 +51,7 @@ public sealed class ObjectStorageServiceTests
         {
             var reference = call.Arg<RetainedSecretReference>();
             return SecretResolutionResult.Resolved(new ResolvedSecret(reference.SettingKey,
-                Guid.CreateVersion7().ToString("N"), reference.SourceType, reference.Scope, reference.ScopeId, DateTimeOffset.UtcNow));
+                Guid.CreateVersion7().ToString("N"), reference.SourceType, reference.Scope, reference.ScopeId, environment.Time.GetUtcNow()));
         });
         s3Client.GetPreSignedURL(Arg.Do<GetPreSignedUrlRequest>(request => capturedRequest = request))
             .Returns("https://storage.example.test/presigned");
@@ -81,7 +85,7 @@ public sealed class ObjectStorageServiceTests
     [Test]
     public async Task TestConnectionAsync_WhenProbeFails_LogsFailureTypeWithoutEndpointOrProviderPayload()
     {
-        await using var environment = await StorageTestEnvironment.CreateAsync();
+        await using var environment = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var config = CreateConfig();
         var configResolver = Substitute.For<IS3ConfigResolver>();
         var clientFactory = Substitute.For<IS3ClientFactory>();

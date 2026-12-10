@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using CarpaNet;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.Federation.Atproto.Models;
@@ -22,9 +23,12 @@ namespace Explore.Infrastructure.Tests.Federation;
 [NotInParallel("StorageTargetSqlite")]
 public sealed class AtprotoThumbnailBlobGatewayContractTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private StorageTestEnvironment _environment = null!;
     [Before(Test)]
-    public async Task InitializeAsync() => _environment = await StorageTestEnvironment.CreateAsync();
+    public async Task InitializeAsync() => _environment = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
     [After(Test)]
     public async Task DisposeAsync() => await _environment.DisposeAsync();
 
@@ -571,7 +575,7 @@ public sealed class AtprotoThumbnailBlobGatewayContractTests
             _bindings = new RecordingBindings(environment.Context, environment.Root, Storage);
             Gateway = new AtprotoThumbnailBlobGateway(
                 CreatePrimaryHandler,
-                new ManagedStorageProducer(_bindings, environment.Objects, environment.Unit),
+                new ManagedStorageProducer(_bindings, environment.Objects, environment.Unit, environment.Time),
                 environment.Policy,
                 maximumBytes,
                 requestTimeout: requestTimeout ?? TimeSpan.FromSeconds(5));
@@ -592,7 +596,7 @@ public sealed class AtprotoThumbnailBlobGatewayContractTests
 
         public Task<StorageObjectDeletionResult> DrainCleanupAsync() =>
             new EventResourceStorageCleanupService(new StorageObjectDeletionTombstoneRepository(_environment.Context),
-                _bindings, TimeProvider.System, NullLogger<EventResourceStorageCleanupService>.Instance,
+                _bindings, _environment.Time, NullLogger<EventResourceStorageCleanupService>.Instance,
                 new EventResourceStorageLifecycleRepository(_environment.Context), _environment.Unit)
                 .ProcessDueAsync(10, false, default);
 

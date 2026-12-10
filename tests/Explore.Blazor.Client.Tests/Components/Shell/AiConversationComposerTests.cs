@@ -18,6 +18,7 @@ public sealed class AiConversationComposerTests : IDisposable
         string? prompt = null;
         var sent = false;
         var cut = _ctx.RenderMudComponent<AiConversationComposer>(parameters => parameters
+            .Add(component => component.Mode, AiPresentationMode.Live)
             .Add(component => component.ActorOptions,
             [
                 new(firstActorId, "User", "Amina Yusuf"),
@@ -48,8 +49,10 @@ public sealed class AiConversationComposerTests : IDisposable
     public async Task Render_WhenTwoHostsMountComposer_GeneratesDistinctAccessibleIds()
     {
         using var secondContext = new BlazorTestContext();
-        var first = _ctx.RenderMudComponent<AiConversationComposer>();
-        var second = secondContext.RenderMudComponent<AiConversationComposer>();
+        var first = _ctx.RenderMudComponent<AiConversationComposer>(parameters => parameters
+            .Add(component => component.Mode, AiPresentationMode.Live));
+        var second = secondContext.RenderMudComponent<AiConversationComposer>(parameters => parameters
+            .Add(component => component.Mode, AiPresentationMode.Live));
 
         var firstPrompt = first.Find("[data-testid='ai-rail-prompt']");
         var secondPrompt = second.Find("[data-testid='ai-rail-prompt']");
@@ -60,5 +63,15 @@ public sealed class AiConversationComposerTests : IDisposable
         await Assert.That(firstActor.Id).IsNotEqualTo(secondActor.Id);
         await Assert.That(first.Find("label").GetAttribute("for")).IsEqualTo(firstActor.Id);
         await Assert.That(second.Find("label").GetAttribute("for")).IsEqualTo(secondActor.Id);
+    }
+
+    [Test]
+    public async Task Render_WhenModeIsUnspecified_FailsClosed()
+    {
+        var cut = _ctx.RenderMudComponent<AiConversationComposer>();
+
+        await Assert.That(cut.FindAll("[data-testid='ai-rail-actor-selector']").Count).IsEqualTo(0);
+        await Assert.That(cut.Find("[data-testid='ai-rail-prompt']").HasAttribute("disabled")).IsTrue();
+        await Assert.That(cut.Find("[data-testid='ai-rail-send']").HasAttribute("disabled")).IsTrue();
     }
 }

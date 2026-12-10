@@ -94,8 +94,6 @@ public sealed class ConfiguredAdministratorBootstrapProvider(
         }
 
         string providerText = Required("INSTANCE_BOOTSTRAP_ADMIN_PROVIDER");
-        if (!AuthenticationDeploymentOptions.BindFrom(configuration).AllowsSignIn(providerText))
-            throw Failure("instance_bootstrap_provider_disabled");
         string subject = Required("INSTANCE_BOOTSTRAP_ADMIN_SUBJECT");
         string generationText = Required("INSTANCE_BOOTSTRAP_BINDING_GENERATION");
         string? configuredEmail = Optional("INSTANCE_BOOTSTRAP_ADMIN_EMAIL");
@@ -116,6 +114,10 @@ public sealed class ConfiguredAdministratorBootstrapProvider(
             "atproto" => AuthenticationProviderKind.Atproto,
             _ => throw Failure("instance_bootstrap_provider_invalid")
         };
+        if (!AuthenticationDeploymentOptions.BindFrom(configuration).AllowsSignIn(providerText))
+        {
+            throw Failure("instance_bootstrap_provider_disabled");
+        }
         if (!long.TryParse(generationText, NumberStyles.None, CultureInfo.InvariantCulture, out long generation)
             || generation <= 0)
         {

@@ -21,7 +21,8 @@ public sealed class StorageReconciliationService(
     IEventResourceStorageCleanupService resourceCleanup,
     IEventResourceStorageLifecycleRepository lifecycle,
     IUnitOfWork unitOfWork,
-    TimeProvider clock) : IStorageReconciliationService
+    TimeProvider clock,
+    IEventDiscoveryEnrollmentGate enrollmentGate) : IStorageReconciliationService
 {
     private const string MissingMetadataRecordReason = "metadata_record_missing";
 
@@ -166,6 +167,9 @@ public sealed class StorageReconciliationService(
             {
                 // Each transaction declares one complete source set through admission's fence.
                 // Pending means durable custody transfer; only the tombstone worker deletes bytes.
+                await using var enrollment = enrollmentGate.TryRequireCurrent()
+                    ? null
+                    : await enrollmentGate.AcquireAsync(cancellationToken);
                 var admission = await unitOfWork.ExecuteSerializableAsync(
                     ct => lifecycle.TryQueueRetirementAsync(storageObject.TenantId, storageObject.Id, utcNow, ct),
                     cancellationToken);
@@ -358,7 +362,7 @@ public sealed class StorageReconciliationService(
                 or IOException or UnauthorizedAccessException or SystemException)
             {
                 await quarantineOwner.RetryLocalQuarantineAsync(
-                    claim.Id, claim.ConcurrencyStamp, DateTime.UtcNow.AddMinutes(5), cancellationToken);
+                    claim.Id, claim.ConcurrencyStamp, clock.GetUtcNow().UtcDateTime.AddMinutes(5), cancellationToken);
                 counts.FailedCount++;
                 metrics.RecordStorageReconciliationObjects(1, StorageProviders.Local,
                     "backing_object", "quarantine", "failed", "quarantine_failed");

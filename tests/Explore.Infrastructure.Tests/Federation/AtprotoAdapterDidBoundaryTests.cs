@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using CarpaNet.Jetstream;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.Federation.Atproto.Models;
@@ -18,6 +19,9 @@ namespace Explore.Infrastructure.Tests.Federation;
 
 public sealed class AtprotoAdapterDidBoundaryTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private const string CaseSensitiveDid = "did:plc:CaseSensitiveOwner";
     private const string ValidCid = "bafyreicmjnvdxyjrjk4gcof66qyu3xqcfzqasygyncnczd4gggac2ig2wy";
 
@@ -61,7 +65,7 @@ public sealed class AtprotoAdapterDidBoundaryTests
     [Test]
     public async Task ThumbnailIngress_ExactCaseSensitiveScalarCrossesBothProviderBoundaries()
     {
-        await using var environment = await StorageTestEnvironment.CreateAsync();
+        await using var environment = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         var transport = new RecordingTransport(CaseSensitiveDid);
         var gateway = new AtprotoThumbnailBlobGateway(
             transport.CreateHandler,
@@ -86,7 +90,7 @@ public sealed class AtprotoAdapterDidBoundaryTests
     [Test]
     public async Task ThumbnailIngress_MalformedDidsFailBeforeHandlerNetworkOrStorage()
     {
-        await using var environment = await StorageTestEnvironment.CreateAsync();
+        await using var environment = await StorageTestEnvironment.CreateAsync(DatabaseTemplate);
         foreach (string malformedDid in MalformedDids())
         {
             var transport = new RecordingTransport(malformedDid);

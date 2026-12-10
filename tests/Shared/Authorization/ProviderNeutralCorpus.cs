@@ -24,6 +24,9 @@ public enum ParitySubject
     /// <summary>Administrator of <see cref="ParityCorpus.OrganizationId"/> only.</summary>
     OrganizationAdmin,
 
+    /// <summary>Administrator of the group identified by <see cref="ParityCorpus.EventId"/> only.</summary>
+    GroupAdmin,
+
     /// <summary>Owner of <see cref="ParityCorpus.EventId"/> through an event-scoped role.</summary>
     EventOwner,
 
@@ -757,7 +760,7 @@ public static class ParityCorpus
             (ResourceKinds.Group, AuthorizationActions.Update, new GroupAuthorizationFacts(TenantId, EventId, OrganizationId),
                 ParitySubject.OrganizationAdmin, ParitySubject.StandardUser, "Editing an organization-owned group requires authority over the organization."),
             (ResourceKinds.GroupMember, AuthorizationActions.Update, new GroupMemberAuthorizationFacts(TenantId, EventId, OrganizationId, OtherUserId),
-                ParitySubject.OrganizationAdmin, ParitySubject.StandardUser, "Editing group membership requires organization authority; public join access grants no editing authority.")
+                ParitySubject.GroupAdmin, ParitySubject.OrganizationAdmin, "Editing group membership requires group authority (a group administrator or GroupMemberUpdate permission) or tenant administration; organization administration without a group role grants no editing authority.")
         ];
 
         foreach (var boundary in boundaries)
@@ -767,6 +770,15 @@ public static class ParityCorpus
             yield return new ParityScenario($"local-{boundary.Kind}-unauthorized", "normal-deny", boundary.Denied,
                 boundary.Kind, boundary.Action, boundary.Facts, false, ParityLane.Local, boundary.Rationale);
         }
+
+        yield return new ParityScenario("group-admin-updates-group-member", "normal-allow",
+            ParitySubject.GroupAdmin, ResourceKinds.GroupMember, AuthorizationActions.Update,
+            new GroupMemberAuthorizationFacts(TenantId, EventId, OrganizationId, OtherUserId), true, ParityLane.Both,
+            "A group administrator may update membership of their own group on both Local and Cerbos.");
+        yield return new ParityScenario("organization-admin-denied-group-member-update", "normal-deny",
+            ParitySubject.OrganizationAdmin, ResourceKinds.GroupMember, AuthorizationActions.Update,
+            new GroupMemberAuthorizationFacts(TenantId, EventId, OrganizationId, OtherUserId), false, ParityLane.Both,
+            "Organization administration alone grants no group-member editing authority on either Local or Cerbos.");
 
         yield return new ParityScenario("organization-controller-exports-shared-contacts", "consent-contact-sharing",
             ParitySubject.OrganizationAdmin, ResourceKinds.EventContactShareConsent, AuthorizationActions.ExportSharedContacts,

@@ -325,6 +325,7 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
     private static Dictionary<string, string?> ConfiguredValues() =>
         new Dictionary<string, string?>
         {
+            ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = "keycloak",
             ["INSTANCE_BOOTSTRAP_MODE"] = "ConfiguredAdministrator",
             ["INSTANCE_BOOTSTRAP_ADMIN_PROVIDER"] = "keycloak",
             ["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = "configured-admin",

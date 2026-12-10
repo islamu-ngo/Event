@@ -22,6 +22,7 @@ using Explore.Persistence.Seed;
 using Explore.Persistence.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
+using Event.Testing.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +39,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel("MailpitSmtp")]
 public sealed class EmailDispatchDrainMailpitTests(MailpitContainerFixture mailpit)
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Timeout(180_000)]
     public async Task ProcessBatchAsync_WithPendingOutbox_SendsToMailpitAndPersistsSentState()
@@ -45,7 +49,7 @@ public sealed class EmailDispatchDrainMailpitTests(MailpitContainerFixture mailp
         await mailpit.ClearMessagesAsync();
         var subject = $"Registration confirmation {Guid.CreateVersion7():N}";
         await using var database = await new PersistedEmailDispatchScenario(mailpit).CreateDatabaseAsync(
-            subject, "Your registration was confirmed by the drain service.");
+            DatabaseTemplate, subject, "Your registration was confirmed by the drain service.");
         await using var provider = PersistedEmailDispatchScenario.CreateServiceProvider(database, CreateSmtpEmailService());
         var service = provider.GetRequiredService<EmailDispatchDrainService>();
 
@@ -73,7 +77,7 @@ public sealed class EmailDispatchDrainMailpitTests(MailpitContainerFixture mailp
         await mailpit.ClearMessagesAsync();
         var subject = $"Duplicate claim confirmation {Guid.CreateVersion7():N}";
         await using var database = await new PersistedEmailDispatchScenario(mailpit).CreateDatabaseAsync(
-            subject, "Only one duplicate-claim email should be delivered.");
+            DatabaseTemplate, subject, "Only one duplicate-claim email should be delivered.");
         var transport = new HeldSmtpEmailService(CreateSmtpEmailService());
         await using var provider = PersistedEmailDispatchScenario.CreateServiceProvider(database, transport);
         var service = provider.GetRequiredService<EmailDispatchDrainService>();
@@ -83,7 +87,7 @@ public sealed class EmailDispatchDrainMailpitTests(MailpitContainerFixture mailp
         try
         {
             await accepted;
-            await using var context = database.CreateContext(database.TenantId);
+            await using var context = await database.CreateTenantContextAsync(database.TenantId);
             var claimed = await context.EmailDispatchOutbox.AsNoTracking().SingleAsync();
             await Assert.That(claimed.Status).IsEqualTo(EmailDispatchStatus.Processing);
             await Assert.That(claimed.ProcessingLeaseToken).IsNotNull();

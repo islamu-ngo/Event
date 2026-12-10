@@ -4,6 +4,7 @@
        privacy-instrumented services, so no lane invents its own meter root. -->
   <ItemGroup>
     <Compile Include="..\Shared\AssuranceOwnershipContext.cs" Link="Fixtures\AssuranceOwnershipContext.cs" />
+    <Compile Include="..\Shared\Hosting\CollectableTestHost.cs" Link="Fixtures\CollectableTestHost.cs" />
     <Compile Include="..\Shared\ExternalDataProtectionTestAuthority.cs" Link="Fixtures\ExternalDataProtectionTestAuthority.cs" />
     <Compile Include="..\Shared\PostgresTestRoleBootstrap.cs" Link="Fixtures\PostgresTestRoleBootstrap.cs" />
     <Compile Include="..\Shared\TransactionCleanupFault.cs" Link="Fixtures\TransactionCleanupFault.cs" />
@@ -40,6 +41,7 @@
     <ProjectReference Include="..\..\src\Explore.Persistence.DataProtection.Migrations.MySql\Explore.Persistence.DataProtection.Migrations.MySql.csproj" />
     <ProjectReference Include="..\..\src\Explore.Persistence.PrivacyErasureAuthority.Migrations.Sqlite\Explore.Persistence.PrivacyErasureAuthority.Migrations.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Explore.Domain\Explore.Domain.csproj" />
+    <ProjectReference Include="..\Event.Testing.Persistence\Event.Testing.Persistence.csproj" />
   </ItemGroup>
 
   <ItemGroup>

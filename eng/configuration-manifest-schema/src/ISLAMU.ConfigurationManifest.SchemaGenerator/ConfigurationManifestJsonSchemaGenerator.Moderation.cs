@@ -89,7 +89,7 @@ public static partial class ConfigurationManifestJsonSchemaGenerator
             ["privateDisclosure"] = ModerationEnum<ConfigurationModerationPrivateDisclosureMode>(),
             ["settlement"] = ModerationEnum<ConfigurationModerationSettlementMode>(),
             ["capacity"] = ModerationEnum<ConfigurationModerationCapacityMode>(),
-            ["credentials"] = ModerationEnum<ConfigurationModerationCredentialMode>(),
+            ["entitlementLifecycle"] = ModerationEnum<ConfigurationModerationCredentialMode>(),
             ["notifications"] = ModerationEnum<ConfigurationModerationNotificationMode>(),
             ["recognition"] = ModerationEnum<ConfigurationModerationRecognitionMode>(),
             ["pendingWork"] = ModerationEnum<ConfigurationModerationPendingWorkMode>(),
@@ -97,7 +97,7 @@ public static partial class ConfigurationManifestJsonSchemaGenerator
         },
         [
             "strategy", "content", "management", "resources", "newAdmission", "existingAdmission", "privateDisclosure",
-            "settlement", "capacity", "credentials", "notifications", "recognition", "pendingWork", "restoration"
+            "settlement", "capacity", "entitlementLifecycle", "notifications", "recognition", "pendingWork", "restoration"
         ]));
         definitions["moderationDocument"]!["$comment"] =
             "The wire parser also rejects duplicate JSON members and duplicate class/reason/profile semantic code+revision keys. Recipe strategy (including the base null strategy) must be unique. Native Application owns complete catalogue/compiler and thirteen-dimension recipe parity; schema acceptance is not draft eligibility or activation authority.";

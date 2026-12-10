@@ -48,12 +48,12 @@ Following OpenChain (ISO/IEC 5230) compliance-artifact best practices, this docu
 | **Brand, Adopter & Supporter Media** | `assets/images/adopters/ISLAMU/`, `assets/images/sponsors/` | 2 asset groups | `CC-BY-4.0`, `CC0-1.0`, trademark permission (no relicensing) |
 | **Protocol Lexicons & Schemas** | `schemas/lexicons/`, `schemas/openapi-*.yaml`, `src/Explore.API/Resources/Quartz/` | 16 files | `MIT OR Apache-2.0`, `MIT`, `AGPL-3.0` (reference schema only), `Apache-2.0` (compatible DDL) |
 | **Shipped `src/` NuGet Closure** | 23 `packages.lock.json` files (Standalone, API, Blazor, Client, MigrationService, libraries) | **312** unique package/version pairs | `MIT` (236), `Apache-2.0` (56), `BSD-3-Clause` (9), `PostgreSQL` (4), `Microsoft-.NET-Library` (3), `Apache-2.0 OR MPL-2.0` (1), `MPL-2.0` (1), `Microsoft-SNI-Terms` (1), `Microsoft-EULA` (1) |
-| **Dev, Tooling & Test-Only NuGet** | 32 `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`) | **131** additional package/version pairs | `MIT` (106), `Apache-2.0` (18), `BSD-3-Clause` (2), `BSD-2-Clause` (1), `Apache-2.0 OR MPL-2.0` (1), `Microsoft-.NET-Library` (1), `SONAR-Source-Available-1.0` (1), metadata-missing exception (1) |
+| **Dev, Tooling & Test-Only NuGet** | 33 `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`) | **132** additional package/version pairs | `MIT` (107), `Apache-2.0` (18), `BSD-3-Clause` (2), `BSD-2-Clause` (1), `Apache-2.0 OR MPL-2.0` (1), `Microsoft-.NET-Library` (1), `SONAR-Source-Available-1.0` (1), metadata-missing exception (1) |
 | **Local .NET CLI & External Tools** | `dotnet-tools.json`, `eng/release/toolchain.lock.json`, CI/dev assurance tools | 6 tool families | `MIT`, `MIT OR Apache-2.0` (MIT selected), `Apache-2.0`, Chromium/FFmpeg external cache |
 | **Container Base Images** | 4 product Dockerfiles (`Event.Standalone`, `Explore.API`, `Explore.Blazor`, `Event.MigrationService`) | 4 digest-pinned base images | `.NET` (`MIT`) + Ubuntu Noble chiseled / Debian OS packages (Buildx SPDX SBOM attested; `/app/LICENSE` and `/app/THIRD-PARTY-NOTICES.md` embedded) |
 | **Optional External Services** | `docker-compose.yml`, `Explore.AppHost`, `analytics-bridge.js`, `ai-bom.v1.json` | Operator-pulled only | Separate upstream licenses; **not** bundled or relicensed by ISLAMU |
 
-> **Total Resolved NuGet Closure:** **443** unique `(PackageId, Version)` pairs across all **55** committed `packages.lock.json` files (**312** in shipped `src/` projects: 112 runtime direct, 171 runtime transitive, 4 optional Windows SQL Server SNI runtimes, 25 build/design-time only; plus **131** additional packages exclusive to development, tooling, hooks, and tests).
+> **Total Resolved NuGet Closure:** **444** unique `(PackageId, Version)` pairs across all **56** committed `packages.lock.json` files (**312** in shipped `src/` projects: 112 runtime direct, 171 runtime transitive, 4 optional Windows SQL Server SNI runtimes, 25 build/design-time only; plus **132** additional packages exclusive to development, tooling, hooks, and tests).
 
 ### 1.2 Key Compliance Highlights & Audit Callouts
 
@@ -641,9 +641,9 @@ The components in this section are used exclusively for local development, code 
 | `NetArchTest.Rules` | `1.3.2` | Test-only (`Event.Architecture.Tests`) | NuGet `.nuspec` omits license metadata (`Copyright (c) 2021 Ben Morris`; upstream repo declares MIT) | Kept explicitly visible until replaced or metadata is resolved; never shipped. |
 | `Microsoft.Data.SqlClient.SNI.runtime` | `6.0.2` | Optional Windows SQL Server native SNI runtime | Microsoft Software License Terms (`LICENSE.txt`, non-OSS) | Exact-version approval only; Linux PostgreSQL/SQLite builds exclude Windows SNI binaries. |
 
-### 7.4 Additional Development, Tooling & Test-Only NuGet Packages (131 Packages)
+### 7.4 Additional Development, Tooling & Test-Only NuGet Packages (132 Packages)
 
-Resolved exclusively in the 32 non-shipped `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`), excluding packages already listed in [Section 3.2](#32-complete-alphabetical-inventory-of-resolved-src-nuget-packages-316-packages):
+Resolved exclusively in the 33 non-shipped `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`), excluding packages already listed in [Section 3.2](#32-complete-alphabetical-inventory-of-resolved-src-nuget-packages-316-packages):
 
 | Package | Version | License | Copyright / Authors | Source |
 |---|---|---|---|---|
@@ -725,6 +725,7 @@ Resolved exclusively in the 32 non-shipped `packages.lock.json` files (`Explore.
 | `Microsoft.Extensions.Logging.EventLog` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.EventSource` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Primitives` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.TimeProvider.Testing` | `10.10.0` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.NET.ILLink.Tasks` | `10.0.9` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.NET.StringTools` | `18.4.0` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/msbuild) |
 | `Microsoft.Playwright` | `1.64.1` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/microsoft/playwright-dotnet) |

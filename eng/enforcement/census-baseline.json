@@ -32,6 +32,26 @@
       "occurrences": 61
     },
     {
+      "invariant": "INV-TEST-001",
+      "files": 222,
+      "occurrences": 1431
+    },
+    {
+      "invariant": "INV-TEST-002",
+      "files": 541,
+      "occurrences": 1388
+    },
+    {
+      "invariant": "INV-TEST-003",
+      "files": 933,
+      "occurrences": 3458
+    },
+    {
+      "invariant": "INV-TEST-004",
+      "files": 0,
+      "occurrences": 0
+    },
+    {
       "invariant": "INV-WIRE-001",
       "files": 116,
       "occurrences": 402

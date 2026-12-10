@@ -36,7 +36,7 @@ Prove what works, what fails, and why using reproducible evidence. Keep verifica
 3. [Intent Registry](../contract/intents.yaml)
 4. [Testing](../../docs/TESTING.md)
 5. [Operations](../../docs/OPERATIONS.md)
-6. [Test Reliability](../../docs/TEST_RELIABILITY.md)
+6. [Testing § Quarantine](../../docs/internal/TESTING.md#quarantine)
 7. [Troubleshooting](../../docs/TROUBLESHOOTING.md)
 
 ## Skill Routing

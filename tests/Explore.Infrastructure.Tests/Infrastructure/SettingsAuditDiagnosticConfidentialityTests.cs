@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Explore.Persistence.Services;
 using System.Text.Json;
 using System.Net;
@@ -30,6 +31,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 
 public sealed class SettingsAuditDiagnosticConfidentialityTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     [Arguments(0)]
     [Arguments(1)]
@@ -38,7 +42,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Arguments(4)]
     public async Task NativeStorageResolutionPreservesConfigurationWithoutTenantOrCredentialDiagnostics(int resolvedStage)
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N");
         string endpoint = "https://storage.example.test/" + canary;
         await database.SetInstanceAsync(GovernanceSettingKeys.Storage.Endpoint,
@@ -50,13 +54,13 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
                     database.TenantId, Arg.Any<CancellationToken>())
                 .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                     SecretDefinitionRegistry.Keys.Storage.AccessKeyId, canary,
-                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, DateTimeOffset.UtcNow)));
+                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, database.Database.Time.GetUtcNow())));
         if (resolvedStage >= 4)
             database.Secrets.ResolveAsync(SecretDefinitionRegistry.Keys.Storage.SecretAccessKey,
                     database.TenantId, Arg.Any<CancellationToken>())
                 .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(
                     SecretDefinitionRegistry.Keys.Storage.SecretAccessKey, canary,
-                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, DateTimeOffset.UtcNow)));
+                    SecretSourceType.EnvironmentVariable, SecretScope.Tenant, database.TenantId, database.Database.Time.GetUtcNow())));
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var logger = new TestListLogger<S3ConfigResolver>();
         var resolver = new S3ConfigResolver(database.Settings, database, database, cache, new S3ConfigCacheRegistry(), database.Secrets, logger);
@@ -87,7 +91,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Arguments(2)]
     public async Task NativeListmonkConnectionFailureOmitsProviderBodyCredentialsAndTenant(int failureKind)
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N");
         await database.SetInstanceAsync(GovernanceSettingKeys.Integrations.Listmonk.InstanceUrl,
             "https://listmonk.example.test");
@@ -99,7 +103,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
             database.Secrets.ResolveAsync(key, database.TenantId, Arg.Any<CancellationToken>())
                 .Returns(SecretResolutionResult.Resolved(new ResolvedSecret(key, canary,
                     SecretSourceType.EnvironmentVariable, SecretScope.Tenant,
-                    database.TenantId, DateTimeOffset.UtcNow)));
+                    database.TenantId, database.Database.Time.GetUtcNow())));
         using var transport = new ListmonkFailureTransport(canary, failureKind);
         var logger = new TestListLogger<ListmonkConnectionTester>();
         var tester = new ListmonkConnectionTester(database.Settings, database.Secrets,
@@ -118,7 +122,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Test]
     public async Task DistributedCacheFailurePreservesNativeBootstrapFallbackWithoutExceptionExports()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N") + "\r\nprivate-cache-connection";
         var cache = Substitute.For<IDistributedCache>();
         cache.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -130,13 +134,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
             .Returns(Task.FromException(new InvalidOperationException(canary)));
         var services = new ServiceCollection();
         services.AddOptions<DeploymentSettings>();
-        services.AddSingleton<IGlobalExploreDbContextFactory>(new GlobalExploreDbContextFactory(
-            new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Global,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = database.Context.Database.GetDbConnection().DataSource
-            }));
+        services.AddSingleton(database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>());
         services.AddSingleton<IInstanceBootstrapStateReader, InstanceBootstrapStateReader>();
         using var provider = services.BuildServiceProvider();
         var logger = new TestListLogger<DeploymentModeProvider>();
@@ -161,9 +159,9 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
         var handler = new SettingAuditLogHandler(logger);
 
         await handler.HandleAsync(new SettingChangedNotification(
-            canary, canary, canary, SettingSource.TenantOverride, tenant, actor, DateTime.UtcNow), default);
+            canary, canary, canary, SettingSource.TenantOverride, tenant, actor, TestDatabase.ClockStart.UtcDateTime), default);
         await handler.HandleAsync(new SettingChangedNotification(
-            canary, canary, canary, (SettingSource)999, tenant, actor, DateTime.UtcNow), default);
+            canary, canary, canary, (SettingSource)999, tenant, actor, TestDatabase.ClockStart.UtcDateTime), default);
 
         await Assert.That(logger.Entries.Count).IsEqualTo(2);
         await Assert.That(logger.Entries[0].Arguments).Contains(nameof(SettingSource.TenantOverride));
@@ -174,7 +172,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Test]
     public async Task DurableConfigurationAuditRetainsBusinessDataWithoutDuplicatingItIntoDiagnostics()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         var repository = new ConfigurationChangeLogRepository(database.Context);
         var logger = new TestListLogger<ConfigurationChangeLogService>();
         var service = new ConfigurationChangeLogService(repository, logger);
@@ -203,7 +201,7 @@ public sealed class SettingsAuditDiagnosticConfidentialityTests
     [Test]
     public async Task RealHierarchyResolversPreserveSelectedConfigurationAndFallbackWithoutPrivateDiagnosticCopies()
     {
-        await using var database = await SmtpSettingsDatabase.CreateAsync();
+        await using var database = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         string canary = Guid.NewGuid().ToString("N");
         await database.SetInstanceAsync(GovernanceSettingKeys.Analytics.Provider, "posthog");
         await database.SetInstanceAsync(GovernanceSettingKeys.Analytics.Enabled, true);

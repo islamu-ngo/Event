@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-07",
+  "families": [
+    {
+      "invariant": "INV-FAILURE-001",
+      "files": 54,
+      "occurrences": 100
+    },
+    {
+      "invariant": "INV-LIMIT-001",
+      "files": 39,
+      "occurrences": 47
+    },
+    {
+      "invariant": "INV-QUERY-001",
+      "files": 0,
+      "occurrences": 0
+    },
+    {
+      "invariant": "INV-READ-001",
+      "files": 154,
+      "occurrences": 401
+    },
+    {
+      "invariant": "INV-READ-002",
+      "files": 663,
+      "occurrences": 1157
+    },
+    {
+      "invariant": "INV-ROUTE-001",
+      "files": 61,
+      "occurrences": 61
+    },
+    {
+      "invariant": "INV-TEST-001",
+      "files": 223,
+      "occurrences": 1432
+    },
+    {
+      "invariant": "INV-TEST-002",
+      "files": 541,
+      "occurrences": 1388
+    },
+    {
+      "invariant": "INV-TEST-003",
+      "files": 933,
+      "occurrences": 3458
+    },
+    {
+      "invariant": "INV-TEST-004",
+      "files": 0,
+      "occurrences": 0
+    },
+    {
+      "invariant": "INV-WIRE-001",
+      "files": 116,
+      "occurrences": 402
+    }
+  ]
+}

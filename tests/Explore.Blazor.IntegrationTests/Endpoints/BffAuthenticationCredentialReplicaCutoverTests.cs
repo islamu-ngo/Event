@@ -121,7 +121,7 @@ public sealed class BffAuthenticationCredentialReplicaCutoverTests(BffKeycloakFi
         factory.WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Authentication:Provider"] = "keycloak" }));
+                new Dictionary<string, string?> { ["Authentication:CredentialAuthority"] = "keycloak" }));
             builder.ConfigureTestServices(services =>
                 services.AddHttpClient("Event.Web.BffHosting.TokenRefresh")
                     .AddHttpMessageHandler(() => new RefreshObserver(observation)));

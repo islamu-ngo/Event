@@ -6,7 +6,7 @@
       "id": "analyzer-build",
       "invariant": "INV-BUILD-003",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
+      "job": "fast-tests",
       "step": "Build",
       "command": "dotnet build --configuration \"$DOTNET_CONFIGURATION\" --no-restore --verbosity minimal -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true -p:EnableNETAnalyzers=true",
       "required": true
@@ -15,7 +15,7 @@
       "id": "dependency-license-policy",
       "invariant": "INV-IP-002",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
+      "job": "fast-tests",
       "step": "Dependency License Policy Audit",
       "command": "dotnet run .ci/scripts/validate-dependency-license-policy.cs -- .",
       "required": true
@@ -24,7 +24,7 @@
       "id": "governance-architecture-tests",
       "invariant": "INV-GOV-003",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
+      "job": "fast-tests",
       "step": "Governance Gates",
       "command": "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj",
       "required": true
@@ -33,7 +33,7 @@
       "id": "census-check",
       "invariant": "INV-GOV-005",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "build-and-test",
+      "job": "fast-tests",
       "step": "Governance Census",
       "command": "-- . --census check eng/enforcement/census-baseline.json",
       "required": true

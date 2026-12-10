@@ -2,6 +2,7 @@
 using System.Net;
 using SmtpSettingsDatabase = Explore.Tests.Shared.Settings.SmtpSettingsDatabase;
 using System.Net.Sockets;
+using Event.Testing.Persistence;
 using Explore.Application.Models;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
@@ -13,6 +14,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [Category(InfrastructureTestCategories.Email)]
 public sealed class SmtpDeliveryOutcomeTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     public enum SmtpPeerBehavior
     {
         Accepted, LostAcceptance, FailedQuit, TemporaryRejection, PermanentRejection, RefusedGreeting,
@@ -33,7 +37,7 @@ public sealed class SmtpDeliveryOutcomeTests
     [Arguments(SmtpPeerBehavior.UnexpectedReply, SmtpDeliveryOutcome.Uncertain)]
     public async Task SendAsync_UsesProtocolEvidenceWithoutResending(SmtpPeerBehavior behavior, SmtpDeliveryOutcome expected)
     {
-        await using var fixture = await SmtpSettingsDatabase.CreateAsync();
+        await using var fixture = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await using var peer = new SmtpPeer(behavior);
         await fixture.ConfigureInstanceAsync();
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Email.SmtpHost, "127.0.0.1");
@@ -71,7 +75,7 @@ public sealed class SmtpDeliveryOutcomeTests
     [Test]
     public async Task SendAsync_DisabledConfiguration_IsConfigurationFailure()
     {
-        await using var fixture = await SmtpSettingsDatabase.CreateAsync();
+        await using var fixture = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         var service = new SmtpEmailService(fixture.Smtp, new TestListLogger<SmtpEmailService>());
         var result = await service.SendAsync(new EmailMessage { To = "recipient@example.test", Subject = "Disabled" });
         await Assert.That(result.Outcome).IsEqualTo(SmtpDeliveryOutcome.ConfigurationFailure);
@@ -87,7 +91,7 @@ public sealed class SmtpDeliveryOutcomeTests
     [Test]
     public async Task TestConnectionAsync_ProbesInstanceEvenWhenAmbientTenantOwnsDifferentTransport()
     {
-        await using var fixture = await SmtpSettingsDatabase.CreateAsync();
+        await using var fixture = await SmtpSettingsDatabase.CreateAsync(DatabaseTemplate);
         await using var instancePeer = new SmtpPeer(SmtpPeerBehavior.Accepted);
         await using var tenantPeer = new SmtpPeer(SmtpPeerBehavior.RefusedGreeting);
         await fixture.ConfigureInstanceAsync();

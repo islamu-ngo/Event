@@ -39,25 +39,7 @@ public sealed class TenantIdentityActivationConcurrencyTests
         var allowActivationCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var mutationLock = new EventControlledMutationLock();
         using var humanGate = new InMemoryHumanGate();
-        var tenantRepository = Substitute.For<ITenantRepository>();
-        tenantRepository.GetByIdAsNoTrackingAsync(tenantId, Arg.Any<CancellationToken>())
-            .Returns(_ => TenantWithStatus(tenantId, (TenantStatusEnum)Volatile.Read(ref tenantStatus)));
-        tenantRepository.TryTransitionStatusAsync(
-                tenantId,
-                (int)TenantStatusEnum.Provisioning,
-                (int)TenantStatusEnum.Active,
-                Arg.Any<DateTime>(),
-                userId,
-                Arg.Any<CancellationToken>())
-            .Returns(async _ =>
-            {
-                activationAtCommit.TrySetResult();
-                await allowActivationCommit.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                return Interlocked.CompareExchange(
-                    ref tenantStatus,
-                    (int)TenantStatusEnum.Active,
-                    (int)TenantStatusEnum.Provisioning) == (int)TenantStatusEnum.Provisioning;
-            });
+        using var discoveryGate = new InMemoryDiscoveryGate();
         var identityRepository = Substitute.For<ITenantSettingsDocumentRepository>();
         identityRepository.GetTrackedByTenantAndDocumentKey(
                 tenantId,
@@ -78,22 +60,26 @@ public sealed class TenantIdentityActivationConcurrencyTests
                 document.Id));
         var currentUser = Substitute.For<ICurrentUserService>();
         currentUser.UserId.Returns(userId);
-        var lifecycleLog = Substitute.For<ITenantLifecycleLogRepository>();
-        lifecycleLog.CreateAsync(Arg.Any<TenantLifecycleLog>(), Arg.Any<CancellationToken>())
-            .Returns(call => Task.FromResult(call.Arg<TenantLifecycleLog>()));
-        ICommandHandler<TransitionInstanceTenantLifecycleCommand, BaseCommandResponse<InstanceTenantLifecycleTransitionDto>> activationHandler = new TransitionInstanceTenantLifecycleCommandHandler(
-            tenantRepository,
-            lifecycleLog,
-            Substitute.For<IEmailDispatchOutboxRepository>(),
+        var (tenantRepository, activationHandler) = CreateLifecycleHandler(
+            tenantId,
             currentUser,
             mutationLock,
-            new TenantActivationCapacityPolicy(
-                Substitute.For<IInstanceBootstrapStateReader>(),
-                tenantRepository,
-                Substitute.For<IManagedTenantProvisioningOperationRepository>(),
-                Microsoft.Extensions.Options.Options.Create(new ManagedControlPlaneOptions())),
             readiness,
-            () => humanGate);
+            humanGate,
+            discoveryGate,
+            getTenant: () => TenantWithStatus(tenantId, (TenantStatusEnum)Volatile.Read(ref tenantStatus)),
+            tryTransition: async (id, from, to, _, actorId) =>
+            {
+                if (id != tenantId || from != (int)TenantStatusEnum.Provisioning
+                    || to != (int)TenantStatusEnum.Active || actorId != userId)
+                    return false;
+                activationAtCommit.TrySetResult();
+                await allowActivationCommit.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                return Interlocked.CompareExchange(
+                    ref tenantStatus,
+                    (int)TenantStatusEnum.Active,
+                    (int)TenantStatusEnum.Provisioning) == (int)TenantStatusEnum.Provisioning;
+            });
         var tenantContext = Substitute.For<ITenantContext>();
         tenantContext.TenantId.Returns(tenantId);
         ICommandHandler<PatchTenantDirectoryOperatorIdentityDocumentCommand, BaseCommandResponse<TenantDirectoryOperatorIdentityDocumentDto>> patchHandler = new PatchTenantDirectoryOperatorIdentityDocumentCommandHandler(
@@ -219,6 +205,172 @@ public sealed class TenantIdentityActivationConcurrencyTests
             {
                 if (Interlocked.Exchange(ref _disposed, 1) == 0)
                 {
+                    Volatile.Write(ref owner._held, 0);
+                    owner._resource.Release();
+                }
+                return ValueTask.CompletedTask;
+            }
+        }
+
+        public void Dispose() => _resource.Dispose();
+    }
+
+    private sealed class InMemoryDiscoveryGate(List<string>? events = null) : IEventDiscoveryEnrollmentGate, IDisposable
+    {
+        private readonly List<string>? _events = events;
+        private readonly SemaphoreSlim _resource = new(1, 1);
+        private int _held;
+
+        public async Task<IAsyncDisposable> AcquireAsync(CancellationToken cancellationToken = default)
+        {
+            await _resource.WaitAsync(cancellationToken);
+            Volatile.Write(ref _held, 1);
+            _events?.Add("discovery:acquire");
+            return new Lease(this);
+        }
+
+        public bool TryRequireCurrent() => Volatile.Read(ref _held) != 0;
+
+        public void RequireCurrent()
+        {
+            if (!TryRequireCurrent()) throw new InvalidOperationException("The Application race lost its Discovery lease.");
+        }
+
+        private sealed class Lease(InMemoryDiscoveryGate owner) : IAsyncDisposable
+        {
+            private int _disposed;
+            public ValueTask DisposeAsync()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                {
+                    owner._events?.Add("discovery:release");
+                    Volatile.Write(ref owner._held, 0);
+                    owner._resource.Release();
+                }
+                return ValueTask.CompletedTask;
+            }
+        }
+
+        public void Dispose() => _resource.Dispose();
+    }
+
+    [Test]
+    public async Task TransitionAcquiresHumanBeforeDiscoveryGate_AndRejectsInvertedOrder()
+    {
+        Guid tenantId = Guid.CreateVersion7();
+        Guid userId = Guid.CreateVersion7();
+        var events = new List<string>();
+        using var mutationLock = new EventControlledMutationLock();
+        using var humanGate = new RecordingHumanGate(events);
+        using var discoveryGate = new InMemoryDiscoveryGate(events);
+        var currentUser = Substitute.For<ICurrentUserService>();
+        currentUser.UserId.Returns(userId);
+        var (_, handler) = CreateLifecycleHandler(
+            tenantId,
+            currentUser,
+            mutationLock,
+            Substitute.For<ITenantDirectoryOperatorReadinessEvaluator>(),
+            humanGate,
+            discoveryGate,
+            getTenant: () => TenantWithStatus(tenantId, TenantStatusEnum.Active),
+            tryTransition: (id, from, to, _, actorId) =>
+            {
+                if (id != tenantId || from != (int)TenantStatusEnum.Active
+                    || to != (int)TenantStatusEnum.Suspended || actorId != userId)
+                    return Task.FromResult(false);
+                humanGate.RequireCurrent();
+                discoveryGate.RequireCurrent();
+                events.Add("transition");
+                return Task.FromResult(true);
+            });
+
+        var result = await handler.ExecuteAsync(
+            new TransitionInstanceTenantLifecycleCommand(tenantId, TenantStatusEnum.Suspended, "maintenance"),
+            CancellationToken.None);
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(events).IsEquivalentTo(
+            ["human:acquire", "discovery:acquire", "transition", "discovery:release", "human:release"],
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        await using var preHeldDiscovery = await discoveryGate.AcquireAsync();
+        var inverted = await Assert.ThrowsAsync<InvalidOperationException>(() => handler.ExecuteAsync(
+            new TransitionInstanceTenantLifecycleCommand(tenantId, TenantStatusEnum.Suspended, "maintenance"),
+            CancellationToken.None));
+        await Assert.That(inverted!.Message).IsEqualTo("discovery_source_gate_order_invalid");
+    }
+
+    private static (ITenantRepository TenantRepository,
+        ICommandHandler<TransitionInstanceTenantLifecycleCommand, BaseCommandResponse<InstanceTenantLifecycleTransitionDto>> Handler)
+        CreateLifecycleHandler(
+            Guid tenantId,
+            ICurrentUserService currentUser,
+            ISettingMutationLock mutationLock,
+            ITenantDirectoryOperatorReadinessEvaluator readiness,
+            IHumanSecuritySourceGate humanGate,
+            IEventDiscoveryEnrollmentGate discoveryGate,
+            Func<Tenant> getTenant,
+            Func<Guid, int, int, DateTime, Guid, Task<bool>> tryTransition)
+    {
+        var tenantRepository = Substitute.For<ITenantRepository>();
+        tenantRepository.GetByIdAsNoTrackingAsync(tenantId, Arg.Any<CancellationToken>())
+            .Returns(_ => getTenant());
+        tenantRepository.TryTransitionStatusAsync(
+                Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<int>(),
+                Arg.Any<DateTime>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call => tryTransition(
+                call.ArgAt<Guid>(0), call.ArgAt<int>(1), call.ArgAt<int>(2),
+                call.ArgAt<DateTime>(3), call.ArgAt<Guid>(4)));
+        var lifecycleLog = Substitute.For<ITenantLifecycleLogRepository>();
+        lifecycleLog.CreateAsync(Arg.Any<TenantLifecycleLog>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(call.Arg<TenantLifecycleLog>()));
+        ICommandHandler<TransitionInstanceTenantLifecycleCommand, BaseCommandResponse<InstanceTenantLifecycleTransitionDto>> handler =
+            new TransitionInstanceTenantLifecycleCommandHandler(
+                tenantRepository,
+                lifecycleLog,
+                Substitute.For<IEmailDispatchOutboxRepository>(),
+                currentUser,
+                mutationLock,
+                new TenantActivationCapacityPolicy(
+                    Substitute.For<IInstanceBootstrapStateReader>(),
+                    tenantRepository,
+                    Substitute.For<IManagedTenantProvisioningOperationRepository>(),
+                    Microsoft.Extensions.Options.Options.Create(new ManagedControlPlaneOptions())),
+                readiness,
+                () => humanGate,
+                () => discoveryGate);
+        return (tenantRepository, handler);
+    }
+
+    private sealed class RecordingHumanGate(List<string> events) : IHumanSecuritySourceGate, IDisposable
+    {
+        private readonly List<string> _events = events;
+        private readonly SemaphoreSlim _resource = new(1, 1);
+        private int _held;
+
+        public async Task<IAsyncDisposable> AcquireAsync(CancellationToken cancellationToken = default)
+        {
+            await _resource.WaitAsync(cancellationToken);
+            Volatile.Write(ref _held, 1);
+            _events.Add("human:acquire");
+            return new Lease(this);
+        }
+
+        public bool TryRequireCurrent() => Volatile.Read(ref _held) != 0;
+
+        public void RequireCurrent()
+        {
+            if (!TryRequireCurrent()) throw new InvalidOperationException("human_security_source_gate_missing");
+        }
+
+        private sealed class Lease(RecordingHumanGate owner) : IAsyncDisposable
+        {
+            private int _disposed;
+            public ValueTask DisposeAsync()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                {
+                    owner._events.Add("human:release");
                     Volatile.Write(ref owner._held, 0);
                     owner._resource.Release();
                 }

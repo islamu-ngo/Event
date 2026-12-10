@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Infrastructure.Ai;
 using Explore.Domain.Ai;
 using Explore.Infrastructure.Ai;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Infrastructure.Tests.Infrastructure;
 
@@ -465,7 +467,7 @@ public sealed class OpenAiCompatibleChatProviderTests : AiProviderTestBase
     public async Task SendAsync_WhenRuntimeProviderConfigurationIsUsed_UsesRequestTimeoutInsteadOfStaticDefault()
     {
         var handler = new CancellationMessageHandler();
-        var clock = new DeadlineTimeProvider();
+        var clock = new FakeTimeProvider(TestDatabase.ClockStart);
         var settings = CreateSettings();
         settings.TimeoutSeconds = 1;
         settings.CredentialScope = AiCredentialScope.None;
@@ -483,8 +485,9 @@ public sealed class OpenAiCompatibleChatProviderTests : AiProviderTestBase
                 "tenant-model")));
 
         await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await Assert.That(clock.DueTime).IsEqualTo(TimeSpan.FromSeconds(2));
-        clock.Fire();
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.That(pending.IsCompleted).IsFalse();
+        clock.Advance(TimeSpan.FromSeconds(1));
         var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
         await Assert.That(result.Error!.Code).IsEqualTo("provider_timeout");
         await Assert.That(result.Error.IsTransient).IsTrue();
@@ -614,27 +617,6 @@ public sealed class OpenAiCompatibleChatProviderTests : AiProviderTestBase
             });
             Entered.TrySetResult();
             return await cancelled.Task;
-        }
-    }
-
-    private sealed class DeadlineTimeProvider : TimeProvider
-    {
-        private TimerCallback? _callback;
-        private object? _state;
-        public TimeSpan DueTime { get; private set; }
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            _callback = callback;
-            _state = state;
-            DueTime = dueTime;
-            return new DeadlineTimer();
-        }
-        public void Fire() => _callback!(_state);
-        private sealed class DeadlineTimer : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => throw new NotSupportedException();
-            public void Dispose() { }
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
 }

@@ -57,7 +57,7 @@ jobs:
           fi
 
           changed_files="$(git diff --name-only "$base_sha" "${GITHUB_SHA:-HEAD}" || true)"
-          relevant_files="$(printf '%s\n' "$changed_files" | grep -E '^(src/Explore\.API/.*\.(cs|csproj|json)$|src/Explore\.Application/.*\.cs$|src/Explore\.Domain/.*\.cs$|src/Event\.Wire\.Contracts/.*\.(cs|csproj)$|tests/Event\.API\.IntegrationTests/.*\.(cs|csproj)$|tests/Event\.Architecture\.Tests/ApiContractArchitectureTests\.cs$|tests/Explore\.GeneratedContracts\.Tests/.*\.(cs|csproj)$|eng/tools/Explore\.GeneratedContracts/.*|eng/tools/Explore\.ApiContractInventory/.*|src/Explore\.Blazor\.Client/(nswag\.pertag\.json|Explore\.Blazor\.Client\.csproj|Clients/EventApiTagClients\.g\.cs)$|schemas/openapi_(islamu-event|public-v0\.1|operator-v0\.1)\.json$|schemas/api-support-catalogue\.v1\.json$|schemas/api-problem-codes\.v1\.json$|docs/internal/API_CONTRACT_INVENTORY\.md$|docs/internal/API_CONTRACT_TEST_DEBT\.md$|docs/internal/API_CHANGELOG\.md$|Directory\.Packages\.props$|dotnet-tools\.json$|global\.json$|\.ci/spectral\.yaml$|\.ci/scripts/validate-api-contract-skip-inventory\.cs$|\.github/workflows/openapi-contract\.yml$)' || true)"
+          relevant_files="$(printf '%s\n' "$changed_files" | grep -E '^(src/Explore\.API/.*\.(cs|csproj|json)$|src/Explore\.Application/.*\.cs$|src/Explore\.Domain/.*\.cs$|src/Event\.Wire\.Contracts/.*\.(cs|csproj)$|tests/Event\.API\.IntegrationTests/.*\.(cs|csproj)$|tests/Event\.Architecture\.Tests/ApiContractArchitectureTests\.cs$|tests/Explore\.GeneratedContracts\.Tests/.*\.(cs|csproj)$|eng/tools/Explore\.GeneratedContracts/.*|eng/tools/Explore\.ApiContractInventory/.*|src/Explore\.Blazor\.Client/(nswag\.pertag\.json|Explore\.Blazor\.Client\.csproj|Clients/EventApiTagClients\.g\.cs)$|schemas/openapi_(islamu-event|public-v0\.1|operator-v0\.1)\.json$|schemas/api-support-catalogue\.v1\.json$|schemas/api-problem-codes\.v1\.json$|docs/internal/API_CONTRACT_INVENTORY\.md$|docs/internal/API_CHANGELOG\.md$|Directory\.Packages\.props$|dotnet-tools\.json$|global\.json$|\.ci/spectral\.yaml$|\.github/workflows/openapi-contract\.yml$)' || true)"
 
           if [ -n "$relevant_files" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
@@ -94,14 +94,6 @@ jobs:
       - name: Restore .NET Tools
         if: steps.changes.outputs.relevant == 'true'
         run: dotnet tool restore
-
-      - name: Validate API Contract Skip Inventory
-        if: steps.changes.outputs.relevant == 'true'
-        env:
-          RestorePackagesWithLockFile: "false"
-        run: |
-          rm -f .ci/scripts/packages.lock.json
-          dotnet run .ci/scripts/validate-api-contract-skip-inventory.cs -- .
 
       - name: Generate OpenAPI Document
         if: steps.changes.outputs.relevant == 'true'

@@ -6,8 +6,20 @@
     ".github/workflows/agent-context.yml"
   ],
   "allowed_gate_conditions": [
-    "${{ inputs.run-fast-tests }}"
+    "${{ inputs.run-fast-tests }}",
+    "${{ !cancelled() && steps.build.outcome == 'success' }}"
   ],
+  "required_check": {
+    "$comment": "The only branch-protection context (run-tests / Build & Test). GitHub reports a skipped job, even a skipped required check, as success, so this job runs always(), needs every job that runs dotnet test and nothing else, and lets the native decider judge each lane's result.",
+    "job_name": "Build & Test",
+    "condition": "always()",
+    "decider_command": "decide-required-check"
+  },
+  "build_step": {
+    "$comment": "Post-build conditions read steps.<step_id>.outcome, so the step with that id must be the analyzer-build gate's step and must come before every step that reads it.",
+    "gate": "analyzer-build",
+    "step_id": "build"
+  },
   "repository_defaults": {
     "source": "Directory.Build.props",
     "msbuild_properties": {
@@ -101,7 +113,7 @@
   },
   "jobs": [
     {
-      "job": "build-and-test",
+      "job": "fast-tests",
       "builds_code": true,
       "required_families": [
         "package",
@@ -128,6 +140,20 @@
     },
     {
       "job": "database-provider-matrix",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "$comment": "Reporting-only lane for registered quarantines (INV-TEST-004). It rebuilds only the quarantined test projects; analyzers over that same code are judged by the fast-tests build, so it requires no family.",
+      "job": "quarantined-tests",
+      "builds_code": true,
+      "required_families": []
+    },
+    {
+      "job": "required-check",
       "builds_code": true,
       "required_families": [
         "package",

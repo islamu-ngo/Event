@@ -278,6 +278,49 @@ public class EventReportTests
     }
 
     [Test]
+    public async Task EventReportCase_EveryMutator_RotatesConcurrencyStampToNewVersion7Guid()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var reportId = Guid.CreateVersion7();
+        var now = new DateTime(2026, 7, 2, 10, 0, 0, DateTimeKind.Utc);
+        var caseItem = EventReportCase.Create(tenantId, reportId, "default", EventReportPriority.Normal, null, now);
+        var seen = new HashSet<Guid> { caseItem.ConcurrencyStamp };
+
+        async Task AssertRotated(Action mutate, string mutatorName)
+        {
+            Guid previous = caseItem.ConcurrencyStamp;
+            mutate();
+            await Assert.That(caseItem.ConcurrencyStamp).IsNotEqualTo(previous)
+                .Because($"{mutatorName} must rotate ConcurrencyStamp so stale case generations are rejected.");
+            await Assert.That(caseItem.ConcurrencyStamp.Version).IsEqualTo(7)
+                .Because($"{mutatorName} must generate a UUIDv7 ConcurrencyStamp.");
+            await Assert.That(seen.Add(caseItem.ConcurrencyStamp)).IsTrue()
+                .Because($"{mutatorName} must produce a globally distinct ConcurrencyStamp.");
+        }
+
+        await AssertRotated(() => caseItem.Assign(Guid.CreateVersion7(), now.AddMinutes(1)), nameof(EventReportCase.Assign));
+        await AssertRotated(() => caseItem.ChangePriority(EventReportPriority.Urgent, now.AddMinutes(2)), nameof(EventReportCase.ChangePriority));
+        await AssertRotated(() => caseItem.Triage("safety", EventReportPriority.High, now.AddMinutes(3)), nameof(EventReportCase.Triage));
+        await AssertRotated(() => caseItem.MarkWaitingExternal(now.AddMinutes(4)), nameof(EventReportCase.MarkWaitingExternal));
+        await AssertRotated(() => caseItem.MarkWaitingReporter(now.AddMinutes(5)), nameof(EventReportCase.MarkWaitingReporter));
+        await AssertRotated(() => caseItem.MarkDecisionReady(now.AddMinutes(6)), nameof(EventReportCase.MarkDecisionReady));
+
+        var decision = EventReportDecision.Create(
+            tenantId,
+            caseItem.Id,
+            reportId,
+            EventReportDecisionSource.LocalModerator,
+            EventReportDecisionKind.LightModerate,
+            "not_applicable",
+            safeNote: "Reviewed",
+            moderatorUserId: Guid.CreateVersion7(),
+            externalDecisionId: null,
+            createdAt: now.AddMinutes(7));
+        await AssertRotated(() => caseItem.SelectDecision(decision, now.AddMinutes(7)), nameof(EventReportCase.SelectDecision));
+        await AssertRotated(() => caseItem.Close(now.AddMinutes(8)), nameof(EventReportCase.Close));
+    }
+
+    [Test]
     public async Task EventReportDecision_Create_WithLocalModeratorRequiresModeratorId()
     {
         await Assert.ThrowsAsync<ArgumentException>(() =>

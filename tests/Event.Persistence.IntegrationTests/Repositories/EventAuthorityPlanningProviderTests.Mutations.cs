@@ -125,7 +125,7 @@ public sealed partial class EventAuthorityPlanningProviderTests
             configureServices: services => services.AddSingleton<IPrivacyIdentityFenceAuthority>(
                 privacy.Authority(owner, TimeProvider.System)).AddSingleton<IAuthorizationProvider>(provider),
             timeProvider: TimeProvider.System,
-            purposeConfiguration: fixture.Provider == PrimaryDatabaseProvider.PostgreSql ? fixture.PurposeConfiguration : null,
+            purposeConfiguration: fixture.PurposeConfiguration,
             seedBinding: fixture.Provider == PrimaryDatabaseProvider.PostgreSql ? async binding =>
             {
                 await using var migrator = fixture.CreateMigratorContext();

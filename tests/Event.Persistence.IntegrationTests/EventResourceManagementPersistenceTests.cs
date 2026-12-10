@@ -152,7 +152,8 @@ public sealed partial class EventResourceManagementPersistenceTests(EventResourc
         var services = human.Services;
         var machine = human.Machine;
         var workflow = new EventResourceManagementWorkflow(repository, unit, new EventResourceStorageLifecycleService(
-            new EventResourceStorageLifecycleRepository(context), unit, clock), new(unit,
+            new EventResourceStorageLifecycleRepository(context), unit, clock,
+            new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context)), new(unit,
             new EventResourceAuthoritySnapshotReader(repository, new EventAuthoritySnapshotService(context), governance,
                 new ExternalApiKeyAuthenticationRepository(new SecurityTestSupport.AdministrativeAuthorityTestFactory(context)),
                 Substitute.For<IConfiguredApiKeyResourceAuthorityReader>(),

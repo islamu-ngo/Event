@@ -879,15 +879,69 @@
       "surface_class": "local",
       "area": "testing",
       "owner": "maintainers",
-      "status": "planned",
-      "target": {
-        "by": "backlog:mock-mirroring-census",
-        "description": "Census family for Received(1)-only assertions."
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
       },
-      "deferral": "Enforced by the tests rule and review.",
+      "allowlist": "eng/enforcement/allowlists/INV-TEST-001.json",
       "exemplar": "docs/internal/exemplars/architecture-test.md",
       "sources": [
         "AGENTS#12"
+      ]
+    },
+    {
+      "id": "INV-TEST-002",
+      "title": "Tests use production provisioning and composition",
+      "statement": "Tests obtain schemas, seed data, database contexts and tenant leases only through the production provisioning entry point and persistence composition root.",
+      "polarity": "must",
+      "surface_class": "seam",
+      "area": "testing",
+      "owner": "platform-persistence",
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-TEST-002.json",
+      "sources": [
+        "NEW"
+      ]
+    },
+    {
+      "id": "INV-TEST-003",
+      "title": "Tests control time",
+      "statement": "Tests never read wall-clock time, sleep for fixed durations or hand-roll clocks; time is controlled through the supported fake clock.",
+      "polarity": "must_not",
+      "surface_class": "local",
+      "area": "testing",
+      "owner": "maintainers",
+      "status": "ratcheted",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-TEST-003.json",
+      "sources": [
+        "NEW"
+      ]
+    },
+    {
+      "id": "INV-TEST-004",
+      "title": "Tests are never skipped or retried to green",
+      "statement": "Tests are never skipped or retried to green; a test that cannot pass is fixed, deleted with a recorded disposition, or quarantined as an owned, expiring temporary that still runs in a reported lane.",
+      "polarity": "must_not",
+      "surface_class": "build",
+      "area": "testing",
+      "owner": "platform-build",
+      "status": "enforced",
+      "gate": {
+        "kind": "ci_step",
+        "gate_id": "census-check"
+      },
+      "allowlist": "eng/enforcement/allowlists/INV-TEST-004.json",
+      "sources": [
+        "NEW"
       ]
     },
     {
@@ -949,7 +1003,7 @@
     {
       "id": "INV-VERIFY-001",
       "title": "Three-ring verification and quarantine",
-      "statement": "Verification follows the three rings, and unrelated pre-existing test failures are quarantined with evidence rather than repaired inside feature work.",
+      "statement": "Verification follows the three rings, and unrelated pre-existing test failures are quarantined as registered, expiring temporaries that still run in a reported lane, rather than repaired inside feature work or silently skipped.",
       "polarity": "must",
       "surface_class": "docs",
       "area": "verification",

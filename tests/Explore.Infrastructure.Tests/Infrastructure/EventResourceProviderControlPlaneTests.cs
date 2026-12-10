@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Secrets;
@@ -32,6 +33,9 @@ namespace Explore.Infrastructure.Tests.Infrastructure;
 [NotInParallel]
 public sealed class EventResourceProviderControlPlaneTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private const string Endpoint = "https://pdp.example.test";
     private const string Alias = "https://alias.example.test";
     private const string Scope = "resource-policy";
@@ -42,13 +46,13 @@ public sealed class EventResourceProviderControlPlaneTests
     [Arguments(true)]
     public async Task FailedPublicationCommitsClosureBeforeNetworkAndNeverReactivates(bool instanceOnly)
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         var old = (await fixture.Reader.ReadAsync(fixture.Database.TenantId, default))!;
         var networkObserved = new TaskCompletionSource<(EventResourceProviderActivationStateEnum State, long Epoch)>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var package = new Package(fixture, async token =>
         {
-            await using var observer = fixture.CreateContext();
+            await using var observer = await fixture.CreateContextAsync();
             var state = (await new EventResourceProviderActivationRepository(observer).GetAsync(fixture.DeploymentId, token))!;
             networkObserved.TrySetResult((state.State, state.Epoch));
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
@@ -66,7 +70,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task CancelledPublicationLeavesCommittedFenceClosed()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         using var cancellation = new CancellationTokenSource();
         await using var package = new Package(fixture, token =>
@@ -82,7 +86,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task SuccessfulUploadIsNotConvergenceEvidence()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         await using var package = new Package(fixture, _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
         var result = await package.PublishAsync(true);
@@ -96,7 +100,7 @@ public sealed class EventResourceProviderControlPlaneTests
     public async Task RejectedOrUnknownClosureNeverGrantsRemotePublication(bool unknownCommit)
     {
         var settlement = new LostClosureAcknowledgement();
-        await using var fixture = await Fixture.CreateAsync(settlement);
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate, settlement);
         await fixture.BindAndActivateAsync();
         int remoteWrites = 0;
         await using var package = new Package(fixture, _ =>
@@ -116,7 +120,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task StaleCompletionAndPartialEvidenceCannotReopenDeployment()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         var original = await fixture.BindAndActivateAsync();
         var newer = await fixture.Control.BeginAsync(fixture.DeploymentId, default);
         await Assert.That(await fixture.ActivateAsync(original)).IsFalse();
@@ -131,7 +135,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task TransitionAndReactivationChangesSnapshotEvenWhenRouteAndPolicyReturnToSameValues()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         var before = await fixture.Reader.ReadAsync(fixture.Database.TenantId, default);
         var operation = await fixture.Control.BeginAsync(fixture.DeploymentId, default);
@@ -146,7 +150,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task EndpointAliasesShareOneFenceAndCannotBeReassigned()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         var first = (await fixture.Reader.ReadAsync(fixture.Database.TenantId, default))!;
         fixture.Cerbos.GrpcEndpoint = "HTTPS://ALIAS.EXAMPLE.TEST:443/";
@@ -165,7 +169,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task FreshRouteReadsIgnoreTrackedSettingsAndObserveTenantLockPrecedence()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Cerbos.TenantCustomizationEnabled, true);
         await fixture.SetTenantAsync(GovernanceSettingKeys.Cerbos.Mode, "custom_endpoint");
@@ -173,7 +177,7 @@ public sealed class EventResourceProviderControlPlaneTests
         await Assert.That(await fixture.Reader.ReadAsync(fixture.Database.TenantId, default)).IsNull();
         var tracked = await fixture.Database.Context.SystemSettings.SingleAsync(
             value => value.SettingKey == GovernanceSettingKeys.Cerbos.TenantCustomizationEnabled);
-        await using (var writer = fixture.CreateContext())
+        await using (var writer = await fixture.CreateContextAsync())
         {
             var current = await writer.SystemSettings.SingleAsync(value => value.Id == tracked.Id);
             current.Value = "false";
@@ -189,7 +193,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task LocalRouteNeedsNoBindingButRemoteAndCorruptBindingsFailClosed()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await Assert.That(await fixture.Reader.ReadAsync(fixture.Database.TenantId, default)).IsNull();
         fixture.Deployment.Provider = "local";
         var local = (await fixture.Reader.ReadAsync(fixture.Database.TenantId, default))!;
@@ -197,7 +201,7 @@ public sealed class EventResourceProviderControlPlaneTests
         await Assert.That(local.IsUsable).IsTrue();
         await fixture.BindAndActivateAsync();
         fixture.Deployment.Provider = "cerbos";
-        await using (var writer = fixture.CreateContext())
+        await using (var writer = await fixture.CreateContextAsync())
         {
             var document = await writer.SystemSettings.SingleAsync(setting => setting.SettingKey == EventResourceProviderBindingDocument.SettingKey);
             document.Value = "{}";
@@ -209,7 +213,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task RevokedAdministratorAndGenericSettingMutationCannotChangeBindings()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         await fixture.RevokeAdministratorAsync();
         await Assert.ThrowsAsync<AuthorizationException>(() => fixture.Control.BeginAsync(fixture.DeploymentId, default));
@@ -225,7 +229,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task BindingDeclarationChangeClosesAuthorityAndRequiresMatchingPolicyEvidence()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         await fixture.BindAndActivateAsync();
         var before = (await fixture.Reader.ReadAsync(fixture.Database.TenantId, default))!;
         var document = await fixture.Control.ReadBindingsAsync(default);
@@ -244,7 +248,7 @@ public sealed class EventResourceProviderControlPlaneTests
     [Test]
     public async Task MalformedCustomizationCannotDowngradeAnExplicitLocalRoute()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(DatabaseTemplate);
         fixture.Deployment.Provider = "local";
         await fixture.SetInstanceAsync(GovernanceSettingKeys.Cerbos.TenantCustomizationEnabled, false);
         var corrupt = await fixture.Database.Context.SystemSettings.SingleAsync(
@@ -276,31 +280,30 @@ public sealed class EventResourceProviderControlPlaneTests
         public CerbosSettings Cerbos { get; } = new() { GrpcEndpoint = Endpoint };
         public Guid DeploymentId { get; } = Guid.CreateVersion7();
 
-        public static async Task<Fixture> CreateAsync(IInterceptor? interceptor = null)
+        public static async Task<Fixture> CreateAsync(TestDatabaseTemplate template, IInterceptor? interceptor = null)
         {
-            var database = await SmtpSettingsDatabase.CreateAsync();
-            if (!await database.Context.Set<SettingValueTypeLookup>().AnyAsync(row => row.Id == (int)SettingValueType.Json))
+            SmtpSettingsDatabase database = await SmtpSettingsDatabase.CreateAsync(template);
+            try
             {
-                database.Context.Add(new SettingValueTypeLookup { Id = (int)SettingValueType.Json, MasterCode = "Json", FullName = "Json" });
-                await database.Context.SaveChangesAsync();
+                if (!await database.Context.Set<SettingValueTypeLookup>().AnyAsync(row => row.Id == (int)SettingValueType.Json))
+                {
+                    database.Context.Add(new SettingValueTypeLookup { Id = (int)SettingValueType.Json, MasterCode = "Json", FullName = "Json" });
+                    await database.Context.SaveChangesAsync();
+                }
+                var authenticated = await AuthenticatedSettingsFixture.CreateAsync(
+                    database.Database.Services.GetRequiredService<IGlobalExploreDbContextFactory>(),
+                    database.Database.Services.GetRequiredService<ITenantExploreDbContextFactory>(),
+                    interceptor);
+                return new Fixture(database, authenticated);
             }
-            var authenticated = await AuthenticatedSettingsFixture.CreateAsync(
-                () => AuthenticatedPolicyPackageTestService.CreateContextFor(database), interceptor);
-            var fixture = new Fixture(database, authenticated);
-            return fixture;
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
         }
 
-        public ExploreDbContext CreateContext()
-        {
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = Database.Context.Database.GetDbConnection().DataSource
-            });
-            return new(options.UseSnakeCaseNamingConvention().Options);
-        }
+        public Task<ExploreDbContext> CreateContextAsync() => Database.Database.CreateGlobalContextAsync();
 
         public async Task<EventResourceProviderOperation> BindAndActivateAsync()
         {
@@ -317,7 +320,7 @@ public sealed class EventResourceProviderControlPlaneTests
             AuthenticatedPolicyPackageTestService.SetValueAsync(Authenticated, Database.TenantId, key, value);
         public async Task RevokeAdministratorAsync()
         {
-            await using var writer = CreateContext();
+            await using var writer = await CreateContextAsync();
             await writer.PlatformUserRoles.Where(row => row.UserId == Authenticated.ActorId).ExecuteDeleteAsync();
         }
 

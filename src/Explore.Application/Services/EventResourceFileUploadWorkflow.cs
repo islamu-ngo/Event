@@ -31,7 +31,8 @@ public sealed class EventResourceFileUploadWorkflow(
     IEventResourceUploadMutationBoundary uploadBoundary,
     EventResourceStorageLifecycleService lifecycle,
     EventResourceAuthorityOrchestrator authority, ITenantContext tenant,
-    ICurrentUserService user, IMachinePrincipalAccessor machine, TimeProvider clock)
+    ICurrentUserService user, IMachinePrincipalAccessor machine, TimeProvider clock,
+    IEventDiscoveryEnrollmentGate enrollmentGate)
 {
     public async Task<StorageUploadSessionResult> ReserveAsync(Guid resourceId,
         CreateEventResourceUploadSessionDto dto, CancellationToken cancellationToken) =>
@@ -315,6 +316,9 @@ public sealed class EventResourceFileUploadWorkflow(
         var policy = await PolicyAsync(session.OwningResourceId.Value, session.ContentType, session.ExpectedSizeBytes, cancellationToken);
         try
         {
+            await using var discoveryGate = enrollmentGate.TryRequireCurrent()
+                ? null
+                : await enrollmentGate.AcquireAsync(cancellationToken);
             return await unitOfWork.ExecuteSerializableAsync(async ct =>
             {
                 var current = await sessions.GetByIdForUpdateAsync(uploadSessionId, ct);
@@ -359,12 +363,17 @@ public sealed class EventResourceFileUploadWorkflow(
         return Success(current, policy, await counters.GetByTenantAndProviderAsync(current.TenantId, current.Provider, ct));
     }, cancellationToken);
 
-    private Task<BaseCommandResponse<StorageUploadSessionDto>> CloseFailedAsync(Guid id, string code, CancellationToken ct) =>
-        unitOfWork.ExecuteSerializableAsync(async token =>
+    private async Task<BaseCommandResponse<StorageUploadSessionDto>> CloseFailedAsync(Guid id, string code, CancellationToken ct)
+    {
+        await using var discoveryGate = enrollmentGate.TryRequireCurrent()
+            ? null
+            : await enrollmentGate.AcquireAsync(ct);
+        return await unitOfWork.ExecuteSerializableAsync(async token =>
         {
             var current = await sessions.GetByIdForUpdateAsync(id, token);
             return Owned(current) ? await FailUploadingAsync(current!, code, token) : Fail(FailureCodes.StorageUploadSessionNotFound);
         }, ct);
+    }
 
     private async Task<BaseCommandResponse<StorageUploadSessionDto>> FailUploadingAsync(StorageUploadSession session, string code, CancellationToken ct)
     {

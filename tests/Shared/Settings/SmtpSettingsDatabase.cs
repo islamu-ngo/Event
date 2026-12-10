@@ -16,20 +16,22 @@ using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
-using Explore.Persistence.Seed;
-using Event.Persistence.IntegrationTests.Fixtures;
-using Microsoft.Data.Sqlite;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Memory;
 using NSubstitute;
 using NSubstitute.Extensions;
 
 namespace Explore.Tests.Shared.Settings;
 
+/// <summary>
+/// SMTP and settings collaborators over one seam clone (<see cref="TestDatabase"/>): the database is provisioned
+/// by the production migrator and the context comes from the production global factory.
+/// </summary>
 internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, IInstanceSystemSettingsReader
 {
-    private readonly SqliteConnection _connection;
+    private readonly TestDatabase _database;
     private readonly ExploreDbContext _context;
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
     private readonly SystemSettingRepository _systemSettings;
@@ -38,10 +40,12 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
     private readonly Dictionary<Guid, string> _bindingKeys = [];
     private readonly InternalEmailDeliverySettingsWriter _setupWriter;
 
-    private SmtpSettingsDatabase(SqliteConnection connection, ExploreDbContext context)
+    private SmtpSettingsDatabase(TestDatabase database, ExploreDbContext context, Guid tenantId, Guid actorId)
     {
-        _connection = connection;
+        _database = database;
         _context = context;
+        TenantId = tenantId;
+        ActorId = actorId;
         MutationLock = new RelationalSettingMutationLock(context, new EfCoreUnitOfWork(context));
         _systemSettings = SystemSettingRepository.CreateReadOnly(context, MutationLock);
         _tenantSettings = TenantSettingRepository.CreateReadOnly(context, MutationLock);
@@ -59,8 +63,9 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
             .Returns(SecretResolutionResult.Unconfigured);
     }
 
-    public Guid TenantId { get; } = Guid.CreateVersion7();
-    public Guid ActorId { get; } = Guid.CreateVersion7();
+    public Guid TenantId { get; }
+    public Guid ActorId { get; }
+    public TestDatabase Database => _database;
     public ExploreDbContext Context => _context;
     public ISettingMutationLock MutationLock { get; }
     public ISecretResolver Secrets { get; } = Substitute.For<ISecretResolver>();
@@ -73,46 +78,25 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
         => await _context.SystemSettings.AsNoTracking()
             .Where(row => keys.Contains(row.SettingKey)).ToArrayAsync(cancellationToken);
 
-    public static async Task<SmtpSettingsDatabase> CreateAsync()
+    /// <summary>Clones <paramref name="template"/> and seeds the SMTP operator and tenant through the builders.</summary>
+    public static async Task<SmtpSettingsDatabase> CreateAsync(TestDatabaseTemplate template)
     {
-        var databasePath = Path.Combine(Path.GetTempPath(), $"smtp-settings-{Guid.CreateVersion7():N}.db");
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        ArgumentNullException.ThrowIfNull(template);
+        TestDatabase database = await template.CloneAsync();
+        try
         {
-            DataSource = databasePath,
-            Pooling = false
-        }.ToString());
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
+            User actor = await new UserBuilder().WithName("SMTP", "Operator").SaveAsync(database);
+            Tenant tenant = await new TenantBuilder().WithFullName("SMTP test tenant").SaveAsync(database);
+            ExploreDbContext context = await database.CreateGlobalContextAsync();
+            var fixture = new SmtpSettingsDatabase(database, context, tenant.Id, actor.Id);
+            await fixture.SetInstanceAsync(GovernanceSettingKeys.Deployment.Mode, "MultiTenant");
+            return fixture;
+        }
+        catch
         {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = databasePath
-        });
-        var context = new ExploreDbContext(options.UseSqlite(connection).UseSnakeCaseNamingConvention().Options);
-        await context.Database.EnsureCreatedAsync();
-        await SqliteDatabaseInitializer.InitializeAsync(context, CancellationToken.None);
-        await LookupTableSeeder.SeedAsync(context, CancellationToken.None);
-        var fixture = new SmtpSettingsDatabase(connection, context);
-        context.AddRange(
-            new User
-            {
-                Id = fixture.ActorId,
-                CreatedAt = DateTime.UtcNow,
-                Pii = new UserPii { Email = $"smtp-actor-{fixture.ActorId:N}@example.test", FirstName = "SMTP", LastName = "Operator" }
-            },
-            new Tenant
-            {
-                Id = fixture.TenantId,
-                FullName = "SMTP test tenant",
-                Slug = "smtp-test",
-                TenantStatusId = (int)TenantStatusEnum.Active,
-                TenantStatus = null!,
-                CreatedAt = DateTime.UtcNow
-            });
-        await context.SaveChangesAsync();
-        await fixture.SetInstanceAsync(GovernanceSettingKeys.Deployment.Mode, "MultiTenant");
-        return fixture;
+            await database.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task ConfigureInstanceAsync()
@@ -152,33 +136,63 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
     private async Task SetHumanValueAsync<T>(string key, T value, Guid? tenantId)
     {
         string stored = SettingValueSerializer.Serialize(value);
-        string input = value is string text ? text : stored;
-        var options = (DbContextOptions<ExploreDbContext>)_context.GetService<IDbContextOptions>();
-        await using var authenticated = await AuthenticatedSettingsFixture.CreateAsync(
-            () => new ExploreDbContext(options));
-        await authenticated.RunAsync(tenantId, session => session.ValueAsync(key, input, stored, async token =>
+        DateTime now = _database.Time.GetUtcNow().UtcDateTime;
+        if (tenantId is { } tenant)
         {
-            if (tenantId is { } tenant)
-                await new TenantSettingRepository(session.Context, session.MutationLock, session.Boundary)
-                    .SetValueAsync(tenant, key, stored, token, actorId: session.ActorId);
+            await using ExploreDbContext writer = await _database.CreateTenantContextAsync(tenant);
+            TenantSetting? setting = await writer.TenantSettingOverrides
+                .SingleOrDefaultAsync(row => row.TenantId == tenant && row.SettingKey == key);
+            if (setting is null)
+            {
+                writer.TenantSettingOverrides.Add(new TenantSetting
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant,
+                    Tenant = null!,
+                    SettingKey = key,
+                    Value = stored,
+                    IsLocked = false,
+                    CreatedBy = ActorId,
+                    CreatedAt = now
+                });
+            }
             else
             {
-                var repository = new SystemSettingRepository(session.Context, session.MutationLock, session.Boundary);
-                var setting = await repository.GetByKey(key, token) ?? new SystemSetting
+                setting.Value = stored;
+                setting.UpdatedBy = ActorId;
+                setting.UpdatedAt = now;
+            }
+            await writer.SaveChangesAsync();
+            return;
+        }
+
+        await using (ExploreDbContext writer = await _database.CreateGlobalContextAsync())
+        {
+            SystemSetting? setting = await writer.SystemSettings
+                .SingleOrDefaultAsync(row => row.SettingKey == key);
+            if (setting is null)
+            {
+                SettingDefinition? definition = SettingRegistry.Get(key);
+                writer.SystemSettings.Add(new SystemSetting
                 {
                     Id = Guid.CreateVersion7(),
                     SettingKey = key,
                     Value = stored,
-                    ValueType = SettingValueType.String,
-                    CreatedBy = session.ActorId,
-                    CreatedAt = DateTime.UtcNow
-                };
-                setting.Value = stored;
-                setting.UpdatedBy = session.ActorId;
-                await repository.UpsertAsync(setting, token);
+                    ValueType = definition?.ValueType ?? SettingValueType.String,
+                    Description = definition?.Description,
+                    Category = definition?.Category ?? "General",
+                    CreatedBy = ActorId,
+                    CreatedAt = now
+                });
             }
-            return true;
-        }));
+            else
+            {
+                setting.Value = stored;
+                setting.UpdatedBy = ActorId;
+                setting.UpdatedAt = now;
+            }
+            await writer.SaveChangesAsync();
+        }
     }
 
     /// <summary>Seeds corrupt persisted state for reader fail-closed tests, not a lawful setting mutation.</summary>
@@ -218,7 +232,7 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
     {
         var binding = SecretBinding.CreateEnvironmentVariable(key, scope,
             scope == SecretScope.Tenant ? TenantId : null, $"SMTP_TEST_{Guid.CreateVersion7():N}");
-        binding.CreatedAt = DateTime.UtcNow;
+        binding.CreatedAt = _database.Time.GetUtcNow().UtcDateTime;
         await _bindings.Create(binding);
         _bindingKeys.Add(binding.Id, key);
     }
@@ -237,7 +251,7 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
                 var key = call.ArgAt<string>(0);
                 return SecretResolutionResult.Resolved(new ResolvedSecret(key,
                     key == SecretDefinitionRegistry.Keys.Smtp.Username ? username : password,
-                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, DateTimeOffset.UtcNow));
+                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, _database.Time.GetUtcNow()));
             });
         Secrets.Configure().ResolveTenantBindingAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -247,7 +261,7 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
                 var key = _bindingKeys[call.ArgAt<Guid>(1)];
                 return SecretResolutionResult.Resolved(new ResolvedSecret(key,
                     key == SecretDefinitionRegistry.Keys.Smtp.Username ? username : password,
-                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, DateTimeOffset.UtcNow));
+                    SecretSourceType.EnvironmentVariable, returnedScope, returnedTenantId, _database.Time.GetUtcNow()));
             });
         return (username, password);
     }
@@ -262,10 +276,8 @@ internal sealed class SmtpSettingsDatabase : IAsyncDisposable, ITenantContext, I
 
     public async ValueTask DisposeAsync()
     {
-        var databasePath = _connection.DataSource;
         _cache.Dispose();
         await _context.DisposeAsync();
-        await _connection.DisposeAsync();
-        File.Delete(databasePath);
+        await _database.DisposeAsync();
     }
 }

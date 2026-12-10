@@ -13,6 +13,7 @@ public sealed class CsvRegistrationProviderSubmissionSink(
     ManagedStorageProducer producer,
     IStorageProducerOperationRepository storageObjects,
     IUnitOfWork unitOfWork,
+    IEventDiscoveryEnrollmentGate enrollmentGate,
     TimeProvider? timeProvider = null) : IRegistrationProviderDescriptor, IRegistrationProviderSubmissionSink
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -91,6 +92,9 @@ public sealed class CsvRegistrationProviderSubmissionSink(
 
         try
         {
+            await using var enrollment = enrollmentGate.TryRequireCurrent()
+                ? null
+                : await enrollmentGate.AcquireAsync(cancellationToken);
             await unitOfWork.ExecuteSerializableAsync(async ct =>
             {
                 var operation = await storageObjects.FenceProducerAsync(staged.OperationId, request.TenantId, ct)

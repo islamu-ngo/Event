@@ -108,7 +108,7 @@ Native CLI admission/build and Event host tests are separate evidence; retained
 release metadata does not prove edited YAML was compiled.
 
 Wire/generated-contract tests and relocated client security/apply tests remain.
-The retained `test_setup` CI step runs the serial 35-case
+The retained `test_setup` CI step runs the serial 41-case
 `SetupLiveAuthoritySecurityTests` class with minimum-count guard, TRX and optional
 Cobertura coverage. It is independent of deleted tool tests. No provider matrix
 or unrelated suite is implied by this cutover evidence.

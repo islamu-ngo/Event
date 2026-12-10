@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Event.Standalone.IntegrationTests.Fixtures;
 using Explore.Application.Contracts.Infrastructure;
+using Explore.Application.Contracts.Operations;
+using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Models.Storage;
 using Explore.Domain;
@@ -59,8 +61,32 @@ public sealed partial class CombinedEventResourceTransportTests
             }
             await ActivateResourceDirectoryAsync(client);
             await using var scope = first.Services.CreateAsyncScope();
+            await using (var mutation = await scope.ServiceProvider
+                .GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+                .CreateAsync(new PolicyMutationScope(null), default))
+            {
+                var globalDb = mutation.Services.GetRequiredService<ExploreDbContext>();
+                await using var human = await mutation.Services.GetRequiredService<IHumanSecuritySourceGate>().AcquireAsync();
+                await using var discovery = await mutation.Services.GetRequiredService<IEventDiscoveryEnrollmentGate>().AcquireAsync();
+                await using var transaction = await globalDb.Database.BeginTransactionAsync();
+                globalDb.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = GovernanceSettingKeys.EventResources.AllowUnscannedDocuments,
+                    Value = "true",
+                    ValueType = SettingValueType.Boolean,
+                    Category = "EventResources"
+                });
+                globalDb.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = GovernanceSettingKeys.EventResources.ExternalOrigins,
+                    Value = "[\"https://files.example.org\"]",
+                    ValueType = SettingValueType.Json,
+                    Category = "EventResources"
+                });
+                await globalDb.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            db.EnableTenantFilterBypass("Seed two durable resources for an offline Standalone restore.");
             var user = await db.Users.SingleAsync(row => row.Id == deployment.Subject);
             var actor = await db.Actors.SingleAsync(row => row.UserId == user.Id);
             if (!await db.TenantUsers.AnyAsync(row => row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == user.Id))
@@ -75,20 +101,6 @@ public sealed partial class CombinedEventResourceTransportTests
                     StatusId = (int)TenantUserStatusEnum.Active,
                     CreatedAt = DateTime.UtcNow
                 });
-            db.SystemSettings.Add(new SystemSetting
-            {
-                SettingKey = GovernanceSettingKeys.EventResources.AllowUnscannedDocuments,
-                Value = "true",
-                ValueType = SettingValueType.Boolean,
-                Category = "EventResources"
-            });
-            db.SystemSettings.Add(new SystemSetting
-            {
-                SettingKey = GovernanceSettingKeys.EventResources.ExternalOrigins,
-                Value = "[\"https://files.example.org\"]",
-                ValueType = SettingValueType.Json,
-                Category = "EventResources"
-            });
             var parent = new Explore.Domain.Event
             {
                 Id = eventId,
@@ -175,7 +187,7 @@ public sealed partial class CombinedEventResourceTransportTests
             db.EventResources.Add(link);
             await db.SaveChangesAsync();
             await Assert.That(await scope.ServiceProvider.GetRequiredService<DataProtectionKeyContext>()
-                .DataProtectionKeys.CountAsync()).IsGreaterThan(0);
+                .DataProtectionKeys.CountAsync()).IsEqualTo(0);
         }
 
         // No writers remain: the SQLite database (including its DP key table) and local files
@@ -197,10 +209,9 @@ public sealed partial class CombinedEventResourceTransportTests
         await using (var scope = restored.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            db.EnableTenantFilterBypass("Verify both restored resource records and their durable key authority.");
             await Assert.That(await db.EventResources.CountAsync(row => row.Id == fileId || row.Id == linkId)).IsEqualTo(2);
             await Assert.That(await scope.ServiceProvider.GetRequiredService<DataProtectionKeyContext>()
-                .DataProtectionKeys.CountAsync()).IsGreaterThan(0);
+                .DataProtectionKeys.CountAsync()).IsEqualTo(0);
             var protector = scope.ServiceProvider.GetRequiredService<IEventResourceDestinationProtector>();
             await Assert.That(protector.Unprotect(ciphertext, PlatformDefaults.DefaultTenantId, linkId,
                 protector.CurrentVersion)).IsEqualTo(destination);

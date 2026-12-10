@@ -163,6 +163,9 @@ jobs:
       - name: Restore
         run: dotnet restore --locked-mode
 
+      - name: Restore .NET Tools
+        run: dotnet tool restore
+
       - name: Build Registered Security Hosts
         shell: bash
         run: |

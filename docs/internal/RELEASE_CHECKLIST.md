@@ -101,8 +101,9 @@ Confirm the tag-triggered `.github/workflows/release.yml` run completed every st
 
 Expected workflow artifact names:
 
-- `test-results-fast` / `test-results-integration`
-- `coverage-fast` / `coverage-runtime` (advisory)
+- `test-results-analyzed-build`, `test-results-unit`, `test-results-infrastructure`, `test-results-setup-live`,
+  `test-results-blazor`, `test-results-standalone`, `test-results-integration` and `dependency-audit`
+- `coverage-fast-*` (one per fast test job) / `coverage-runtime` (advisory)
 - `openapi-contract-guard`
 - `security-test-evidence`
 - `workflow-security-evidence`

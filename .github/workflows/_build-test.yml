@@ -51,21 +51,22 @@ on:
         default: "Release"
 
 jobs:
-  # Fail-late: every step after Build runs whenever the analyzed build succeeded, even when an earlier check or
-  # lane failed, so one failure can never hide another lane's result. The always-running `required-check` job
-  # (the branch-protection context `Build & Test`) decides the check from every lane job's result.
-  fast-tests:
-    name: Fast Tests
+  # Fail-late and parallel: one job builds the whole solution with every analyzer family and runs the governance
+  # checks, and each fast lane builds only its own projects beside it, so no lane waits for another and one failure
+  # can never hide another result. Inside a job, every step after the build runs whenever that build succeeded, even
+  # when an earlier step failed. The always-running `required-check` job (the branch-protection context
+  # `Build & Test`) decides the check from every job's result.
+  #
+  # Job budgets are provisional: they come from step durations measured in the former serial job (run 48268020561)
+  # plus headroom. Measured green durations replace them; see docs/internal/TESTING.md § Test Taxonomy And CI Lanes.
+  analyzed-build:
+    name: Analyzed Build and Governance
     runs-on: ubuntu-latest
-    # Measured 2026-12-06 (job 146096774123, plus local runs of the lanes CI never reached): about 103 minutes with
-    # every lane selected. Budget = measured + 50 %; see docs/internal/TESTING.md § Test Taxonomy And CI Lanes.
-    timeout-minutes: 155
+    timeout-minutes: 45
     outputs:
-      coverage-ready: ${{ steps.coverage_reports.outputs.ready }}
       build-ok: ${{ steps.build.outcome == 'success' }}
     env:
       DOTNET_CONFIGURATION: ${{ inputs.configuration }}
-      COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
 
     steps:
       - name: No-Op for Non-Code Changes
@@ -96,31 +97,7 @@ jobs:
 
       - name: Restore
         if: ${{ inputs.run-fast-tests }}
-        run: dotnet restore --locked-mode
-
-      - name: Restore Data Protection Operator
-        if: ${{ inputs.run-fast-tests }}
-        run: dotnet restore eng/security/Event.DataProtection.Operator/Event.DataProtection.Operator.csproj --locked-mode
-
-      - name: Restore Deployment and Engineering Profiles
-        if: ${{ inputs.run-fast-tests }}
-        run: |
-          dotnet restore src/Event.Standalone/Event.Standalone.csproj --locked-mode -p:StandaloneContainerPublish=true
-          dotnet restore eng/moderation/MeasurementLauncher.csproj --locked-mode
-          dotnet restore eng/tools/InstallAssuranceBrowser.cs --locked-mode
-          dotnet restore eng/tools/ScaffoldPrimaryMigration.cs --locked-mode
-          dotnet restore eng/tools/keycloak-lifecycle-grants.cs --locked-mode
-          dotnet restore --locked-mode
-
-      - name: Restore .NET Tools
-        if: ${{ inputs.run-fast-tests }}
-        run: dotnet tool restore
-
-      - name: Restore Audited File-Based Tools
-        if: ${{ inputs.run-fast-tests }}
-        run: |
-          dotnet restore eng/tools/InstallAssuranceBrowser.cs --locked-mode
-          dotnet restore eng/tools/keycloak-lifecycle-grants.cs --locked-mode
+        run: bash eng/scripts/restore-solution.sh
 
       - name: Build
         id: build
@@ -131,13 +108,91 @@ jobs:
           mkdir -p artifacts/build
           dotnet build --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true -p:EnableNETAnalyzers=true 2>&1 | tee artifacts/build/fast-build.log
 
-      - name: Linting Check
+      - name: Governance Gates
+        id: test_governance
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[(Category=Governance)&(Category!=Quarantine)]" --minimum-expected-tests 69 --report-trx --report-trx-filename Event.Architecture.Governance.trx
+
+      - name: Governance Census
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: dotnet run --project eng/tools/Explore.AssuranceAudit/Explore.AssuranceAudit.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- . --census check eng/enforcement/census-baseline.json
+
+      - name: Architecture Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-architecture-tests }}
+        id: test_architecture
+        timeout-minutes: 5
+        run: dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --minimum-expected-tests 795 --report-trx --report-trx-filename Event.Architecture.Tests.trx
+
+      - name: Provision Verified git-cliff Toolchain
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- ensure-git-cliff
+
+      - name: Release Engineering Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: test_release_engineering
+        timeout-minutes: 5
+        run: dotnet test --project eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename ISLAMU.ReleaseEngineering.Tests.trx --minimum-expected-tests 569
+
+      - name: Upload Test Results
+        if: ${{ !cancelled() && inputs.run-fast-tests }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-analyzed-build
+          path: |
+            **/TestResults/**/*.trx
+            artifacts/build/fast-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write Test Evidence Summary
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: |
+          set -euo pipefail
+          steps_file="$RUNNER_TEMP/analyzed-build-steps.json"
+          printf '%s' "$STEPS_JSON" > "$steps_file"
+          dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- \
+            summarize-test-lanes .github/workflows/_build-test.yml analyzed-build "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
+          echo "TRX files and the build log are in the \`test-results-analyzed-build\` artifact." >> "$GITHUB_STEP_SUMMARY"
+
+  static-checks:
+    name: Lint and Dependency Audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CONFIGURATION: ${{ inputs.configuration }}
+
+    steps:
+      - name: Checkout
+        if: ${{ inputs.run-fast-tests }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        if: ${{ inputs.run-fast-tests }}
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        id: restore
+        if: ${{ inputs.run-fast-tests }}
+        run: bash eng/scripts/restore-solution.sh
+
+      - name: Linting Check
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         timeout-minutes: 5
         run: dotnet format whitespace --verify-no-changes --verbosity minimal
 
       - name: NuGet Security Audit
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         timeout-minutes: 5
         env:
           RestorePackagesWithLockFile: "false"
@@ -148,7 +203,7 @@ jobs:
           NUGET_VULNERABILITY_SUMMARY_PATH="artifacts/dependencies/nuget-vulnerability-summary.md" dotnet run .ci/scripts/validate-nuget-vulnerabilities.cs -- artifacts/dependencies/nuget-vulnerabilities.json
 
       - name: Dependency License Policy Audit
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         timeout-minutes: 5
         env:
           RestorePackagesWithLockFile: "false"
@@ -156,44 +211,58 @@ jobs:
           rm -f .ci/scripts/packages.lock.json
           dotnet run .ci/scripts/validate-dependency-license-policy.cs -- .
 
-      - name: Governance Gates
-        id: test_governance
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 5
-        run: dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[(Category=Governance)&(Category!=Quarantine)]" --minimum-expected-tests 68 --report-trx --report-trx-filename Event.Architecture.Governance.trx
+      - name: Upload Audit Output
+        if: ${{ !cancelled() && inputs.run-fast-tests }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-audit
+          path: artifacts/dependencies/**
+          if-no-files-found: warn
+          retention-days: 14
 
-      - name: Governance Census
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 5
-        run: dotnet run --project eng/tools/Explore.AssuranceAudit/Explore.AssuranceAudit.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- . --census check eng/enforcement/census-baseline.json
+  unit-tests:
+    name: Unit and Contract Tests
+    if: ${{ inputs.run-fast-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      coverage: ${{ steps.coverage_reports.outcome }}
+    env:
+      DOTNET_CONFIGURATION: ${{ inputs.configuration }}
+      COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
 
-      - name: Prepare coverage output
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.collect-coverage }}
-        run: mkdir -p artifacts/coverage
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Architecture Tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-architecture-tests }}
-        id: test_architecture
-        timeout-minutes: 5
-        run: dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --minimum-expected-tests 794 --report-trx --report-trx-filename Event.Architecture.Tests.trx
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
 
-      - name: Event SetupLive authority security gate
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-setup-tests }}
-        id: test_setup
-        timeout-minutes: 96
-        shell: bash
+      - name: Restore
+        run: bash eng/scripts/restore-solution.sh
+
+      - name: Build
+        id: build
+        timeout-minutes: 21
         run: |
           set -euo pipefail
-          coverage_args=()
-          if [[ "$COLLECT_COVERAGE" == true ]]; then
-            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-SetupLiveAuthoritySecurityTests.cobertura.xml" --coverage-output-format cobertura)
-          fi
-          echo "started=true" >> "$GITHUB_OUTPUT"
-          dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
-            --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- \
-            --treenode-filter "/*/*/*SetupLiveAuthoritySecurityTests/*[Category!=Quarantine]" \
-            --minimum-expected-tests 41 --maximum-parallel-tests 1 --no-progress \
-            --report-trx --report-trx-filename SetupLiveAuthoritySecurityTests.trx "${coverage_args[@]}"
+          mkdir -p artifacts/build artifacts/coverage
+          for project in \
+            tests/Event.Application.UnitTests/Event.Application.UnitTests.csproj \
+            tests/Event.Domain.UnitTests/Event.Domain.UnitTests.csproj \
+            tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj \
+            tests/Event.Wire.Contracts.UnitTests/Event.Wire.Contracts.UnitTests.csproj \
+            tests/Explore.GeneratedContracts.Tests/Explore.GeneratedContracts.Tests.csproj \
+            tests/Explore.Diagnostic.UnitTests/Explore.Diagnostic.UnitTests.csproj \
+            eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj; do
+            dotnet build "$project" --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false 2>&1 | tee -a artifacts/build/unit-tests-build.log
+          done
 
       - name: Unit Tests — Application
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-app-tests }}
@@ -227,39 +296,6 @@ jobs:
             --treenode-filter "/*/*/*/*[(Category=Harness)&(Category!=Quarantine)]" --minimum-expected-tests 255 \
             --no-progress --report-trx --report-trx-filename Event.Distributed.Harness.trx
 
-      - name: Unit Tests — Infrastructure
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-infrastructure-tests }}
-        id: test_infrastructure
-        timeout-minutes: 16
-        run: |
-          coverage_args=()
-          if [[ "$COLLECT_COVERAGE" == true ]]; then
-            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Infrastructure.Tests.cobertura.xml" --coverage-output-format cobertura)
-          fi
-          dotnet test --project tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --report-trx --report-trx-filename Explore.Infrastructure.Tests.trx --treenode-filter "/*/*/*/*[(Category!=Runtime)&(Category!=Quarantine)]" --minimum-expected-tests 3121 "${coverage_args[@]}"
-
-      - name: Blazor Client Tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-blazor-tests }}
-        id: test_blazor_client
-        timeout-minutes: 5
-        run: |
-          coverage_args=()
-          if [[ "$COLLECT_COVERAGE" == true ]]; then
-            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Blazor.Client.Tests.cobertura.xml" --coverage-output-format cobertura)
-          fi
-          dotnet test --project tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Explore.Blazor.Client.Tests.trx --minimum-expected-tests 3857 "${coverage_args[@]}"
-
-      - name: Blazor Integration Tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-blazor-tests }}
-        id: test_blazor_integration
-        timeout-minutes: 12
-        run: |
-          coverage_args=()
-          if [[ "$COLLECT_COVERAGE" == true ]]; then
-            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Blazor.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
-          fi
-          dotnet test --project tests/Explore.Blazor.IntegrationTests/Explore.Blazor.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --maximum-parallel-tests 8 --report-trx --report-trx-filename Explore.Blazor.IntegrationTests.trx --minimum-expected-tests 1078 "${coverage_args[@]}"
-
       - name: Wire Contract Tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         id: test_wire_contracts
@@ -288,70 +324,216 @@ jobs:
           fi
           dotnet test --project tests/Explore.Diagnostic.UnitTests/Explore.Diagnostic.UnitTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Explore.Diagnostic.UnitTests.trx --minimum-expected-tests 68 "${coverage_args[@]}"
 
-      - name: Standalone Host Tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        id: test_standalone
-        timeout-minutes: 15
-        run: |
-          coverage_args=()
-          if [[ "$COLLECT_COVERAGE" == true ]]; then
-            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Event.Standalone.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
-          fi
-          dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 117 "${coverage_args[@]}"
-
-      - name: Provision Verified git-cliff Toolchain
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- ensure-git-cliff
-
-      - name: Release Engineering Tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        id: test_release_engineering
-        timeout-minutes: 5
-        run: dotnet test --project eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename ISLAMU.ReleaseEngineering.Tests.trx --minimum-expected-tests 569
-
       - name: Validate coverage reports
         id: coverage_reports
         if: >-
-          ${{ !cancelled() && inputs.run-fast-tests && inputs.collect-coverage &&
-            (steps.test_setup.outputs.started == 'true' ||
-             contains(fromJSON('["success","failure"]'), steps.test_application.outcome) ||
+          ${{ !cancelled() && inputs.collect-coverage &&
+            (contains(fromJSON('["success","failure"]'), steps.test_application.outcome) ||
              contains(fromJSON('["success","failure"]'), steps.test_domain.outcome) ||
-             contains(fromJSON('["success","failure"]'), steps.test_infrastructure.outcome) ||
-             contains(fromJSON('["success","failure"]'), steps.test_blazor_client.outcome) ||
-             contains(fromJSON('["success","failure"]'), steps.test_blazor_integration.outcome) ||
              contains(fromJSON('["success","failure"]'), steps.test_wire_contracts.outcome) ||
-             contains(fromJSON('["success","failure"]'), steps.test_diagnostic.outcome) ||
-             contains(fromJSON('["success","failure"]'), steps.test_standalone.outcome)) }}
-        shell: bash
-        run: |
-          mkdir -p artifacts/coverage
-          dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-          {
-            echo "## Coverage: selected fast suites only"
-            echo "Commit: $GITHUB_SHA"
-            echo "Artifact: coverage-fast; Codecov flag: fast"
-            echo "Skipped suites and runtime-only paths are not complete platform coverage."
-          } >> "$GITHUB_STEP_SUMMARY"
+             contains(fromJSON('["success","failure"]'), steps.test_diagnostic.outcome)) }}
+        run: dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
 
       - name: Retain fast coverage
-        if: ${{ !cancelled() && inputs.run-fast-tests && inputs.collect-coverage }}
+        if: ${{ !cancelled() && inputs.collect-coverage }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-fast
+          name: coverage-fast-unit
           path: artifacts/coverage/*.cobertura.xml
           if-no-files-found: warn
           retention-days: 30
 
       - name: Upload Test Results
-        if: ${{ !cancelled() && inputs.run-fast-tests }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results-fast
+          name: test-results-unit
           path: |
             **/TestResults/**/*.trx
-            artifacts/build/fast-build.log
-            artifacts/dependencies/**
+            artifacts/build/unit-tests-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write Test Evidence Summary
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: |
+          set -euo pipefail
+          steps_file="$RUNNER_TEMP/unit-tests-steps.json"
+          printf '%s' "$STEPS_JSON" > "$steps_file"
+          dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- \
+            summarize-test-lanes .github/workflows/_build-test.yml unit-tests "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
+          echo "TRX files and the build log are in the \`test-results-unit\` artifact." >> "$GITHUB_STEP_SUMMARY"
+
+  infrastructure-tests:
+    name: Infrastructure Tests
+    if: ${{ inputs.run-fast-tests && inputs.run-infrastructure-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      coverage: ${{ steps.coverage_reports.outcome }}
+    env:
+      DOTNET_CONFIGURATION: ${{ inputs.configuration }}
+      COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        run: bash eng/scripts/restore-solution.sh
+
+      - name: Build
+        id: build
+        timeout-minutes: 21
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/build artifacts/coverage
+          for project in \
+            tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj \
+            eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj; do
+            dotnet build "$project" --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false 2>&1 | tee -a artifacts/build/infrastructure-tests-build.log
+          done
+
+      - name: Unit Tests — Infrastructure
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-infrastructure-tests }}
+        id: test_infrastructure
+        timeout-minutes: 16
+        run: |
+          coverage_args=()
+          if [[ "$COLLECT_COVERAGE" == true ]]; then
+            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Infrastructure.Tests.cobertura.xml" --coverage-output-format cobertura)
+          fi
+          dotnet test --project tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --report-trx --report-trx-filename Explore.Infrastructure.Tests.trx --treenode-filter "/*/*/*/*[(Category!=Runtime)&(Category!=Quarantine)]" --minimum-expected-tests 3121 "${coverage_args[@]}"
+
+      - name: Validate coverage reports
+        id: coverage_reports
+        if: ${{ !cancelled() && inputs.collect-coverage && contains(fromJSON('["success","failure"]'), steps.test_infrastructure.outcome) }}
+        run: dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
+
+      - name: Retain fast coverage
+        if: ${{ !cancelled() && inputs.collect-coverage }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-fast-infrastructure
+          path: artifacts/coverage/*.cobertura.xml
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Test Results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-infrastructure
+          path: |
+            **/TestResults/**/*.trx
+            artifacts/build/infrastructure-tests-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write Test Evidence Summary
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: |
+          set -euo pipefail
+          steps_file="$RUNNER_TEMP/infrastructure-tests-steps.json"
+          printf '%s' "$STEPS_JSON" > "$steps_file"
+          dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- \
+            summarize-test-lanes .github/workflows/_build-test.yml infrastructure-tests "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
+          echo "TRX files and the build log are in the \`test-results-infrastructure\` artifact." >> "$GITHUB_STEP_SUMMARY"
+
+  setup-live-tests:
+    name: SetupLive Authority Security Gate
+    if: ${{ inputs.run-fast-tests && inputs.run-setup-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      coverage: ${{ steps.coverage_reports.outcome }}
+    env:
+      DOTNET_CONFIGURATION: ${{ inputs.configuration }}
+      COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        run: bash eng/scripts/restore-solution.sh
+
+      - name: Build
+        id: build
+        timeout-minutes: 21
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/build artifacts/coverage
+          for project in \
+            tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
+            eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj; do
+            dotnet build "$project" --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false 2>&1 | tee -a artifacts/build/setup-live-build.log
+          done
+
+      - name: Event SetupLive authority security gate
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-setup-tests }}
+        id: test_setup
+        timeout-minutes: 96
+        shell: bash
+        run: |
+          set -euo pipefail
+          coverage_args=()
+          if [[ "$COLLECT_COVERAGE" == true ]]; then
+            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-SetupLiveAuthoritySecurityTests.cobertura.xml" --coverage-output-format cobertura)
+          fi
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
+            --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- \
+            --treenode-filter "/*/*/*SetupLiveAuthoritySecurityTests/*[Category!=Quarantine]" \
+            --minimum-expected-tests 41 --maximum-parallel-tests 1 --no-progress \
+            --report-trx --report-trx-filename SetupLiveAuthoritySecurityTests.trx "${coverage_args[@]}"
+
+      - name: Validate coverage reports
+        id: coverage_reports
+        if: ${{ !cancelled() && inputs.collect-coverage && steps.test_setup.outputs.started == 'true' }}
+        run: dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
+
+      - name: Retain fast coverage
+        if: ${{ !cancelled() && inputs.collect-coverage }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-fast-setup-live
+          path: artifacts/coverage/*.cobertura.xml
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Test Results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-setup-live
+          path: |
+            **/TestResults/**/*.trx
+            artifacts/build/setup-live-build.log
             artifacts/test-progress/setup-security.log
           if-no-files-found: warn
           retention-days: 14
@@ -363,17 +545,208 @@ jobs:
           STEPS_JSON: ${{ toJSON(steps) }}
         run: |
           set -euo pipefail
-          steps_file="$RUNNER_TEMP/fast-tests-steps.json"
+          steps_file="$RUNNER_TEMP/setup-live-tests-steps.json"
           printf '%s' "$STEPS_JSON" > "$steps_file"
           dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- \
-            summarize-test-lanes .github/workflows/_build-test.yml fast-tests "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
-          echo "TRX files, the build log and dependency audit output are in the \`test-results-fast\` artifact." >> "$GITHUB_STEP_SUMMARY"
+            summarize-test-lanes .github/workflows/_build-test.yml setup-live-tests "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
+          echo "TRX files, the build log and the per-phase progress log are in the \`test-results-setup-live\` artifact." >> "$GITHUB_STEP_SUMMARY"
+
+  blazor-tests:
+    name: Blazor Tests
+    if: ${{ inputs.run-fast-tests && inputs.run-blazor-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      coverage: ${{ steps.coverage_reports.outcome }}
+    env:
+      DOTNET_CONFIGURATION: ${{ inputs.configuration }}
+      COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        run: bash eng/scripts/restore-solution.sh
+
+      - name: Build
+        id: build
+        timeout-minutes: 21
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/build artifacts/coverage
+          for project in \
+            tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj \
+            tests/Explore.Blazor.IntegrationTests/Explore.Blazor.IntegrationTests.csproj \
+            eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj; do
+            dotnet build "$project" --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false 2>&1 | tee -a artifacts/build/blazor-tests-build.log
+          done
+
+      - name: Blazor Client Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-blazor-tests }}
+        id: test_blazor_client
+        timeout-minutes: 5
+        run: |
+          coverage_args=()
+          if [[ "$COLLECT_COVERAGE" == true ]]; then
+            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Blazor.Client.Tests.cobertura.xml" --coverage-output-format cobertura)
+          fi
+          dotnet test --project tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Explore.Blazor.Client.Tests.trx --minimum-expected-tests 3857 "${coverage_args[@]}"
+
+      - name: Blazor Integration Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-blazor-tests }}
+        id: test_blazor_integration
+        timeout-minutes: 12
+        run: |
+          coverage_args=()
+          if [[ "$COLLECT_COVERAGE" == true ]]; then
+            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Explore.Blazor.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
+          fi
+          dotnet test --project tests/Explore.Blazor.IntegrationTests/Explore.Blazor.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --maximum-parallel-tests 8 --report-trx --report-trx-filename Explore.Blazor.IntegrationTests.trx --minimum-expected-tests 1078 "${coverage_args[@]}"
+
+      - name: Validate coverage reports
+        id: coverage_reports
+        if: >-
+          ${{ !cancelled() && inputs.collect-coverage &&
+            (contains(fromJSON('["success","failure"]'), steps.test_blazor_client.outcome) ||
+             contains(fromJSON('["success","failure"]'), steps.test_blazor_integration.outcome)) }}
+        run: dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
+
+      - name: Retain fast coverage
+        if: ${{ !cancelled() && inputs.collect-coverage }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-fast-blazor
+          path: artifacts/coverage/*.cobertura.xml
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Test Results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-blazor
+          path: |
+            **/TestResults/**/*.trx
+            artifacts/build/blazor-tests-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write Test Evidence Summary
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: |
+          set -euo pipefail
+          steps_file="$RUNNER_TEMP/blazor-tests-steps.json"
+          printf '%s' "$STEPS_JSON" > "$steps_file"
+          dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- \
+            summarize-test-lanes .github/workflows/_build-test.yml blazor-tests "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
+          echo "TRX files and the build log are in the \`test-results-blazor\` artifact." >> "$GITHUB_STEP_SUMMARY"
+
+  standalone-tests:
+    name: Standalone Host Tests
+    if: ${{ inputs.run-fast-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      coverage: ${{ steps.coverage_reports.outcome }}
+    env:
+      DOTNET_CONFIGURATION: ${{ inputs.configuration }}
+      COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        run: bash eng/scripts/restore-solution.sh
+
+      - name: Build
+        id: build
+        timeout-minutes: 21
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/build artifacts/coverage
+          for project in \
+            tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj \
+            eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj; do
+            dotnet build "$project" --configuration "$DOTNET_CONFIGURATION" --no-restore --verbosity minimal -p:RunAnalyzers=false -p:RunAnalyzersDuringBuild=false 2>&1 | tee -a artifacts/build/standalone-tests-build.log
+          done
+
+      - name: Standalone Host Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: test_standalone
+        timeout-minutes: 15
+        run: |
+          coverage_args=()
+          if [[ "$COLLECT_COVERAGE" == true ]]; then
+            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Event.Standalone.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
+          fi
+          dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 117 "${coverage_args[@]}"
+
+      - name: Validate coverage reports
+        id: coverage_reports
+        if: ${{ !cancelled() && inputs.collect-coverage && contains(fromJSON('["success","failure"]'), steps.test_standalone.outcome) }}
+        run: dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
+
+      - name: Retain fast coverage
+        if: ${{ !cancelled() && inputs.collect-coverage }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-fast-standalone
+          path: artifacts/coverage/*.cobertura.xml
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Test Results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-standalone
+          path: |
+            **/TestResults/**/*.trx
+            artifacts/build/standalone-tests-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write Test Evidence Summary
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: |
+          set -euo pipefail
+          steps_file="$RUNNER_TEMP/standalone-tests-steps.json"
+          printf '%s' "$STEPS_JSON" > "$steps_file"
+          dotnet run --project eng/release/src/ISLAMU.ReleaseEngineering/ISLAMU.ReleaseEngineering.csproj --configuration "$DOTNET_CONFIGURATION" --no-build -- \
+            summarize-test-lanes .github/workflows/_build-test.yml standalone-tests "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
+          echo "TRX files and the build log are in the \`test-results-standalone\` artifact." >> "$GITHUB_STEP_SUMMARY"
 
   integration-tests:
     name: Integration Tests
     # Depends on the analyzed build only, not on the fast lanes passing, so a red fast lane never hides these lanes.
-    if: ${{ !cancelled() && needs.fast-tests.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
-    needs: fast-tests
+    if: ${{ !cancelled() && needs.analyzed-build.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
+    needs: analyzed-build
     runs-on: ubuntu-latest
     # Provisional: these lanes have not run since 2026-04-25. PR-INTEGRATION-GREEN Phase 4 replaces this with a
     # measured budget; until then it is wide enough for the baseline dispatch to finish every lane.
@@ -494,7 +867,7 @@ jobs:
             coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/runtime-Event.Persistence.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
           fi
           # Provisional floor: 12189 discovered minus the 67 tests whose provider-conditional SkipAttribute may skip them.
-          dotnet test --project tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Persistence.IntegrationTests.trx --minimum-expected-tests 12122 "${coverage_args[@]}"
+          dotnet test --project tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Persistence.IntegrationTests.trx --minimum-expected-tests 12124 "${coverage_args[@]}"
         env:
           Database__Provider: PostgreSql
           Database__Host: localhost
@@ -636,13 +1009,16 @@ jobs:
             summarize-test-lanes .github/workflows/_build-test.yml integration-tests "$steps_file" . --summary "$GITHUB_STEP_SUMMARY"
           echo "TRX files, runtime command logs, container diagnostics and the build log are in the \`test-results-integration\` artifact." >> "$GITHUB_STEP_SUMMARY"
 
+  # Each fast lane validates its own reports; the upload happens only when no lane's validation failed.
   upload-fast-coverage:
-    if: ${{ always() && inputs.collect-coverage && needs.fast-tests.outputs.coverage-ready == 'true' }}
-    needs: fast-tests
+    if: >-
+      ${{ always() && inputs.collect-coverage && contains(needs.*.outputs.coverage, 'success') &&
+        !contains(needs.*.outputs.coverage, 'failure') }}
+    needs: [unit-tests, infrastructure-tests, setup-live-tests, blazor-tests, standalone-tests]
     uses: ./.github/workflows/_coverage-upload.yml
     with:
       flag: fast
-      artifact: coverage-fast
+      artifact: coverage-fast-*
     secrets:
       CODECOV_TOKEN: ${{ github.event_name != 'pull_request' && secrets.CODECOV_TOKEN || github.event.pull_request.head.repo.full_name == github.repository && secrets.CODECOV_TOKEN || '' }}
 
@@ -659,8 +1035,8 @@ jobs:
   database-provider-matrix:
     name: Database Provider (${{ matrix.provider }})
     # Depends on the analyzed build only, not on the fast lanes passing, so a red fast lane never hides these lanes.
-    if: ${{ !cancelled() && needs.fast-tests.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
-    needs: fast-tests
+    if: ${{ !cancelled() && needs.analyzed-build.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
+    needs: analyzed-build
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -1051,7 +1427,7 @@ jobs:
   # quarantined failure is owned, expiring debt and must not block unrelated work. EnforcementParityTests pins that
   # split; TemporariesGovernanceTests ties every [Category("Quarantine")] file to its ledger entry. The two PostgreSQL
   # projects run with their integration-lane environment; every other project runs as its fast lane does. Analyzers
-  # are judged once, by the fast-tests build of the same code. See docs/internal/adr/ADR-test-quarantine-and-fail-late-ci.md.
+  # are judged once, by the analyzed-build job of the same code. See docs/internal/adr/ADR-test-quarantine-and-fail-late-ci.md.
   quarantined-tests:
     name: Quarantined Tests (reporting only)
     if: ${{ inputs.run-fast-tests }}
@@ -1194,7 +1570,16 @@ jobs:
   required-check:
     name: Build & Test
     if: ${{ always() }}
-    needs: [fast-tests, integration-tests, database-provider-matrix]
+    needs:
+      - analyzed-build
+      - static-checks
+      - unit-tests
+      - infrastructure-tests
+      - setup-live-tests
+      - blazor-tests
+      - standalone-tests
+      - integration-tests
+      - database-provider-matrix
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -1221,15 +1606,24 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_FAST_TESTS: ${{ inputs.run-fast-tests }}
+          RUN_SETUP_TESTS: ${{ inputs.run-setup-tests }}
+          RUN_INFRASTRUCTURE_TESTS: ${{ inputs.run-infrastructure-tests }}
+          RUN_BLAZOR_TESTS: ${{ inputs.run-blazor-tests }}
           RUN_INTEGRATION_TESTS: ${{ inputs.run-integration-tests }}
         run: |
           set -euo pipefail
           needs_file="$RUNNER_TEMP/required-check-needs.json"
           printf '%s' "$NEEDS_JSON" > "$needs_file"
-          # fast-tests always runs (it no-ops when no build/test-relevant path changed); the integration and
-          # provider jobs are enabled only when the caller asks for them.
-          enabled_lanes="fast-tests"
-          if [[ "$RUN_FAST_TESTS" == true && "$RUN_INTEGRATION_TESTS" == true ]]; then
-            enabled_lanes="$enabled_lanes,integration-tests,database-provider-matrix"
+          # The gate jobs always run (they no-op when no build/test-relevant path changed). Every other job is
+          # enabled exactly when its own condition selects it, so a skip the caller did not ask for fails the check.
+          enabled_lanes="analyzed-build,static-checks"
+          if [[ "$RUN_FAST_TESTS" == true ]]; then
+            enabled_lanes="$enabled_lanes,unit-tests,standalone-tests"
+            if [[ "$RUN_SETUP_TESTS" == true ]]; then enabled_lanes="$enabled_lanes,setup-live-tests"; fi
+            if [[ "$RUN_INFRASTRUCTURE_TESTS" == true ]]; then enabled_lanes="$enabled_lanes,infrastructure-tests"; fi
+            if [[ "$RUN_BLAZOR_TESTS" == true ]]; then enabled_lanes="$enabled_lanes,blazor-tests"; fi
+            if [[ "$RUN_INTEGRATION_TESTS" == true ]]; then
+              enabled_lanes="$enabled_lanes,integration-tests,database-provider-matrix"
+            fi
           fi
           dotnet eng/release/src/ISLAMU.ReleaseEngineering/bin/Release/net10.0/ISLAMU.ReleaseEngineering.dll decide-required-check "$needs_file" "$enabled_lanes" --summary "$GITHUB_STEP_SUMMARY"

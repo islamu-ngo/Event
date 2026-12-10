@@ -59,24 +59,33 @@ step after the first failure, and reports a skipped job as success. A failing wh
 every test lane on `develop` from 2026-10-13 to 2026-12-06, and the integration and provider jobs, which
 depended on that job, were skipped as well. Nobody could see which lanes were red, or how many.
 
-**Mechanism.** `.github/workflows/_build-test.yml` now has five parts:
+**Why the fast work is parallel.** Until 2026-12-09 every fast step ran in one serial job: about 131 minutes, of
+which the analyzed solution build was 14 % and had to finish before any test started (run `48268020561`).
 
-1. `fast-tests` (check name `Fast Tests`) builds once with every analyzer family (the `analyzer-build` gate,
-   step id `build`). Every later step, including lint, the dependency audits and the governance gates, runs on
-   `${{ !cancelled() && steps.build.outcome == 'success' }}`, plus that lane's unchanged selection input. A red
-   lane fails the job but never hides another lane. The job exports `build-ok`.
-2. `integration-tests` and `database-provider-matrix` depend only on `needs.fast-tests.outputs.build-ok`, not on
-   the fast lanes passing. Inside them, lanes run after their own build (integration) or migrations (provider).
-3. Every `dotnet test` step declares `--minimum-expected-tests`, so a lane that silently runs fewer tests fails.
-   Each job writes one summary row per lane with `summarize-test-lanes`. Floors, measured durations and step
+**Mechanism.** `.github/workflows/_build-test.yml` has these parts:
+
+1. `analyzed-build` builds the whole solution once with every analyzer family (the `analyzer-build` gate, step id
+   `build`), then runs the governance gates, the census, the architecture tests and the release-engineering tests
+   on `${{ !cancelled() && steps.build.outcome == 'success' }}`. It exports `build-ok`.
+2. `static-checks` restores and runs the whitespace check, the NuGet audit and the license audit (the
+   `dependency-license-policy` gate), each on `${{ !cancelled() && steps.restore.outcome == 'success' }}`.
+3. The fast lanes `unit-tests`, `infrastructure-tests`, `setup-live-tests`, `blazor-tests` and
+   `standalone-tests` run beside them. Each builds only its own test projects, without analyzers, under an owned
+   and expiring entry in `eng/enforcement/analyzer-exemptions.json` that names `analyzed-build` as compensating
+   coverage. Every gate job and lane shares one restore script, `eng/scripts/restore-solution.sh`.
+4. `integration-tests` and `database-provider-matrix` depend only on `needs.analyzed-build.outputs.build-ok`, not
+   on the fast lanes passing. Inside them, lanes run after their own build (integration) or migrations (provider).
+5. Every `dotnet test` step declares `--minimum-expected-tests`, so a lane that silently runs fewer tests fails.
+   `eng/enforcement/ci-gates.json` (`test_lanes`) lists each project, filter and floor the workflow must run.
+   Each job writes one summary row per lane with `summarize-test-lanes`. Floors, measured durations and
    timeouts are recorded in [Testing § Required check, lane floors and budgets](TESTING.md#required-check-lane-floors-and-budgets).
-4. `required-check` (check name **`Build & Test`**, so the branch-protection context stays
-   `run-tests / Build & Test`) runs `if: ${{ always() }}`, needs exactly the three lane jobs and calls
+6. `required-check` (check name **`Build & Test`**, so the branch-protection context stays
+   `run-tests / Build & Test`) runs `if: ${{ always() }}`, needs every gate job and test job and calls
    `release-engine decide-required-check <needs-json-file> <enabled-lanes> --summary <path>`. The command passes
-   only when every lane job succeeded, or was skipped because the caller disabled it. It fails on `failure`, on
-   `cancelled`, on a lane skipped while enabled, and on any needs or lane input it cannot read with certainty.
+   only when every needed job succeeded, or was skipped because the caller disabled it. It fails on `failure`, on
+   `cancelled`, on a job skipped while enabled, and on any needs or lane input it cannot read with certainty.
    Coverage upload jobs are not inputs, so a Codecov outage cannot decide the check.
-5. `quarantined-tests` (check name `Quarantined Tests (reporting only)`) runs the tests registered as
+7. `quarantined-tests` (check name `Quarantined Tests (reporting only)`) runs the tests registered as
    `quarantined_test` temporaries in `eng/enforcement/temporaries.json` (`[Category=Quarantine]`), each in its
    project's lane environment, and writes the ledger rows and the outcome to its summary. Every gating lane
    excludes that category, and `required-check` does not need this job, so a registered, expiring quarantine is
@@ -85,7 +94,7 @@ depended on that job, were skipped as well. Nobody could see which lanes were re
 
 **Enforcement.** `EnforcementParityTests` (Governance category) proves the shape on every build:
 `RequiredAggregateRunsAlways`, `RequiredAggregateNeedsEveryLane` (the aggregate needs every gating job that
-runs `dotnet test` and nothing else), `QuarantinedTestsRunInTheirOwnLaneAndDecideNoRequiredOne` (every gating
+runs `dotnet test` or hosts a declared gate, and nothing else), `EveryDeclaredTestLaneKeepsRunningAtItsFloor`, `QuarantinedTestsRunInTheirOwnLaneAndDecideNoRequiredOne` (every gating
 lane excludes `Category=Quarantine`, exactly one job runs only quarantined tests, and the aggregate never needs
 it), `PostBuildConditionReferencesDeclaredBuildGate` (`steps.build` is the declared analyzer build, and no
 condition reads a later or missing step), `EveryTestLaneDeclaresAFloor`, and the existing ban on
@@ -783,8 +792,8 @@ its producer. The upload retains diagnostic output on failure; human step
 summaries are not evidence receipts. See [Security Verification](SECURITY_VERIFICATION.md)
 for sidecar admission and the separate final provider/operational/provenance gate.
 
-The `fast-tests` job has a bounded 155-minute budget and every lane step its own
-timeout: the measured 2026-12-06 duration plus 50 % (5-minute minimum), recorded
+Every fast job has its own bounded budget and every lane step its own timeout,
+recorded with the measurement behind it
 in [Testing § Required check, lane floors and budgets](TESTING.md#required-check-lane-floors-and-budgets).
 History: PR #71 run `37390746175` exhausted a former 30-minute deadline during
 Standalone Host Tests, which cancelled the required gate and skipped dependent

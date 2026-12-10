@@ -624,12 +624,13 @@ dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTest
 #### Required check, lane floors and budgets
 
 The branch-protection context `run-tests / Build & Test` is the `required-check` job of
-`.github/workflows/_build-test.yml`. It always runs, depends on every gating job that runs `dotnet test`
-(`fast-tests`, `integration-tests`, `database-provider-matrix`; never the reporting-only `quarantined-tests`,
-see [Quarantine](#quarantine)) and calls the release engine's
-`decide-required-check`. The check passes only when every lane job succeeded, or was skipped because the caller
-disabled it; a failed, cancelled or unexpectedly skipped lane fails it. Inside each job, every step after the
-build runs whenever the build succeeded, so one red lane never hides another lane's result
+`.github/workflows/_build-test.yml`. It always runs, depends on every gating job that runs `dotnet test` or
+hosts a declared gate (`analyzed-build`, `static-checks`, `unit-tests`, `infrastructure-tests`,
+`setup-live-tests`, `blazor-tests`, `standalone-tests`, `integration-tests`, `database-provider-matrix`; never
+the reporting-only `quarantined-tests`, see [Quarantine](#quarantine)) and calls the release engine's
+`decide-required-check`. The check passes only when every needed job succeeded, or was skipped because the caller
+disabled it; a failed, cancelled or unexpectedly skipped job fails it. The fast jobs run side by side, and inside
+each job every step after the build runs whenever the build succeeded, so one red lane never hides another result
 (see [CI/CD Governance § Fail-late lanes](CI_CD_GOVERNANCE.md#fail-late-lanes-and-the-always-running-required-check)).
 
 Every `dotnet test` step declares `--minimum-expected-tests`. Microsoft.Testing.Platform exits with code 9 when
@@ -652,30 +653,41 @@ times 1.5 headroom. A measured green CI duration replaces them (`PR-CI-SPEED` ta
 
 | Job / lane | Floor | Source of the floor | Measured duration | Step timeout |
 |---|---:|---|---:|---:|
-| `fast-tests` Build | — | — | 13.5 min (CI 2026-12-06), 18.5 min (CI 2026-12-09) | 21 min |
-| `fast-tests` Governance Gates | 68 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) | 4 s | 5 min |
-| `fast-tests` Architecture Tests | 794 | CI 783 + the same 4 + the same 7 | 1.7 min | 5 min |
-| `fast-tests` SetupLive authority security gate | 41 | CI | 63.7 min (CI 2026-12-06), 78.3 min (CI 2026-12-09) | 96 min |
-| `fast-tests` Unit Tests — Application | 5551 | CI | 62 s | 5 min |
-| `fast-tests` Unit Tests — Domain | 4317 | CI | 12 s | 5 min |
-| `fast-tests` Distributed Ownership Harness | 255 | CI | 14 s | 5 min |
-| `fast-tests` Unit Tests — Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 10.3 min | 16 min |
-| `fast-tests` Blazor Client | 3857 | local | 112 s | 5 min |
-| `fast-tests` Blazor Integration | 1078 | local | 171 s local while tests were failing; at least 5.2 min in CI (hit the cap) | 12 min (provisional) |
-| `fast-tests` Wire Contracts | 87 | local | 6 s | 5 min |
-| `fast-tests` Generated Contract Tooling | 57 | local | 14 s | 5 min |
-| `fast-tests` Diagnostic Commands | 68 | local | 6 s | 5 min |
-| `fast-tests` Standalone Host | 117 | local | 241 s local while tests were failing, 329 s local green with coverage; at least 7.2 min in CI (hit the cap) | 15 min (provisional) |
-| `fast-tests` Release Engineering | 569 | local 534 + 35 decider and summary tests | 24 s | 5 min |
+| `analyzed-build` Build (analyzers on); lane jobs build their own projects without them | — | — | 13.5 min (CI 2026-12-06), 18.5 min (CI 2026-12-09) for the whole solution | 21 min |
+| `analyzed-build` Governance Gates | 69 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) + 1 lane-inventory rule | 4 s | 5 min |
+| `analyzed-build` Architecture Tests | 795 | CI 783 + the same 4 + the same 7 + the same 1 | 1.7 min | 5 min |
+| `setup-live-tests` SetupLive authority security gate | 41 | CI | 63.7 min (CI 2026-12-06), 78.3 min (CI 2026-12-09) | 96 min |
+| `unit-tests` Application | 5551 | CI | 62 s | 5 min |
+| `unit-tests` Domain | 4317 | CI | 12 s | 5 min |
+| `unit-tests` Distributed Ownership Harness | 255 | CI | 14 s | 5 min |
+| `infrastructure-tests` Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 10.3 min | 16 min |
+| `blazor-tests` Blazor Client | 3857 | local | 112 s | 5 min |
+| `blazor-tests` Blazor Integration | 1078 | local | 171 s local while tests were failing; at least 5.2 min in CI (hit the cap) | 12 min (provisional) |
+| `unit-tests` Wire Contracts | 87 | local | 6 s | 5 min |
+| `unit-tests` Generated Contract Tooling | 57 | local | 14 s | 5 min |
+| `unit-tests` Diagnostic Commands | 68 | local | 6 s | 5 min |
+| `standalone-tests` Standalone Host | 117 | local | 241 s local while tests were failing, 329 s local green with coverage; at least 7.2 min in CI (hit the cap) | 15 min (provisional) |
+| `analyzed-build` Release Engineering | 569 | local 534 + 35 decider and summary tests | 24 s | 5 min |
 | `integration-tests` Issuance HTTP | 38 | discovery (no skip mechanism) | not yet measured | job budget |
-| `integration-tests` Persistence | 12122 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses | not yet measured | job budget |
+| `integration-tests` Persistence | 12124 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses, plus 2 snapshot tests | not yet measured | job budget |
 | `integration-tests` API | 9002 | discovery (no skip mechanism) | not yet measured | job budget |
 | `integration-tests` Infrastructure Email / RabbitMQ | 112 / 54 | discovery (no skip mechanism) | not yet measured | job budget |
 | `database-provider-matrix` lanes | unchanged (1, 2, 6, 16, 1) | provider contract owners; provider-conditional skips vary by engine | not yet measured | job budget |
 
-The `fast-tests` job budget is 155 minutes. The first full CI run (2026-12-09) took about 131 minutes serially,
-60 % of it the SetupLive gate and 14 % the analyzer build; `PR-CI-SPEED` (plan decision D7) is the scope that
-reduces it without removing or loosening a gate. The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
+Until 2026-12-09 these ran in one serial job of about 131 minutes, 60 % of it the SetupLive gate and 14 % the
+analyzer build. Job budgets since the split are provisional until measured green runs replace them:
+
+| Job | Job budget (provisional) |
+|---|---:|
+| `analyzed-build` | 45 min |
+| `static-checks` | 15 min |
+| `unit-tests` | 35 min |
+| `infrastructure-tests` | 40 min |
+| `setup-live-tests` | 120 min |
+| `blazor-tests` | 45 min |
+| `standalone-tests` | 45 min |
+
+The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
 2026-04-25, and `PR-INTEGRATION-GREEN` Phase 4 replaces it, the provisional Persistence floor and the provider
 floors with measured values from the `coverage.yml` baseline dispatch.
 
@@ -1351,6 +1363,9 @@ Container start → provision (migrations, provider contracts, lookup seed) → 
 Per test: restore them in one transaction → seed scenario data → execute test
 ```
 
+This is the lifecycle of the API fixtures. `PostgreSqlContainerFixture` in `Event.Persistence.IntegrationTests` still
+resets by deleting rows (`PostgreSqlDatabaseReset`).
+
 `PostgreSqlDatabaseSnapshot` (`tests/Event.Testing.Persistence`) keeps the rows (binary `COPY`) and sequence values
 of the provisioned database. A restore switches off the `ENABLE ALWAYS` guard triggers, truncates every table,
 copies the rows back and switches the triggers on again, all in one transaction, so no other session sees them
@@ -1363,9 +1378,6 @@ roles in any other database of the cluster as authority drift, so a second provi
 makes every guarded write fail with `mixed_settings_authority_drift`. The same rule means one PostgreSQL cluster
 holds one provisioned Event database. A restore covers rows and sequences only; schema changes a test makes remain.
 Tests that share one fixture database stay `[NotInParallel]`.
-This is the lifecycle of the API fixtures. `PostgreSqlContainerFixture` in `Event.Persistence.IntegrationTests` still
-resets by deleting rows (`PostgreSqlDatabaseReset`).
-
 
 The bare `RecipientDeliveryMigrationContainerFixture` leaves migrations and
 scenario setup to its caller. Its ordinary default remains PostgreSQL 18. The

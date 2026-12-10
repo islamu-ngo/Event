@@ -207,8 +207,8 @@ public sealed class SetupAssistantArchitectureTests
             violations.Add("native build/test selector is missing");
 
         var jobs = (YamlMappingNode)reusableRoot.Children[new YamlScalarNode("jobs")];
-        var fastJob = (YamlMappingNode)jobs.Children[new YamlScalarNode("fast-tests")];
-        var steps = (YamlSequenceNode)fastJob.Children[new YamlScalarNode("steps")];
+        var setupLiveJob = (YamlMappingNode)jobs.Children[new YamlScalarNode("setup-live-tests")];
+        var steps = (YamlSequenceNode)setupLiveJob.Children[new YamlScalarNode("steps")];
         YamlMappingNode liveStep = steps.Children.OfType<YamlMappingNode>().Single(step =>
             step.Children.TryGetValue(new YamlScalarNode("id"), out YamlNode? id)
             && ((YamlScalarNode)id).Value == "test_setup");
@@ -230,7 +230,10 @@ public sealed class SetupAssistantArchitectureTests
             .Contains("inputs.run-setup-tests", StringComparison.Ordinal))
             violations.Add("SetupLive gate is not routed");
 
-        string[] runCommands = steps.Children.OfType<YamlMappingNode>()
+        string[] runCommands = jobs.Children.Values.OfType<YamlMappingNode>()
+            .SelectMany(job => job.Children.TryGetValue(new YamlScalarNode("steps"), out YamlNode? jobSteps)
+                ? ((YamlSequenceNode)jobSteps).Children.OfType<YamlMappingNode>()
+                : [])
             .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
             .Select(step => ((YamlScalarNode)step.Children[new YamlScalarNode("run")]).Value!)
             .ToArray();

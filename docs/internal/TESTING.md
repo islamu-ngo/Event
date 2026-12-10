@@ -1335,7 +1335,6 @@ Event.API.IntegrationTests/
 │   ├── StressApiFixture.cs               (PostgreSQL, rate limiting enabled)
 │   ├── PostgreSqlApiFixtureBase.cs       (abstract base for PG fixtures)
 │   ├── PostgreSqlApiWebApplicationFactory.cs
-│   ├── TestDatabaseReset.cs              (Respawn wrapper)
 │   └── TestHostProfile.cs               (profile constants)
 ├── Features/           # Test classes organized by feature
 │   ├── Hateoas/        # HAL contract + scenario tests
@@ -1347,12 +1346,26 @@ Event.API.IntegrationTests/
 ### Database Lifecycle (PostgreSQL Fixtures)
 
 ```
-Container Start → MigrateAsync → LookupTableSeeder (27 tables) → Respawner.CreateAsync
+Container start → provision (migrations, provider contracts, lookup seed) → capture rows and sequences
 
-Per Test: ResetAsync (Respawn) → Seed scenario data → Execute test
+Per test: restore them in one transaction → seed scenario data → execute test
 ```
 
-Respawn resets ALL tables except `__EFMigrationsHistory` and 27 lookup tables.
+`PostgreSqlDatabaseSnapshot` (`tests/Event.Testing.Persistence`) keeps the rows (binary `COPY`) and sequence values
+of the provisioned database. A restore switches off the `ENABLE ALWAYS` guard triggers, truncates every table,
+copies the rows back and switches the triggers on again, all in one transaction, so no other session sees them
+disabled and every test still runs fully guarded. A reset that deletes and seeds again pays every catalogue guard on
+every test: for the Setup Live gate that was about 95 of every 99 seconds of per-test setup on the CI runner (run
+`48268020561`).
+
+Do not replace this with a `CREATE DATABASE … TEMPLATE` clone. The catalogue guards treat a function owned by their
+roles in any other database of the cluster as authority drift, so a second provisioned copy, template included,
+makes every guarded write fail with `mixed_settings_authority_drift`. The same rule means one PostgreSQL cluster
+holds one provisioned Event database. A restore covers rows and sequences only; schema changes a test makes remain.
+Tests that share one fixture database stay `[NotInParallel]`.
+This is the lifecycle of the API fixtures. `PostgreSqlContainerFixture` in `Event.Persistence.IntegrationTests` still
+resets by deleting rows (`PostgreSqlDatabaseReset`).
+
 
 The bare `RecipientDeliveryMigrationContainerFixture` leaves migrations and
 scenario setup to its caller. Its ordinary default remains PostgreSQL 18. The
@@ -1381,7 +1394,7 @@ and three unexpected-MAINTAIN denial controls remain separate, pending verificat
 |---|---|---|
 | Goal | Prove correctness: status codes, HAL contracts, auth behavior, tenant isolation, migrations, and persistence rules. | Compare endpoint cost through ASP.NET Core `TestServer`, EF Core, Npgsql, and PostgreSQL for performance work. |
 | Runner | TUnit via `dotnet test --project ...`; never solution-level `dotnet test`. | BenchmarkDotNet via `dotnet run --configuration Release --project tests/Event.Benchmarks/Event.Benchmarks.csproj -- --filter "*ApiEndpointPostgreSqlBenchmarks*"`. |
-| Database setup | PostgreSQL Testcontainer, `MigrateAsync()`, lookup seeding, Respawn reset per scenario. | PostgreSQL Testcontainer in BenchmarkDotNet `GlobalSetup`, current EF model schema via `EnsureCreatedAsync()`, PostgreSQL model constraints, lookup and benchmark-owned event seed data. |
+| Database setup | PostgreSQL Testcontainer, `MigrateAsync()`, lookup seeding, snapshot restore per test. | PostgreSQL Testcontainer in BenchmarkDotNet `GlobalSetup`, current EF model schema via `EnsureCreatedAsync()`, PostgreSQL model constraints, lookup and benchmark-owned event seed data. |
 | Measured body | Assertions and scenario behavior; setup and assertions are part of the test. | Timed method only sends the HTTP request and reads the response; container start, schema creation, and seeding are outside measured iterations. |
 | Caching/auth | Uses profile-specific auth, Cerbos, rate-limit, and reset conventions according to the test purpose. | Uses benchmark auth and allow-all authorization; PostgreSQL suite disables output-cache replay with a no-op store so controller/handler/EF/Npgsql/PostgreSQL work remains visible. |
 

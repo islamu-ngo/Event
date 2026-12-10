@@ -5,6 +5,7 @@ using System.Text.Json;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
+using Event.Testing.Persistence;
 using Explore.API.Attributes;
 using Explore.API.Controllers;
 using Explore.API.Filters;
@@ -605,7 +606,7 @@ public sealed class EventLocationRouteRuntimeFixture : IAsyncInitializer, IAsync
 {
     private readonly Event.Persistence.IntegrationTests.Fixtures.PostgreSqlContainerFixture _database = new();
 
-    private TestDatabaseReset _databaseReset = null!;
+    private PostgreSqlDatabaseSnapshot _arranged = null!;
 
     public PostgreSqlApiWebApplicationFactory Factory { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
@@ -630,12 +631,12 @@ public sealed class EventLocationRouteRuntimeFixture : IAsyncInitializer, IAsync
             });
         Factory.UseKestrel();
         Client = Factory.CreateClient();
-        _databaseReset = await TestDatabaseReset.CreateAsync(_database.ConnectionString);
+        _arranged = await PostgreSqlDatabaseSnapshot.CaptureAsync(_database.ConnectionString);
     }
 
     public async Task ResetDatabaseAsync()
     {
-        await _databaseReset.ResetAsync();
+        await _arranged.RestoreAsync();
         await using ExploreDbContext context = _database.CreateDbContext();
         await LookupTableSeeder.SeedAsync(context);
     }

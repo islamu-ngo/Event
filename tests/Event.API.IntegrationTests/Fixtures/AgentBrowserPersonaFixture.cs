@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.API.Hosting;
 using Explore.Application.Constants;
 using Explore.Application.Contracts.Infrastructure;
@@ -49,7 +50,7 @@ internal sealed partial class AgentBrowserPersonaFixture : IAsyncDisposable
     private readonly TestSecrets _secrets = new();
     private readonly string _erasureDirectory = Path.Join(
         Path.GetTempPath(), $"agent-browser-erasure-{Guid.NewGuid():N}");
-    private static readonly Lazy<Task<TestDatabaseReset>> Initialization = new(InitializeDatabaseAsync);
+    private static readonly Lazy<Task<PostgreSqlDatabaseSnapshot>> Initialization = new(InitializeDatabaseAsync);
     private readonly BoundaryFault _fault = new();
     private NativeFactory? _factory;
     private HttpClient? _client;
@@ -67,7 +68,7 @@ internal sealed partial class AgentBrowserPersonaFixture : IAsyncDisposable
         try
         {
             Directory.CreateDirectory(fixture._erasureDirectory);
-            await (await Initialization.Value).ResetAsync();
+            await (await Initialization.Value).RestoreAsync(Token);
             await using (var database = fixture.CreateDatabase())
             {
                 var agentRouting = await database.Set<SystemSetting>().SingleOrDefaultAsync(row =>
@@ -151,7 +152,7 @@ internal sealed partial class AgentBrowserPersonaFixture : IAsyncDisposable
     internal void InterruptAt(string boundary) => _fault.Boundary = boundary;
     internal bool InterruptionObserved => _fault.Observed;
 
-    private static async Task<TestDatabaseReset> InitializeDatabaseAsync()
+    private static async Task<PostgreSqlDatabaseSnapshot> InitializeDatabaseAsync()
     {
         await Container.StartAsync(Token);
         Directory.CreateDirectory(MigrationAuthorityDirectory);
@@ -177,7 +178,7 @@ internal sealed partial class AgentBrowserPersonaFixture : IAsyncDisposable
         await Assert.That(await database.Users.AnyAsync(Token)).IsFalse();
         await Assert.That(await database.Tenants.AnyAsync(Token)).IsFalse();
         await Assert.That(await database.PlatformUserRoles.AnyAsync(Token)).IsFalse();
-        return await TestDatabaseReset.CreateAsync(Container.GetConnectionString());
+        return await PostgreSqlDatabaseSnapshot.CaptureAsync(Container.GetConnectionString(), Token);
     }
 
     internal static async ValueTask DisposeDatabaseAsync()

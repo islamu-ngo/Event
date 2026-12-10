@@ -16,6 +16,7 @@ using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
 using Event.Testing.DataProtection;
+using Event.Testing.Persistence;
 using Explore.API.Attributes;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
@@ -1999,7 +2000,7 @@ public sealed partial class SetupLiveAuthoritySecurityTests(SetupLiveAuthorityRe
 
 public sealed class SetupLiveAuthorityRedFixture : IAsyncInitializer, IAsyncDisposable
 {
-    private TestDatabaseReset? _databaseReset;
+    private PostgreSqlDatabaseSnapshot? _arranged;
     public StubAuthorizationProvider Authorization { get; } = new() { AllowAll = true };
     public ManualSetupTimeProvider Clock { get; } = new();
     public SetupLiveCapture Capture { get; } = new();
@@ -2047,24 +2048,27 @@ public sealed class SetupLiveAuthorityRedFixture : IAsyncInitializer, IAsyncDisp
         Coordinator.Reset();
         BodyProbe.Reset();
         Clock.Reset();
-        Capture.Reset();
         await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
-        await using ExploreDbContext db = Factory.CreateMigratorContext();
-        _databaseReset ??= await TestDatabaseReset.CreateAsync(
-            db.Database.GetConnectionString()
-            ?? throw new InvalidOperationException("The setup fixture requires its migrator connection."));
-        WriteProgress(testName, "reset-catalog-ready", started);
-        await _databaseReset.ResetAsync();
+        if (_arranged is null)
+            _arranged = await ArrangeAsync(scope.ServiceProvider, testName, started);
+        else
+            await _arranged.RestoreAsync();
         WriteProgress(testName, "reset-complete", started);
-        IHostEnvironment environment =
-            scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
-        await DatabaseSeeder.SeedAsync(db, environment, NullLogger.Instance);
-        WriteProgress(testName, "lookup-seed-complete", started);
+        // Cleared after the database step, so its disconnects are not read as part of the next test.
+        Capture.Reset();
         ILookupDataCache? cache =
             scope.ServiceProvider.GetService<ILookupDataCache>();
         if (cache is not null)
             await cache.RefreshAsync();
-        WriteProgress(testName, "lookup-cache-ready", started);
+        WriteProgress(testName, "fixture-ready", started);
+    }
+
+    /// <summary>Writes the state every test starts from once, then freezes it for the following resets.</summary>
+    private async Task<PostgreSqlDatabaseSnapshot> ArrangeAsync(IServiceProvider services, string testName, long started)
+    {
+        await using ExploreDbContext db = Factory.CreateMigratorContext();
+        await DatabaseSeeder.SeedAsync(db, services.GetRequiredService<IHostEnvironment>(), NullLogger.Instance);
+        WriteProgress(testName, "lookup-seed-complete", started);
 
         Tenant? tenant = await db.Tenants.FindAsync(PlatformDefaults.DefaultTenantId);
         if (tenant is null)
@@ -2118,7 +2122,9 @@ public sealed class SetupLiveAuthorityRedFixture : IAsyncInitializer, IAsyncDisp
                 Secondary = scenario;
             }
         }
-        WriteProgress(testName, "fixture-ready", started);
+        return await PostgreSqlDatabaseSnapshot.CaptureAsync(
+            db.Database.GetConnectionString()
+            ?? throw new InvalidOperationException("The setup fixture requires its migrator connection."));
     }
 
     private static void WriteProgress(string testName, string phase, long started)

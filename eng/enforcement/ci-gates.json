@@ -1,12 +1,12 @@
 {
-  "$comment": "Inventory of governance gates. Every entry must be invoked by a step of the required workflow, guarded only by an allowed condition from policy.json, and never continue-on-error. Enforced by EnforcementParityTests.",
+  "$comment": "Inventory of what the required workflow must run. Every gate must be invoked by a step of that workflow, guarded only by an allowed condition from policy.json, and never continue-on-error. Every test_lanes entry must run in a deciding job with at least its floor, and every gating dotnet test command must be declared here, so a restructured workflow cannot drop or shrink a lane unnoticed. Enforced by EnforcementParityTests.",
   "schema_version": 1,
   "gates": [
     {
       "id": "analyzer-build",
       "invariant": "INV-BUILD-003",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "fast-tests",
+      "job": "analyzed-build",
       "step": "Build",
       "command": "dotnet build --configuration \"$DOTNET_CONFIGURATION\" --no-restore --verbosity minimal -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true -p:EnableNETAnalyzers=true",
       "required": true
@@ -15,7 +15,7 @@
       "id": "dependency-license-policy",
       "invariant": "INV-IP-002",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "fast-tests",
+      "job": "static-checks",
       "step": "Dependency License Policy Audit",
       "command": "dotnet run .ci/scripts/validate-dependency-license-policy.cs -- .",
       "required": true
@@ -24,7 +24,7 @@
       "id": "governance-architecture-tests",
       "invariant": "INV-GOV-003",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "fast-tests",
+      "job": "analyzed-build",
       "step": "Governance Gates",
       "command": "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj",
       "required": true
@@ -33,10 +33,132 @@
       "id": "census-check",
       "invariant": "INV-GOV-005",
       "workflow": ".github/workflows/_build-test.yml",
-      "job": "fast-tests",
+      "job": "analyzed-build",
       "step": "Governance Census",
       "command": "-- . --census check eng/enforcement/census-baseline.json",
       "required": true
+    }
+  ],
+  "test_lanes": [
+    {
+      "project": "eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 569
+    },
+    {
+      "project": "tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 9002
+    },
+    {
+      "project": "tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj",
+      "filter": "/*/*/ExternalApiKeyIssuance*Tests/*[Category!=Quarantine]",
+      "floor": 38
+    },
+    {
+      "project": "tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj",
+      "filter": "/*/*/*SetupLiveAuthoritySecurityTests/*[Category!=Quarantine]",
+      "floor": 41
+    },
+    {
+      "project": "tests/Event.Application.UnitTests/Event.Application.UnitTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 5551
+    },
+    {
+      "project": "tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj",
+      "filter": "/*/*/*/*[(Category=Governance)&(Category!=Quarantine)]",
+      "floor": 69
+    },
+    {
+      "project": "tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 795
+    },
+    {
+      "project": "tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj",
+      "filter": "/*/*/*/*[(Category=Harness)&(Category!=Quarantine)]",
+      "floor": 255
+    },
+    {
+      "project": "tests/Event.Domain.UnitTests/Event.Domain.UnitTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 4317
+    },
+    {
+      "project": "tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 12124
+    },
+    {
+      "project": "tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj",
+      "filter": "/*/*/CreateEventDraftGraphTests/*[Category!=Quarantine]",
+      "floor": 6
+    },
+    {
+      "project": "tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj",
+      "filter": "/*/*/ExternalApiKeyIssuanceProviderTests/*[Category!=Quarantine]",
+      "floor": 16
+    },
+    {
+      "project": "tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj",
+      "filter": "/*/*/PrimaryDatabaseProviderBehaviorContractTests/*[Category!=Quarantine]",
+      "floor": 2
+    },
+    {
+      "project": "tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj",
+      "filter": "/*/*/PrimaryDatabaseRuntimeSmokeTests/*[Category!=Quarantine]",
+      "floor": 1
+    },
+    {
+      "project": "tests/Event.Persistence.IntegrationTests/Event.Persistence.IntegrationTests.csproj",
+      "filter": "/*/*/SecretBindingProviderContractTests/*[Category!=Quarantine]",
+      "floor": 1
+    },
+    {
+      "project": "tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 117
+    },
+    {
+      "project": "tests/Event.Wire.Contracts.UnitTests/Event.Wire.Contracts.UnitTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 87
+    },
+    {
+      "project": "tests/Explore.Blazor.Client.Tests/Explore.Blazor.Client.Tests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 3857
+    },
+    {
+      "project": "tests/Explore.Blazor.IntegrationTests/Explore.Blazor.IntegrationTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 1078
+    },
+    {
+      "project": "tests/Explore.Diagnostic.UnitTests/Explore.Diagnostic.UnitTests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 68
+    },
+    {
+      "project": "tests/Explore.GeneratedContracts.Tests/Explore.GeneratedContracts.Tests.csproj",
+      "filter": "/*/*/*/*[Category!=Quarantine]",
+      "floor": 57
+    },
+    {
+      "project": "tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj",
+      "filter": "/*/*/*/*[(Category=Email)&(Category!=Quarantine)]",
+      "floor": 112
+    },
+    {
+      "project": "tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj",
+      "filter": "/*/*/*/*[(Category=RabbitMQ)&(Category!=Quarantine)]",
+      "floor": 54
+    },
+    {
+      "project": "tests/Explore.Infrastructure.Tests/Explore.Infrastructure.Tests.csproj",
+      "filter": "/*/*/*/*[(Category!=Runtime)&(Category!=Quarantine)]",
+      "floor": 3121
     }
   ]
 }

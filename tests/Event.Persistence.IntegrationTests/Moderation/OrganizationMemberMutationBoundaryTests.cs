@@ -143,8 +143,8 @@ public sealed partial class OrganizationMemberMutationBoundaryTests
         await using var database = await SourceDatabase.CreateAsync();
         var (_, target) = await SeedAsync(database);
         await using var context = database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
-        await using var session = CreateBoundary(context, (privacy ?? database.Privacy).Authority(context, TimeProvider.System), database.AdministratorId);
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
+        await using var session = CreateBoundary(context, (privacy ?? database.Privacy).Authority(context, database.Clock), database.AdministratorId);
         await session.InitializeAsync();
         var before = await RevisionAsync(context);
         bool? observedOwner = null;
@@ -184,21 +184,30 @@ public sealed partial class OrganizationMemberMutationBoundaryTests
         }
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, rollBack) { Armed = false };
         await using var baseline = database.Context();
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = database };
-        await using var session = Session(database, context, database.AdministratorId);
-        await session.InitializeAsync();
-        fault.Armed = true;
-        var handler = new UpdateOrganizationMemberRoleCommandHandler(new OrganizationMemberRepository(context),
-            new OrganizationRepository(context), new UserContext(session.Http), session.Boundary, session.Preparation);
+        await using var context = retry
+            ? database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : database.Context(fault);
         var before = await RevisionAsync(context);
-        var result = await handler.ExecuteAsync(new()
+        async Task<BaseCommandResponse<Guid>> DemoteAsync(ExploreDbContext attempt)
         {
-            UpdateOrganizationMemberRoleDto = new()
-            { Id = administrator, Role = RoleEnum.OrgMember }
-        }, default);
+            await using var session = Session(database, attempt, database.AdministratorId);
+            await session.InitializeAsync();
+            fault.Armed = true;
+            var handler = new UpdateOrganizationMemberRoleCommandHandler(new OrganizationMemberRepository(attempt),
+                new OrganizationRepository(attempt), new UserContext(session.Http), session.Boundary, session.Preparation);
+            return await handler.ExecuteAsync(new()
+            {
+                UpdateOrganizationMemberRoleDto = new() { Id = administrator, Role = RoleEnum.OrgMember }
+            }, default);
+        }
+        if (rollBack)
+        {
+            await Assert.ThrowsAsync<TenantUserRoleGrantMutationBoundaryTests.LostRoleCommitException>(() => DemoteAsync(context));
+            await Assert.That(await RevisionAsync(baseline)).IsEqualTo(before);
+            await Assert.That(await baseline.OrganizationMembers.Where(row => row.Id == administrator).Select(row => row.RoleId).SingleAsync())
+                .IsEqualTo((int)RoleEnum.OrgAdmin);
+        }
+        var result = await DemoteAsync(rollBack ? baseline : context);
         await Assert.That(result.IsSuccess).IsTrue();
         await Assert.That(result.Id).IsEqualTo(administrator);
         await Assert.That(fault.Injected).IsTrue();
@@ -216,7 +225,7 @@ public sealed partial class OrganizationMemberMutationBoundaryTests
         await using var database = await SourceDatabase.CreateAsync();
         var (_, target) = await SeedAsync(database);
         await using var context = database.Context();
-        await database.Privacy.Authority(context, TimeProvider.System).AppendAsync(PrivacyErasureRequest.Create(
+        await database.Privacy.Authority(context, database.Clock).AppendAsync(PrivacyErasureRequest.Create(
             Guid.CreateVersion7(), PrivacyErasureSubjectKind.User,
             erasedActor ? database.AdministratorId : database.SubjectId,
             PrivacyErasureReasonCode.SubjectErasureRequest, 1));
@@ -240,9 +249,7 @@ public sealed partial class OrganizationMemberMutationBoundaryTests
         var (_, target) = await SeedAsync(database);
         await using var baseline = database.Context();
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify: false, rollBack: true) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault).Options;
-        await using var context = new ExploreDbContext(options) { TenantContext = database };
+        await using var context = database.Context(fault);
         await using var session = Session(database, context, database.AdministratorId);
         await session.InitializeAsync();
         fault.Armed = true;
@@ -300,7 +307,7 @@ public sealed partial class OrganizationMemberMutationBoundaryTests
 
     private static MembershipRequest<OrganizationMemberMutationBoundary> Session(
         SourceDatabase database, ExploreDbContext context, Guid actor, bool allowed = true)
-        => CreateBoundary(context, database.Privacy.Authority(context, TimeProvider.System), actor, allowed);
+        => CreateBoundary(context, database.Privacy.Authority(context, database.Clock), actor, allowed);
 
     internal static MembershipRequest<OrganizationMemberMutationBoundary> CreateBoundary(
         ExploreDbContext context, IPrivacyIdentityFenceAuthority privacy, Guid actor, bool allowed = true)

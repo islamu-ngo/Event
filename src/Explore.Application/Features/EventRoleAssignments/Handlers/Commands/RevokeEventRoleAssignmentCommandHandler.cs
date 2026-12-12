@@ -36,7 +36,8 @@ public sealed class RevokeEventRoleAssignmentCommandHandler
         IMachinePrincipalAccessor machine,
         ITenantContext tenant,
         IAuthorizationProvider authorization,
-        IEventRoleAssignmentRevocationMutationBoundary mutation) : base(identity, machine, tenant, authorization)
+        IEventRoleAssignmentRevocationMutationBoundary mutation,
+        TimeProvider clock) : base(identity, machine, tenant, authorization, clock)
     {
         _assignmentRepository = assignmentRepository;
         _eventRepository = eventRepository;
@@ -162,7 +163,7 @@ public sealed class RevokeEventRoleAssignmentCommandHandler
         var previousVersion = assignment.Version;
         observeRole(assignment.RoleId);
         assignment.Revoke(actorUserId, prepared.ChangedAt);
-        await _assignmentRepository.Update(assignment);
+        await _assignmentRepository.SaveTransitionAsync(assignment, previousVersion, cancellationToken);
         await WriteAuditAsync(
             _auditLogRepository,
             assignment.TenantId,

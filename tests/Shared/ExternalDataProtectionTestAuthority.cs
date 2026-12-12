@@ -22,8 +22,12 @@ internal sealed class ExternalDataProtectionTestAuthority : IExternalDataProtect
             options.AutoGenerateKeys = false;
         });
         using var provider = services.BuildServiceProvider();
-        var now = (clock ?? TimeProvider.System).GetUtcNow();
-        var key = provider.GetRequiredService<IKeyManager>().CreateNewKey(now, now.AddDays(90));
+        // ASP.NET selects keys on system time, while admission follows the scenario clock.
+        var frameworkNow = TimeProvider.System.GetUtcNow();
+        var now = clock?.GetUtcNow() ?? frameworkNow;
+        var activation = now < frameworkNow ? now : frameworkNow;
+        var expiration = (now > frameworkNow ? now : frameworkNow).AddDays(90);
+        var key = provider.GetRequiredService<IKeyManager>().CreateNewKey(activation, expiration);
         string xml = repository.GetAllElements().Single().ToString(SaveOptions.DisableFormatting);
         string ring = JsonSerializer.Serialize(new ExternalDataProtectionRing(1, partition, 1, [xml]));
         string admission = JsonSerializer.Serialize(new ExternalDataProtectionAdmission(1, partition, 1,

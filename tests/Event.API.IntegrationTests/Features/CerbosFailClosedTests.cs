@@ -9,6 +9,7 @@ using Event.Testing.DataProtection;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Persistence;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -51,14 +52,6 @@ public class CerbosFailClosedTests : IAsyncDisposable
             keycloak.Authority,
             keycloak.MetadataAddress, keycloak.TokenClient);
         _client = _factory.CreateClient();
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        if (db.Tenants.Find(PlatformDefaults.DefaultTenantId) is null)
-        {
-            db.Tenants.Add(new Event.Api.IntegrationTests.Builders.TenantBuilder()
-                .WithId(PlatformDefaults.DefaultTenantId).Build());
-            db.SaveChanges();
-        }
     }
 
     public async ValueTask DisposeAsync()
@@ -190,14 +183,13 @@ public class CerbosFailClosedTests : IAsyncDisposable
     /// Cerbos gRPC endpoint. The RuntimeAuthorizationProvider will route to CerbosAuthorizationService,
     /// which will fail, triggering the deny-all catch block.
     /// </summary>
-    private sealed class CerbosFailClosedWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class CerbosFailClosedWebApplicationFactory : MigratedSqliteWebApplicationFactory
     {
         private readonly KeycloakTokenClient _keycloakTokens;
         private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
         private readonly string _keycloakAuthority;
         private readonly string _keycloakMetadataAddress;
         private readonly string _unreachableCerbosEndpoint = "http://localhost:19999";
-        private string _dbName = $"CerbosFailClosedDb_{Guid.NewGuid():N}";
 
         public CerbosFailClosedWebApplicationFactory(
             string keycloakAuthority, string keycloakMetadataAddress, KeycloakTokenClient keycloakTokens)
@@ -209,18 +201,14 @@ public class CerbosFailClosedTests : IAsyncDisposable
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            base.ConfigureWebHost(builder);
+            KeycloakSecuritySeed.ApplyAsync(Database, _keycloakTokens, PlatformDefaults.DefaultTenantId).GetAwaiter().GetResult();
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var testConfig = new Dictionary<string, string?>
                 {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_cerbos_fail_closed",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
+                    [AuthenticationDeploymentOptions.CredentialAuthorityKey] = "keycloak",
                     ["Keycloak:Authority"] = _keycloakAuthority,
                     ["Keycloak:Realm"] = KeycloakContainerFixture.RealmName,
                     ["Keycloak:Audience"] = "islamu-event-api",
@@ -242,10 +230,6 @@ public class CerbosFailClosedTests : IAsyncDisposable
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddKeycloakSecurityDbContext(_dbName, _keycloakTokens, PlatformDefaults.DefaultTenantId);
-
                 services.RemoveAll<Microsoft.Extensions.Caching.Distributed.IDistributedCache>();
                 services.AddDistributedMemoryCache();
             });

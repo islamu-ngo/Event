@@ -111,7 +111,7 @@ public sealed class PrivacyErasureModelCompositionTests
     public async Task AuthorityMaintenanceRequest_RequiresAnExplicitPiiFreeHoldSet()
     {
         await Assert.That(() => new PrivacyErasureRetentionRequest(
-                DateTime.UtcNow,
+                new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc),
                 100,
                 null!))
             .Throws<ArgumentNullException>();

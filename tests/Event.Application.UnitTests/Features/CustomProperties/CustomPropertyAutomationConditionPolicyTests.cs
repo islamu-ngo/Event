@@ -80,6 +80,6 @@ public sealed class CustomPropertyAutomationConditionPolicyTests
             IsActive = true,
             IsFilterable = isFilterable,
             ExposureLevel = ExposureLevel.TenantAdminOnly,
-            InstantiatedAt = DateTimeOffset.UtcNow,
+            InstantiatedAt = new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero),
         };
 }

@@ -15,4 +15,9 @@ public sealed record ClaimConfiguredInstanceAdministratorCommand : ICommand<Base
     public string? LastName { get; init; }
     public bool? EmailVerified { get; init; }
     public IdentityAuthorityEvidence? AuthorityEvidence { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal Guid? VerifiedAtprotoTenantId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal System.Security.Claims.ClaimsPrincipal? VerifiedBridgePrincipal { get; init; }
 }

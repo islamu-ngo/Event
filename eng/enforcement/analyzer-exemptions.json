@@ -1,6 +1,71 @@
 [
   {
     "workflow": ".github/workflows/_build-test.yml",
+    "job": "unit-tests",
+    "step": "Build",
+    "families": [
+      "package",
+      "sdk"
+    ],
+    "owner": "platform-build",
+    "reason": "The lane builds only its own test projects so that it can run beside the analyzed build; repeating every analyzer there would put the analyzer cost back on each lane.",
+    "compensating_coverage": "Job analyzed-build (step Build) analyzes the identical commit with both families in the same run, and Build & Test fails when that job does not succeed.",
+    "expires_on": "2027-03-31"
+  },
+  {
+    "workflow": ".github/workflows/_build-test.yml",
+    "job": "infrastructure-tests",
+    "step": "Build",
+    "families": [
+      "package",
+      "sdk"
+    ],
+    "owner": "platform-build",
+    "reason": "The lane builds only its own test projects so that it can run beside the analyzed build; repeating every analyzer there would put the analyzer cost back on each lane.",
+    "compensating_coverage": "Job analyzed-build (step Build) analyzes the identical commit with both families in the same run, and Build & Test fails when that job does not succeed.",
+    "expires_on": "2027-03-31"
+  },
+  {
+    "workflow": ".github/workflows/_build-test.yml",
+    "job": "setup-live-tests",
+    "step": "Build",
+    "families": [
+      "package",
+      "sdk"
+    ],
+    "owner": "platform-build",
+    "reason": "The lane builds only its own test projects so that it can run beside the analyzed build; repeating every analyzer there would put the analyzer cost back on each lane.",
+    "compensating_coverage": "Job analyzed-build (step Build) analyzes the identical commit with both families in the same run, and Build & Test fails when that job does not succeed.",
+    "expires_on": "2027-03-31"
+  },
+  {
+    "workflow": ".github/workflows/_build-test.yml",
+    "job": "blazor-tests",
+    "step": "Build",
+    "families": [
+      "package",
+      "sdk"
+    ],
+    "owner": "platform-build",
+    "reason": "The lane builds only its own test projects so that it can run beside the analyzed build; repeating every analyzer there would put the analyzer cost back on each lane.",
+    "compensating_coverage": "Job analyzed-build (step Build) analyzes the identical commit with both families in the same run, and Build & Test fails when that job does not succeed.",
+    "expires_on": "2027-03-31"
+  },
+  {
+    "workflow": ".github/workflows/_build-test.yml",
+    "job": "standalone-tests",
+    "step": "Build",
+    "families": [
+      "package",
+      "sdk"
+    ],
+    "owner": "platform-build",
+    "reason": "The lane builds only its own test projects so that it can run beside the analyzed build; repeating every analyzer there would put the analyzer cost back on each lane.",
+    "compensating_coverage": "Job analyzed-build (step Build) analyzes the identical commit with both families in the same run, and Build & Test fails when that job does not succeed.",
+    "expires_on": "2027-03-31"
+  },
+  {
+    "workflow": ".github/workflows/_build-test.yml",
     "job": "integration-tests",
     "step": "Build",
     "families": [
@@ -9,7 +74,7 @@
     ],
     "owner": "platform-build",
     "reason": "The integration job rebuilds the same commit only to run container-backed suites inside its own time budget; re-running every analyzer there repeats work without new findings.",
-    "compensating_coverage": "Job fast-tests (step Build) analyzes the identical commit with both families, and integration-tests runs only when needs.fast-tests.outputs.build-ok is 'true', so it never runs without that analysis.",
+    "compensating_coverage": "Job analyzed-build (step Build) analyzes the identical commit with both families, and integration-tests runs only when needs.analyzed-build.outputs.build-ok is 'true', so it never runs without that analysis.",
     "expires_on": "2027-03-31"
   },
   {
@@ -22,7 +87,7 @@
     ],
     "owner": "platform-build",
     "reason": "Each provider leg rebuilds the migration service and persistence suite only to exercise one database engine; analyzer output does not vary by provider.",
-    "compensating_coverage": "Job fast-tests (step Build) analyzes the identical commit with both families, and database-provider-matrix runs only when needs.fast-tests.outputs.build-ok is 'true'.",
+    "compensating_coverage": "Job analyzed-build (step Build) analyzes the identical commit with both families, and database-provider-matrix runs only when needs.analyzed-build.outputs.build-ok is 'true'.",
     "expires_on": "2027-03-31"
   }
 ]

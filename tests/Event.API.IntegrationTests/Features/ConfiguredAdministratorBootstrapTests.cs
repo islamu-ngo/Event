@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using Explore.Application.Constants;
+using Microsoft.AspNetCore.Authentication;
 using System.Text.Json;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Authentication;
@@ -17,8 +20,6 @@ using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.Privacy.ErasureAuthority;
 using Explore.Application.Contracts.PrivacyErasure;
-using Explore.Persistence.Database;
-using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -99,7 +100,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
             using var request = new HttpRequestMessage(HttpMethod.Get, path);
             request.Headers.Add("X-Tenant-Slug", "configured-bootstrap");
             if (invalidAuthentication)
-                request.Headers.Add(TestAuthHandler.AuthHeaderName, "invalid-authentication");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "invalid-authentication");
             using var response = await client.SendAsync(request);
 
             await Assert.That(response.StatusCode).IsEqualTo(tenantStatus == TenantStatusEnum.Active
@@ -122,7 +123,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
         using var client = factory.CreateClient();
         await SeedPendingAsync(factory);
 
-        using var request = CreateSyncRequest(
+        using var request = factory.CreateSyncRequest(
             ("sub", ExpectedSubject),
             ("iss", issuer.Replace("https://", "HTTPS://", StringComparison.Ordinal) + "/"),
             ("idp", providerHint),
@@ -140,8 +141,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
         }
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK)
             .Because($"Actual HTTP status: {(int)response.StatusCode}.");
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         InstanceBootstrapState state = await db.InstanceBootstrapStates.SingleAsync();
         UserExternalLogin login = await db.UserExternalLogins.SingleAsync();
         var result = await response.Content.ReadFromJsonAsync<BaseCommandResponse<Guid>>();
@@ -152,7 +152,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
         await Assert.That(state.CompletedByUserId).IsEqualTo(login.UserId);
         await Assert.That(await db.PlatformUserRoles.CountAsync()).IsEqualTo(1);
         await Assert.That((await db.Tenants.SingleAsync()).TenantStatusId).IsEqualTo((int)TenantStatusEnum.Provisioning);
-        await AssertPrivateSessionAsync(client, issuer);
+        await AssertPrivateSessionAsync(factory, client, issuer);
     }
 
     [Test]
@@ -166,13 +166,13 @@ public sealed class ConfiguredAdministratorBootstrapTests
         using var client = factory.CreateClient();
         await SeedPendingAsync(factory);
 
-        using var firstRequest = CreateSyncRequest(
+        using var firstRequest = factory.CreateSyncRequest(
             ("sub", ExpectedSubject),
             ("iss", ExpectedIssuer),
             ("idp", "keycloak"),
             ("email", "configured-admin@example.test"));
         using HttpResponseMessage first = await client.SendAsync(firstRequest);
-        using var retryRequest = CreateSyncRequest(
+        using var retryRequest = factory.CreateSyncRequest(
             ("sub", ExpectedSubject),
             ("iss", ExpectedIssuer),
             ("email", "configured-admin@example.test"));
@@ -181,8 +181,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
         await Assert.That(first.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         await Assert.That(retry.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(notifier.CallCount).IsEqualTo(2);
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         await Assert.That(await db.InstanceBootstrapStates.CountAsync(
             state => state.Status == InstanceBootstrapStatus.Completed)).IsEqualTo(1);
         await Assert.That(await db.UserExternalLogins.CountAsync()).IsEqualTo(1);
@@ -194,18 +193,19 @@ public sealed class ConfiguredAdministratorBootstrapTests
         ProviderAccountKey expected = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
             ExpectedIssuer,
             ExpectedSubject);
-        var provider = new OneShotConfiguredProvider(expected);
+        var provider = new RevocableConfiguredProvider(expected);
         await using var factory = new ConfiguredClaimFactory(expected, configuredProvider: provider);
         using var client = factory.CreateClient();
         await SeedPendingAsync(factory);
 
-        using HttpRequestMessage firstRequest = CreateSyncRequest(
+        using HttpRequestMessage firstRequest = factory.CreateSyncRequest(
             ("sub", ExpectedSubject),
             ("iss", ExpectedIssuer),
             ("idp", "keycloak"),
             ("email", "configured-admin@example.test"));
         using HttpResponseMessage first = await client.SendAsync(firstRequest);
-        using var secondRequest = CreateSyncRequest(
+        provider.Retire();
+        using var secondRequest = factory.CreateSyncRequest(
             ("sub", ExpectedSubject),
             ("iss", ExpectedIssuer),
             ("email", "configured-admin@example.test"));
@@ -213,10 +213,10 @@ public sealed class ConfiguredAdministratorBootstrapTests
 
         await Assert.That(first.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(provider.CallCount).IsEqualTo(2);
+        await Assert.That(provider.ObservedAfterRetirement).IsTrue();
         DatabaseCounts counts = await ReadCountsAsync(factory);
         await Assert.That(counts).IsEqualTo(new DatabaseCounts(1, 1, 1, 1, 1, 0));
-        await AssertPrivateSessionAsync(client, ExpectedIssuer);
+        await AssertPrivateSessionAsync(factory, client, ExpectedIssuer);
     }
 
     [Test]
@@ -241,14 +241,14 @@ public sealed class ConfiguredAdministratorBootstrapTests
         DatabaseCounts before = await ReadCountsAsync(factory);
 
         (string Type, string Value)[] claims = CreateAttackClaims(attack);
-        using var request = CreateSyncRequest(claims);
+        using var request = factory.CreateSyncRequest(claims);
         using HttpResponseMessage response = await client.SendAsync(request);
 
         await Assert.That(response.IsSuccessStatusCode).IsFalse();
         await Assert.That(response.Headers.Contains("Set-Cookie")).IsFalse();
         DatabaseCounts after = await ReadCountsAsync(factory);
         await Assert.That(after).IsEqualTo(before);
-        await AssertDeniedSessionAsync(client, claims);
+        await AssertDeniedSessionAsync(factory, client, claims);
     }
 
     [Test]
@@ -266,9 +266,8 @@ public sealed class ConfiguredAdministratorBootstrapTests
         await using var factory = new ConfiguredClaimFactory(expected, boundTenantId: boundTenantId);
         using var client = factory.CreateClient();
         await SeedPendingAsync(factory);
-        await using (var scope = factory.Services.CreateAsyncScope())
+        await using (var db = await factory.CreateSeedContextAsync())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             var bootstrap = await db.InstanceBootstrapStates.SingleAsync();
             var tenant = await db.Tenants.SingleAsync();
             if (state is "no-bootstrap" or "interactive")
@@ -276,11 +275,11 @@ public sealed class ConfiguredAdministratorBootstrapTests
                 db.InstanceBootstrapStates.Remove(bootstrap);
                 if (state == "interactive")
                     db.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateInteractivePending(
-                        Guid.CreateVersion7(), DeploymentMode.SingleTenant, DateTime.UtcNow));
+                        Guid.CreateVersion7(), DeploymentMode.SingleTenant, factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime));
             }
             if (state == "superseded")
                 bootstrap.Supersede(Guid.CreateVersion7(), expected.ProviderKind, DeploymentMode.MultiTenant,
-                    8, new string('c', 64), Fingerprint, DateTime.UtcNow);
+                    8, new string('c', 64), Fingerprint, factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
             if (state == "no-tenant") db.Tenants.Remove(tenant);
             if (state == "wrong-tenant") db.Tenants.Add(new Event.Api.IntegrationTests.Builders.TenantBuilder()
                 .WithId(boundTenantId).WithStatus(TenantStatusEnum.Provisioning).Build());
@@ -289,7 +288,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
             await db.SaveChangesAsync();
         }
         DatabaseCounts before = await ReadCountsAsync(factory);
-        using var request = CreateSyncRequest(
+        using var request = factory.CreateSyncRequest(
             ("sub", ExpectedSubject), ("iss", ExpectedIssuer), ("email", "configured-admin@example.test"));
         using var response = await client.SendAsync(request);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
@@ -334,25 +333,24 @@ public sealed class ConfiguredAdministratorBootstrapTests
         await using var factory = new ConfiguredClaimFactory(expected);
         using var client = factory.CreateClient();
         await SeedPendingAsync(factory);
-        using var completionRequest = CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
+        using var completionRequest = factory.CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
         using var completed = await client.SendAsync(completionRequest);
         await Assert.That(completed.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await using (var scope = factory.Services.CreateAsyncScope())
+        await using (var db = await factory.CreateSeedContextAsync())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             db.Tenants.Add(new Event.Api.IntegrationTests.Builders.TenantBuilder()
                 .WithSlug("other-private").WithStatus(TenantStatusEnum.Provisioning).Build());
             await db.SaveChangesAsync();
         }
         await factory.Services.GetRequiredService<ITenantSlugCache>().RefreshAsync();
         DatabaseCounts before = await ReadCountsAsync(factory);
-        using var attackerRequest = CreateSyncRequest(CreateAttackClaims("email"));
+        using var attackerRequest = factory.CreateSyncRequest(CreateAttackClaims("email"));
         using var attacker = await client.SendAsync(attackerRequest);
         await Assert.That(attacker.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-        await AssertDeniedSessionAsync(client, CreateAttackClaims("email"));
+        await AssertDeniedSessionAsync(factory, client, CreateAttackClaims("email"));
         foreach (string? slug in new string?[] { "other-private", "unknown-tenant", null })
         {
-            using var request = CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
+            using var request = factory.CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
             request.Headers.Remove("X-Tenant-Slug");
             if (slug is not null) request.Headers.Add("X-Tenant-Slug", slug);
             using var response = await client.SendAsync(request);
@@ -369,19 +367,18 @@ public sealed class ConfiguredAdministratorBootstrapTests
         using var client = factory.CreateClient();
         await SeedPendingAsync(factory);
         string key = Guid.CreateVersion7().ToString();
-        using var firstRequest = CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
+        using var firstRequest = factory.CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
         firstRequest.Headers.Add("Idempotency-Key", key);
         using var first = await client.SendAsync(firstRequest);
         await Assert.That(first.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await using (var scope = factory.Services.CreateAsyncScope())
+        await using (var db = await factory.CreateSeedContextAsync())
         {
-            var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             await Assert.That(await db.Set<IdempotencyRecord>().CountAsync()).IsEqualTo(0);
             db.UserExternalLogins.Remove(await db.UserExternalLogins.SingleAsync());
             await db.SaveChangesAsync();
         }
         DatabaseCounts before = await ReadCountsAsync(factory);
-        using var retryRequest = CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
+        using var retryRequest = factory.CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
         retryRequest.Headers.Add("Idempotency-Key", key);
         using var retry = await client.SendAsync(retryRequest);
         await Assert.That(retry.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
@@ -463,11 +460,11 @@ public sealed class ConfiguredAdministratorBootstrapTests
         return [.. claims];
     }
 
-    private static async Task AssertPrivateSessionAsync(HttpClient client, string issuer)
+    private static async Task AssertPrivateSessionAsync(ConfiguredClaimFactory factory, HttpClient client, string issuer)
     {
         foreach (string path in new[] { "/api/user", "/api/user/admin-authority", "/api/PublicExperience/settings", "/api/Event" })
         {
-            using var request = CreateSyncRequest(("sub", ExpectedSubject), ("iss", issuer));
+            using var request = factory.CreateSyncRequest(("sub", ExpectedSubject), ("iss", issuer));
             request.Method = HttpMethod.Get;
             request.RequestUri = new Uri(path, UriKind.Relative);
             using var response = await client.SendAsync(request);
@@ -477,11 +474,11 @@ public sealed class ConfiguredAdministratorBootstrapTests
         }
     }
 
-    private static async Task AssertDeniedSessionAsync(HttpClient client, (string Type, string Value)[] claims)
+    private static async Task AssertDeniedSessionAsync(ConfiguredClaimFactory factory, HttpClient client, (string Type, string Value)[] claims)
     {
         foreach (string path in new[] { "/api/user", "/api/user/admin-authority", "/api/PublicExperience/settings" })
         {
-            using var request = CreateSyncRequest(claims);
+            using var request = factory.CreateSyncRequest(claims);
             request.Method = HttpMethod.Get;
             request.RequestUri = new Uri(path, UriKind.Relative);
             using var response = await client.SendAsync(request);
@@ -489,20 +486,6 @@ public sealed class ConfiguredAdministratorBootstrapTests
         }
     }
 
-    private static HttpRequestMessage CreateSyncRequest(params (string Type, string Value)[] claims)
-    {
-        string payload = JsonSerializer.Serialize(claims.Select(claim => new
-        {
-            claim.Type,
-            claim.Value
-        }));
-        var request = new HttpRequestMessage(HttpMethod.Post, SyncRoute);
-        request.Headers.Add("X-Tenant-Slug", "configured-bootstrap");
-        request.Headers.Add(
-            TestAuthHandler.AuthHeaderName,
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(payload)));
-        return request;
-    }
 
     private static async Task SeedPendingAsync(ConfiguredClaimFactory factory,
         AuthenticationProviderKind provider = AuthenticationProviderKind.Keycloak,
@@ -515,7 +498,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
         {
             await authority.Database.MigrateAsync();
         }
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         db.Tenants.Add(new Event.Api.IntegrationTests.Builders.TenantBuilder()
             .WithId(Explore.Domain.Constants.PlatformDefaults.DefaultTenantId)
             .WithSlug("configured-bootstrap")
@@ -528,15 +511,14 @@ public sealed class ConfiguredAdministratorBootstrapTests
             7,
             new string('b', 64),
             Fingerprint,
-            DateTime.UtcNow));
+            factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime));
         await db.SaveChangesAsync();
         await factory.Services.GetRequiredService<ITenantSlugCache>().RefreshAsync();
     }
 
     private static async Task<DatabaseCounts> ReadCountsAsync(ConfiguredClaimFactory factory)
     {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         return new DatabaseCounts(
             await db.Users.CountAsync(),
             await db.UserExternalLogins.CountAsync(),
@@ -556,35 +538,46 @@ public sealed class ConfiguredAdministratorBootstrapTests
         Guid? boundTenantId = null)
         : AuthenticatedWebApplicationFactory
     {
-        private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"configured-bootstrap-{Guid.CreateVersion7():N}.db");
+        protected override bool UsesPostgreSqlContainer => false;
         private readonly TestPrivacyIdentityFenceKeyProvider _identityFenceKeys = new();
+        private readonly TestOidcAuthority _issuer = new(ExpectedIssuer);
+
+        public HttpRequestMessage CreateSyncRequest(params (string Type, string Value)[] claims)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, SyncRoute);
+            request.Headers.Add("X-Tenant-Slug", "configured-bootstrap");
+            string issuer = claims.Single(claim => claim.Type == "iss").Value;
+            var subject = claims.Where(claim => claim.Type != "iss")
+                .Select(claim => new Claim(claim.Type, claim.Value)).Append(new Claim("typ", "Bearer"));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+                _issuer.Issue(Services.GetRequiredService<TimeProvider>(), subject, issuer));
+            return request;
+        }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            AdditionalConfiguration["Testing:UseRealDatabase"] = "true";
+            AdditionalConfiguration["Authentication:CredentialAuthority"] = "keycloak";
+            AdditionalConfiguration["Keycloak:Authority"] = ExpectedIssuer;
+            AdditionalConfiguration["Keycloak:MetadataAddress"] = ExpectedIssuer + "/.well-known/openid-configuration";
+            AdditionalConfiguration["Keycloak:ClientId"] = "bootstrap-browser-client";
             AdditionalConfiguration["PrivacyErasure:Authority:Topology"] = "EmbeddedSqlite";
             AdditionalConfiguration["PrivacyErasureAuthorityEmbedded:Path"] = _identityFenceKeys.AuthorityPath;
-            builder.UseSetting("PrivacyErasure:Authority:Topology", "EmbeddedSqlite");
-            builder.UseSetting("PrivacyErasureAuthorityEmbedded:Path", _identityFenceKeys.AuthorityPath);
             if (boundTenantId.HasValue)
                 AdditionalConfiguration["Deployment:DefaultTenantId"] = boundTenantId.Value.ToString();
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
+                _issuer.Register(services);
+                services.PostConfigure<AuthenticationOptions>(options =>
+                {
+                    options.DefaultScheme = ApiAuthenticationSchemeNames.MultiAuth;
+                    options.DefaultAuthenticateScheme = ApiAuthenticationSchemeNames.MultiAuth;
+                    options.DefaultChallengeScheme = ApiAuthenticationSchemeNames.MultiAuth;
+                    options.DefaultForbidScheme = ApiAuthenticationSchemeNames.MultiAuth;
+                });
                 services.RemoveAll<IPrivacyIdentityFenceKeyProvider>();
                 services.AddSingleton<IPrivacyIdentityFenceKeyProvider>(_identityFenceKeys);
-                services.RemoveExploreDbContextRegistrations();
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                ConfigureDatabase(options);
-                using (var db = new ExploreDbContext(options.Options)) db.Database.EnsureCreated();
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-                services.AddScoped(provider =>
-                {
-                    var db = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    db.TenantContext = provider.GetRequiredService<ITenantContext>();
-                    db.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                    db.ClearTenantFilterBypass();
-                    return db;
-                });
                 services.RemoveAll<IConfiguredAdministratorBootstrapProvider>();
                 services.AddSingleton<IConfiguredAdministratorBootstrapProvider>(
                     configuredProvider ?? new ExactConfiguredProvider(expectedAccount));
@@ -596,28 +589,15 @@ public sealed class ConfiguredAdministratorBootstrapTests
             });
         }
 
-        private void ConfigureDatabase(DbContextOptionsBuilder options)
-        {
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = _databasePath
-            });
-            options.UseSnakeCaseNamingConvention();
-        }
 
         public override async ValueTask DisposeAsync()
         {
-            await base.DisposeAsync();
-            _identityFenceKeys.Dispose();
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            ConfigureDatabase(options);
-            await using var db = new ExploreDbContext(options.Options);
-            SqliteConnection.ClearPool((SqliteConnection)db.Database.GetDbConnection());
-            File.Delete(_databasePath);
-            File.Delete(_databasePath + "-wal");
-            File.Delete(_databasePath + "-shm");
+            try { await base.DisposeAsync(); }
+            finally
+            {
+                _issuer.Dispose();
+                _identityFenceKeys.Dispose();
+            }
         }
     }
 
@@ -662,21 +642,23 @@ public sealed class ConfiguredAdministratorBootstrapTests
         }
     }
 
-    private sealed class OneShotConfiguredProvider(ProviderAccountKey expectedAccount)
+    private sealed class RevocableConfiguredProvider(ProviderAccountKey expectedAccount)
         : IConfiguredAdministratorBootstrapProvider
     {
         private readonly ExactConfiguredProvider _inner = new(expectedAccount);
 
-        public int CallCount { get; private set; }
+        private bool _retired;
+        public bool ObservedAfterRetirement { get; private set; }
+
+        public void Retire() => _retired = true;
 
         public Task<ConfiguredAdministratorBootstrapBinding?> GetVerifiedBindingAsync(
             ProviderAccountKey authenticatedAccount,
             CancellationToken cancellationToken = default)
         {
-            CallCount++;
-            return CallCount == 1
-                ? _inner.GetVerifiedBindingAsync(authenticatedAccount, cancellationToken)
-                : Task.FromResult<ConfiguredAdministratorBootstrapBinding?>(null);
+            if (!_retired) return _inner.GetVerifiedBindingAsync(authenticatedAccount, cancellationToken);
+            ObservedAfterRetirement = true;
+            return Task.FromResult<ConfiguredAdministratorBootstrapBinding?>(null);
         }
     }
 }

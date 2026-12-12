@@ -9,7 +9,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
-using Event.Testing;
+using Event.Testing.Persistence;
 using Event.Api.IntegrationTests.Seeds;
 using Explore.API.Controllers;
 using Explore.API.Hateoas;
@@ -33,6 +33,7 @@ using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Domain.Secrets;
 using Explore.Domain.Settings;
+using Explore.Infrastructure.Secrets;
 using Explore.Infrastructure.Storage;
 using Explore.Persistence;
 using Explore.Persistence.Database;
@@ -54,6 +55,7 @@ namespace Event.Api.IntegrationTests.Features;
 public sealed partial class NativeTenantStorageHttpTests
 {
     private const string Root = "/api/tenant/settings/storage";
+    private static readonly DateTime SeededAt = TestDatabase.ClockStart.UtcDateTime;
 
     [Test]
     public async Task Settings_FencePersistedAdministrativeAuthorityAndDiscloseOnlyAmbientPolicyAndUsage()
@@ -326,6 +328,7 @@ public sealed partial class NativeTenantStorageHttpTests
             TenantUser = membership,
             RoleId = (int)RoleEnum.TenantAdmin,
             Role = null!,
+            GrantedAt = SeededAt,
             RoleScopeId = (int)RoleScopeEnum.Tenant
         });
         db.StorageUsageCounters.Add(new StorageUsageCounter
@@ -357,7 +360,7 @@ public sealed partial class NativeTenantStorageHttpTests
                     Tenant = null!,
                     SettingKey = key,
                     Value = JsonSerializer.Serialize(value),
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = SeededAt,
                     CreatedBy = admin.UserId
                 });
             await settings.SaveChangesAsync();
@@ -380,7 +383,7 @@ public sealed partial class NativeTenantStorageHttpTests
             AuthenticationProviderId = (int)AuthenticationProviderKind.Keycloak,
             AuthenticationProvider = null!,
             ProviderKey = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(factory.Issuer, user.Id.ToString("D")).Value,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = SeededAt
         });
         await bootstrap.SaveChangesAsync();
         tenant.TenantUsers.Add(new TenantUser
@@ -393,8 +396,8 @@ public sealed partial class NativeTenantStorageHttpTests
             ActorId = actor.Id,
             Actor = null!,
             StatusId = (int)TenantUserStatusEnum.Active,
-            JoinedAt = DateTime.UtcNow,
-            CreatedAt = DateTime.UtcNow
+            JoinedAt = SeededAt,
+            CreatedAt = SeededAt
         });
         await tenant.SaveChangesAsync();
         return new(PlatformDefaults.DefaultTenantId, user.Id, actor.Id);
@@ -454,8 +457,7 @@ public sealed partial class NativeTenantStorageHttpTests
             factory.CommitFault.AuthorityControls = factory.AuthorityControls;
             try
             {
-                factory._native = await LocalAdmissionWebApplicationFactory.CreateAsync(
-                    AuthenticationProviderKind.Keycloak, persistenceInterceptor: factory.CommitFault);
+                factory._native = await LocalAdmissionWebApplicationFactory.CreateAsync(AuthenticationProviderKind.Keycloak);
                 factory._host = factory._native.WithWebHostBuilder(builder =>
                     builder.ConfigureTestServices(factory.ConfigureServices));
                 return factory;
@@ -481,30 +483,12 @@ public sealed partial class NativeTenantStorageHttpTests
 
         private void ConfigureServices(IServiceCollection services)
         {
+            // The selected tenant pool owns the settings transaction after the request's initial observation.
+            services.AddKeyedSingleton<IInterceptor>(typeof(ITenantExploreDbContextFactory), CommitFault);
             services.RemoveAll<IHostedService>();
-            services.AddTestContextOwners();
-            var secrets = Substitute.For<ISecretResolver>();
-            secrets.ResolveAsync(Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(call =>
-            {
-                call.Arg<CancellationToken>().ThrowIfCancellationRequested();
-                string? key = call.Arg<string>();
-                ArgumentNullException.ThrowIfNull(key);
-                string? value = key switch
-                {
-                    SecretDefinitionRegistry.Keys.Storage.AccessKeyId => AccessKey,
-                    SecretDefinitionRegistry.Keys.Storage.SecretAccessKey => SecretKey,
-                    _ => null
-                };
-                return value is null ? SecretResolutionResult.Unconfigured : SecretResolutionResult.Resolved(
-                    new ResolvedSecret(key, value, SecretSourceType.EnvironmentVariable, SecretScope.Tenant,
-                        call.Arg<Guid?>(), DateTimeOffset.UtcNow));
-            });
-            services.RemoveAll<ISecretResolver>();
-            services.AddSingleton(secrets);
             services.RemoveAll<ISecretSource>();
-            services.AddSingleton<ISecretSource>(new StorageSecrets(AccessKey, SecretKey, AuthorityControls));
-            services.RemoveAll<IRetainedSecretResolver>();
-            services.AddScoped<IRetainedSecretResolver, Explore.Infrastructure.Secrets.SecretResolver>();
+            services.AddSingleton<ISecretSource>(provider => new StorageSecrets(
+                AccessKey, SecretKey, AuthorityControls, provider.GetRequiredService<TimeProvider>()));
             var clients = Substitute.For<IStorageProbeClientFactory>();
             clients.Create(Arg.Any<S3Configuration>()).Returns(call =>
             {
@@ -531,10 +515,13 @@ public sealed partial class NativeTenantStorageHttpTests
         }
     }
 
-    private sealed class StorageSecrets(string accessKey, string secretKey, TransactionAuthorityControls controls) : ISecretSource
+    private sealed class StorageSecrets(string accessKey, string secretKey, TransactionAuthorityControls controls,
+        TimeProvider clock) : ISecretSource, ISecretRevisionOwner
     {
         private readonly string _revision = Guid.CreateVersion7().ToString("N");
         public SecretSourceType SourceType => SecretSourceType.EnvironmentVariable;
+        public bool IsRevisionCurrent(SecretBinding binding, string? revision) =>
+            binding.SourceType == SourceType && string.Equals(revision, _revision, StringComparison.Ordinal);
 
         public async Task<SecretResolutionResult> GetSecretAsync(SecretBinding binding, CancellationToken cancellationToken = default)
         {
@@ -548,7 +535,7 @@ public sealed partial class NativeTenantStorageHttpTests
             };
             return value is null ? SecretResolutionResult.Unconfigured : SecretResolutionResult.Resolved(
                 new ResolvedSecret(binding.SettingKey, value, SourceType, binding.Scope, binding.ScopeId,
-                    DateTimeOffset.UtcNow, _revision));
+                    clock.GetUtcNow(), _revision));
         }
 
         public async Task<bool> ValidateAsync(SecretBinding binding, CancellationToken cancellationToken = default) =>

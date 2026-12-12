@@ -24,7 +24,7 @@ public sealed partial class EventDiscoveryEnrollmentProducerTests
         string originalName = tenant.FullName;
         fault.Bind(writer);
 
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        var failure = await Assert.ThrowsAsync<Explore.Application.Exceptions.TransactionCommittedCleanupException>(async () =>
         {
             if (bulk)
                 await new TenantRepository(writer).TryTransitionStatusAsync(
@@ -40,7 +40,6 @@ public sealed partial class EventDiscoveryEnrollmentProducerTests
 
         await Assert.That(fault.Commits).IsEqualTo(1);
         await Assert.That(fault.OriginalGatesHeld).IsTrue();
-        await Assert.That(failure.Message).IsEqualTo("discovery_committed_gate_cleanup_failed");
         var causes = (failure.InnerException as AggregateException)?.Flatten().InnerExceptions
             ?? throw new InvalidOperationException("Expected both owned gate cleanup failures.");
         await Assert.That(causes.Any(error => error.Message == "discovery_enrollment_cleanup_lost_custody")).IsTrue();

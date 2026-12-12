@@ -36,22 +36,24 @@ public sealed class AtprotoJwtService(
         var ring = await ResolveRingAsync(
             SecretDefinitionRegistry.Keys.Atproto.OAuthClientPrivateJwks,
             cancellationToken).ConfigureAwait(false);
-        var principal = Validate(token, ring, AtprotoJwtOptions.BootstrapIssuer, AtprotoJwtOptions.BootstrapAudience, out _);
-        var did = principal?.FindFirstValue(AtprotoJwtOptions.DidClaim);
-        var classification = principal?.FindFirstValue(AtprotoJwtOptions.ClassificationClaim);
+        var principal = Validate(token, ring, AtprotoJwtOptions.BootstrapIssuer, AtprotoJwtOptions.BootstrapAudience, out var validated);
         var targetActorIdClaims = principal?.FindAll(AtprotoJwtOptions.TargetActorIdClaim).Take(2).ToArray() ?? [];
         var expectedConcurrencyStampClaims = principal?.FindAll(AtprotoJwtOptions.ExpectedTargetActorConcurrencyStampClaim).Take(2).ToArray() ?? [];
-        if (principal is null
-            || !Guid.TryParse(principal.FindFirstValue(AtprotoJwtOptions.TenantClaim), out var assertedTenant)
+        if (principal is null || validated is null
+            || !TryGetSingleClaim(principal, AtprotoJwtOptions.TenantClaim, out var tenant)
+            || !Guid.TryParse(tenant, out var assertedTenant)
             || assertedTenant != tenantId
-            || !IsBoundedDid(did)
+            || !TryGetSingleClaim(principal, AtprotoJwtOptions.DidClaim, out var did) || !IsBoundedDid(did)
+            || !TryGetSingleClaim(principal, AtprotoJwtOptions.ClassificationClaim, out var classification)
             || classification is not ("person" or "organization" or "group")
-            || !string.Equals(principal.FindFirstValue(AtprotoJwtOptions.MethodClaim), method, StringComparison.Ordinal)
-            || !string.Equals(principal.FindFirstValue(AtprotoJwtOptions.PathClaim), path, StringComparison.Ordinal)
-            || !string.Equals(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), "event-blazor-bff", StringComparison.Ordinal)
-            || !long.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Iat), out var issuedAtSeconds)
+            || !HasSingleClaim(principal, AtprotoJwtOptions.MethodClaim, method)
+            || !HasSingleClaim(principal, AtprotoJwtOptions.PathClaim, path)
+            || !HasSingleClaim(principal, JwtRegisteredClaimNames.Sub, "event-blazor-bff")
+            || !TryGetSingleClaim(principal, JwtRegisteredClaimNames.Iat, out var issuedAt)
+            || !long.TryParse(issuedAt, out var issuedAtSeconds)
             || !IsFreshBootstrapAssertion(issuedAtSeconds)
-            || principal.FindFirstValue(JwtRegisteredClaimNames.Jti) is not { Length: > 0 and <= 64 } jti)
+            || !TryGetSingleClaim(principal, JwtRegisteredClaimNames.Jti, out var jti)
+            || jti.Length is 0 or > 64)
         {
             return null;
         }
@@ -73,7 +75,12 @@ public sealed class AtprotoJwtService(
             did!,
             classification,
             targetActorIdClaims.Length == 1 ? Guid.ParseExact(targetActorIdClaims[0].Value, "D") : null,
-            targetActorIdClaims.Length == 1 ? Guid.ParseExact(expectedConcurrencyStampClaims[0].Value, "D") : null);
+            targetActorIdClaims.Length == 1 ? Guid.ParseExact(expectedConcurrencyStampClaims[0].Value, "D") : null)
+        {
+            NotBefore = validated.ValidFrom,
+            ExpiresAt = validated.ValidTo,
+            IssuedAt = DateTimeOffset.FromUnixTimeSeconds(issuedAtSeconds)
+        };
     }
 
     public async Task<AtprotoIssuedSessionToken> IssueAsync(
@@ -337,7 +344,16 @@ public sealed record AtprotoBootstrapIdentity(
     string Did,
     string Classification,
     Guid? TargetActorId,
-    Guid? ExpectedTargetActorConcurrencyStamp);
+    Guid? ExpectedTargetActorConcurrencyStamp)
+{
+    internal DateTimeOffset NotBefore { get; init; }
+    internal DateTimeOffset ExpiresAt { get; init; }
+    internal DateTimeOffset IssuedAt { get; init; }
+
+    // Setup cannot extend the signed lifetime or reuse authentication's clock skew as extra write time.
+    internal bool IsCurrentForSetup(DateTimeOffset now) =>
+        now >= NotBefore && now >= IssuedAt && now < ExpiresAt && now - IssuedAt < TimeSpan.FromMinutes(1);
+}
 
 public sealed record AtprotoSessionBridgeIdentity(
     string ReplayKey,

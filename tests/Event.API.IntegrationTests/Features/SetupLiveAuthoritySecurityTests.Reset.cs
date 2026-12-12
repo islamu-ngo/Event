@@ -15,12 +15,10 @@ using TUnit.Core;
 public sealed partial class SetupLiveAuthoritySecurityTests
 {
     [Test]
-    public async Task ResetRecreatesDistinctPrincipalsAndCommittedMembershipsWithCurrentLookupScalars()
+    public async Task ResetRestoresArrangedPrincipalsMembershipsAndLookupScalars()
     {
         await fixture.ResetAsync();
         await AssertResetState();
-        Guid[] previousUsers = [fixture.Primary.UserId, fixture.Secondary.UserId];
-        Guid[] previousActors = [fixture.Primary.ActorId, fixture.Secondary.ActorId];
         Guid bindingId = await fixture.AddSetupBinding("setup.signing");
         EnrollmentResponse enrollment = await CreateEnrollment(
             fixture.Primary, Guid.CreateVersion7(), NewToken(), HttpStatusCode.Created);
@@ -35,11 +33,6 @@ public sealed partial class SetupLiveAuthoritySecurityTests
         await fixture.ResetAsync();
         await AssertResetState();
         await using ExploreDbContext db = fixture.Factory.CreateMigratorContext();
-        await Assert.That(await db.Users.AnyAsync(user => previousUsers.Contains(user.Id))).IsFalse();
-        await Assert.That(await db.Set<UserPii>().AnyAsync(pii => previousUsers.Contains(pii.UserId))).IsFalse();
-        await Assert.That(await db.Actors.AnyAsync(actor => previousActors.Contains(actor.Id))).IsFalse();
-        await Assert.That(await db.Set<ActorPii>().AnyAsync(pii => previousActors.Contains(pii.ActorId))).IsFalse();
-        await Assert.That(await db.TenantUsers.AnyAsync(member => previousUsers.Contains(member.UserId))).IsFalse();
         await Assert.That(await db.SecretBindings.AnyAsync(binding => binding.Id == bindingId)).IsFalse();
         await AssertEntityCount(EnrollmentEntityName, 0);
         await AssertEntityCount(IssuanceClaimEntityName, 0);

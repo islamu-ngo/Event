@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.Net;
 using System.Data.Common;
 using System.Net.Http.Headers;
@@ -23,6 +24,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Quartz;
 
@@ -53,10 +55,8 @@ public sealed class LocalVisitorEnrollmentHttpTests
         await AssertPrivateAsync(uncertain);
 
         VisitorEnrollmentOperation admitted;
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId))
         {
-            database.TenantContext = new SelectedTenant(PlatformDefaults.DefaultTenantId);
-            database.BindTenantLease();
             admitted = await database.Set<VisitorEnrollmentOperation>().AsNoTracking()
                 .SingleAsync(row => row.Id == reservation.OperationId);
             await Assert.That(admitted.Stage).IsEqualTo(VisitorEnrollmentStage.PrimaryAdmitted);
@@ -83,10 +83,8 @@ public sealed class LocalVisitorEnrollmentHttpTests
                 .Select(row => row.PasswordHash).SingleAsync();
             await Assert.That(settledHash == originalHash).IsTrue();
         }
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId))
         {
-            database.TenantContext = new SelectedTenant(PlatformDefaults.DefaultTenantId);
-            database.BindTenantLease();
             var active = await database.Set<VisitorEnrollmentOperation>().AsNoTracking()
                 .SingleAsync(row => row.Id == admitted.Id);
             await Assert.That(active.Stage).IsEqualTo(VisitorEnrollmentStage.Active);
@@ -116,10 +114,8 @@ public sealed class LocalVisitorEnrollmentHttpTests
         await AssertPrivateAsync(registration);
 
         Guid subject;
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId))
         {
-            database.TenantContext = new SelectedTenant(PlatformDefaults.DefaultTenantId);
-            database.BindTenantLease();
             var receipt = await database.Set<VisitorEnrollmentOperation>().AsNoTracking()
                 .SingleAsync(row => row.Id == reservation.OperationId);
             await Assert.That(receipt.Stage).IsEqualTo(VisitorEnrollmentStage.Active);
@@ -174,10 +170,8 @@ public sealed class LocalVisitorEnrollmentHttpTests
         await AssertPrivateAsync(registration);
 
         // Model primary disposal while preserving the independent native credential ledger.
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId))
         {
-            database.TenantContext = new SelectedTenant(PlatformDefaults.DefaultTenantId);
-            database.BindTenantLease();
             await Assert.That(await database.Set<VisitorEnrollmentOperation>()
                 .Where(row => row.Id == reservation.OperationId).ExecuteDeleteAsync()).IsEqualTo(1);
         }
@@ -214,7 +208,7 @@ public sealed class LocalVisitorEnrollmentHttpTests
     [Test]
     public async Task ScheduledRecoveryCancelsExpiredReservationAndAcknowledgesCleanupThroughProductionScopes()
     {
-        var clock = new EnrollmentClock();
+        var clock = new FakeTimeProvider(TestDatabase.ClockStart);
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(timeProvider: clock);
         using var client = Client(factory);
         client.DefaultRequestHeaders.Add(LocalVisitorBrowserProof.HeaderName, RandomHex());
@@ -228,9 +222,7 @@ public sealed class LocalVisitorEnrollmentHttpTests
         execution.CancellationToken.Returns(TestContext.Current!.Execution.CancellationToken);
         await job.Execute(execution);
 
-        await using var database = factory.CreateDatabase();
-        database.TenantContext = new SelectedTenant(PlatformDefaults.DefaultTenantId);
-        database.BindTenantLease();
+        await using var database = await factory.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId);
         var receipt = await database.Set<VisitorEnrollmentOperation>().AsNoTracking()
             .SingleAsync(row => row.Id == reservation.OperationId);
         await Assert.That(receipt.Stage).IsEqualTo(VisitorEnrollmentStage.Canceled);
@@ -276,9 +268,7 @@ public sealed class LocalVisitorEnrollmentHttpTests
         await Assert.That(after.Reservations).IsEqualTo(before.Reservations);
         if (reservation is not null)
         {
-            await using var database = factory.CreateDatabase();
-            database.TenantContext = new SelectedTenant(PlatformDefaults.DefaultTenantId);
-            database.BindTenantLease();
+            await using var database = await factory.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId);
             var receipt = await database.Set<VisitorEnrollmentOperation>().AsNoTracking()
                 .SingleAsync(row => row.Id == reservation.OperationId);
             await Assert.That(receipt.Stage).IsEqualTo(VisitorEnrollmentStage.Canceled);
@@ -383,9 +373,7 @@ public sealed class LocalVisitorEnrollmentHttpTests
     private static async Task<(int Identities, int Users, int Actors, int Logins, int Reservations)> CountsAsync(
         LocalAdmissionWebApplicationFactory factory)
     {
-        await using var context = factory.CreateDatabase();
-        context.TenantContext = new SelectedTenant(PlatformDefaults.DefaultTenantId);
-        context.BindTenantLease();
+        await using var context = await factory.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId);
         return (await context.LocalIdentityUsers.CountAsync(), await context.Users.CountAsync(),
             await context.Actors.CountAsync(), await context.UserExternalLogins.CountAsync(),
             await context.Set<VisitorEnrollmentOperation>().CountAsync());
@@ -416,7 +404,7 @@ public sealed class LocalVisitorEnrollmentHttpTests
                 User = user,
                 RoleId = role.Id,
                 Role = role,
-                GrantedAt = DateTime.UtcNow
+                GrantedAt = TestDatabase.ClockStart.UtcDateTime
             });
             var member = new TenantUser
             {
@@ -428,7 +416,7 @@ public sealed class LocalVisitorEnrollmentHttpTests
                 ActorId = actor.Id,
                 Actor = actor,
                 StatusId = (int)TenantUserStatusEnum.Active,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             };
             database.TenantUsers.Add(member);
             database.Set<TenantUserRoleGrant>().Add(new TenantUserRoleGrant
@@ -441,7 +429,7 @@ public sealed class LocalVisitorEnrollmentHttpTests
                 RoleId = (int)RoleEnum.TenantAdmin,
                 Role = null!,
                 RoleScopeId = (int)RoleScopeEnum.Tenant,
-                GrantedAt = DateTime.UtcNow
+                GrantedAt = TestDatabase.ClockStart.UtcDateTime
             });
             await database.SaveChangesAsync();
             var roles = scope.ServiceProvider.GetRequiredService<RoleManager<LocalIdentityRole>>();
@@ -492,13 +480,6 @@ public sealed class LocalVisitorEnrollmentHttpTests
         }
     }
 
-    private sealed class EnrollmentClock : TimeProvider
-    {
-        private DateTimeOffset _now = DateTimeOffset.UtcNow;
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan duration) => _now += duration;
-    }
-    private sealed record SelectedTenant(Guid TenantId) : ITenantContext;
     private sealed class RequestFailureMetadata : IExceptionHandler
     {
         public string? Source { get; private set; }

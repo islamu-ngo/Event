@@ -1,7 +1,9 @@
 using Explore.Domain;
+using Explore.Domain.Ai;
 using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
+using Explore.Persistence.Security;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 using SourceDatabase = Event.Persistence.IntegrationTests.Moderation.ModerationQualificationWriterTests.SourceDatabase;
@@ -11,11 +13,129 @@ namespace Event.Persistence.IntegrationTests.Moderation;
 public sealed class EventInitialCreationWriteReceiptTests
 {
     [Test]
+    [Arguments("initial")]
+    [Arguments("missing")]
+    [Arguments("different-actor")]
+    [Arguments("different-creator")]
+    public async Task CreationReceiptRequiresTheLocationsOwnInitialDisclosureAudit(string scenario)
+    {
+        await using var database = await SourceDatabase.CreateAsync();
+        var (actorId, imageId) = await SeedAsync(database);
+        await using var context = database.Context();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var heldHuman = await humanGate.AcquireAsync();
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discoveryGate.AcquireAsync();
+        Guid eventId = Guid.CreateVersion7();
+        using var receipt = new EventInitialCreationWriteReceipt(context, database.TenantId, eventId, [imageId]);
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await receipt.InitializeAsync(CancellationToken.None);
+        context.Events.Add(NewEvent(database, eventId, actorId, imageId));
+        AddOwner(context, database, eventId);
+        Guid locationCreator = scenario == "different-creator" ? database.SubjectId : database.AdministratorId;
+        var location = EventLocation.CreateToBeAnnounced(
+            database.TenantId, eventId, locationCreator, database.EvaluationTime.UtcDateTime);
+        context.EventLocations.Add(location);
+        if (scenario is "initial" or "different-creator")
+            context.EventLocationDisclosureAudits.Add(location.CreateInitialDisclosureAudit());
+        if (scenario == "different-actor")
+        {
+            var original = location.CreateInitialDisclosureAudit();
+            context.EventLocationDisclosureAudits.Add(EventLocationDisclosureAudit.Create(
+                database.TenantId, location.Id, database.SubjectId, original.PreviousFields, original.NewFields,
+                (LocationDisclosureAudienceEnum)original.PreviousAudienceId, (LocationDisclosureAudienceEnum)original.NewAudienceId,
+                original.PreviousRevealFullDetailsFromUtc, original.NewRevealFullDetailsFromUtc,
+                original.PreviousPolicyVersion, original.NewPolicyVersion, original.Reason, original.OccurredAtUtc));
+        }
+        await context.SaveChangesAsync();
+        await context.FlushDisclosureAsync(CancellationToken.None);
+        await receipt.CaptureAsync(CancellationToken.None);
+        var expected = scenario == "initial" ? EventInitialCreationWriteState.After : EventInitialCreationWriteState.Uncertain;
+        await Assert.That(await ReadAsync(context, receipt)).IsEqualTo(expected);
+        await transaction.RollbackAsync();
+    }
+
+    [Test]
+    [Arguments("exact-link")]
+    [Arguments("missing-link")]
+    [Arguments("different-execution")]
+    [Arguments("additional-field")]
+    public async Task DraftCreationReceiptRequiresTheExactReservationTransition(string scenario)
+    {
+        await using var database = await SourceDatabase.CreateAsync();
+        var (actorId, imageId) = await SeedAsync(database);
+        await using var context = database.Context();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var heldHuman = await humanGate.AcquireAsync(CancellationToken.None);
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discoveryGate.AcquireAsync(CancellationToken.None);
+        var now = database.EvaluationTime.UtcDateTime;
+        Guid eventId = Guid.CreateVersion7();
+        var conversation = new AiConversation
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = database.TenantId,
+            UserId = database.AdministratorId,
+            ActorId = actorId,
+            CreatedAt = now
+        };
+        var action = new AiProposedAction
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = database.TenantId,
+            ConversationId = conversation.Id,
+            ActingActorId = actorId,
+            Kind = AiProposedActionKind.CreateEventDraft,
+            PayloadJson = """{"title":"Reserved draft"}""",
+            CreatedAt = now
+        };
+        action.Confirm(database.AdministratorId, now);
+        var execution = AiToolExecution.ReserveEventDraft(
+            Guid.CreateVersion7(), eventId, action, database.AdministratorId, actorId, null, null);
+        context.AddRange(conversation, action, execution);
+        await context.SaveChangesAsync();
+
+        Guid expectedExecution = scenario == "different-execution" ? Guid.CreateVersion7() : execution.Id;
+        using var receipt = new EventInitialCreationWriteReceipt(
+            context, database.TenantId, eventId, [imageId], expectedExecution);
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            await receipt.InitializeAsync(CancellationToken.None);
+            context.Events.Add(NewEvent(database, eventId, actorId, imageId));
+            AddOwner(context, database, eventId);
+            if (scenario != "missing-link")
+                execution.LinkPrimaryEvent(eventId, now.AddMinutes(1));
+            if (scenario == "additional-field")
+                execution.FailureCode = "unrelated-write";
+            await context.SaveChangesAsync();
+            await context.FlushDisclosureAsync(CancellationToken.None);
+            await receipt.CaptureAsync(CancellationToken.None);
+
+            var expected = scenario == "exact-link"
+                ? EventInitialCreationWriteState.After : EventInitialCreationWriteState.Uncertain;
+            await Assert.That(await ReadAsync(context, receipt)).IsEqualTo(expected);
+            await transaction.RollbackAsync();
+        }
+
+        context.ChangeTracker.Clear();
+        if (scenario == "exact-link")
+            await Assert.That(await ReadAsync(context, receipt)).IsEqualTo(EventInitialCreationWriteState.Before);
+        await Assert.That(await context.Events.AnyAsync(row => row.Id == eventId)).IsFalse();
+        var retained = await context.AiToolExecutions.SingleAsync(row => row.Id == execution.Id);
+        await Assert.That(retained.PrimaryEventId).IsNull();
+        await Assert.That(retained.FailureCode).IsNull();
+    }
+
+    [Test]
     public async Task Accepted_saves_retain_early_children_and_the_final_disclosure_flush_for_replay()
     {
         await using var database = await SourceDatabase.CreateAsync();
         var (actorId, imageId) = await SeedAsync(database);
         await using var context = database.Context();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var heldHuman = await humanGate.AcquireAsync(CancellationToken.None);
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discoveryGate.AcquireAsync(CancellationToken.None);
         Guid eventId = Guid.CreateVersion7();
         using var receipt = new EventInitialCreationWriteReceipt(context, database.TenantId, eventId, [imageId]);
         Guid dayId = Guid.CreateVersion7();
@@ -48,6 +168,10 @@ public sealed class EventInitialCreationWriteReceiptTests
         await using var database = await SourceDatabase.CreateAsync();
         var (actorId, imageId) = await SeedAsync(database);
         await using var context = database.Context();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var heldHuman = await humanGate.AcquireAsync(CancellationToken.None);
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discoveryGate.AcquireAsync(CancellationToken.None);
         Guid eventId = Guid.CreateVersion7();
         using var receipt = new EventInitialCreationWriteReceipt(context, database.TenantId, eventId, [imageId]);
         var beforeImage = await context.StorageObjects.AsNoTracking().SingleAsync(row => row.Id == imageId);
@@ -105,6 +229,10 @@ public sealed class EventInitialCreationWriteReceiptTests
         await using var database = await SourceDatabase.CreateAsync();
         var (actorId, imageId) = await SeedAsync(database);
         await using var context = database.Context();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var heldHuman = await humanGate.AcquireAsync(CancellationToken.None);
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discoveryGate.AcquireAsync(CancellationToken.None);
         Guid eventId = Guid.CreateVersion7();
         using var receipt = new EventInitialCreationWriteReceipt(context, database.TenantId, eventId, [imageId]);
         var unrelated = await context.Users.SingleAsync(row => row.Id == database.SubjectId);
@@ -135,14 +263,20 @@ public sealed class EventInitialCreationWriteReceiptTests
         await using var context = database.Context();
         Guid eventId = Guid.CreateVersion7();
         using var receipt = new EventInitialCreationWriteReceipt(context, database.TenantId, eventId, [imageId]);
-        await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(async token =>
         {
-            await receipt.InitializeAsync(token);
-            context.Events.Add(NewEvent(database, eventId, actorId, imageId));
-            AddOwner(context, database, eventId);
-            await context.SaveChangesAsync(token);
-            return true;
-        }, receipt.CaptureAsync, CancellationToken.None);
+            await using var humanGate = new HumanSecuritySourceGate(context);
+            await using var heldHuman = await humanGate.AcquireAsync(CancellationToken.None);
+            await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+            await using var heldDiscovery = await discoveryGate.AcquireAsync(CancellationToken.None);
+            await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(async token =>
+            {
+                await receipt.InitializeAsync(token);
+                context.Events.Add(NewEvent(database, eventId, actorId, imageId));
+                AddOwner(context, database, eventId);
+                await context.SaveChangesAsync(token);
+                return true;
+            }, receipt.CaptureAsync, CancellationToken.None);
+        }
         long disclosure = await context.Set<EventDiscoveryRevision>().Where(row => row.TenantId == database.TenantId)
             .Select(row => row.DisclosureEpoch).SingleAsync();
         await using (var other = database.Context())
@@ -163,6 +297,10 @@ public sealed class EventInitialCreationWriteReceiptTests
         await using var database = await SourceDatabase.CreateAsync();
         var (actorId, imageId) = await SeedAsync(database);
         await using var context = database.Context();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var heldHuman = await humanGate.AcquireAsync(CancellationToken.None);
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discoveryGate.AcquireAsync(CancellationToken.None);
         Guid eventId = Guid.CreateVersion7();
         using var receipt = new EventInitialCreationWriteReceipt(context, database.TenantId, eventId, [imageId]);
         await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(async token =>
@@ -193,7 +331,7 @@ public sealed class EventInitialCreationWriteReceiptTests
                 EntityType = nameof(Explore.Domain.Event),
                 EntityId = eventId.ToString("D"),
                 Action = "unspecified-creation-source",
-                Timestamp = DateTime.UtcNow
+                Timestamp = database.EvaluationTime.UtcDateTime
             });
             await context.SaveChangesAsync();
             await context.FlushDisclosureAsync(CancellationToken.None);
@@ -211,6 +349,10 @@ public sealed class EventInitialCreationWriteReceiptTests
         await using var database = await SourceDatabase.CreateAsync();
         var (actorId, imageId) = await SeedAsync(database);
         await using var context = database.Context();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var heldHuman = await humanGate.AcquireAsync(CancellationToken.None);
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discoveryGate.AcquireAsync(CancellationToken.None);
         using var receipt = new EventInitialCreationWriteReceipt(context, database.TenantId, Guid.CreateVersion7(), [imageId]);
         await using var transaction = await context.Database.BeginTransactionAsync();
         await receipt.InitializeAsync(CancellationToken.None);
@@ -235,6 +377,7 @@ public sealed class EventInitialCreationWriteReceiptTests
         Actor = null!,
         OrganizerActorId = actorId,
         Title = "Invocation-owned Event",
+        CreatedBy = database.AdministratorId,
         PublicCode = Guid.CreateVersion7().ToString("N")[..12],
         EventProvenanceTypeId = (int)EventProvenanceTypeEnum.OrganizerCreated,
         VisibilityTypeId = (int)VisibilityTypeEnum.Public,
@@ -246,7 +389,7 @@ public sealed class EventInitialCreationWriteReceiptTests
         FeaturedImageId = imageId,
         ParticipationConfiguration = EventParticipationConfiguration.Create(eventId, database.TenantId,
             (int)ParticipationHandlingModeEnum.InformationOnly, (int)AdvanceRegistrationObligationEnum.NotApplicable,
-            null, null, DateTime.UtcNow)
+            null, null, database.EvaluationTime.UtcDateTime)
     };
 
     private static EventDay NewDay(SourceDatabase database, Guid eventId, Guid dayId) => new()
@@ -263,7 +406,7 @@ public sealed class EventInitialCreationWriteReceiptTests
 
     private static void AddOwner(ExploreDbContext context, SourceDatabase database, Guid eventId) =>
         context.EventRoleAssignments.Add(EventRoleAssignment.Create(database.TenantId, eventId, database.AdministratorId,
-            (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, DateTime.UtcNow, null, database.AdministratorId));
+            (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, database.EvaluationTime.UtcDateTime, null, database.AdministratorId));
 
     private static async Task<(Guid ActorId, Guid ImageId)> SeedAsync(SourceDatabase database)
     {

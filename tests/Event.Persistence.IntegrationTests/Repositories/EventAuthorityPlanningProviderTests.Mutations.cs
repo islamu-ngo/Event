@@ -140,21 +140,23 @@ public sealed partial class EventAuthorityPlanningProviderTests
         var boundary = new EventRoleAssignmentMutationBoundary(owner, human.Services.GetRequiredService<IPrivacyIdentityFenceAuthority>(),
             human.Services.GetRequiredService<Explore.Application.Contracts.Identity.IUserContext>(), identity, machine, provider,
             TimeProvider.System, ModerationRecognitionResourceFixture.Reader(owner),
-            human.Services.GetRequiredService<IHumanActionCommitFinalizer>());
+            human.Services.GetRequiredService<IHumanActionCommitFinalizer>(),
+            human.Services.GetRequiredService<IAiEventDraftRecoveryRepository>());
         var metrics = human.Services.GetRequiredService<BusinessMetrics>();
         IPrivateEventManagementReader PrivateReader() => human.Services.GetRequiredService<IPrivateEventManagementReader>();
         var assignments = new EventRoleAssignmentRepository(owner, PrivateReader);
         var events = new EventRepository(owner, privateManagement: PrivateReader);
         var ceiling = new EventRoleAuthorityCeilingService(new EventAuthoritySnapshotService(owner, PrivateReader),
-            new RoleRepository(owner), new PermissionRepository(owner));
+            new RoleRepository(owner), new PermissionRepository(owner), human.Services.GetRequiredService<TimeProvider>());
         var handler = new UpdateEventRoleAssignmentWindowCommandHandler(assignments, events,
             ceiling,
             new AuditLogRepository(owner), metrics, NullLogger<UpdateEventRoleAssignmentWindowCommandHandler>.Instance,
-            identity, machine, owner.TenantContext!, provider, boundary);
+            identity, machine, owner.TenantContext!, provider, boundary, human.Services.GetRequiredService<TimeProvider>());
         var creator = new AssignEventRoleCommandHandler(assignments, events, new UserRepository(owner),
             human.Services.GetRequiredService<IHumanEventTeamActionPreparation>(),
             new AuditLogRepository(owner), metrics, NullLogger<AssignEventRoleCommandHandler>.Instance,
-            identity, machine, owner.TenantContext!, provider, boundary);
+            identity, machine, owner.TenantContext!, provider, boundary, human.Services.GetRequiredService<ISerializableAttemptOwner>(),
+            human.Services.GetRequiredService<TimeProvider>());
         Task write = new EfCoreUnitOfWork(writer).ExecuteSerializableAsync(async ct =>
         {
             var source = await writer.Actors.Include(row => row.Pii).SingleAsync(row => row.Id == actor.Id, ct);

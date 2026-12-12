@@ -1,5 +1,6 @@
 #:property RestorePackagesWithLockFile=false
 
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -119,9 +120,31 @@ static void ValidateNuGetLicenses(IReadOnlyCollection<NuGetPackage> packages, Li
 {
     foreach (var package in packages.OrderBy(item => item.Id, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Version, StringComparer.OrdinalIgnoreCase))
     {
-        if (LicensePolicy.ApprovedOverrides.TryGetValue(package.Id, out var packageOverride)
+        bool hasOverride = LicensePolicy.ApprovedOverrides.TryGetValue(package.Id, out var packageOverride);
+        if (hasOverride
+            && packageOverride.ArchiveSha256 is not null && packageOverride.Version != package.Version)
+        {
+            failures.Add($"{package.Id} {package.Version}: no approved archive for this version");
+            continue;
+        }
+
+        if (hasOverride
             && (packageOverride.Version is null || packageOverride.Version.Equals(package.Version, StringComparison.OrdinalIgnoreCase)))
         {
+            if (packageOverride.ArchiveSha256 is { } expected)
+            {
+                var archive = FindPackageFile(package.Id, package.Version, $"{package.Id}.{package.Version}.nupkg");
+                if (archive is null)
+                {
+                    failures.Add($"{package.Id} {package.Version}: approved archive missing from the restore cache");
+                    continue;
+                }
+
+                using var stream = File.OpenRead(archive);
+                if (!Convert.ToHexStringLower(SHA256.HashData(stream)).Equals(expected, StringComparison.Ordinal))
+                    failures.Add($"{package.Id} {package.Version}: archive differs from the approved SHA-256");
+            }
+
             if (packageOverride.RequiresFollowUp)
             {
                 followUps.Add($"{package.Id} {package.Version}: {packageOverride.Rationale}");
@@ -130,7 +153,7 @@ static void ValidateNuGetLicenses(IReadOnlyCollection<NuGetPackage> packages, Li
             continue;
         }
 
-        var nuspecPath = FindNuspec(package.Id, package.Version);
+        var nuspecPath = FindPackageFile(package.Id, package.Version, $"{package.Id}.nuspec");
         if (nuspecPath is null)
         {
             failures.Add($"{package.Id} {package.Version}: NuGet metadata was not found in the local package cache after restore");
@@ -215,7 +238,7 @@ static LicenseMetadata ReadLicenseMetadata(string nuspecPath)
     return new LicenseMetadata(null, null, string.IsNullOrWhiteSpace(value) ? "missing" : $"{type}:{value}");
 }
 
-static string? FindNuspec(string packageId, string version)
+static string? FindPackageFile(string packageId, string version, string fileName)
 {
     var packageRoots = new List<string>();
     var configuredRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
@@ -225,7 +248,7 @@ static string? FindNuspec(string packageId, string version)
     }
 
     var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    if (!string.IsNullOrWhiteSpace(home))
+    if (!string.IsNullOrWhiteSpace(home) && (packageRoots.Count == 0 || fileName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)))
     {
         packageRoots.Add(Path.Combine(home, ".nuget", "packages"));
     }
@@ -238,11 +261,14 @@ static string? FindNuspec(string packageId, string version)
             continue;
         }
 
-        var exact = Path.Combine(packageDirectory, $"{packageId.ToLowerInvariant()}.nuspec");
+        var exact = Path.Combine(packageDirectory, fileName.ToLowerInvariant());
         if (File.Exists(exact))
         {
             return exact;
         }
+
+        if (!fileName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase))
+            return null;
 
         var fallback = Directory.EnumerateFiles(packageDirectory, "*.nuspec").FirstOrDefault();
         if (fallback is not null)
@@ -683,9 +709,10 @@ static class LicensePolicy
         ["Microsoft.Testing.Extensions.CodeCoverage"] = new("Microsoft-.NET-Library", "Microsoft .NET testing package uses license file metadata", false),
         ["Microsoft.Data.SqlClient.SNI.runtime"] = new(
             "Microsoft-.NET-Library",
-            "exact-version optional SQL Server native runtime under separate Microsoft terms; PostgreSQL-only published artifacts must exclude it",
+            "approved for restore and Linux builds only. Windows native SNI redistribution remains blocked",
             true,
-            "6.0.2"),
+            "7.1.2",
+            "f404359086e6e1e172fe6ddebca67332e1dc18b86017b4a881207583d660e7e3"),
         ["runtime.win-arm64.runtime.native.System.Data.SqlClient.sni"] = new("Microsoft-.NET-Library", "Microsoft native runtime package uses license URL metadata", false),
         ["runtime.win-x64.runtime.native.System.Data.SqlClient.sni"] = new("Microsoft-.NET-Library", "Microsoft native runtime package uses license URL metadata", false),
         ["runtime.win-x86.runtime.native.System.Data.SqlClient.sni"] = new("Microsoft-.NET-Library", "Microsoft native runtime package uses license URL metadata", false),
@@ -706,7 +733,7 @@ readonly record struct NuGetInventory(
     int LockFileCount,
     int ShippedLockFileCount);
 readonly record struct LicenseMetadata(string? Expression, string? Url, string DisplayValue);
-readonly record struct LicenseOverride(string LicenseId, string Rationale, bool RequiresFollowUp, string? Version = null);
+readonly record struct LicenseOverride(string LicenseId, string Rationale, bool RequiresFollowUp, string? Version = null, string? ArchiveSha256 = null);
 
 sealed class NuGetPackageComparer : IEqualityComparer<NuGetPackage>
 {

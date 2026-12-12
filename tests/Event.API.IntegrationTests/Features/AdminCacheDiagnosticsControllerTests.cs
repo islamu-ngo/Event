@@ -13,10 +13,9 @@ using NSubstitute;
 
 namespace Event.Api.IntegrationTests.Features;
 
-public sealed class AdminCacheDiagnosticsControllerTests : IDisposable
+[ClassDataSource<IdentityQueryTestScope>]
+public sealed class AdminCacheDiagnosticsControllerTests(IdentityQueryTestScope identity)
 {
-    private readonly IdentityQueryTestScope _identity = new();
-    public void Dispose() => _identity.Dispose();
     [Test]
     public async Task SnapshotInDevelopmentUsesAuthoritativeResolutionAndOwnedDiagnosticClaimNames()
     {
@@ -29,7 +28,7 @@ public sealed class AdminCacheDiagnosticsControllerTests : IDisposable
 
         ActionResult<AdminCacheDiagnosticsController.AdminCacheCurrentUserDiagnostics> result =
             await controller.SnapshotCurrentUser(
-                _identity.Query,
+                identity.Query,
                 DevelopmentEnvironment(),
                 EnabledConfiguration(),
                 CancellationToken.None);
@@ -52,7 +51,7 @@ public sealed class AdminCacheDiagnosticsControllerTests : IDisposable
 
         ActionResult<AdminCacheDiagnosticsController.AdminCacheCurrentUserDiagnostics> result =
             await controller.SnapshotCurrentUser(
-                _identity.Query,
+                identity.Query,
                 DevelopmentEnvironment(),
                 EnabledConfiguration(),
                 CancellationToken.None);
@@ -75,7 +74,7 @@ public sealed class AdminCacheDiagnosticsControllerTests : IDisposable
 
         ActionResult<AdminCacheDiagnosticsController.AdminCacheCurrentUserDiagnostics> result =
             await controller.SnapshotCurrentUser(
-                _identity.Query,
+                identity.Query,
                 environment,
                 EnabledConfiguration(),
                 CancellationToken.None);

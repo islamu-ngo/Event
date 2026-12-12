@@ -5,6 +5,7 @@ using Explore.Application.Contracts.Services;
 using Explore.Application.Features.Events.Handlers.Queries;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Application.UnitTests.Moderation;
@@ -89,11 +90,11 @@ public sealed class PublicEventCalendarProjectionTests
     public async Task PreparedRepresentationCannotEscapeAChangedOrExactlyExpiredSource(bool expire)
     {
         var owner = new Owner();
-        var clock = new Clock();
+        var clock = new FakeTimeProvider(Now);
         await using var projection = await Prepare(owner, clock: clock);
         var outcome = await projection!.DiscloseAsync((view, _) =>
         {
-            if (expire) clock.UtcNow = owner.Lease.ValidUntil;
+            if (expire) clock.SetUtcNow(owner.Lease.ValidUntil);
             else owner.Lease.Current = false;
             return Task.FromResult(view.Title);
         }, (_, _) => throw new InvalidOperationException("Stale prepared bytes cannot be delivered."));
@@ -138,11 +139,11 @@ public sealed class PublicEventCalendarProjectionTests
     public async Task LeaseExpiryBetweenRecheckAndPayloadAccessCannotBecomeAnUnhandledExport()
     {
         var owner = new Owner();
-        var clock = new Clock();
+        var clock = new FakeTimeProvider(Now);
         await using var projection = await Prepare(owner, clock: clock);
         owner.Lease.OnRevalidate = () =>
         {
-            clock.UtcNow = owner.Lease.ValidUntil;
+            clock.SetUtcNow(owner.Lease.ValidUntil);
             owner.Lease.ThrowOnPayloadRead = true;
         };
         await Assert.That(await projection!.DiscloseAsync<string>(
@@ -178,20 +179,14 @@ public sealed class PublicEventCalendarProjectionTests
     }
 
     private static async Task<PublicEventCalendarProjection?> Prepare(
-        Owner owner, IEventLocationDisclosureService? locations = null, Clock? clock = null)
+        Owner owner, IEventLocationDisclosureService? locations = null, FakeTimeProvider? clock = null)
     {
         var tenant = Substitute.For<ITenantContext>();
         tenant.TenantId.Returns(owner.Lease.Event.TenantId);
         return await new GetEventCalendarExportRequestHandler(owner, tenant,
-            locations ?? Substitute.For<IEventLocationDisclosureService>(), clock ?? new Clock(),
+            locations ?? Substitute.For<IEventLocationDisclosureService>(), clock ?? new FakeTimeProvider(Now),
             new Event.Testing.Settings.VisitorReadPolicyTestAuthority(tenant.TenantId).Policy)
             .QueryAsync(new(owner.Lease.Event.Id), CancellationToken.None);
-    }
-
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset UtcNow { get; set; } = Now;
-        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
     private sealed class Owner : IModerationPublicEventCalendarRepository

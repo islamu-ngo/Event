@@ -1943,13 +1943,13 @@ public sealed class ExternalDatabasePrivacyErasurePostgreSqlFixture : IAsyncInit
     private readonly string _authorityRuntimePassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     private readonly Guid _fixtureId = Guid.NewGuid();
     private readonly HashSet<string> _restoredDatabases = new(StringComparer.Ordinal);
-    private readonly PostgreSqlContainer _applicationContainer = new PostgreSqlBuilder("postgres:18-alpine")
+    private readonly PostgreSqlContainer _applicationContainer = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
         .WithDatabase(ApplicationDatabaseName)
         .WithUsername("postgres")
         .WithPassword(global::Event.Testing.PostgreSql.PostgresTestRoleBootstrap.ReadBootstrapPassword())
         .ApplyBoundedResourcePolicy(Event.Testing.ContainerServiceRole.PostgreSql)
         .Build();
-    private readonly PostgreSqlContainer _authorityContainer = new PostgreSqlBuilder("postgres:18-alpine")
+    private readonly PostgreSqlContainer _authorityContainer = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
         .WithDatabase("privacy_erasure_authority_test")
         .WithUsername("postgres")
         .WithPassword(global::Event.Testing.PostgreSql.PostgresTestRoleBootstrap.ReadBootstrapPassword())

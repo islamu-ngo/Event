@@ -151,7 +151,7 @@ public sealed class AtprotoParticipationMutationTests
         await using var database = await SourceDatabase.CreateAsync();
         var seed = await SeedAsync(database, false);
         await using var context = database.Context();
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         var revision = await context.ModerationQualificationEpochs.Select(row => row.Revision).SingleAsync();
         var observedOwner = false;
         await Assert.That(async () => await MutateAsync(database, context, seed, async (participant, token) =>

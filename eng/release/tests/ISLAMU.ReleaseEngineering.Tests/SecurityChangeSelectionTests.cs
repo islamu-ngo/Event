@@ -51,6 +51,7 @@ public sealed class SecurityChangeSelectionTests
     [Arguments("NuGet.Config", "all")]
     [Arguments("Explore.slnx", "all")]
     [Arguments(".github/workflows/test.yml", "all")]
+    [Arguments("eng/ci/postgresql-test-image.txt", "all")]
     [Arguments(".ci/scripts/check.cs", "all")]
     [Arguments("cerbos/policies/event.yaml", "all")]
     [Arguments("docker/keycloak/realm.json", "all")]

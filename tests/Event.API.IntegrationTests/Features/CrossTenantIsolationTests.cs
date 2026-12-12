@@ -4,6 +4,7 @@ using System.Net.Security;
 using System.Text;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Event.Testing.DataProtection;
 using Explore.Application.Constants;
 using Explore.Application.Contracts.Identity;
@@ -14,6 +15,7 @@ using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.Database;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -401,7 +403,7 @@ public class CrossTenantIsolationTests : IAsyncDisposable
 
     #region WebApplicationFactory
 
-    private sealed class IsolationWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class IsolationWebApplicationFactory : MigratedSqliteWebApplicationFactory
     {
         private readonly KeycloakTokenClient _keycloakTokens;
         private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
@@ -429,18 +431,14 @@ public class CrossTenantIsolationTests : IAsyncDisposable
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            base.ConfigureWebHost(builder);
+            KeycloakSecuritySeed.ApplyAsync(Database, _keycloakTokens, _tenantContext.TenantId).GetAwaiter().GetResult();
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var testConfig = new Dictionary<string, string?>
                 {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_isolation",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
+                    [AuthenticationDeploymentOptions.CredentialAuthorityKey] = "keycloak",
                     ["Keycloak:Authority"] = _keycloakAuthority,
                     ["Keycloak:Realm"] = KeycloakContainerFixture.RealmName,
                     ["Keycloak:Audience"] = "islamu-event-api",
@@ -462,10 +460,6 @@ public class CrossTenantIsolationTests : IAsyncDisposable
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddKeycloakSecurityDbContext($"IsolationDb_{Guid.NewGuid():N}", _keycloakTokens, _tenantContext.TenantId);
-
                 services.RemoveAll<IDistributedCache>();
                 services.AddDistributedMemoryCache();
 
@@ -551,7 +545,7 @@ public class CrossTenantIsolationTests : IAsyncDisposable
                 }
             }
 
-            var bootstrappedAt = DateTime.UtcNow;
+            var bootstrappedAt = TestDatabase.ClockStart.UtcDateTime;
             var administratorId = Guid.CreateVersion7();
             dbContext.Users.Add(new UserBuilder().WithId(administratorId).Build());
             var bootstrap = InstanceBootstrapState.CreateInteractivePending(
@@ -569,7 +563,7 @@ public class CrossTenantIsolationTests : IAsyncDisposable
                 Category = "Security",
                 Description = "Authorization provider (local RBAC)",
                 DisplayOrder = 0,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
 
             await dbContext.SaveChangesAsync(cancellationToken);

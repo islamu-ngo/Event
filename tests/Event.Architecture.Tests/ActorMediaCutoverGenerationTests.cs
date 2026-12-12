@@ -20,15 +20,7 @@ public sealed class ActorMediaCutoverGenerationTests
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
-        var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(builder,
-            new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Migrator,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = "actor-media-cutover-generation.db"
-            });
-        await using var context = new ExploreDbContext(builder.Options);
+        await using var context = ProviderModel.Create(PrimaryDatabaseProvider.Sqlite);
         string tableName = context.Model.FindEntityType(typeof(ActorPii))!.GetTableName()!;
         string table = context.GetService<ISqlGenerationHelper>().DelimitIdentifier(tableName);
         await using (var seed = connection.CreateCommand())

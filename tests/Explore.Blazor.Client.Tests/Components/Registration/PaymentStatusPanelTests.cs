@@ -5,6 +5,7 @@ using Explore.Blazor.Client.Contracts.Services;
 using Explore.Blazor.Client.Contracts.Services.Accessibility;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop;
 using MudBlazor;
 using NSubstitute;
@@ -442,7 +443,7 @@ public sealed class PaymentStatusPanelTests : IDisposable
     public async Task Polling_UsesProgressiveCappedBackoffAndOneTrackedNonOverlappingTask()
     {
         var now = DateTimeOffset.Parse("2026-08-21T12:00:00Z");
-        var clock = new MutableTimeProvider(now);
+        var clock = new FakeTimeProvider(now);
         var delays = new List<TimeSpan>();
         int refreshCount = 0;
         int activeRefreshes = 0;
@@ -495,7 +496,7 @@ public sealed class PaymentStatusPanelTests : IDisposable
     public async Task Polling_StopsAtEarliestAuthoritativeCutoffReloadsOnceAndOffersNoRetry()
     {
         var now = DateTimeOffset.Parse("2026-08-21T12:00:00Z");
-        var clock = new MutableTimeProvider(now);
+        var clock = new FakeTimeProvider(now);
         var delays = new List<TimeSpan>();
         int refreshCount = 0;
         int expiryReloads = 0;
@@ -669,10 +670,4 @@ public sealed class PaymentStatusPanelTests : IDisposable
         public Task<string> GetPreferredMotionAsync() => Task.FromResult("reduce");
     }
 
-    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        private DateTimeOffset _now = now;
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan duration) => _now += duration;
-    }
 }

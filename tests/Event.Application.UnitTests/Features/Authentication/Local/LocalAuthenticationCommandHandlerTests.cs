@@ -21,7 +21,7 @@ public sealed class LocalAuthenticationCommandHandlerTests
         var syncUserCommandHandler = Substitute.For<ICommandHandler<SyncUserCommand, BaseCommandResponse<Guid>>>();
         var challenge = new LocalIssuedReplacementChallenge(
             token: Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
-            expiresAt: DateTimeOffset.UtcNow.AddMinutes(5));
+            expiresAt: ExpiresAt);
         service.AuthenticateAsync(Arg.Any<LocalAuthRequestDto>(), Arg.Any<CancellationToken>())
             .Returns(LocalAuthResponseDto.ReplacementRequired(challenge: challenge));
         syncUserCommandHandler.ExecuteAsync(Arg.Any<SyncUserCommand>(), Arg.Any<CancellationToken>())

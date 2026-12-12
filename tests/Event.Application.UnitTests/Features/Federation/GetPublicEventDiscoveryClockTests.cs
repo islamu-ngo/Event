@@ -12,6 +12,7 @@ using Explore.Application.Settings;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Federation;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Application.UnitTests.Features.Federation;
@@ -22,11 +23,11 @@ public sealed class GetPublicEventDiscoveryClockTests
     public async Task Local_and_remote_candidates_use_the_trusted_shared_home_instant()
     {
         var capturedNow = new DateTimeOffset(2040, 1, 1, 12, 0, 0, TimeSpan.Zero);
-        var clock = new DiscoveryClock(capturedNow);
+        var clock = new FakeTimeProvider(capturedNow);
         var local = Substitute.For<IQueryHandler<GetEventListRequest, PaginatedResult<EventListDto>>>();
         local.QueryAsync(Arg.Any<GetEventListRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
-            clock.Now = capturedNow.AddHours(1);
+            clock.Advance(TimeSpan.FromHours(1));
             return PaginatedResult<EventListDto>.Create([], 0, 1, 10);
         });
         var settings = Substitute.For<IHierarchicalSettingsResolver>();
@@ -61,12 +62,6 @@ public sealed class GetPublicEventDiscoveryClockTests
             OperationNow = capturedNow
         }), CancellationToken.None);
         await Assert.That(queries.Single().Now).IsEqualTo(capturedNow);
-        await Assert.That(clock.Now).IsEqualTo(capturedNow.AddHours(1));
-    }
-
-    private sealed class DiscoveryClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
+        await Assert.That(clock.GetUtcNow()).IsEqualTo(capturedNow.AddHours(1));
     }
 }

@@ -5,6 +5,7 @@ using Explore.Application.Features.Events.Discovery.Commands;
 using Explore.Application.Notifications;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Application.UnitTests.Features.Events.Discovery;
@@ -169,7 +170,7 @@ public sealed class EventDiscoveryIdentityCorrectionNotificationTests
             memberships,
             materializer,
             new EventDiscoveryIdentityCorrectionNotificationFactory(),
-            new FixedTimeProvider(Now));
+            new FakeTimeProvider(new DateTimeOffset(Now)));
 
     private static Event CreateEvent(Guid tenantId, Guid eventId) => new()
     {
@@ -207,9 +208,4 @@ public sealed class EventDiscoveryIdentityCorrectionNotificationTests
         Status = EventRoleAssignmentStatus.Active,
         StartsAtUtc = Now.AddDays(-1)
     };
-
-    private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(utcNow);
-    }
 }

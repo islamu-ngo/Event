@@ -4,6 +4,7 @@ using Explore.Persistence.Identity;
 using Explore.Persistence.Schema;
 using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 
@@ -24,7 +25,8 @@ public sealed class GlobalExploreDbContextFactory :
     private readonly PooledDbContextFactory<ExploreDbContext> _pool;
     private PostgresTenantCreationPermissions.SourceProgram? _tenantCreationSources;
 
-    public GlobalExploreDbContextFactory(PrimaryDatabaseConnectionOptions options, int poolSize = 128)
+    public GlobalExploreDbContextFactory(PrimaryDatabaseConnectionOptions options, int poolSize = 128,
+        params IInterceptor[] interceptors)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.Role != PrimaryDatabaseRole.Global)
@@ -38,6 +40,8 @@ public sealed class GlobalExploreDbContextFactory :
                 ?? throw new ArgumentException("PostgreSQL Global contexts require an explicit login.", nameof(options));
             builder.AddInterceptors(PostgresTenantSessionInterceptor.ForGlobalLogin(globalLogin));
         }
+        if (interceptors.Length != 0)
+            builder.AddInterceptors(interceptors);
         _pool = new PooledDbContextFactory<ExploreDbContext>(builder.Options, poolSize);
     }
 

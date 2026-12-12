@@ -29,13 +29,15 @@ validated by `TemporariesGovernanceTests` and rendered into the Debt Register.
 
 ### 1. Fail-late lanes and one always-running aggregate
 
-1. **Every lane reports.** In `fast-tests`, every step after the analyzed build runs on
-   `${{ !cancelled() && steps.build.outcome == 'success' }}` plus its lane selector. A red lane fails the job but
-   never hides another lane. `integration-tests` and `database-provider-matrix` depend only on the fast build
-   succeeding (`needs.fast-tests.outputs.build-ok`), not on the fast lanes passing.
+1. **Every lane reports.** In every job, each step after its build (or restore) runs on
+   `${{ !cancelled() && steps.<build|restore>.outcome == 'success' }}` plus its lane selector, so a red lane fails
+   its job but never hides another result. The fast lanes are separate jobs beside the one analyzed build
+   (amended 2026-12-09; they were one serial `fast-tests` job). `integration-tests` and
+   `database-provider-matrix` depend only on the analyzed build succeeding
+   (`needs.analyzed-build.outputs.build-ok`), not on the fast lanes passing.
 2. **One aggregate owns the required check.** The `required-check` job (check name `Build & Test`, so the ruleset
-   context is unchanged) runs `if: always()`, needs every gating test job and nothing else, and calls the
-   release engine's `decide-required-check`. The check passes only when every lane job succeeded or was skipped
+   context is unchanged) runs `if: always()`, needs every gating test job and gate job and nothing else, and calls
+   the release engine's `decide-required-check`. The check passes only when every lane job succeeded or was skipped
    because the caller disabled it. A failed, cancelled or unexpectedly skipped lane fails it. The decision is
    typed C# with unit tests (`RequiredCheckDecisionTests`), not inline shell.
 3. **Every lane declares a floor.** Each `dotnet test` step passes `--minimum-expected-tests`. Microsoft.Testing.Platform

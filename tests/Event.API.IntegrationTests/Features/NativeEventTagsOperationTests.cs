@@ -1,3 +1,5 @@
+using Event.Persistence.IntegrationTests.Fixtures;
+using Explore.Persistence.Database;
 using System.Security.Claims;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
@@ -24,15 +26,16 @@ using NSubstitute;
 
 namespace Event.Api.IntegrationTests.Features;
 
-[NotInParallel("ApiTestFixture")]
-public sealed class NativeEventTagsOperationTests
+[NotInParallel]
+[ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture postgres)
 {
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task OwnerDeletesUsingPersistedParent_NotAssignmentId(bool relational)
+    [Arguments(PrimaryDatabaseProvider.PostgreSql)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite)]
+    public async Task OwnerDeletesUsingPersistedParent_NotAssignmentId(PrimaryDatabaseProvider databaseProvider)
     {
-        await using var factory = new NativeEventTagsFactory(relational);
+        await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
         using var scope = Scope(factory, data.OwnerId);
         await Assert.That(await Send(scope, new DeleteEventTagsCommand { Id = data.AssignmentId })).IsTrue();
@@ -43,11 +46,11 @@ public sealed class NativeEventTagsOperationTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task SourceOwnerCannotRelocateToUnauthorizedSameTenantDestination(bool relational)
+    [Arguments(PrimaryDatabaseProvider.PostgreSql)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite)]
+    public async Task SourceOwnerCannotRelocateToUnauthorizedSameTenantDestination(PrimaryDatabaseProvider databaseProvider)
     {
-        await using var factory = new NativeEventTagsFactory(relational);
+        await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
         using var scope = Scope(factory, data.OwnerId);
@@ -61,15 +64,14 @@ public sealed class NativeEventTagsOperationTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task BothAuthorized_RelocationChangesOnlyRequestedFields(bool relational)
+    [Arguments(PrimaryDatabaseProvider.PostgreSql)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite)]
+    public async Task BothAuthorized_RelocationChangesOnlyRequestedFields(PrimaryDatabaseProvider databaseProvider)
     {
-        await using var factory = new NativeEventTagsFactory(relational);
+        await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
-        using (var seed = Scope(factory))
+        await using (var db = await factory.CreateSeedContextAsync())
         {
-            var db = seed.ServiceProvider.GetRequiredService<ExploreDbContext>();
             db.EventRoleAssignments.Add(EventRoleAssignment.Create(PlatformDefaults.DefaultTenantId,
                 data.OtherEventId, data.OwnerId, (int)RoleEnum.EventManager,
                 EventRoleAssignmentStatus.Active, DateTime.UnixEpoch, null, data.OtherOwnerId));
@@ -105,11 +107,11 @@ public sealed class NativeEventTagsOperationTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task MissingForeignAndWrongOwnerAssignments_FailClosedWithoutMutation(bool relational)
+    [Arguments(PrimaryDatabaseProvider.PostgreSql)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite)]
+    public async Task MissingForeignAndWrongOwnerAssignments_FailClosedWithoutMutation(PrimaryDatabaseProvider databaseProvider)
     {
-        await using var factory = new NativeEventTagsFactory(relational);
+        await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
         var foreignBefore = await ListAsync(factory, data.ForeignTenantId);
@@ -137,11 +139,11 @@ public sealed class NativeEventTagsOperationTests
     }
 
     [Test]
-    [Arguments(false, false)]
-    [Arguments(false, true)]
-    [Arguments(true, false)]
-    [Arguments(true, true)]
-    public async Task DestinationDenialAndOutage_PrecedeTrackedMutationAndCacheEviction(bool relational, bool unavailable)
+    [Arguments(PrimaryDatabaseProvider.PostgreSql, false)]
+    [Arguments(PrimaryDatabaseProvider.PostgreSql, true)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite, false)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite, true)]
+    public async Task DestinationDenialAndOutage_PrecedeTrackedMutationAndCacheEviction(PrimaryDatabaseProvider databaseProvider, bool unavailable)
     {
         Guid destinationId = Guid.Empty;
         AuthorizationRequest? observed = null;
@@ -156,7 +158,7 @@ public sealed class NativeEventTagsOperationTests
             return AuthorizationDecision.Deny(AuthorizationProviderMetadata.Cerbos,
                 unavailable ? AuthorizationDecisionReasonCodes.ProviderUnavailable : AuthorizationDecisionReasonCodes.Denied);
         });
-        await using var factory = new NativeEventTagsFactory(relational) { AuthorizationProviderOverride = provider };
+        await using var factory = await CreateFactoryAsync(databaseProvider, provider);
         var data = await SeedAsync(factory);
         destinationId = data.OtherEventId;
         var before = await ListAsync(factory);
@@ -185,17 +187,17 @@ public sealed class NativeEventTagsOperationTests
     }
 
     [Test]
-    [Arguments(false, false)]
-    [Arguments(false, true)]
-    [Arguments(true, false)]
-    [Arguments(true, true)]
-    public async Task SourceDenialAndOutage_BlockEveryWriteWithUnchangedTrackedAndFreshState(bool relational, bool unavailable)
+    [Arguments(PrimaryDatabaseProvider.PostgreSql, false)]
+    [Arguments(PrimaryDatabaseProvider.PostgreSql, true)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite, false)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite, true)]
+    public async Task SourceDenialAndOutage_BlockEveryWriteWithUnchangedTrackedAndFreshState(PrimaryDatabaseProvider databaseProvider, bool unavailable)
     {
         var provider = Substitute.For<IAuthorizationProvider>();
         provider.AuthorizeAsync(Arg.Any<AuthorizationRequest>(), Arg.Any<CancellationToken>())
             .Returns(AuthorizationDecision.Deny(AuthorizationProviderMetadata.Cerbos,
                 unavailable ? AuthorizationDecisionReasonCodes.ProviderUnavailable : AuthorizationDecisionReasonCodes.Denied));
-        await using var factory = new NativeEventTagsFactory(relational) { AuthorizationProviderOverride = provider };
+        await using var factory = await CreateFactoryAsync(databaseProvider, provider);
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
         using var scope = Scope(factory, data.OwnerId);
@@ -218,11 +220,11 @@ public sealed class NativeEventTagsOperationTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task ValidationConcurrencyTenantAndRelationshipReads_RemainIntact(bool relational)
+    [Arguments(PrimaryDatabaseProvider.PostgreSql)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite)]
+    public async Task ValidationConcurrencyTenantAndRelationshipReads_RemainIntact(PrimaryDatabaseProvider databaseProvider)
     {
-        await using var factory = new NativeEventTagsFactory(relational);
+        await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
         using var scope = Scope(factory, data.OwnerId);
         var created = await Send(scope, Create(data.EventId, data.SecondTagId) with
@@ -263,7 +265,7 @@ public sealed class NativeEventTagsOperationTests
     [Test]
     public async Task Sqlite_EnforcesUniquenessAndBothTenantCompositeForeignKeys()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
         (Guid EventId, Guid TagId)[] invalid =
@@ -374,10 +376,22 @@ public sealed class NativeEventTagsOperationTests
         Tenant = null!
     };
 
+    private async Task<NativeEventTagsFactory> CreateFactoryAsync(
+        PrimaryDatabaseProvider provider, IAuthorizationProvider? authorization = null)
+    {
+        if (provider is not (PrimaryDatabaseProvider.PostgreSql or PrimaryDatabaseProvider.Sqlite))
+            throw new ArgumentOutOfRangeException(nameof(provider));
+        if (provider == PrimaryDatabaseProvider.PostgreSql)
+            await postgres.ResetAsync();
+        return new NativeEventTagsFactory(provider == PrimaryDatabaseProvider.PostgreSql ? postgres : null)
+        {
+            AuthorizationProviderOverride = authorization
+        };
+    }
+
     private static async Task<SeedData> SeedAsync(NativeEventTagsFactory factory)
     {
-        using var scope = Scope(factory);
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         var tenant = new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).WithSlug("event-tags").Build();
         var foreignTenant = new TenantBuilder().WithSlug("foreign-event-tags").Build();
         var owner = new UserBuilder().WithEmail($"tag-owner-{Guid.CreateVersion7():N}@example.test").Build();

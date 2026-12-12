@@ -1,10 +1,7 @@
 using System.Data.Common;
-using Explore.Application.Contracts.Infrastructure;
 using Explore.Persistence;
-using Explore.Persistence.Database;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +10,7 @@ namespace Event.Api.IntegrationTests.Fixtures;
 
 internal sealed class NativeCustomPropertyGovernanceFactory : AuthenticatedWebApplicationFactory
 {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"native-governance-{Guid.CreateVersion7():N}.db");
+    protected override bool UsesPostgreSqlContainer => false;
 
     public ReportReadInterceptor Reads { get; } = new();
 
@@ -22,11 +19,7 @@ internal sealed class NativeCustomPropertyGovernanceFactory : AuthenticatedWebAp
         var factory = new NativeCustomPropertyGovernanceFactory();
         try
         {
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            factory.ConfigureDatabase(options);
-            await using var db = new ExploreDbContext(options.Options);
-            await db.Database.EnsureCreatedAsync();
-            await SqliteDatabaseInitializer.InitializeAsync(db, CancellationToken.None);
+            await factory.InitializeDatabaseAsync();
             return factory;
         }
         catch
@@ -36,33 +29,11 @@ internal sealed class NativeCustomPropertyGovernanceFactory : AuthenticatedWebAp
         }
     }
 
-    private void ConfigureDatabase(DbContextOptionsBuilder options)
-    {
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = _path
-        });
-        options.UseSnakeCaseNamingConvention();
-        options.AddInterceptors(Reads);
-    }
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.ConfigureTestServices(services =>
-        {
-            services.RemoveExploreDbContextRegistrations();
-            services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-            services.AddScoped(provider =>
-            {
-                var db = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                db.TenantContext = provider.GetRequiredService<ITenantContext>();
-                db.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                return db;
-            });
-        });
+        builder.ConfigureTestServices(services => services.ConfigureDbContext<ExploreDbContext>(
+            options => options.AddInterceptors(Reads), ServiceLifetime.Singleton));
     }
 
     internal sealed class ReportReadInterceptor : DbCommandInterceptor
@@ -85,15 +56,5 @@ internal sealed class NativeCustomPropertyGovernanceFactory : AuthenticatedWebAp
             }
             return result;
         }
-    }
-
-    public override async ValueTask DisposeAsync()
-    {
-        await base.DisposeAsync();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path }.ToString());
-        SqliteConnection.ClearPool(connection);
-        File.Delete(_path);
-        File.Delete(_path + "-wal");
-        File.Delete(_path + "-shm");
     }
 }

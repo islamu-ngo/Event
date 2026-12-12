@@ -1,6 +1,7 @@
 namespace Explore.Blazor.Client.Tests.Clients;
 
 using System.Reflection;
+using Explore.Blazor.Client.Tests.Common;
 
 public sealed class ConfigurationManifestGeneratedClientTests
 {
@@ -119,7 +120,7 @@ public sealed class ConfigurationManifestGeneratedClientTests
             AccessToken = sentinel,
             TargetScope = ConfigurationImportScope.Instance,
             State = ConfigurationImportSessionState.Uploaded,
-            ExpiresAt = DateTimeOffset.UtcNow,
+            ExpiresAt = TestTime.UtcNow,
             ArtifactByteLength = 128
         };
 

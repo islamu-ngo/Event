@@ -38,6 +38,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Caching.Hybrid;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -140,6 +141,12 @@ public sealed partial class LocalBootstrapConvergenceTests
             Users = new UserRepository(Context);
             Settings = SystemSettingRepository.CreateReadOnly(Context, new RelationalSettingMutationLock(Context, owner));
             Configuration["Deployment:Mode"] = mode.ToString();
+            Configuration[AuthenticationDeploymentOptions.CredentialAuthorityKey] = providerKind switch
+            {
+                AuthenticationProviderKind.Keycloak => "keycloak",
+                AuthenticationProviderKind.Local => "local",
+                _ => throw new ArgumentOutOfRangeException(nameof(providerKind))
+            };
             Configuration["INSTANCE_BOOTSTRAP_BINDING_GENERATION"] = "7";
             Configuration["PublicBaseUrl"] = "https://example.test";
             operatorOptions = Options.Create(legalIdentity
@@ -164,7 +171,7 @@ public sealed partial class LocalBootstrapConvergenceTests
             deployment = new ObservedDeployment(scope.ServiceProvider.GetRequiredService<IDeploymentModeProvider>(), events);
             metadata = new ObservedMetadata(events);
             dispatcher = new RuntimeAuthenticationProviderDispatcher(
-                Options.Create(new Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions()));
+                Options.Create(AuthenticationDeploymentOptions.BindFrom(Configuration)));
             Generation = new InstanceOnboardingGenerationReader(Settings, deployment, BootstrapReader, Configuration);
             observation.Events = events;
         }
@@ -279,10 +286,11 @@ public sealed partial class LocalBootstrapConvergenceTests
             }
             privacyOptions.AddInterceptors(new CompletionPrivacyCommitObservation(() => AfterCommit?.Invoke()));
             var privacyFactory = new CompletionPrivacyFactory(privacyOptions.Options);
-            await using (var privacy = privacyFactory.CreateDbContext())
+            // LocalIdentitySqliteTemplate already installs the co-located authority schema.
+            if (!colocatedIdentityFence)
             {
-                if (colocatedIdentityFence) await privacy.Database.MigrateAsync();
-                else await privacy.Database.EnsureCreatedAsync();
+                await using var privacy = privacyFactory.CreateDbContext();
+                await privacy.Database.EnsureCreatedAsync();
             }
             fence = NativeIdentityRecognitionBoundary.Create(Context, new EmbeddedPrivacyErasureAuthorityRepository(
                 privacyFactory, TimeProvider.System, Options.Create(new PrivacyErasureOptions()),
@@ -326,6 +334,11 @@ public sealed partial class LocalBootstrapConvergenceTests
             var lifecycle = new TenantLifecycleAccessService(new TenantRepository(Context), human.Admin,
                 BootstrapReader, new TenantLookupSource(
                     scope.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()));
+            var mutationLock = new RelationalSettingMutationLock(Context, owner);
+            var settings = new InstanceTenantSettingsReader(Context, Settings,
+                TenantSettingRepository.CreateReadOnly(Context, mutationLock), scope.ServiceProvider);
+            var visitorAccess = new VisitorAccessCapabilityResolver(settings,
+                new VisitorAccessProviderReader(Configuration), lifecycle);
             return new SyncUserCommandHandler(Users, logins,
                 new IdentityAccountResolver(Users, logins, emails, new PrivacyErasureStateRepository(Context),
                     Options.Create(new IdentityCorrelationOptions())),
@@ -333,8 +346,7 @@ public sealed partial class LocalBootstrapConvergenceTests
                 tenantContext, lifecycle, new Explore.Persistence.Services.IdentitySynchronizationBootstrapReader(Context), operation, cache, owner,
                 NullLogger<SyncUserCommandHandler>.Instance, fence, new EventDiscoveryEnrollmentGate(Context),
                 new Explore.Persistence.Security.HumanSecuritySourceGate(Context),
-                scope.ServiceProvider.GetRequiredService<IVisitorAccessCapabilityResolver>(),
-                 new RelationalSettingMutationLock(Context, owner),
+                visitorAccess, mutationLock,
                 new Explore.Persistence.Identity.IdentityEmailMirrorWriter(Context, Users))
                 .ExecuteAsync(new SyncUserCommand
                 {

@@ -410,9 +410,6 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
 
     internal const string Issuer = "https://auth.example.com";
     internal static string SetupSecret { get; } = RequireSecret("SETUP_SECRET");
-    private readonly string _databasePath = Path.Combine(
-        Path.GetTempPath(), $"onboarding-{Guid.NewGuid():N}.db");
-    private readonly SqliteConnection _connection;
     private readonly TestPrivacyIdentityFenceKeyProvider _identityFenceKeys = new();
 
     internal static string RequireSecret(string key) =>
@@ -422,20 +419,12 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
 
     public OnboardingWebApplicationFactory()
     {
-        AdditionalConfiguration["Database:Provider"] = "Sqlite";
-        AdditionalConfiguration["Database:Database"] = _databasePath;
-        AdditionalConfiguration["Database:Runtime:Database"] = _databasePath;
+        AdditionalConfiguration["Testing:UseRealDatabase"] = "true";
         AdditionalConfiguration["SETUP_SECRET"] = SetupSecret;
         AdditionalConfiguration["Authorization:Provider"] = "local";
         AdditionalConfiguration["PrivacyErasure:Authority:Topology"] = "EmbeddedSqlite";
         AdditionalConfiguration["PrivacyErasureAuthorityEmbedded:Path"] = _identityFenceKeys.AuthorityPath;
         ClientOptions.BaseAddress = new Uri("https://localhost");
-        _connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = _databasePath,
-            Pooling = false
-        }.ToString());
-        _connection.Open();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -447,24 +436,6 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
         {
             services.RemoveAll<IPrivacyIdentityFenceKeyProvider>();
             services.AddSingleton<IPrivacyIdentityFenceKeyProvider>(_identityFenceKeys);
-            services.RemoveExploreDbContextRegistrations();
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            ConfigureDatabase(options);
-            using (var context = new ExploreDbContext(options.Options))
-            {
-                context.Database.EnsureCreated();
-            }
-
-            services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-            services.AddScoped(provider =>
-            {
-                var context = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>()
-                    .CreateDbContext();
-                context.ClearTenantFilterBypass();
-                context.TenantContext = provider.GetService<ITenantContext>();
-                context.CurrentUserService = provider.GetService<ICurrentUserService>();
-                return context;
-            });
 
             // Preserve production setup-secret routing while retaining TestScheme for test users.
             services.PostConfigure<PolicySchemeOptions>(ApiAuthenticationSchemeNames.MultiAuth, options =>
@@ -497,33 +468,19 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
         return host;
     }
 
-    private void ConfigureDatabase(DbContextOptionsBuilder options)
-    {
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = _databasePath
-        });
-        options.UseSqlite(_connection).UseSnakeCaseNamingConvention();
-    }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
         if (disposing)
         {
-            _connection.Dispose();
             _identityFenceKeys.Dispose();
-            File.Delete(_databasePath);
         }
     }
 
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
-        await _connection.DisposeAsync();
         _identityFenceKeys.Dispose();
-        File.Delete(_databasePath);
     }
 }

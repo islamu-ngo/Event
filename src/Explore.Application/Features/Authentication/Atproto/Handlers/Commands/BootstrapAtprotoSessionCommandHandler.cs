@@ -8,6 +8,7 @@ using Explore.Application.Features.Authentication.Atproto.Requests.Commands;
 using Explore.Application.Features.Authentication.Atproto.Services;
 using Explore.Application.Features.Authentication.Atproto.Validators;
 using Explore.Application.Features.InstanceOnboarding.Requests.Commands;
+using Explore.Application.Features.InstanceOnboarding.Services;
 using Explore.Application.Services;
 using Explore.Domain;
 using Explore.Domain.Constants;
@@ -21,7 +22,7 @@ namespace Explore.Application.Features.Authentication.Atproto.Handlers.Commands;
 public sealed class BootstrapAtprotoSessionCommandHandler(
     IAtprotoOAuthSecurityGateway securityGateway,
     IAtprotoSessionTokenIssuer tokenIssuer,
-    ICommandHandler<ClaimConfiguredInstanceAdministratorCommand, BaseCommandResponse<Guid>> claimAdministratorHandler,
+    ClaimConfiguredWithinEnrollment claimAdministrator,
     IUserExternalLoginRepository externalLoginRepository,
     IInstanceBootstrapStateReader bootstrapReader,
     IInstanceTenantSettingsReader instanceSettings,
@@ -73,13 +74,14 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         var attempt = new ParticipationAttempt();
         try
         {
-            return await settingMutationLock.ExecuteOrderedGroupsAsync(
-                [VisitorAccessCapabilityResolver.AuthoritySettingKeys],
-                leaseToken => identityFence.ExecuteEnrollmentAsync(accountKey,
-                    token => CompleteVerifiedAsync(request, verified, accountKey, tenantId, attempt, token),
-                    token => attempt.Current?.EnsureCurrentAsync(token) ?? Task.CompletedTask,
-                    leaseToken),
-                cancellationToken).ConfigureAwait(false);
+            return await participationMutations.ExecuteEnrollmentAsync(
+                gateToken => settingMutationLock.ExecuteOrderedGroupsAsync(
+                    [VisitorAccessCapabilityResolver.AuthoritySettingKeys],
+                    leaseToken => identityFence.ExecuteEnrollmentAsync(accountKey,
+                        token => CompleteVerifiedAsync(request, verified, accountKey, tenantId, attempt, token),
+                        token => attempt.Current?.EnsureCurrentAsync(token) ?? Task.CompletedTask,
+                        leaseToken),
+                    gateToken), cancellationToken).ConfigureAwait(false);
         }
         catch (OnboardingRollbackException exception)
         {
@@ -117,10 +119,14 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
                     && bootstrap.CompletedByUserId == login!.UserId);
         if (configuredAccount)
         {
-            var claim = await claimAdministratorHandler.ExecuteAsync(
+            Guid? originalLoginId = login?.Id;
+            Guid? originalUserId = login?.UserId;
+            var claim = await claimAdministrator(
                 new ClaimConfiguredInstanceAdministratorCommand
                 {
                     AuthenticatedAccount = accountKey,
+                    VerifiedAtprotoTenantId = tenantId,
+                    VerifiedBridgePrincipal = request.BridgePrincipal,
                     UserId = IsExactLinkedLogin(login, accountKey)
                         ? login!.UserId
                         : Guid.CreateVersion7(),
@@ -131,24 +137,28 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            if (!claim.IsSuccess)
+            // A rejected claim has already marked the joined transaction for rollback.
+            // Translate the denial only after the outer privacy owner has unwound.
+            if (claim is null)
             {
                 if (bootstrap?.Status != InstanceBootstrapStatus.Completed
-                    || !IsExactLinkedLogin(login, accountKey)
-                    || bootstrap.CompletedByUserId != login!.UserId)
-                {
-                    return AtprotoSessionBootstrapResult.Failed("account_not_linked");
-                }
+                    || !originalUserId.HasValue || originalUserId != bootstrap.CompletedByUserId)
+                    throw new OnboardingRollbackException("account_not_linked");
+                configuredAccount = false;
             }
+            else if (!claim.IsSuccess)
+                throw new OnboardingRollbackException("account_not_linked");
 
             login = await externalLoginRepository
                 .GetByProviderAndKey(accountKey).ConfigureAwait(false);
-            if (!IsExactLinkedLogin(login, accountKey))
+            if (!IsExactLinkedLogin(login, accountKey)
+                || originalLoginId.HasValue && (login!.Id != originalLoginId || login.UserId != originalUserId))
             {
-                return AtprotoSessionBootstrapResult.Failed("configured_claim_incomplete");
+                throw new OnboardingRollbackException("configured_claim_incomplete");
             }
         }
 
+        Guid? linkedLoginId = login?.Id;
         var indexedAt = timeProvider.GetUtcNow().UtcDateTime;
         var jitIds = new AtprotoJitAccountIds(
             login?.UserId ?? Guid.CreateVersion7(),
@@ -163,13 +173,11 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
             // An exact existing DID binding has login authority independently of signup.
             UserExternalLogin? currentLogin = await externalLoginRepository
                 .GetByProviderAndKey(accountKey).ConfigureAwait(false);
+            if (linkedLoginId.HasValue && (!IsExactLinkedLogin(currentLogin, accountKey)
+                || currentLogin!.Id != linkedLoginId || currentLogin.UserId != jitIds.UserId))
+                throw new OnboardingRollbackException("configured_claim_incomplete");
             if (!IsExactLinkedLogin(currentLogin, accountKey))
             {
-                if (configuredAccount)
-                {
-                    return BootstrapPersistenceOutcome.Failed("configured_claim_incomplete");
-                }
-
                 var capability = await visitorAccessCapabilityResolver
                     .ResolveAsync(tenantId, transactionToken).ConfigureAwait(false);
                 if (capability.Mode != VisitorAccessMode.FullRegistrationAndAuth

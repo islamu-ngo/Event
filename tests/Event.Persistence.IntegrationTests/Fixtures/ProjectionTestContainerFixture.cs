@@ -24,7 +24,7 @@ public class ProjectionTestContainerFixture : IAsyncInitializer, IAsyncDisposabl
 
     public ProjectionTestContainerFixture()
     {
-        _container = new PostgreSqlBuilder("postgres:18-alpine")
+        _container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
             .WithDatabase("explore_db_projection")
             .WithUsername("postgres")
             .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(24)))

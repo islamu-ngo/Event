@@ -27,7 +27,7 @@ internal sealed class NativeEmailOptionalStandaloneFixture : IDisposable
     public string DatabasePath => Path.Combine(_directory, "event.db");
     public SmtpDiagnosticTransport Transport { get; } = new();
 
-    public NativeEmailOptionalStandaloneFixture(string? temporaryDirectory = null)
+    public NativeEmailOptionalStandaloneFixture(string? temporaryDirectory = null, TimeProvider? clock = null)
     {
         _directory = temporaryDirectory is null
             ? Directory.CreateTempSubdirectory("email-optional-standalone-").FullName
@@ -108,7 +108,7 @@ internal sealed class NativeEmailOptionalStandaloneFixture : IDisposable
         };
         foreach ((string name, string? value) in values)
             SetEnvironment(name, value);
-        var dataProtection = new ExternalDataProtectionTestAuthority("combined").Input;
+        var dataProtection = new ExternalDataProtectionTestAuthority("combined", clock).Input;
         SetEnvironment("EVENT_DP_COMBINED_RING", dataProtection.Ring);
         SetEnvironment("EVENT_DP_COMBINED_ADMISSION", dataProtection.Admission);
         SetEnvironment("EVENT_DP_COMBINED_ADMISSION_SHA256", dataProtection.AdmissionSha256);

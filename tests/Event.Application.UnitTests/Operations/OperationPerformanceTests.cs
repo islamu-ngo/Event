@@ -4,6 +4,7 @@ using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Event.Application.UnitTests.Operations;
 
@@ -22,13 +23,13 @@ public sealed class OperationPerformanceTests
         var handler = scope.ServiceProvider.GetRequiredService<ControlledHandler>();
         var first = Invoke(scope.ServiceProvider, shape, 0);
         await handler.Started[0].Task.WaitAsync(TimeSpan.FromSeconds(5));
-        clock.Advance(600);
+        clock.Advance(TimeSpan.FromMilliseconds(600));
         var second = Invoke(scope.ServiceProvider, shape, 1);
         await handler.Started[1].Task.WaitAsync(TimeSpan.FromSeconds(5));
-        clock.Advance(200);
+        clock.Advance(TimeSpan.FromMilliseconds(200));
         handler.Completion[0].SetResult(10);
         await first.WaitAsync(TimeSpan.FromSeconds(5));
-        clock.Advance(400);
+        clock.Advance(TimeSpan.FromMilliseconds(400));
         handler.Completion[1].SetResult(20);
         await second.WaitAsync(TimeSpan.FromSeconds(5));
         var warnings = log.Entries.Where(entry => entry.Level == LogLevel.Warning).ToArray();
@@ -53,7 +54,7 @@ public sealed class OperationPerformanceTests
         using var source = new CancellationTokenSource();
         var cancelled = Invoke(scope.ServiceProvider, shape, 0, source.Token);
         await handler.Started[0].Task.WaitAsync(TimeSpan.FromSeconds(5));
-        clock.Advance(1000);
+        clock.Advance(TimeSpan.FromSeconds(1));
         source.Cancel();
         await Assert.That(async () => await cancelled.WaitAsync(TimeSpan.FromSeconds(5))).Throws<OperationCanceledException>();
         var failed = Invoke(scope.ServiceProvider, shape, 1);
@@ -73,7 +74,7 @@ public sealed class OperationPerformanceTests
     {
         var services = OperationAuthorizationTests.CreateServices(new OperationAuthorizationTests.Policy(
             AuthorizationDecision.Deny(AuthorizationProviderMetadata.Local)));
-        var clock = new ManualClock();
+        var clock = new TimestampProbe();
         services.AddSingleton<TimeProvider>(clock);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -82,10 +83,10 @@ public sealed class OperationPerformanceTests
         await Assert.That(clock.TimestampReads).IsEqualTo(0);
     }
 
-    private static IServiceCollection CreateServices(out ManualClock clock, out CaptureProvider log)
+    private static IServiceCollection CreateServices(out FakeTimeProvider clock, out CaptureProvider log)
     {
         var services = OperationCompositionTests.Services(typeof(TimedWrite), typeof(TimedResult), typeof(TimedQuery), typeof(ControlledHandler));
-        clock = new ManualClock();
+        clock = new FakeTimeProvider();
         log = new CaptureProvider();
         services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<ILoggerProvider>(log);
@@ -115,17 +116,14 @@ public sealed class OperationPerformanceTests
         public Task<int> ExecuteAsync(TimedResult command, CancellationToken cancellationToken) => Run(command.Slot, cancellationToken);
         public Task<int> QueryAsync(TimedQuery query, CancellationToken cancellationToken) => Run(query.Slot, cancellationToken);
     }
-    public sealed class ManualClock : TimeProvider
+    private sealed class TimestampProbe : TimeProvider
     {
-        private long _timestamp;
         public int TimestampReads { get; private set; }
-        public override long TimestampFrequency => 1000;
         public override long GetTimestamp()
         {
             TimestampReads++;
-            return _timestamp;
+            return 0;
         }
-        public void Advance(long milliseconds) => _timestamp += milliseconds;
     }
     public sealed class CaptureProvider : ILoggerProvider
     {

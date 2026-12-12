@@ -51,7 +51,7 @@ public sealed class InstanceSmtpPatchAuthenticationTests
                     new CommittedNotifications(provider.GetRequiredService<ExploreDbContext>(),
                         () => waitingContext, notifications));
             });
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
         {
             var unit = new EfCoreUnitOfWork(seed);
             var writer = new InternalEmailDeliverySettingsWriter(seed,
@@ -108,7 +108,7 @@ public sealed class InstanceSmtpPatchAuthenticationTests
                 await Assert.That(concurrentContext.Database.CurrentTransaction).IsNull();
             });
             // Observe the independently committed configuration before releasing the waiting patch.
-            await using var committedObserver = fixture.CreateIndependentContext();
+            await using var committedObserver = await fixture.CreateIndependentContextAsync();
             var committedRows = await committedObserver.SystemSettings.AsNoTracking()
                 .ToDictionaryAsync(row => row.SettingKey);
             foreach (var (key, value) in ConfigurationValues(committed))
@@ -125,7 +125,7 @@ public sealed class InstanceSmtpPatchAuthenticationTests
         }
 
         await Assert.That(response!.IsSuccess).IsTrue();
-        await using var readback = fixture.CreateIndependentContext();
+        await using var readback = await fixture.CreateIndependentContextAsync();
         var rows = await readback.SystemSettings.AsNoTracking().ToDictionaryAsync(row => row.SettingKey);
         var configurationValues = ConfigurationValues(includeConfiguration ? supplied : committed);
         foreach (var (key, value) in configurationValues)

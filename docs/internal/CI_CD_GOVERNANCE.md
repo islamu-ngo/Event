@@ -59,24 +59,33 @@ step after the first failure, and reports a skipped job as success. A failing wh
 every test lane on `develop` from 2026-10-13 to 2026-12-06, and the integration and provider jobs, which
 depended on that job, were skipped as well. Nobody could see which lanes were red, or how many.
 
-**Mechanism.** `.github/workflows/_build-test.yml` now has five parts:
+**Why the fast work is parallel.** Until 2026-12-09 every fast step ran in one serial job: about 131 minutes, of
+which the analyzed solution build was 14 % and had to finish before any test started (run `48268020561`).
 
-1. `fast-tests` (check name `Fast Tests`) builds once with every analyzer family (the `analyzer-build` gate,
-   step id `build`). Every later step, including lint, the dependency audits and the governance gates, runs on
-   `${{ !cancelled() && steps.build.outcome == 'success' }}`, plus that lane's unchanged selection input. A red
-   lane fails the job but never hides another lane. The job exports `build-ok`.
-2. `integration-tests` and `database-provider-matrix` depend only on `needs.fast-tests.outputs.build-ok`, not on
-   the fast lanes passing. Inside them, lanes run after their own build (integration) or migrations (provider).
-3. Every `dotnet test` step declares `--minimum-expected-tests`, so a lane that silently runs fewer tests fails.
-   Each job writes one summary row per lane with `summarize-test-lanes`. Floors, measured durations and step
+**Mechanism.** `.github/workflows/_build-test.yml` has these parts:
+
+1. `analyzed-build` builds the whole solution once with every analyzer family (the `analyzer-build` gate, step id
+   `build`), then runs the governance gates, the census, the architecture tests and the release-engineering tests
+   on `${{ !cancelled() && steps.build.outcome == 'success' }}`. It exports `build-ok`.
+2. `static-checks` restores and runs the whitespace check, the NuGet audit and the license audit (the
+   `dependency-license-policy` gate), each on `${{ !cancelled() && steps.restore.outcome == 'success' }}`.
+3. The fast lanes `unit-tests`, `infrastructure-tests`, `setup-live-tests`, `blazor-tests` and
+   `standalone-tests` run beside them. Each builds only its own test projects, without analyzers, under an owned
+   and expiring entry in `eng/enforcement/analyzer-exemptions.json` that names `analyzed-build` as compensating
+   coverage. Every gate job and lane shares one restore script, `eng/scripts/restore-solution.sh`.
+4. `integration-tests` and `database-provider-matrix` depend only on `needs.analyzed-build.outputs.build-ok`, not
+   on the fast lanes passing. Inside them, lanes run after their own build (integration) or migrations (provider).
+5. Every `dotnet test` step declares `--minimum-expected-tests`, so a lane that silently runs fewer tests fails.
+   `eng/enforcement/ci-gates.json` (`test_lanes`) lists each project, filter and floor the workflow must run.
+   Each job writes one summary row per lane with `summarize-test-lanes`. Floors, measured durations and
    timeouts are recorded in [Testing § Required check, lane floors and budgets](TESTING.md#required-check-lane-floors-and-budgets).
-4. `required-check` (check name **`Build & Test`**, so the branch-protection context stays
-   `run-tests / Build & Test`) runs `if: ${{ always() }}`, needs exactly the three lane jobs and calls
+6. `required-check` (check name **`Build & Test`**, so the branch-protection context stays
+   `run-tests / Build & Test`) runs `if: ${{ always() }}`, needs every gate job and test job and calls
    `release-engine decide-required-check <needs-json-file> <enabled-lanes> --summary <path>`. The command passes
-   only when every lane job succeeded, or was skipped because the caller disabled it. It fails on `failure`, on
-   `cancelled`, on a lane skipped while enabled, and on any needs or lane input it cannot read with certainty.
+   only when every needed job succeeded, or was skipped because the caller disabled it. It fails on `failure`, on
+   `cancelled`, on a job skipped while enabled, and on any needs or lane input it cannot read with certainty.
    Coverage upload jobs are not inputs, so a Codecov outage cannot decide the check.
-5. `quarantined-tests` (check name `Quarantined Tests (reporting only)`) runs the tests registered as
+7. `quarantined-tests` (check name `Quarantined Tests (reporting only)`) runs the tests registered as
    `quarantined_test` temporaries in `eng/enforcement/temporaries.json` (`[Category=Quarantine]`), each in its
    project's lane environment, and writes the ledger rows and the outcome to its summary. Every gating lane
    excludes that category, and `required-check` does not need this job, so a registered, expiring quarantine is
@@ -85,7 +94,7 @@ depended on that job, were skipped as well. Nobody could see which lanes were re
 
 **Enforcement.** `EnforcementParityTests` (Governance category) proves the shape on every build:
 `RequiredAggregateRunsAlways`, `RequiredAggregateNeedsEveryLane` (the aggregate needs every gating job that
-runs `dotnet test` and nothing else), `QuarantinedTestsRunInTheirOwnLaneAndDecideNoRequiredOne` (every gating
+runs `dotnet test` or hosts a declared gate, and nothing else), `EveryDeclaredTestLaneKeepsRunningAtItsFloor`, `QuarantinedTestsRunInTheirOwnLaneAndDecideNoRequiredOne` (every gating
 lane excludes `Category=Quarantine`, exactly one job runs only quarantined tests, and the aggregate never needs
 it), `PostBuildConditionReferencesDeclaredBuildGate` (`steps.build` is the declared analyzer build, and no
 condition reads a later or missing step), `EveryTestLaneDeclaresAFloor`, and the existing ban on
@@ -107,7 +116,7 @@ evidence reuse).
 
 `verify-security-register` validates `eng/security/security-control-register.json` structurally, supporting lifecycle progression from `pending` to `verified`/`mitigated`/`accepted` when valid `finalDisposition`, non-empty `executionEvidence`, and non-empty `codeArtifactIdentity` are present.
 
-When selected, `security-tests.yml` invokes TUnit directly against `tests/Event.API.IntegrationTests` (`Category=Security`, `Category=PolicyContract`) and `tests/Event.Distributed.IntegrationTests` (`Category=Distributed`, `BrowserJourneyTests`, `BrowserSecurityVectorTests`, `Category=LoadControl`, `Category=Load`), publishing TRX reports as `security-test-evidence`. `performance-smoke.yml` invokes BenchmarkDotNet directly against `tests/Event.Benchmarks` in dry mode.
+When selected, `security-tests.yml` invokes TUnit directly against `tests/Event.API.IntegrationTests` (`Category=Security`, `Category=PolicyContract`) and `tests/Event.Distributed.IntegrationTests` (`Category=Distributed`, `BrowserJourneyTests`, `BrowserSecurityVectorTests`, `Category=LoadControl`, `Category=Load`). The API and distributed selections run as separate parallel jobs and publish TRX reports as `security-test-evidence-api` and `security-test-evidence-distributed`. The `Security Integration Tests` job always runs and passes only when both succeeded, or were skipped because no security-relevant path changed (`decide-required-check`). `performance-smoke.yml` invokes BenchmarkDotNet directly against `tests/Event.Benchmarks` in dry mode.
 
 `_build-test.yml` and `workflow-security.yml` run `eng/release/tests/ISLAMU.ReleaseEngineering.Tests/ISLAMU.ReleaseEngineering.Tests.csproj` directly in required CI, and PR release-impact checks execute `.ci/scripts/validate-release-impact-pr.cs` as a thin adapter over in-process `ReleaseImpactPolicy`.
 
@@ -373,15 +382,15 @@ the job. The C# budget includes all three phases; it does not reduce the
 query suite, coverage, or error enforcement. Retain exact-head terminal
 analysis evidence; a successful build or cancelled scan is not admission.
 
-The security integration job has a 360-minute ceiling because it also runs the distributed runtime, browser and load selections. Inside it, the "Run API Security and Policy Contract Tests" step is capped at 45 minutes: Microsoft.Testing.Platform `--timeout` limits the Security category to 30 minutes and the PolicyContract category to 10 minutes, and the step `timeout-minutes` is the hard stop behind them. The platform limit ends a selection cooperatively and returns control to the step's shell, so a hung or pathologically slow run fails in under an hour instead of holding a runner for hours. On 2026-09-27, the Security category alone passed 238 tests locally in 12 minutes 15 seconds, and the budget preserves both test selections rather than reducing coverage.
+The API security job has a 90-minute ceiling and the distributed runtime, browser and load job 240 minutes. Inside the first, the "Run API Security and Policy Contract Tests" step is capped at 45 minutes: Microsoft.Testing.Platform `--timeout` limits the Security category to 30 minutes and the PolicyContract category to 10 minutes, and the step `timeout-minutes` is the hard stop behind them. The platform limit ends a selection cooperatively and returns control to the step's shell, so a hung or pathologically slow run fails in under an hour instead of holding a runner for hours. On 2026-09-27, the Security category alone passed 238 tests locally in 12 minutes 15 seconds, and the budget preserves both test selections rather than reducing coverage.
 
-A timed-out selection may leave no TRX report. The repository resolves Microsoft.Testing.Platform 2.3.x through TUnit, and on 2026-12-06 the Security selection ended on its 30-minute timeout with exit code 3 after 216 passing tests and wrote no `security-integration-tests.trx`, so the `security-test-evidence` artifact was not uploaded. The "Write Security Test Evidence Summary" step therefore lists every expected TRX report as `present` or `missing`, so a gap is visible in the run summary and not only as the upload step's "no files found" warning.
+A timed-out selection may leave no TRX report. The repository resolves Microsoft.Testing.Platform 2.3.x through TUnit, and on 2026-12-06 the Security selection ended on its 30-minute timeout with exit code 3 after 216 passing tests and wrote no `security-integration-tests.trx`, so no security evidence artifact was uploaded. The "Write Security Test Evidence Summary" step therefore lists every expected TRX report as `present` or `missing`, so a gap is visible in the run summary and not only as the upload step's "no files found" warning.
 
 When the Security selection returns, whether it passed, failed or ended on its cooperative timeout, the step still runs the PolicyContract selection: it captures each exit status and fails only after both selections have run. The 45-minute `timeout-minutes` hard stop is different: GitHub kills the whole step, so if the Security selection overruns its cooperative timeout far enough to reach it, PolicyContract does not run and writes no report. The 30 + 10 minute platform limits leave five minutes of margin to keep that case rare, not impossible.
 
-The "Run Distributed Runtime, Browser, and Load Security Tests" step starts whenever the API step actually ran, whether it passed or failed, so an expected API failure no longer prevents the distributed runtime, browser-journey, browser security-vector, load-control and load selections from starting. Inside that step the selections still run in order under `set -euo pipefail`: a failing selection stops the step, and the selections after it do not run. Starting the step after an API failure is guaranteed; completing every distributed selection is not. The step does not run when a restore, build or prerequisite step failed, because the API step is then skipped and its `--no-build` selections would only add noise. The job stays failed whenever any selection fails.
+The distributed runtime, browser-journey, browser security-vector, load-control and load selections run in their own job, so an API failure cannot prevent them from starting. Inside that job's test step the selections still run in order under `set -euo pipefail`: a failing selection stops the step, and the selections after it do not run. The check fails whenever any selection fails.
 
-Since the Setup Live authority tests landed (2026-10-25 to 2026-10-27), the Security category no longer fits that budget. On 2026-12-05 it passed 292 of 292 tests but took 2 hours 7 minutes, 88% of it in `SetupLiveAuthoritySecurityTests` (41 tests averaging 105 seconds each, of which roughly 80 seconds is per-test database reset and scenario seeding reported by the `[setup-security]` progress lines). Until that class's per-test setup cost is fixed, the step is expected to fail on the timeout rather than pass slowly. The slow setup is a fixture defect to fix, not a reason to raise the budget.
+From 2026-10-25 the Security category no longer fitted that budget: `SetupLiveAuthoritySecurityTests` deleted and seeded its database before each of its 41 tests, and every write paid the catalogue guards (about 95 seconds per reset on the runner). On 2026-12-05 the category passed 292 of 292 tests but took 2 hours 7 minutes, 88% of it in that class. The fixture now restores the arranged rows in one transaction (see [Testing § Database Lifecycle](TESTING.md#database-lifecycle-postgresql-fixtures)): locally a reset takes about 2 seconds and the 41 tests under 9 minutes. The budget was not raised. On the CI runner the 41 tests now take 10 to 15 minutes (runs `48437119688` and `48438848287`), against 64 to 78 minutes before.
 
 Do **not** require workflows that are skipped by `paths` filters unless the workflow contains an always-running no-op job. GitHub can leave skipped required checks pending, which blocks merges without useful feedback. `Build & Test`, `CodeQL Advanced`, `Security Integration Tests`, `Cerbos Policy Validation`, and `agent-context` now use workflow-internal change detection instead of trigger-level path skips, so their checks remain present while avoiding unnecessary work for unrelated paths.
 
@@ -783,8 +792,8 @@ its producer. The upload retains diagnostic output on failure; human step
 summaries are not evidence receipts. See [Security Verification](SECURITY_VERIFICATION.md)
 for sidecar admission and the separate final provider/operational/provenance gate.
 
-The `fast-tests` job has a bounded 155-minute budget and every lane step its own
-timeout: the measured 2026-12-06 duration plus 50 % (5-minute minimum), recorded
+Every fast job has its own bounded budget and every lane step its own timeout,
+recorded with the measurement behind it
 in [Testing § Required check, lane floors and budgets](TESTING.md#required-check-lane-floors-and-budgets).
 History: PR #71 run `37390746175` exhausted a former 30-minute deadline during
 Standalone Host Tests, which cancelled the required gate and skipped dependent

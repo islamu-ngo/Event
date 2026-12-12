@@ -47,7 +47,7 @@ public sealed class LocalSigningAuthorityConfigurationTests
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["SecretProvider:Provider"] = "Environment",
-                ["Authentication:Provider"] = "local"
+                ["Authentication:CredentialAuthority"] = "local"
             });
             var values = new Dictionary<string, string?> { [aliasName] = alias };
             if (canonical is not null) values["Authentication:Local:JwtKey"] = canonical;

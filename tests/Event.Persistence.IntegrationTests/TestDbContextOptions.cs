@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Persistence.IntegrationTests;
@@ -32,17 +31,6 @@ internal static class TestDbContextOptions
         builder.EnableServiceProviderCaching(false);
         builder.ConfigureWarnings(warnings => warnings.Throw(CoreEventId.ManyServiceProvidersCreatedWarning));
     }
-
-    public static DbContextOptionsBuilder<TContext> UseTestInMemoryDatabase<TContext>(
-        this DbContextOptionsBuilder<TContext> builder,
-        string name,
-        InMemoryDatabaseRoot? root = null)
-        where TContext : DbContext => builder.UseInMemoryDatabase(name, root ?? new InMemoryDatabaseRoot());
-
-    public static DbContextOptionsBuilder UseTestInMemoryDatabase(
-        this DbContextOptionsBuilder builder,
-        string name,
-        InMemoryDatabaseRoot? root = null) => builder.UseInMemoryDatabase(name, root ?? new InMemoryDatabaseRoot());
 
     public static ServiceProvider BuildIsolatedServiceProvider(
         this IServiceCollection services,

@@ -16,8 +16,11 @@ public abstract class EventRoleAssignmentCommandHandlerBase(
     IAdminContext identity,
     IMachinePrincipalAccessor machine,
     ITenantContext tenant,
-    IAuthorizationProvider authorization)
+    IAuthorizationProvider authorization,
+    TimeProvider clock)
 {
+    protected DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
+
     protected async Task<Guid> RequireActorAsync(Guid tenantId, Guid eventId, string action, CancellationToken cancellationToken)
     {
         if (machine.IsMachineCaller || tenantId == Guid.Empty || eventId == Guid.Empty || tenant.TenantId != tenantId)
@@ -62,7 +65,7 @@ public abstract class EventRoleAssignmentCommandHandlerBase(
         return await userRepository.Exists(userId);
     }
 
-    protected static async Task<bool> HasOwnershipTransferAuthorityAsync(
+    protected async Task<bool> HasOwnershipTransferAuthorityAsync(
         IEventAuthoritySnapshotService snapshotService,
         Guid tenantId,
         Guid eventId,
@@ -70,7 +73,7 @@ public abstract class EventRoleAssignmentCommandHandlerBase(
         CancellationToken cancellationToken)
     {
         var snapshot = await snapshotService.GetForUserAndEventsAsync(
-            tenantId, actorUserId, new[] { eventId }, DateTime.UtcNow, cancellationToken);
+            tenantId, actorUserId, new[] { eventId }, UtcNow, cancellationToken);
 
         return snapshot.Events.TryGetValue(eventId, out var authority) &&
                authority.PermissionCodes.Contains(PermissionCodes.EventTransferOwnership);
@@ -90,7 +93,7 @@ public abstract class EventRoleAssignmentCommandHandlerBase(
             : "unknown";
     }
 
-    protected static async Task WriteAuditAsync(
+    protected async Task WriteAuditAsync(
         IAuditLogRepository auditLogRepository,
         Guid tenantId,
         Guid entityId,
@@ -113,7 +116,7 @@ public abstract class EventRoleAssignmentCommandHandlerBase(
             NewValues = newValues is null ? null : JsonSerializer.Serialize(newValues),
             AffectedColumns = affectedColumns is null ? null : JsonSerializer.Serialize(affectedColumns),
             ActorId = actorUserId,
-            Timestamp = DateTime.UtcNow
+            Timestamp = UtcNow
         };
 
         await auditLogRepository.Create(audit);

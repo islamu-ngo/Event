@@ -5,6 +5,7 @@ using Explore.Application.Exceptions;
 using Explore.Application.Features.Events.Discovery;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Application.UnitTests.Features.Events.Discovery;
@@ -21,7 +22,7 @@ public sealed class EventDiscoveryResponseAuthorityTests
         fixture.Boundaries.GetNextAsync(fixture.TenantId, Now, Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
-                fixture.Clock.Now = boundary;
+                fixture.Clock.SetUtcNow(boundary);
                 return boundary;
             });
         var stamp = await fixture.Authority.CaptureAsync(CancellationToken.None);
@@ -38,7 +39,7 @@ public sealed class EventDiscoveryResponseAuthorityTests
         fixture.Disclosure.AcquireCurrentAsync(fixture.TenantId, Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
-                fixture.Clock.Now = boundary;
+                fixture.Clock.SetUtcNow(boundary);
                 return fixture.Revision;
             });
         var stamp = new EventDiscoveryReadStamp(fixture.TenantId, 0, 0, boundary);
@@ -50,7 +51,7 @@ public sealed class EventDiscoveryResponseAuthorityTests
     public async Task Empty_home_still_expires_when_its_utc_date_criteria_change()
     {
         var fixture = new Fixture();
-        fixture.Clock.Now = new DateTimeOffset(2040, 6, 1, 23, 59, 59, TimeSpan.Zero);
+        fixture.Clock.SetUtcNow(new DateTimeOffset(2040, 6, 1, 23, 59, 59, TimeSpan.Zero));
         var stamp = await fixture.Authority.CaptureAsync(CancellationToken.None, includeUtcDateBoundary: true);
         await Assert.That(stamp.ValidUntilUtc).IsEqualTo(new DateTimeOffset(2040, 6, 2, 0, 0, 0, TimeSpan.Zero));
     }
@@ -64,16 +65,10 @@ public sealed class EventDiscoveryResponseAuthorityTests
         await fixture.Authority.ValidateAsync(stamp, CancellationToken.None);
     }
 
-    private sealed class Clock : TimeProvider
-    {
-        internal DateTimeOffset Now = EventDiscoveryResponseAuthorityTests.Now;
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     private sealed class Fixture
     {
         internal Guid TenantId { get; } = Guid.CreateVersion7();
-        internal Clock Clock { get; } = new();
+        internal FakeTimeProvider Clock { get; } = new(Now);
         internal IEventDiscoveryResponseBoundaryRepository Boundaries { get; } =
             Substitute.For<IEventDiscoveryResponseBoundaryRepository>();
         internal IEventDiscoveryDisclosureRepository Disclosure { get; } =

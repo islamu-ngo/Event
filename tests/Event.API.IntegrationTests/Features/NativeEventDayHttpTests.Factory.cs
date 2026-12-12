@@ -1,16 +1,11 @@
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
-using Explore.Application.Contracts.Identity;
-using Explore.Application.Contracts.Infrastructure;
-using Explore.Application.Contracts.Services;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence;
-using Explore.Persistence.Database;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,7 +15,7 @@ public sealed partial class NativeEventDayHttpTests
 {
     private sealed partial class DayFactory : AuthenticatedWebApplicationFactory
     {
-        private readonly string _path = Path.Combine(Path.GetTempPath(), $"native-event-days-{Guid.CreateVersion7():N}.db");
+        protected override bool UsesPostgreSqlContainer => false;
         public Guid OwnerId { get; private set; }
         public Guid OutsiderId { get; private set; }
         public Guid PublicEventId { get; private set; }
@@ -39,15 +34,8 @@ public sealed partial class NativeEventDayHttpTests
             var factory = new DayFactory();
             try
             {
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                factory.ConfigureDatabase(options);
-                await using (var db = new ExploreDbContext(options.Options))
-                {
-                    await db.Database.EnsureCreatedAsync();
-                    await SqliteDatabaseInitializer.InitializeAsync(db, default);
-                }
-                using var scope = factory.Services.CreateScope();
-                var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+                await using var context = await factory.CreateSeedContextAsync();
+                DateTime grantedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddDays(-1);
                 var owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
                 var outsider = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
                 var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
@@ -60,18 +48,16 @@ public sealed partial class NativeEventDayHttpTests
                     .WithStatus(EventStatusEnum.Draft).Build();
                 var deletedEvent = Parent(owner, VisibilityTypeEnum.Public);
                 var foreignEvent = Parent(foreign, VisibilityTypeEnum.Public);
-                var tenant = scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>();
-                tenant.SetTenant(owner.TenantId);
                 var unownedEvent = Parent(outsider, VisibilityTypeEnum.Public);
                 context.Events.Add(unownedEvent);
                 context.EventRoleAssignments.Add(EventRoleAssignment.Create(outsider.TenantId, unownedEvent.Id, outsider.UserId,
-                    (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, DateTime.UtcNow.AddDays(-1), null, outsider.UserId));
+                    (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, grantedAt, null, outsider.UserId));
                 factory.UnownedEventId = unownedEvent.Id;
                 foreach (var parent in new[] { publicEvent, privateEvent, draftEvent, deletedEvent })
                 {
                     context.Events.Add(parent);
                     context.EventRoleAssignments.Add(EventRoleAssignment.Create(owner.TenantId, parent.Id, owner.UserId,
-                        (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, DateTime.UtcNow.AddDays(-1), null, owner.UserId));
+                        (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, grantedAt, null, owner.UserId));
                     context.EventDays.Add(Day(parent, 1));
                 }
                 var publicDay = Day(publicEvent, 2);
@@ -82,7 +68,6 @@ public sealed partial class NativeEventDayHttpTests
                 factory.DeletedParentDayId = context.EventDays.Local.Single(day => day.EventId == deletedEvent.Id).Id;
                 deletedEvent.IsDeleted = true;
                 await context.SaveChangesAsync();
-                tenant.SetTenant(foreign.TenantId);
                 context.Events.Add(foreignEvent);
                 var foreignDay = Day(foreignEvent, 1);
                 context.EventDays.Add(foreignDay);
@@ -126,41 +111,14 @@ public sealed partial class NativeEventDayHttpTests
             return client;
         }
 
-        private void ConfigureDatabase(DbContextOptionsBuilder options)
-        {
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            { Role = PrimaryDatabaseRole.Runtime, Provider = PrimaryDatabaseProvider.Sqlite, Database = _path });
-            options.UseSnakeCaseNamingConvention();
-            options.AddInterceptors(StorageReads, DayWrites);
-        }
-
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-                services.AddScoped(provider =>
-                {
-                    var db = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    db.TenantContext = provider.GetRequiredService<ITenantContext>();
-                    db.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                    return db;
-                });
+                services.ConfigureDbContext<ExploreDbContext>(
+                    options => options.AddInterceptors(StorageReads, DayWrites), ServiceLifetime.Singleton);
             });
-        }
-
-        public override async ValueTask DisposeAsync()
-        {
-            await base.DisposeAsync();
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            ConfigureDatabase(options);
-            await using var db = new ExploreDbContext(options.Options);
-            SqliteConnection.ClearPool((SqliteConnection)db.Database.GetDbConnection());
-            File.Delete(_path);
-            File.Delete(_path + "-wal");
-            File.Delete(_path + "-shm");
         }
     }
 }

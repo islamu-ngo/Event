@@ -156,7 +156,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(attemptingOriginal).IsTrue();
         await Assert.That(returnedCompletion).IsEqualTo(!substituteFactory);
         await using var observer = fixture.CreateIndependentContext();
-        observer.TenantContext = new SqliteGovernanceTenant(fixture.TenantId);
+        observer.TenantContext = new ObservedTenant(fixture.TenantId);
         observer.BindTenantLease();
         var value = await observer.Set<TenantSetting>().AsNoTracking()
             .Where(row => row.TenantId == fixture.TenantId && row.SettingKey == key)
@@ -350,7 +350,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         string originalValue = AnnouncementSettingValueCodec.SerializeGroup(originalGroup);
         await using (var seed = fixture.Native.CreateDatabase())
         {
-            seed.TenantContext = new SqliteGovernanceTenant(tenant);
+            seed.TenantContext = new ObservedTenant(tenant);
             seed.BindTenantLease();
             await seed.Set<TenantOnboardingState>().Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
             await seed.Set<TenantSettingsDocument>().Where(row => row.TenantId == tenant
@@ -425,7 +425,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
         await Assert.That(sawWholeTransaction).IsTrue();
         await using var independent = fixture.Native.CreateDatabase();
-        independent.TenantContext = new SqliteGovernanceTenant(tenant);
+        independent.TenantContext = new ObservedTenant(tenant);
         independent.BindTenantLease();
         var values = await independent.TenantSettingOverrides.AsNoTracking().Where(row => row.TenantId == tenant)
             .ToDictionaryAsync(row => row.SettingKey, row => row.Value);

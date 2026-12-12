@@ -41,7 +41,7 @@ public sealed partial class OrganizationMemberMutationBoundaryTests
         }
         var order = new OrganizationSourcesBeforeTenant(organizationId, actorId);
         await using var context = database.Context(order);
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = CreateBoundary(context, (shared ?? database.Privacy).Authority(context, TimeProvider.System), database.AdministratorId);
         await session.InitializeAsync();
         order.Armed = true;

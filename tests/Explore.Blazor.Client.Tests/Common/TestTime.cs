@@ -1,10 +1,5 @@
 namespace Explore.Blazor.Client.Tests.Common;
 
-internal sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
-{
-    public override DateTimeOffset GetUtcNow() => utcNow;
-}
-
 internal static class TestTime
 {
     internal static readonly DateTimeOffset UtcNow =

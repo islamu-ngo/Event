@@ -18,7 +18,8 @@ public sealed class ProposeAiToolActionCommandHandler(
     ICurrentUserService currentUserService,
     IHumanAiToolProposalPreparation proposalPreparation,
     IHumanAiModerationProposalPreparation moderationPreparation,
-    ISerializableAttemptOwner attemptOwner)
+    ISerializableAttemptOwner attemptOwner,
+    TimeProvider clock)
     : ICommandHandler<ProposeAiToolActionCommand, BaseCommandResponse<Guid>>
 {
     public async Task<BaseCommandResponse<Guid>> ExecuteAsync(
@@ -78,7 +79,7 @@ public sealed class ProposeAiToolActionCommandHandler(
                         || conversation.Status != AiConversationStatus.Active)
                         throw new UnauthorizedAccessException("AI conversation authority changed before proposal commit.");
                     var action = conversation.ProposeAction(
-                        definition.Kind, request.PayloadJson, messageId: null, userId, DateTime.UtcNow);
+                        definition.Kind, request.PayloadJson, messageId: null, userId, clock.GetUtcNow().UtcDateTime);
                     prepared.RetainProposal(conversation, action);
                     await conversationRepository.Update(conversation);
                     return BaseCommandResponse.Success(action.Id, "AI tool action proposed. Confirm before execution.");
@@ -98,7 +99,7 @@ public sealed class ProposeAiToolActionCommandHandler(
                     || conversation.IsDeleted || conversation.Status != AiConversationStatus.Active)
                     throw new ConversationAuthorityChangedException();
                 var proposedAction = conversation.ProposeAction(
-                    definition.Kind, request.PayloadJson, messageId: null, userId, DateTime.UtcNow);
+                    definition.Kind, request.PayloadJson, messageId: null, userId, clock.GetUtcNow().UtcDateTime);
                 prepared.RetainProposal(conversation, proposedAction);
                 await conversationRepository.Update(conversation);
                 return BaseCommandResponse.Success(proposedAction.Id, "AI tool action proposed. Confirm before execution.");

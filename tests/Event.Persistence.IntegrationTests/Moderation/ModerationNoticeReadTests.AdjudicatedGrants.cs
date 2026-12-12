@@ -292,7 +292,7 @@ public sealed partial class ModerationNoticeReadTests
         var original = await SeedCreatingNoticeLedgerAsync(fixture);
         var request = AdjudicatedGrantRequest(fixture, original);
         await using var primary = fixture.Database.Context();
-        await using var colocated = colocatedPrivacy ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary) : null;
+        await using var colocated = colocatedPrivacy ? ModerationNoticePrivacyFixture.ReuseColocated(primary) : null;
         var probe = new InvalidateAdjudicatedGrantAfterSave(request.OperationId, fixture.Clock, request.ValidUntil, expire);
         await using (var writer = fixture.Database.Context(probe))
         {

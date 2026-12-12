@@ -47,20 +47,20 @@ Following OpenChain (ISO/IEC 5230) compliance-artifact best practices, this docu
 | **Vendored Local NuGet Feed** | `vendor/secretkit/` (copied to `/app/vendor/secretkit` in container images) | 4 `.nupkg` archives | `MIT` (ISLAMU first-party library with retained upstream notices) |
 | **Brand, Adopter & Supporter Media** | `assets/images/adopters/ISLAMU/`, `assets/images/sponsors/` | 2 asset groups | `CC-BY-4.0`, `CC0-1.0`, trademark permission (no relicensing) |
 | **Protocol Lexicons & Schemas** | `schemas/lexicons/`, `schemas/openapi-*.yaml`, `src/Explore.API/Resources/Quartz/` | 16 files | `MIT OR Apache-2.0`, `MIT`, `AGPL-3.0` (reference schema only), `Apache-2.0` (compatible DDL) |
-| **Shipped `src/` NuGet Closure** | 23 `packages.lock.json` files (Standalone, API, Blazor, Client, MigrationService, libraries) | **312** unique package/version pairs | `MIT` (236), `Apache-2.0` (56), `BSD-3-Clause` (9), `PostgreSQL` (4), `Microsoft-.NET-Library` (3), `Apache-2.0 OR MPL-2.0` (1), `MPL-2.0` (1), `Microsoft-SNI-Terms` (1), `Microsoft-EULA` (1) |
-| **Dev, Tooling & Test-Only NuGet** | 33 `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`) | **132** additional package/version pairs | `MIT` (107), `Apache-2.0` (18), `BSD-3-Clause` (2), `BSD-2-Clause` (1), `Apache-2.0 OR MPL-2.0` (1), `Microsoft-.NET-Library` (1), `SONAR-Source-Available-1.0` (1), metadata-missing exception (1) |
+| **Shipped `src/` NuGet Closure** | 23 `packages.lock.json` files (Standalone, API, Blazor, Client, MigrationService, libraries) | **297** unique package/version pairs | `MIT` (221), `Apache-2.0` (56), `BSD-3-Clause` (9), `PostgreSQL` (4), `Microsoft-.NET-Library` (3), `Apache-2.0 OR MPL-2.0` (1), `MPL-2.0` (1), `Microsoft-SNI-Terms` (1), `Microsoft-EULA` (1) |
+| **Dev, Tooling & Test-Only NuGet** | 31 in-scope `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`) | **140** additional package/version pairs | `MIT` (116), `Apache-2.0` (17), `BSD-3-Clause` (2), `BSD-2-Clause` (1), `Apache-2.0 OR MPL-2.0` (1), `Microsoft-.NET-Library` (1), `SONAR-Source-Available-1.0` (1), metadata-missing exception (1) |
 | **Local .NET CLI & External Tools** | `dotnet-tools.json`, `eng/release/toolchain.lock.json`, CI/dev assurance tools | 6 tool families | `MIT`, `MIT OR Apache-2.0` (MIT selected), `Apache-2.0`, Chromium/FFmpeg external cache |
 | **Container Base Images** | 4 product Dockerfiles (`Event.Standalone`, `Explore.API`, `Explore.Blazor`, `Event.MigrationService`) | 4 digest-pinned base images | `.NET` (`MIT`) + Ubuntu Noble chiseled / Debian OS packages (Buildx SPDX SBOM attested; `/app/LICENSE` and `/app/THIRD-PARTY-NOTICES.md` embedded) |
 | **Optional External Services** | `docker-compose.yml`, `Explore.AppHost`, `analytics-bridge.js`, `ai-bom.v1.json` | Operator-pulled only | Separate upstream licenses; **not** bundled or relicensed by ISLAMU |
 
-> **Total Resolved NuGet Closure:** **444** unique `(PackageId, Version)` pairs across all **56** committed `packages.lock.json` files (**312** in shipped `src/` projects: 112 runtime direct, 171 runtime transitive, 4 optional Windows SQL Server SNI runtimes, 25 build/design-time only; plus **132** additional packages exclusive to development, tooling, hooks, and tests).
+> **Total Resolved NuGet Closure:** **437** unique `(PackageId, Version)` pairs across **54** in-scope `packages.lock.json` files (**297** in shipped `src/` projects: 113 runtime direct, 156 runtime transitive, 4 optional Windows SQL Server SNI runtimes, 24 build/design-time only; plus **140** additional packages exclusive to development, tooling, hooks, and tests).
 
 ### 1.2 Key Compliance Highlights & Audit Callouts
 
 - **Weak Copyleft Source-Code Availability (`MPL-2.0`):** `WebPush` `1.0.13` (referenced by `Explore.Infrastructure`) is licensed under the **Mozilla Public License Version 2.0 (`MPL-2.0`)** and distributed unmodified in binary form. In compliance with MPL-2.0 Section 3.2, the complete corresponding Source Code Form is publicly available from the upstream repository at <https://github.com/web-push-libs/web-push-csharp>, and the complete MPL-2.0 license text is reproduced verbatim in [Appendix F](#appendix-f-mozilla-public-license-version-20-mpl-20).
 - **Dual-Licensed Component Selection (`Apache-2.0 OR MPL-2.0`):** `RabbitMQ.Client` (`7.2.1` in `src/`, `7.2.2` in tests/tooling) is dual-licensed under `Apache-2.0 OR MPL-2.0`. ISLAMU Event elects and complies with the **`Apache-2.0`** option ([Appendix B](#appendix-b-apache-license-version-20-apache-20)). Similarly, `com.atproto.*` lexicons (`MIT OR Apache-2.0`) and `git-cliff` (`MIT OR Apache-2.0`) are used under their respective permissive terms (`MIT` selected for `git-cliff`).
 - **SIL Open Font License 1.1 (`OFL-1.1`):** Both bundled fonts (`Inter` 4.1 and `Noto Sans Arabic`) are unmodified upstream releases distributed under `OFL-1.1`. Neither font declares a Reserved Font Name; both must retain their copyright notices and full `OFL-1.1` text ([Appendix H](#appendix-h-sil-open-font-license-version-11-ofl-11)) and must never be sold standalone.
-- **Optional Windows SQL Server Native SNI Terms (Non-OSS):** `Microsoft.Data.SqlClient.SNI.runtime` `6.0.2` (Microsoft Software License Terms) and `runtime.win-{arm64,x64,x86}.runtime.native.System.Data.SqlClient.sni` `4.4.0` (Microsoft .NET Library License) are **not** open-source licenses. They apply strictly to optional Windows SQL Server native SNI binaries and are excluded from Linux PostgreSQL/SQLite container builds (see [`docs/internal/legal/dependencies/git-cliff.md`](docs/internal/legal/dependencies/git-cliff.md) and `.ci/scripts/validate-dependency-license-policy.cs`).
+- **Optional Windows SQL Server Native SNI Terms (Non-OSS):** The restore graph includes `Microsoft.Data.SqlClient.SNI.runtime` `7.1.2` and three legacy Windows SNI packages at `4.4.0`. The approved 7.1.2 archive is limited to restore and Linux builds. Windows native redistribution remains blocked.
 - **Build-Time & Test-Only Policy Exceptions:** `Microsoft.VisualStudio.Azure.Containers.Tools.Targets` `1.23.0` (Microsoft Visual Studio Container Tools EULA), `SonarAnalyzer.CSharp` `10.31.0.145097` (`SONAR-Source-Available-1.0`), and `NetArchTest.Rules` `1.3.2` (missing NuGet license metadata) are strictly build/analyzer/test dependencies and are **never shipped in product runtime artifacts**.
 - **Strict Attribution Fidelity (`GuideFlow` `1.0.1`):** Per [`docs/internal/legal/dependencies/guideflow.md`](docs/internal/legal/dependencies/guideflow.md), upstream NuGet metadata declares `MIT` and `<authors>GuideFlow Contributors</authors>` with an unpopulated `<copyright>` field; this document records that metadata faithfully without fabricating or substituting a copyright-holder string.
 
@@ -125,29 +125,27 @@ This inventory accounts for **every single resolved NuGet package** (direct and 
    - **`SQLitePCLRaw.*` (`2.1.12`, `Apache-2.0`):** Managed wrappers and build bundles are licensed under `Apache-2.0` (`Copyright 2014-2024 SourceGear, LLC`). `SQLitePCLRaw.lib.e_sqlite3` ships compiled native binaries of the upstream **SQLite** C library (<https://www.sqlite.org/copyright.html>), whose authors have dedicated SQLite to the Public Domain.
    - **`Portable.BouncyCastle` (`1.9.0`) & `BouncyCastle.Cryptography` (`2.6.2`):** Licensed under the MIT-equivalent Bouncy Castle License (`Copyright (c) 2000-2025 The Legion of the Bouncy Castle Inc.`, see [Appendix G](#appendix-g-bouncy-castle-license-mit-equivalent)).
    - **`GuideFlow` (`1.0.1`, `MIT`):** Pinned exactly (`[1.0.1]`) in `Explore.Blazor.Client`. Upstream package metadata declares `MIT` and `Authors: GuideFlow Contributors` with no populated `<copyright>` field; preserved verbatim per [`docs/internal/legal/dependencies/guideflow.md`](docs/internal/legal/dependencies/guideflow.md).
-4. **Optional Windows SQL Server Native SNI Binaries (Non-OSS):** `Microsoft.Data.SqlClient.SNI.runtime` `6.0.2` (Microsoft Software License Terms) and `runtime.win-{arm64,x64,x86}.runtime.native.System.Data.SqlClient.sni` `4.4.0` (Microsoft .NET Library Terms) appear in the restore closure solely as Windows native runtime assets for optional SQL Server connectivity. Linux container builds (`linux-x64` / `linux-arm64`) and PostgreSQL/SQLite deployments do not execute or require Windows SNI binaries. Any distribution conveying these Windows binaries must comply with Microsoft's separate redistribution restrictions (no standalone distribution, trademark restriction, and Excluded License restriction; see [Appendix I](#appendix-i-non-oss-microsoft-software-license-terms--creative-commons-references)).
-5. **Build-Time & Design-Time Only Packages in `src/` (25 Packages):** Packages marked **`Build / Design-Time`** below enter `src/` lockfiles through `PrivateAssets="all"` build/design references (`Riok.Mapperly` `4.3.1`, `Grpc.Tools` `2.83.0`, `Microsoft.EntityFrameworkCore.Design` / `.Tools` `10.0.10` and their Roslyn/MSBuild/`Mono.TextTemplating`/`Humanizer.Core`/`System.Composition.*` design-time transitives, `Microsoft.Extensions.ApiDescription.Server` `10.0.10`, `Microsoft.NET.ILLink.Tasks`, `Microsoft.NET.Sdk.WebAssembly.Pack`, and the build-only IDE targets package `Microsoft.VisualStudio.Azure.Containers.Tools.Targets` `1.23.0`). They are **not** shipped as runtime libraries; per [`docs/internal/legal/dependencies/mapperly.md`](docs/internal/legal/dependencies/mapperly.md), Apache-2.0 notices for `Riok.Mapperly` (`riok GmbH`) are retained out of caution wherever generated mapping code is conveyed.
+4. **Optional Windows SQL Server Native SNI Binaries (Non-OSS):** `Microsoft.Data.SqlClient.SNI.runtime` `7.1.2` contains Windows native assets and an embedded `LICENSE.txt`. The license gate checks the exact archive SHA-256. Published output must exclude the Windows DLL. See [Appendix I](#appendix-i-non-oss-microsoft-software-license-terms--creative-commons-references).
+5. **Build-Time & Design-Time Only Packages in `src/` (24 Packages):** Packages marked **`Build / Design-Time`** below enter `src/` lockfiles through `PrivateAssets="all"` build/design references (`Riok.Mapperly` `4.3.1`, `Grpc.Tools` `2.83.0`, `Microsoft.EntityFrameworkCore.Design` / `.Tools` `10.0.16` and their Roslyn/MSBuild/`Mono.TextTemplating`/`Humanizer.Core`/`System.Composition.*` design-time transitives, `Microsoft.Extensions.ApiDescription.Server` `10.0.10`, `Microsoft.NET.ILLink.Tasks`, `Microsoft.NET.Sdk.WebAssembly.Pack`, and the build-only IDE targets package `Microsoft.VisualStudio.Azure.Containers.Tools.Targets` `1.23.0`). They are **not** shipped as runtime libraries; per [`docs/internal/legal/dependencies/mapperly.md`](docs/internal/legal/dependencies/mapperly.md), Apache-2.0 notices for `Riok.Mapperly` (`riok GmbH`) are retained out of caution wherever generated mapping code is conveyed.
 
-### 3.2 Complete Alphabetical Inventory of Resolved `src/` NuGet Packages (312 Packages)
+### 3.2 Complete Alphabetical Inventory of Resolved `src/` NuGet Packages (297 Packages)
 
 | Package | Version | Role | License | Copyright / Authors | Source |
 |---|---|---|---|---|---|
 | `Antlr4.Runtime.Standard` | `4.13.1` | Runtime (Transitive) | `BSD-3-Clause` | Copyright (c) 2012-2020 The ANTLR Project. All rights reserved. | [Upstream](https://github.com/antlr/antlr4) |
+| `Asp.Versioning.Abstractions` | `10.1.0` | Runtime (Transitive) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
+| `Asp.Versioning.Http` | `10.0.1` | Runtime (Transitive) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
+| `Asp.Versioning.Mvc` | `10.0.1` | Runtime (Direct) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
+| `Asp.Versioning.Mvc.ApiExplorer` | `10.0.1` | Runtime (Direct) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
 | `Aspire.Keycloak.Authentication` | `13.4.6-preview.1.26319.6` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/microsoft/aspire) |
 | `Aspire.Npgsql.EntityFrameworkCore.PostgreSQL` | `13.4.6` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/microsoft/aspire) |
 | `Aspire.StackExchange.Redis` | `13.4.6` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/microsoft/aspire) |
 | `Aspire.StackExchange.Redis.DistributedCaching` | `13.4.6` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/microsoft/aspire) |
 | `AspNetCore.HealthChecks.Redis` | `9.0.0` | Runtime (Transitive) | `Apache-2.0` | Authors: Xabaril Contributors | [Upstream](https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks) |
-| `Asp.Versioning.Abstractions` | `10.1.0` | Runtime (Transitive) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
-| `Asp.Versioning.Http` | `10.0.1` | Runtime (Transitive) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
-| `Asp.Versioning.Mvc` | `10.0.1` | Runtime (Direct) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
-| `Asp.Versioning.Mvc.ApiExplorer` | `10.0.1` | Runtime (Direct) | `MIT` | © .NET Foundation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnet-api-versioning) |
 | `AWSSDK.Core` | `4.0.100.9` | Runtime (Transitive) | `Apache-2.0` | Authors: Amazon Web Services | [Upstream](https://github.com/aws/aws-sdk-net/) |
 | `AWSSDK.S3` | `4.0.101.6` | Runtime (Direct) | `Apache-2.0` | Authors: Amazon Web Services | [Upstream](https://github.com/aws/aws-sdk-net/) |
 | `Azure.AI.OpenAI` | `2.1.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Azure/azure-sdk-for-net) |
-| `Azure.Core` | `1.47.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Azure/azure-sdk-for-net) |
 | `Azure.Core` | `1.53.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Azure/azure-sdk-for-net) |
-| `Azure.Identity` | `1.14.2` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Azure/azure-sdk-for-net) |
 | `Azure.Identity` | `1.21.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Azure/azure-sdk-for-net) |
 | `Blazored.FluentValidation` | `2.2.0` | Runtime (Direct) | `MIT` | Copyright 2020 (c) Chris Sainty. All rights reserved. | [Upstream](https://github.com/Blazored/FluentValidation) |
 | `Blazouter` | `1.0.14` | Runtime (Direct) | `MIT` (file) | Copyright (c) 2025–2026 Taiizor | [Upstream](https://github.com/Taiizor/Blazouter) |
@@ -180,36 +178,34 @@ This inventory accounts for **every single resolved NuGet package** (direct and 
 | `Humanizer.Core` | `2.14.1` | Build / Design-Time | `MIT` | Copyright (c) .NET Foundation and Contributors | [Upstream](https://github.com/Humanizr/Humanizer) |
 | `Ical.Net` | `5.2.3` | Runtime (Direct) | `MIT` | Copyright 2007-2026 ical-org | [Upstream](https://github.com/ical-org/ical.net) |
 | `MailKit` | `4.17.0` | Runtime (Direct) | `MIT` | .NET Foundation and Contributors | [Upstream](https://github.com/jstedfast/MailKit) |
-| `Microsoft.AspNetCore.App.Internal.Assets` | `10.0.14` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.App.Internal.Assets` | `10.0.15` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.App.Internal.Assets` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.Authentication.JwtBearer` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Authentication.OpenIdConnect` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.Authentication.OpenIdConnect` | `10.0.8` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Authorization` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Components` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Components.Analyzers` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Authentication.OpenIdConnect` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Authorization` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Components` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Components.Analyzers` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.Components.Authorization` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Components.Forms` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Components.Web` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Components.WebAssembly` | `10.0.14` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Components.Forms` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Components.Web` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Components.WebAssembly` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.Components.WebAssembly.Authentication` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Components.WebAssembly.Server` | `10.0.14` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Cryptography.Internal` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Cryptography.KeyDerivation` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Components.WebAssembly.Server` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Cryptography.Internal` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Cryptography.KeyDerivation` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.DataProtection` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.DataProtection.Abstractions` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.DataProtection.StackExchangeRedis` | `10.0.13` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.Http.Connections.Client` | `8.0.32` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnetcore) |
-| `Microsoft.AspNetCore.Identity.EntityFrameworkCore` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.AspNetCore.Metadata` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Identity.EntityFrameworkCore` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.AspNetCore.Metadata` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.OpenApi` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.SignalR.Client` | `8.0.32` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnetcore) |
 | `Microsoft.AspNetCore.SignalR.Client.Core` | `8.0.32` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/aspnetcore) |
 | `Microsoft.Bcl.AsyncInterfaces` | `10.0.3` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Bcl.AsyncInterfaces` | `8.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
-| `Microsoft.Bcl.Cryptography` | `10.0.2` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Bcl.Cryptography` | `9.0.4` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
+| `Microsoft.Bcl.Cryptography` | `9.0.21` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
+| `Microsoft.Bcl.Cryptography` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `Microsoft.Build.Framework` | `18.0.2` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/msbuild) |
 | `Microsoft.CodeAnalysis.Analyzers` | `3.11.0` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/roslyn-analyzers) |
 | `Microsoft.CodeAnalysis.Common` | `5.0.0` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/roslyn) |
@@ -217,110 +213,100 @@ This inventory accounts for **every single resolved NuGet package** (direct and 
 | `Microsoft.CodeAnalysis.CSharp.Workspaces` | `5.0.0` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/roslyn) |
 | `Microsoft.CodeAnalysis.Workspaces.Common` | `5.0.0` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/roslyn) |
 | `Microsoft.CodeAnalysis.Workspaces.MSBuild` | `5.0.0` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/roslyn) |
-| `Microsoft.Data.SqlClient` | `6.1.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/sqlclient) |
-| `Microsoft.Data.SqlClient.SNI.runtime` | `6.0.2` | Optional Windows SNI | Microsoft SNI Terms (non-OSS) | © Microsoft Corporation. All rights reserved. | [Upstream](https://aka.ms/sqlclientproject) |
-| `Microsoft.Data.Sqlite.Core` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.Abstractions` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.Analyzers` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.Design` | `10.0.10` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.Relational` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.Sqlite` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.Sqlite.Core` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.SqlServer` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.EntityFrameworkCore.Tools` | `10.0.10` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Data.SqlClient` | `7.1.2` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/sqlclient) |
+| `Microsoft.Data.SqlClient.Extensions.Abstractions` | `7.1.2` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/SqlClient) |
+| `Microsoft.Data.SqlClient.Internal.Logging` | `7.1.2` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/SqlClient) |
+| `Microsoft.Data.SqlClient.SNI.runtime` | `7.1.2` | Optional Windows SNI | Microsoft SNI Terms (non-OSS; restore and Linux builds only) | © Microsoft Corporation. All rights reserved. | [Upstream](https://aka.ms/sqlclientproject) |
+| `Microsoft.Data.Sqlite.Core` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.Abstractions` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.Analyzers` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.Design` | `10.0.16` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.Relational` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.Sqlite` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.Sqlite.Core` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.SqlServer` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.Tools` | `10.0.16` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.AI.Abstractions` | `10.8.3` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.AI.OpenAI` | `10.8.3` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.AmbientMetadata.Application` | `10.10.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.ApiDescription.Server` | `10.0.10` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Caching.Abstractions` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Caching.Abstractions` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Caching.Hybrid` | `10.8.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.Caching.Memory` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Caching.StackExchangeRedis` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Caching.Memory` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Caching.StackExchangeRedis` | `10.0.8` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Caching.StackExchangeRedis` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Compliance.Abstractions` | `10.10.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.Compliance.Redaction` | `10.8.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
-| `Microsoft.Extensions.Configuration` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.13` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration.Binder` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration.Binder` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.Binder` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Configuration.EnvironmentVariables` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration.FileExtensions` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration.Json` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.DependencyInjection` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.DependencyInjection` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.FileExtensions` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.Json` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.DependencyInjection` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.13` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.DependencyInjection.AutoActivation` | `10.10.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.DependencyModel` | `10.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.DependencyModel` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Diagnostics` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Diagnostics` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Diagnostics.Abstractions` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Diagnostics.Abstractions` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.DependencyModel` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Diagnostics` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Diagnostics.Abstractions` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Diagnostics.ExceptionSummarization` | `10.10.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore` | `10.0.8` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Features` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.FileProviders.Abstractions` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.FileProviders.Abstractions` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.FileProviders.Physical` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.FileSystemGlobbing` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.FileProviders.Abstractions` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.FileProviders.Physical` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.FileSystemGlobbing` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Hosting.Abstractions` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Http` | `10.0.12` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Http.Diagnostics` | `10.10.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.Http.Polly` | `10.0.10` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Http.Resilience` | `10.10.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
-| `Microsoft.Extensions.Identity.Core` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Identity.Stores` | `10.0.10` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Identity.Core` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Identity.Stores` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Localization` | `10.0.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Localization.Abstractions` | `10.0.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Logging` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Logging` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.Abstractions` | `10.0.13` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Logging.Abstractions` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging.Abstractions` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.Configuration` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.ObjectPool` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Options` | `10.0.12` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Options` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Options.ConfigurationExtensions` | `10.0.12` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Options.ConfigurationExtensions` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Primitives` | `10.0.13` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Primitives` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Options` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Options.ConfigurationExtensions` | `10.0.16` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Primitives` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Resilience` | `10.10.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.ServiceDiscovery` | `10.8.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.ServiceDiscovery.Abstractions` | `10.8.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.Telemetry` | `10.10.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.Telemetry.Abstractions` | `10.10.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
-| `Microsoft.Extensions.Validation` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.Identity.Client` | `4.73.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/microsoft-authentication-library-for-dotnet) |
+| `Microsoft.Extensions.Validation` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Identity.Client` | `4.83.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/microsoft-authentication-library-for-dotnet) |
-| `Microsoft.Identity.Client.Extensions.Msal` | `4.73.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/microsoft-authentication-library-for-dotnet) |
 | `Microsoft.Identity.Client.Extensions.Msal` | `4.83.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/microsoft-authentication-library-for-dotnet) |
-| `Microsoft.IdentityModel.Abstractions` | `7.7.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
+| `Microsoft.IdentityModel.Abstractions` | `8.16.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.Abstractions` | `8.22.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
-| `Microsoft.IdentityModel.JsonWebTokens` | `7.7.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
+| `Microsoft.IdentityModel.JsonWebTokens` | `8.16.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.JsonWebTokens` | `8.22.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
-| `Microsoft.IdentityModel.Logging` | `7.7.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
+| `Microsoft.IdentityModel.Logging` | `8.16.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.Logging` | `8.22.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
-| `Microsoft.IdentityModel.Protocols` | `7.7.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
+| `Microsoft.IdentityModel.Protocols` | `8.16.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.Protocols` | `8.19.2` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.Protocols` | `8.22.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
-| `Microsoft.IdentityModel.Protocols.OpenIdConnect` | `7.7.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
+| `Microsoft.IdentityModel.Protocols.OpenIdConnect` | `8.16.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.Protocols.OpenIdConnect` | `8.19.2` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.Protocols.OpenIdConnect` | `8.22.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
-| `Microsoft.IdentityModel.Tokens` | `7.7.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
+| `Microsoft.IdentityModel.Tokens` | `8.16.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IdentityModel.Tokens` | `8.22.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `Microsoft.IO.RecyclableMemoryStream` | `3.0.1` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Microsoft/Microsoft.IO.RecyclableMemoryStream) |
-| `Microsoft.JSInterop` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.JSInterop.WebAssembly` | `10.0.14` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.NET.ILLink.Tasks` | `10.0.14` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.NET.ILLink.Tasks` | `10.0.15` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `Microsoft.NET.Sdk.WebAssembly.Pack` | `10.0.14` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.JSInterop` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.JSInterop.WebAssembly` | `10.0.16` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.NET.ILLink.Tasks` | `10.0.16` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.NET.Sdk.WebAssembly.Pack` | `10.0.16` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.OpenApi` | `2.7.5` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Microsoft/OpenAPI.NET) |
 | `Microsoft.SqlServer.Server` | `1.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/sqlclient) |
 | `Microsoft.VisualStudio.Azure.Containers.Tools.Targets` | `1.23.0` | Build / Design-Time | Microsoft VS Container Tools EULA (non-OSS) | © Microsoft Corporation. All rights reserved. | [Upstream](https://aka.ms/vscontainertools) |
@@ -336,6 +322,7 @@ This inventory accounts for **every single resolved NuGet package** (direct and 
 | `MySqlConnector` | `2.6.1` | Runtime (Transitive) | `MIT` | Copyright 2016–2026 Bradley Grainger | [Upstream](https://github.com/mysql-net/MySqlConnector) |
 | `Net.Codecrete.QrCodeGenerator` | `3.1.0` | Runtime (Direct) | `MIT` | Copyright (c) Manuel Bleichenbacher (MIT License) | [Upstream](https://github.com/manuelbl/QrCodeGenerator) |
 | `Newtonsoft.Json` | `13.0.3` | Runtime (Transitive) | `MIT` | Copyright (c) 2007–2008 James Newton-King | [Upstream](https://github.com/JamesNK/Newtonsoft.Json) |
+| `Newtonsoft.Json` | `13.0.4` | Runtime (Transitive) | `MIT` | Copyright © James Newton-King 2008 | [Upstream](https://github.com/JamesNK/Newtonsoft.Json) |
 | `NodaTime` | `3.2.2` | Runtime (Transitive) | `Apache-2.0` | Authors: Jon Skeet | [Upstream](https://github.com/nodatime/nodatime) |
 | `Npgsql` | `10.0.3` | Runtime (Direct) | `PostgreSQL` | Copyright 2025 © The Npgsql Development Team | [Upstream](https://github.com/npgsql/npgsql) |
 | `Npgsql.DependencyInjection` | `10.0.2` | Runtime (Transitive) | `PostgreSQL` | Copyright 2025 © The Npgsql Development Team | [Upstream](https://github.com/npgsql/npgsql) |
@@ -402,15 +389,14 @@ This inventory accounts for **every single resolved NuGet package** (direct and 
 | `SkiaSharp.NativeAssets.Linux.NoDependencies` | `4.151.0` | Runtime (Direct) | `MIT` | Copyright (c) 2015–2016 Xamarin, Inc.; Copyright (c) 2017–2018 Microsoft Corporation | [Upstream](https://go.microsoft.com/fwlink/?linkid=868515) |
 | `SkiaSharp.NativeAssets.macOS` | `4.151.0` | Runtime (Transitive) | `MIT` | Copyright (c) 2015–2016 Xamarin, Inc.; Copyright (c) 2017–2018 Microsoft Corporation | [Upstream](https://go.microsoft.com/fwlink/?linkid=868515) |
 | `SkiaSharp.NativeAssets.Win32` | `4.151.0` | Runtime (Transitive) | `MIT` | Copyright (c) 2015–2016 Xamarin, Inc.; Copyright (c) 2017–2018 Microsoft Corporation | [Upstream](https://go.microsoft.com/fwlink/?linkid=868515) |
-| `SQLitePCLRaw.bundle_e_sqlite3` | `2.1.12` | Runtime (Direct) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
-| `SQLitePCLRaw.core` | `2.1.12` | Runtime (Transitive) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
-| `SQLitePCLRaw.lib.e_sqlite3` | `2.1.12` | Runtime (Transitive) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
-| `SQLitePCLRaw.provider.e_sqlite3` | `2.1.12` | Runtime (Transitive) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
+| `SQLitePCLRaw.bundle_e_sqlite3` | `2.1.14` | Runtime (Direct) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
+| `SQLitePCLRaw.core` | `2.1.14` | Runtime (Transitive) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
+| `SQLitePCLRaw.lib.e_sqlite3` | `2.1.14` | Runtime (Transitive) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
+| `SQLitePCLRaw.provider.e_sqlite3` | `2.1.14` | Runtime (Transitive) | `Apache-2.0` | Copyright 2014-2024 SourceGear, LLC | [Upstream](https://github.com/ericsink/SQLitePCL.raw) |
 | `StackExchange.Redis` | `2.13.1` | Runtime (Direct) | `MIT` | 2014 - 2026 Stack Exchange, Inc. | [Upstream](https://github.com/StackExchange/StackExchange.Redis/) |
 | `Stripe.net` | `52.3.0` | Runtime (Direct) | `Apache-2.0` (file) | Authors: Stripe, Jayme Davis | [Upstream](https://github.com/stripe/stripe-dotnet) |
 | `Svix` | `1.99.1` | Runtime (Direct) | `MIT` | Authors: Svix | [Upstream](https://github.com/svix/svix-webhooks) |
 | `System.ClientModel` | `1.14.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Azure/azure-sdk-for-net) |
-| `System.ClientModel` | `1.5.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Azure/azure-sdk-for-net) |
 | `System.CodeDom` | `6.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.ComponentModel.Annotations` | `5.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Composition` | `9.0.0` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
@@ -421,23 +407,22 @@ This inventory accounts for **every single resolved NuGet package** (direct and 
 | `System.Composition.TypedParts` | `9.0.0` | Build / Design-Time | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Configuration.ConfigurationManager` | `6.0.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Configuration.ConfigurationManager` | `9.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
-| `System.Configuration.ConfigurationManager` | `9.0.4` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
+| `System.Configuration.ConfigurationManager` | `9.0.21` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Data.SqlClient` | `4.8.6` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/corefx) |
-| `System.Diagnostics.EventLog` | `9.0.4` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
+| `System.Diagnostics.EventLog` | `9.0.21` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `System.Drawing.Common` | `6.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
-| `System.IdentityModel.Tokens.Jwt` | `7.7.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
+| `System.IdentityModel.Tokens.Jwt` | `8.16.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
 | `System.IdentityModel.Tokens.Jwt` | `8.22.0` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) |
-| `System.IO.Hashing` | `10.0.8` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `System.IO.Hashing` | `8.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
+| `System.IO.Hashing` | `10.0.8` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `System.Memory.Data` | `10.0.3` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
-| `System.Memory.Data` | `8.0.1` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Security.Cryptography.Pkcs` | `10.0.13` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `System.Security.Cryptography.ProtectedData` | `6.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Security.Cryptography.ProtectedData` | `9.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
-| `System.Security.Cryptography.ProtectedData` | `9.0.4` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
+| `System.Security.Cryptography.ProtectedData` | `9.0.21` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Security.Cryptography.Xml` | `10.0.13` | Runtime (Direct) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `System.Security.Permissions` | `6.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
-| `System.Threading.RateLimiting` | `8.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
+| `System.Threading.RateLimiting` | `9.0.21` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Windows.Extensions` | `6.0.0` | Runtime (Transitive) | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `TimeZoneConverter` | `7.0.0` | Runtime (Transitive) | `MIT` | Authors: Matt Johnson-Pint | [Upstream](https://github.com/mattjohnsonpint/TimeZoneConverter) |
 | `WebPush` | `1.0.13` | Runtime (Direct) | `MPL-2.0` (legacy URL) | Authors: Cory Thompson | [Upstream](https://github.com/web-push-libs/web-push-csharp/) |
@@ -639,11 +624,11 @@ The components in this section are used exclusively for local development, code 
 | `SonarAnalyzer.CSharp` | `10.31.0.145097` | Dev-only Roslyn analyzer (`Explore.AppHost`, `PrivateAssets="all"`) | `SONAR-Source-Available-1.0` (non-OSS) | Permitted strictly as a non-shipped build analyzer; never shipped at runtime. |
 | `Microsoft.VisualStudio.Azure.Containers.Tools.Targets` | `1.23.0` | IDE/build container tooling targets | Microsoft VS Container Tools `EULA.md` (non-OSS) | Permitted strictly as non-shipped build tooling; never shipped at runtime. |
 | `NetArchTest.Rules` | `1.3.2` | Test-only (`Event.Architecture.Tests`) | NuGet `.nuspec` omits license metadata (`Copyright (c) 2021 Ben Morris`; upstream repo declares MIT) | Kept explicitly visible until replaced or metadata is resolved; never shipped. |
-| `Microsoft.Data.SqlClient.SNI.runtime` | `6.0.2` | Optional Windows SQL Server native SNI runtime | Microsoft Software License Terms (`LICENSE.txt`, non-OSS) | Exact-version approval only; Linux PostgreSQL/SQLite builds exclude Windows SNI binaries. |
+| `Microsoft.Data.SqlClient.SNI.runtime` | `7.1.2` | Optional Windows SQL Server native SNI runtime | Microsoft Software License Terms (`LICENSE.txt`, non-OSS) | Restore and Linux builds only. Windows redistribution blocked. |
 
-### 7.4 Additional Development, Tooling & Test-Only NuGet Packages (132 Packages)
+### 7.4 Additional Development, Tooling & Test-Only NuGet Packages (140 Packages)
 
-Resolved exclusively in the 33 non-shipped `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`), excluding packages already listed in [Section 3.2](#32-complete-alphabetical-inventory-of-resolved-src-nuget-packages-316-packages):
+Resolved exclusively in the 31 in-scope non-shipped `packages.lock.json` files (`Explore.AppHost`, `Explore.Diagnostic`, `eng/*`, `tests/*`, `.agents/hooks`), excluding packages already listed in [Section 3.2](#32-complete-alphabetical-inventory-of-resolved-src-nuget-packages-297-packages):
 
 | Package | Version | License | Copyright / Authors | Source |
 |---|---|---|---|---|
@@ -693,8 +678,8 @@ Resolved exclusively in the 33 non-shipped `packages.lock.json` files (`Explore.
 | `Iced` | `1.21.0` | `MIT` | Copyright (C) 2018-present iced project and contributors | [Upstream](https://github.com/icedland/iced) |
 | `KubernetesClient` | `19.0.2` | `Apache-2.0` | 2017 The Kubernetes Project Authors | [Upstream](https://github.com/kubernetes-client/csharp) |
 | `MessagePack` | `3.1.9` | `MIT` | © Yoshifumi Kawai and contributors. All rights reserved. | [Upstream](https://github.com/MessagePack-CSharp/MessagePack-CSharp) |
-| `MessagePackAnalyzer` | `3.1.9` | `MIT` | © Yoshifumi Kawai and contributors. All rights reserved. | [Upstream](https://github.com/MessagePack-CSharp/MessagePack-CSharp) |
 | `MessagePack.Annotations` | `3.1.9` | `MIT` | © Yoshifumi Kawai and contributors. All rights reserved. | [Upstream](https://github.com/MessagePack-CSharp/MessagePack-CSharp) |
+| `MessagePackAnalyzer` | `3.1.9` | `MIT` | © Yoshifumi Kawai and contributors. All rights reserved. | [Upstream](https://github.com/MessagePack-CSharp/MessagePack-CSharp) |
 | `Microsoft.ApplicationInsights` | `2.23.0` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/Microsoft/ApplicationInsights-dotnet) |
 | `Microsoft.AspNetCore.Mvc.Testing` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.AspNetCore.TestHost` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
@@ -708,22 +693,31 @@ Resolved exclusively in the 33 non-shipped `packages.lock.json` files (`Explore.
 | `Microsoft.DiaSymReader` | `2.2.9` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.DotNet.ILCompiler` | `10.0.9` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.DotNet.PlatformAbstractions` | `3.1.6` | `MIT` (file) | Copyright (c) .NET Foundation and Contributors; © Microsoft Corporation | [Upstream](https://github.com/dotnet/core-setup) |
-| `Microsoft.EntityFrameworkCore.InMemory` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.EntityFrameworkCore.InMemory` | `10.0.16` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Configuration.Abstractions` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.Binder` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Configuration.CommandLine` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Configuration.EnvironmentVariables` | `10.0.0` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Configuration.FileExtensions` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Configuration.Json` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Configuration.UserSecrets` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.DependencyInjection` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.DependencyModel` | `10.0.8` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.DependencyModel` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Diagnostics` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Diagnostics.Abstractions` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.FileProviders.Physical` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.FileSystemGlobbing` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Hosting` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.Abstractions` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.Console` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.Debug` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.EventLog` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Logging.EventSource` | `10.0.10` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Options` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Options.ConfigurationExtensions` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.Primitives` | `10.0.12` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Microsoft.Extensions.TimeProvider.Testing` | `10.10.0` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/extensions) |
 | `Microsoft.NET.ILLink.Tasks` | `10.0.9` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
@@ -743,7 +737,6 @@ Resolved exclusively in the 33 non-shipped `packages.lock.json` files (`Explore.
 | `Nerdbank.MessagePack` | `1.2.4` | `MIT` | © Andrew Arnott. All rights reserved. | [Upstream](https://github.com/AArnott/Nerdbank.MessagePack) |
 | `Nerdbank.Streams` | `2.13.16` | `MIT` | © Andrew Arnott. All rights reserved. | [Upstream](https://github.com/AArnott/Nerdbank.Streams) |
 | `NetArchTest.Rules` | `1.3.2` | *(missing in NuGet metadata; policy exception)* | Copyright (c) 2021 Ben Morris | [Upstream](https://github.com/BenMorris/NetArchTest) |
-| `Newtonsoft.Json` | `13.0.4` | `MIT` | Copyright © James Newton-King 2008 | [Upstream](https://github.com/JamesNK/Newtonsoft.Json) |
 | `NSubstitute` | `6.0.0` | `BSD-3-Clause` | Authors: Anthony Egerton, David Tchepak, Alexandr Nikitin, Oleksandr Povar | [Upstream](https://github.com/nsubstitute/NSubstitute) |
 | `OpenTelemetry.Exporter.Zipkin` | `1.17.0` | `Apache-2.0` | Copyright The OpenTelemetry Authors | [Upstream](https://github.com/open-telemetry/opentelemetry-dotnet) |
 | `OpenTelemetry.Instrumentation.EventCounters` | `1.17.0-alpha.1` | `Apache-2.0` | Copyright The OpenTelemetry Authors | [Upstream](https://github.com/open-telemetry/opentelemetry-dotnet-contrib) |
@@ -753,7 +746,6 @@ Resolved exclusively in the 33 non-shipped `packages.lock.json` files (`Explore.
 | `Pragmastat` | `3.2.4` | `MIT` | Copyright (C) 2025 Andrey Akinshin | [Upstream](https://github.com/AndreyAkinshin/pragmastat) |
 | `QRCoder` | `1.7.0` | `MIT` | Copyright © 2013-2025 Raffael Herrmann. Copyright © 2024-2025 Shane Krueger. All rights reserved. | [Upstream](https://github.com/Shane32/QRCoder) |
 | `RabbitMQ.Client` | `7.2.2` | `Apache-2.0 OR MPL-2.0` (using `Apache-2.0`) | Copyright (c) 2007-2026 Broadcom. All Rights Reserved. The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries. | [Upstream](https://github.com/rabbitmq/rabbitmq-dotnet-client) |
-| `Respawn` | `7.0.0` | `Apache-2.0` | Copyright Jimmy Bogard | [Upstream](https://github.com/jbogard/Respawn) |
 | `runtime.linux-x64.Microsoft.DotNet.ILCompiler` | `10.0.9` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `Semver` | `3.0.0` | `MIT` | Copyright © 2013-2024 Jeff Walker, Max Hauser | [Upstream](https://github.com/WalkerCodeRanger/semver) |
 | `SharpZipLib` | `1.4.2` | `MIT` | Copyright © 2000-2022 SharpZipLib Contributors | [Upstream](https://github.com/icsharpcode/SharpZipLib) |
@@ -768,6 +760,7 @@ Resolved exclusively in the 33 non-shipped `packages.lock.json` files (`Explore.
 | `System.IO.Hashing` | `10.0.14` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/dotnet) |
 | `System.Management` | `9.0.5` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `System.Reflection.TypeExtensions` | `4.7.0` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/corefx) |
+| `System.Threading.RateLimiting` | `8.0.0` | `MIT` | © Microsoft Corporation. All rights reserved. | [Upstream](https://github.com/dotnet/runtime) |
 | `Testcontainers` | `4.13.0` | `MIT` | Copyright (c) 2019 - 2026 Andre Hofmeister and other authors | [Upstream](https://github.com/testcontainers/testcontainers-dotnet) |
 | `Testcontainers.Keycloak` | `4.13.0` | `MIT` | Copyright (c) 2019 - 2026 Andre Hofmeister and other authors | [Upstream](https://github.com/testcontainers/testcontainers-dotnet) |
 | `Testcontainers.PostgreSql` | `4.13.0` | `MIT` | Copyright (c) 2019 - 2026 Andre Hofmeister and other authors | [Upstream](https://github.com/testcontainers/testcontainers-dotnet) |
@@ -1638,7 +1631,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 The following non-OSS or media-specific terms apply strictly to the specific scoped components identified in this document and are **not** replaced by `AGPL-3.0-or-later` or any ISLAMU license:
 
-- **Microsoft Software License Terms — `Microsoft.Data.SqlClient.SNI.runtime` (`6.0.2`):** Embedded as `LICENSE.txt` inside the restored NuGet package. Governs optional Windows SQL Server native SNI binaries (requires distribution only as part of an application, prohibits standalone redistribution, prohibits Microsoft trademark endorsement, and prohibits subjecting the Distributable Code to an "Excluded License"). Excluded from Linux PostgreSQL/SQLite builds.
+- **Microsoft Software License Terms — `Microsoft.Data.SqlClient.SNI.runtime` (`7.1.2`):** The NuGet archive includes `LICENSE.txt` for its Windows native assets. On 2026-12-12 the maintainer approved only the archive with SHA-256 `f404359086e6e1e172fe6ddebca67332e1dc18b86017b4a881207583d660e7e3` for restore and Linux builds. Windows native distribution remains blocked.
 - **Microsoft Software License Terms — Microsoft .NET Library (`runtime.win-{arm64,x64,x86}.runtime.native.System.Data.SqlClient.sni` `4.4.0`; dev/test `Microsoft.Testing.Extensions.CodeCoverage` `18.9.0`):** Referenced via <http://go.microsoft.com/fwlink/?LinkId=329770> / embedded `License.txt`.
 - **Microsoft Software License Terms — Visual Studio Container Tools Targets (`Microsoft.VisualStudio.Azure.Containers.Tools.Targets` `1.23.0`):** Embedded as `EULA.md` inside the restored NuGet package. Build/IDE tooling only; never shipped in runtime artifacts.
 - **SONAR Source-Available License v1.0 (`SonarAnalyzer.CSharp` `10.31.0.145097`):** Embedded as `licenses/LICENSE.txt` inside the restored NuGet package. Development-only Roslyn analyzer in `Explore.AppHost` (`PrivateAssets="all"`); never shipped in runtime artifacts.

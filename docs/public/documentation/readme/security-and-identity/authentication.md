@@ -199,6 +199,18 @@ while Local Identity or Keycloak is primary. See
 [Authentication Providers](../configuration-and-operations/authentication-providers.md)
 for the five supported states.
 
+During first sign-in, the server verifies the AT Protocol identifier (DID)
+before creating an account. If administrator setup is still pending, only
+the configured account can complete it. Once setup is complete, other
+verified accounts follow the tenant's visitor and registration policy.
+Signing in again with an existing DID preserves its account binding.
+After setup, removing the original administrator selector leaves that account
+able to sign in through its existing link under the tenant's normal rules.
+Changing the selector cannot transfer administrator access to another account.
+The first setup request must finish while the signed one-minute bridge
+assertion is valid. If it expires, start sign-in again to obtain a fresh
+assertion. Replaying a previous request cannot complete setup.
+
 ---
 
 ## Authentication In Native API Documentation
@@ -647,7 +659,7 @@ This does not log the person out of their external identity provider.
 
 Configure:
 
-* `AUTHENTICATION_PROVIDER=local`
+* `AUTHENTICATION_CREDENTIAL_AUTHORITY=local`
 * `AUTHENTICATION_LOCAL_JWT_KEY` with a Base64-encoded key of at least 256 bits
 * `IDENTITY_DATABASE_TOPOLOGY=colocated` for normal standalone operation
 
@@ -679,7 +691,7 @@ for the selectors and optional profile fields.
 
 ### Keycloak
 
-Set `AUTHENTICATION_PROVIDER=keycloak` and provide the documented `KEYCLOAK_*` authority and confidential BFF client settings.
+Set `AUTHENTICATION_CREDENTIAL_AUTHORITY=keycloak` and provide the documented `KEYCLOAK_*` authority and confidential BFF client settings.
 
 Lifecycle-email failure logs report the action and HTTP status without account
 identifiers, credentials or provider response bodies. Use authorized operation

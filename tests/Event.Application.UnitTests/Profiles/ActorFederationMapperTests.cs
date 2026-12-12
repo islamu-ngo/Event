@@ -9,6 +9,7 @@ using Explore.Application.Features.Actors.Requests.Queries;
 using Explore.Application.Features.StorageObjects.Handlers.Queries;
 using Explore.Application.Features.StorageObjects.Requests.Queries;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Explore.Application.DTOs.Actor;
 using Explore.Application.DTOs.StorageObject;
 using Explore.Application.Mappings;
@@ -99,7 +100,7 @@ public sealed class ActorFederationMapperTests
         if (registrationOwned) source.OwningResourceKind = "registration_submission_sink";
         else source.RegistrationContentRetentionUntilUtc = null;
         var store = new StorageStore([source]);
-        var clock = new FixedClock();
+        var clock = new FakeTimeProvider(new DateTimeOffset(ResolvedAt));
         var retirement = new RetirementEligibilityReader();
         var detail = new GetStorageObjectDetailsRequestHandler(store, retirement, clock);
         var list = new GetStorageObjectListRequestHandler(store, retirement, clock);
@@ -148,8 +149,8 @@ public sealed class ActorFederationMapperTests
                     System.Security.Cryptography.SHA256.HashData("disclosure-fixture"u8))),
                 "EUR", ResolvedAt, null, deadline)
         };
-        var clock = new FixedClock();
-        var retirement = new RetirementEligibilityReader(() => clock.UtcNow = deadline);
+        var clock = new FakeTimeProvider(new DateTimeOffset(ResolvedAt));
+        var retirement = new RetirementEligibilityReader(() => clock.SetUtcNow(new DateTimeOffset(deadline)));
         if (paged)
         {
             var handler = new GetStorageObjectListRequestHandler(store, retirement, clock);
@@ -646,12 +647,6 @@ public sealed class ActorFederationMapperTests
     };
 
     private sealed record TenantContext(Guid TenantId) : ITenantContext;
-    private sealed class FixedClock : TimeProvider
-    {
-        public DateTime UtcNow { get; set; } = ResolvedAt;
-        public override DateTimeOffset GetUtcNow() => new(UtcNow);
-    }
-
     // Entity stores exercise the real handlers and projection/disclosure pipeline, not database filters.
     // Unused seams throw so these fixtures cannot silently accept an unexpected operation.
     private abstract class Store<T, TKey> : IGenericRepository<T, TKey> where T : class

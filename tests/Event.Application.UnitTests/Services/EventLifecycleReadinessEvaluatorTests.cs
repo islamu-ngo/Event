@@ -9,6 +9,7 @@ namespace Event.Application.UnitTests.Services;
 
 public sealed class EventLifecycleReadinessEvaluatorTests
 {
+    private static readonly DateTimeOffset ScheduleStart = new(2026, 8, 26, 12, 0, 0, TimeSpan.Zero);
     private readonly EventLifecycleReadinessEvaluator _evaluator = new();
 
     [Test]
@@ -57,8 +58,8 @@ public sealed class EventLifecycleReadinessEvaluatorTests
     public async Task EvaluateSessionScheduleWhenEndIsBeforeStartReturnsRangeError()
     {
         var session = CreateDraftSession();
-        session.StartTime = DateTimeOffset.UtcNow.AddHours(2);
-        session.EndTime = DateTimeOffset.UtcNow.AddHours(1);
+        session.StartTime = ScheduleStart;
+        session.EndTime = ScheduleStart.AddHours(-1);
 
         var result = _evaluator.Evaluate(session, parentEvent: null, ValidationProfile.SessionSchedule, CreateSessionSchedulePolicy());
 
@@ -71,8 +72,8 @@ public sealed class EventLifecycleReadinessEvaluatorTests
     public async Task EvaluateSessionPublishWhenParentEventIsDraftReturnsCompatibilityError()
     {
         var session = CreateDraftSession();
-        session.StartTime = DateTimeOffset.UtcNow.AddDays(1);
-        session.EndTime = DateTimeOffset.UtcNow.AddDays(1).AddHours(1);
+        session.StartTime = ScheduleStart;
+        session.EndTime = ScheduleStart.AddHours(1);
         var parentEvent = CreateReadyEvent(EventStatusEnum.Draft);
 
         var result = _evaluator.Evaluate(session, parentEvent, ValidationProfile.SessionPublish, CreateSessionPublishPolicy());
@@ -86,8 +87,8 @@ public sealed class EventLifecycleReadinessEvaluatorTests
     public async Task EvaluateSessionPublishWhenSessionIsRejectedReturnsHardInvariantError()
     {
         var session = CreateDraftSession(EventSessionStatusEnum.Rejected);
-        session.StartTime = DateTimeOffset.UtcNow.AddDays(1);
-        session.EndTime = DateTimeOffset.UtcNow.AddDays(1).AddHours(1);
+        session.StartTime = ScheduleStart;
+        session.EndTime = ScheduleStart.AddHours(1);
         var parentEvent = CreateReadyEvent(EventStatusEnum.Published);
 
         var result = _evaluator.Evaluate(session, parentEvent, ValidationProfile.SessionPublish, CreateSessionPublishPolicy());
@@ -118,7 +119,7 @@ public sealed class EventLifecycleReadinessEvaluatorTests
     public async Task EvaluateEventPublicationSessionUsesPublishedTargetParent()
     {
         var session = CreateDraftSession();
-        session.StartTime = DateTimeOffset.UtcNow.AddDays(1);
+        session.StartTime = ScheduleStart;
         session.EndTime = session.StartTime.Value.AddHours(1);
         var draftParent = CreateReadyEvent();
         var policy = CreateSessionPublishPolicy() with { Profile = ValidationProfile.EventPublish };
@@ -133,7 +134,7 @@ public sealed class EventLifecycleReadinessEvaluatorTests
     public async Task EvaluateSessionPublishWhenOpenEndedScheduleHasEndReturnsDomainRuleError()
     {
         var session = CreateDraftSession();
-        session.StartTime = DateTimeOffset.UtcNow.AddDays(1);
+        session.StartTime = ScheduleStart;
         session.EndTime = session.StartTime.Value.AddHours(1);
         session.EndTimeType = SessionEndTimeType.OpenEnded;
         var publishedParent = CreateReadyEvent(EventStatusEnum.Published);
@@ -151,7 +152,7 @@ public sealed class EventLifecycleReadinessEvaluatorTests
     [Test]
     public async Task EvaluateSessionScheduleReadinessMatchesDomainSchedulePredicate()
     {
-        DateTimeOffset start = DateTimeOffset.UtcNow.AddDays(1);
+        DateTimeOffset start = ScheduleStart;
         (DateTimeOffset? Start, DateTimeOffset? End, SessionEndTimeType EndType)[] schedules =
         [
             (null, start.AddHours(1), SessionEndTimeType.Fixed),
@@ -190,7 +191,7 @@ public sealed class EventLifecycleReadinessEvaluatorTests
         foreach (EventStatusEnum parentStatus in Enum.GetValues<EventStatusEnum>())
         {
             var session = CreateDraftSession();
-            session.StartTime = DateTimeOffset.UtcNow.AddDays(1);
+            session.StartTime = ScheduleStart;
             session.EndTime = session.StartTime.Value.AddHours(1);
             var parentEvent = CreateReadyEvent(parentStatus);
 
@@ -252,7 +253,7 @@ public sealed class EventLifecycleReadinessEvaluatorTests
     {
         var eventEntity = CreateReadyEvent();
         eventEntity.LastSessionStartUtc = null;
-        eventEntity.LastSessionEndUtc = DateTimeOffset.UtcNow.AddDays(1).AddHours(2);
+        eventEntity.LastSessionEndUtc = ScheduleStart.AddHours(2);
 
         LifecycleReadinessResult result = _evaluator.Evaluate(
             eventEntity,
@@ -356,8 +357,8 @@ public sealed class EventLifecycleReadinessEvaluatorTests
         EventStatus = null!,
         EventFormatId = 1,
         EventFormat = null!,
-        FirstSessionStartUtc = DateTimeOffset.UtcNow.AddDays(1),
-        LastSessionStartUtc = DateTimeOffset.UtcNow.AddDays(1).AddHours(1)
+        FirstSessionStartUtc = ScheduleStart,
+        LastSessionStartUtc = ScheduleStart.AddHours(1)
     };
 
     private static EventSession CreateDraftSession(EventSessionStatusEnum status = EventSessionStatusEnum.Draft) => new(status)

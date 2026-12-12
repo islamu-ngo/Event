@@ -1,7 +1,7 @@
 using Explore.Domain.Constants;
 using Explore.Domain.Settings;
 using Explore.Domain.Settings.Definitions;
-using Explore.Persistence;
+using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
 
 namespace Event.Architecture.Tests;
@@ -24,10 +24,7 @@ public sealed class LegacyDecentralizationRetirementContractTests
     [Test]
     public async Task CurrentModelAndRegistry_RetireLegacyDecentralization()
     {
-        await using var context = new ExploreDbContext(new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseSqlite("DataSource=:memory:")
-            .UseSnakeCaseNamingConvention()
-            .Options);
+        await using var context = ProviderModel.Create(PrimaryDatabaseProvider.Sqlite);
         var tables = context.Model.GetRelationalModel().Tables.ToArray();
         var columnNames = tables.SelectMany(table => table.Columns).Select(column => column.Name).ToArray();
         var propertyNames = context.Model.GetEntityTypes()

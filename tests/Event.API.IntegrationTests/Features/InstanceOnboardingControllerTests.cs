@@ -543,7 +543,7 @@ public class InstanceOnboardingControllerTests
     {
         using var factory = CreateFactoryWithSetupSecret(new Dictionary<string, string?>
         {
-            ["Authentication:Provider"] = "local",
+            ["Authentication:CredentialAuthority"] = "local",
             ["Authorization:Provider"] = "local",
             ["PublicBaseUrl"] = string.Empty,
             ["App:PublicBaseUrl"] = string.Empty,
@@ -786,7 +786,7 @@ public class InstanceOnboardingControllerTests
         const string clientSecret = "must-not-leave-the-server";
         using var factory = CreateFactoryWithSetupSecret(new Dictionary<string, string?>
         {
-            ["Authentication:Provider"] = "keycloak",
+            ["Authentication:CredentialAuthority"] = "keycloak",
             ["Keycloak:Authority"] = authority,
             ["Keycloak:ClientId"] = clientId,
             ["Keycloak:ClientSecret"] = clientSecret

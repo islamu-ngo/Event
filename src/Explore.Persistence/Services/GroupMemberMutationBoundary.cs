@@ -1,5 +1,3 @@
-using System.Data.Common;
-using System.IO;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
@@ -58,7 +56,7 @@ public sealed partial class GroupMemberMutationBoundary(
         var admission = new NativeHumanMutationAdmission(context, finalizer);
         try
         {
-            return await EfCoreUnitOfWork.ExecuteBootstrapConflictRetryAsync(() =>
+            return await EfCoreUnitOfWork.ExecuteNativeMutationAsync(context, () =>
                 context.Database.CreateExecutionStrategy().ExecuteAsync<object?, BaseCommandResponse<Guid>>(null,
                 async (_, _, token) =>
                 {
@@ -107,8 +105,8 @@ public sealed partial class GroupMemberMutationBoundary(
                         if (epochId is { } id && !await context.ModerationQualificationEpochs.AsNoTracking()
                             .AnyAsync(row => row.Id == id && row.Revision == expectedRevision, inner)) Deny();
                     }
-                    return await privacy.ExecuteEnrollmentSerializedAsync(async privacyToken =>
-                        await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAsync(async inner =>
+                    return await context.ExecuteWithDisclosureGatesAsync(gateToken => privacy.ExecuteEnrollmentSerializedAsync(async privacyToken =>
+                        await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(async inner =>
                         {
                             admission.RegisterOwning(RecheckAsync);
                             await using var installation = await RelationalNamedLock.AcquireTransactionAsync(
@@ -156,11 +154,11 @@ public sealed partial class GroupMemberMutationBoundary(
                                 attempted = new(actor.Value, result, previous, persisted, epochId, beforeRevision, expectedRevision);
                             }
                             return result;
-                        }, RecheckAsync, privacyToken), RecheckAsync, token);
+                        }, RecheckAsync, privacyToken), RecheckAsync, gateToken), token);
                 }, async (_, _, token) => new ExecutionResult<BaseCommandResponse<Guid>>(
                     await VerifyAsync(token), attempted is null ? default! : attempted.Result), cancellationToken), cancellationToken);
         }
-        catch (Exception exception) when (attempted is not null && IsTransportFailure(exception))
+        catch (Exception exception) when (attempted is not null && NativeHumanMutationAdmission.IsTransportFailure(exception))
         {
             if (await VerifyAsync(cancellationToken)) return attempted!.Result;
             throw;
@@ -195,8 +193,6 @@ public sealed partial class GroupMemberMutationBoundary(
                 || context.IsTenantFilterBypassed || context.TenantFilterTenantId != tenantId) Deny();
         }
         void Deny() => throw new AuthorizationException(ResourceKinds.GroupMember, action);
-        static bool IsTransportFailure(Exception failure) => failure is DbException or TimeoutException or IOException
-            || failure.InnerException is { } cause && IsTransportFailure(cause);
         static ConcurrencyConflictException Uncertain() => new(ConcurrencyConflictException.ConcurrentUpdate,
             "The group membership operation cannot be reconciled against its exact committed state.");
     }

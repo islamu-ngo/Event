@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Explore.Blazor.Client.Tests.Common;
 
 namespace Explore.Blazor.Client.Tests.Clients;
 
@@ -15,7 +16,7 @@ public sealed class EventResourceManagementGeneratedClientTests
             eventId = Guid.CreateVersion7(),
             version,
             publicationState = "Draft",
-            createdAt = DateTimeOffset.UtcNow,
+            createdAt = TestTime.UtcNow,
             draft = new
             {
                 title = "Private workshop notes",

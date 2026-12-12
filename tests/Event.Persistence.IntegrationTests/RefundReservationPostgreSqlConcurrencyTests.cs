@@ -361,7 +361,7 @@ public sealed class RefundReservationPostgreSqlConcurrencyTests(RefundPostgreSql
 
 public sealed class RefundPostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
 {
-    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine")
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
         .WithDatabase("refund_test")
         .WithUsername("postgres")
         .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(24)))

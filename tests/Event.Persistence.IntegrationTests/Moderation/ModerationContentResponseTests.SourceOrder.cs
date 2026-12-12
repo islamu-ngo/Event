@@ -34,7 +34,7 @@ public sealed partial class ModerationContentResponseTests
         var primary = new ExploreDbContext(new DbContextOptionsBuilder<ExploreDbContext>(options)
             .AddInterceptors(order, new ChangeResponseSourcesAfterSave(change, replacement)).Options)
         { TenantContext = fixture.Database };
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary) : null;
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(primary) : null;
         await using (var session = new ResponseSession(fixture, fixture.Database.SubjectId, primary,
             privacy?.Authority(primary, fixture.Clock)))
         {
@@ -97,7 +97,7 @@ public sealed partial class ModerationContentResponseTests
     {
         await using var fixture = await NoticeDatabase.CreateAsync(content: true);
         var primary = fixture.Database.Context();
-        await using var privacy = await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary);
+        await using var privacy = ModerationNoticePrivacyFixture.ReuseColocated(primary);
         await using var session = new ResponseSession(fixture, fixture.Database.SubjectId, primary,
             privacy.Authority(primary, fixture.Clock));
         var originalTitle = (await primary.Events.AsNoTracking().SingleAsync()).Title;

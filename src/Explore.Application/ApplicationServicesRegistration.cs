@@ -297,6 +297,12 @@ public static class ApplicationServicesRegistration
         services.AddScoped<IInstanceSmtpSettingService, InstanceSmtpSettingService>();
         services.AddScoped<IInstanceBootstrapAuditLogger, InstanceBootstrapAuditLogger>();
         services.AddScoped<InstanceOnboardingCompletionOperation>();
+        services.AddScoped<ClaimConfiguredWithinEnrollment>(provider =>
+        {
+            var completion = provider.GetRequiredService<InstanceOnboardingCompletionOperation>();
+            var humanGate = provider.GetRequiredService<Contracts.Persistence.IHumanSecuritySourceGate>();
+            return (command, token) => completion.ClaimConfiguredWithinEnrollmentAsync(command, humanGate, token);
+        });
         services.AddScoped<IInstanceOnboardingGenerationReader, InstanceOnboardingGenerationReader>();
         services.AddScoped<IWebhookAuditEventWriter, WebhookAuditEventWriter>();
         services.AddScoped<IWebhookOwnershipScopeResolver, WebhookOwnershipScopeResolver>();

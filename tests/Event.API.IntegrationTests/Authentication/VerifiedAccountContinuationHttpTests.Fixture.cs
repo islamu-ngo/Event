@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -23,8 +24,7 @@ public sealed partial class VerifiedAccountContinuationHttpTests
     private static async Task<Guid> ArrangeMembershipsAsync(
         LocalIdentityLifecycleHttpFixture fixture, bool multiTenant)
     {
-        await using var database = fixture.Native.CreateDatabase();
-        database.BindTenantLease();
+        await using var database = await fixture.Native.CreateGlobalContextAsync();
         var user = await database.Users.SingleAsync(row => row.Id == fixture.Binding.LocalSubjectId);
         var actor = await database.Actors.SingleAsync(row => row.UserId == user.Id);
         var initial = await database.Tenants.SingleAsync();
@@ -45,8 +45,8 @@ public sealed partial class VerifiedAccountContinuationHttpTests
                 ActorId = actor.Id,
                 Actor = actor,
                 StatusId = (int)TenantUserStatusEnum.Active,
-                JoinedAt = DateTime.UtcNow,
-                CreatedAt = DateTime.UtcNow
+                JoinedAt = TestDatabase.ClockStart.UtcDateTime,
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
         }
         user.LastActiveTenantId = preferred.Id;
@@ -64,13 +64,12 @@ public sealed partial class VerifiedAccountContinuationHttpTests
         FullName = slug,
         TenantStatusId = (int)TenantStatusEnum.Active,
         TenantStatus = null!,
-        CreatedAt = DateTime.UtcNow
+        CreatedAt = TestDatabase.ClockStart.UtcDateTime
     };
 
     private static async Task SetMultiTenantAsync(LocalIdentityLifecycleHttpFixture fixture)
     {
-        await using var database = fixture.Native.CreateDatabase();
-        database.BindTenantLease();
+        await using var database = await fixture.Native.CreateGlobalContextAsync();
         (await database.InstanceBootstrapStates.SingleAsync()).TransitionDeploymentMode(DeploymentMode.MultiTenant);
         await database.SaveChangesAsync();
         await fixture.Host.Services.GetRequiredService<IDeploymentModeProvider>().InvalidateCacheAsync();
@@ -115,8 +114,7 @@ public sealed partial class VerifiedAccountContinuationHttpTests
 
     private static async Task<string> ReadRowsAsync(LocalAdmissionWebApplicationFactory factory)
     {
-        await using var database = factory.CreateDatabase();
-        database.BindTenantLease();
+        await using var database = await factory.CreateGlobalContextAsync();
         return JsonSerializer.Serialize(new
         {
             Users = await database.Users.AsNoTracking().OrderBy(row => row.Id)

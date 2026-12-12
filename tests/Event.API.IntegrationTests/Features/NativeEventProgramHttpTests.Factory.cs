@@ -1,24 +1,17 @@
-using System.Security.Cryptography;
+using Event.Persistence.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
-using Explore.Application.Contracts.Identity;
-using Explore.Application.Contracts.Infrastructure;
-using Explore.Application.Contracts.Services;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Domain.Services.Scheduling;
 using Explore.Domain.ValueObjects;
 using Explore.Persistence;
-using Explore.Persistence.Database;
-using Explore.Persistence.Seed;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Testcontainers.PostgreSql;
 
 namespace Event.Api.IntegrationTests.Features;
 
@@ -26,21 +19,16 @@ public sealed partial class NativeEventProgramHttpTests
 {
     private sealed class ProgramFactory : AuthenticatedWebApplicationFactory
     {
-        private readonly string _sqlitePath = Path.Combine(Path.GetTempPath(), $"event-program-ordering-{Guid.CreateVersion7():N}.db");
-        private readonly PostgreSqlContainer? _database;
         private readonly IInterceptor? _creationGraphInterceptor;
+        protected override bool UsesPostgreSqlContainer { get; }
 
-        private ProgramFactory(bool useSqlite, IInterceptor? creationGraphInterceptor)
+        private ProgramFactory(PostgreSqlContainerFixture? postgres, IInterceptor? creationGraphInterceptor)
+            : base(postgres)
         {
+            UsesPostgreSqlContainer = postgres is not null;
             _creationGraphInterceptor = creationGraphInterceptor;
-            if (!useSqlite)
-            {
-                _database = new PostgreSqlBuilder("postgres:18-alpine")
-                    .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
-                    .ApplyBoundedResourcePolicy(Event.Testing.ContainerServiceRole.PostgreSql)
-                    .Build();
-            }
         }
+
         public Guid OwnerId { get; private set; }
         public Guid? OrganizationId { get; private set; }
         public Guid OutsiderId { get; private set; }
@@ -55,31 +43,16 @@ public sealed partial class NativeEventProgramHttpTests
         public Guid ForeignRoomId { get; private set; }
 
         public static async Task<ProgramFactory> CreateAsync(
-            int publicItemCount = 2, bool useSqlite = false, DateTime? revealFullDetailsFromUtc = null,
+            PostgreSqlContainerFixture? postgres = null, int publicItemCount = 2, DateTime? revealFullDetailsFromUtc = null,
             IInterceptor? creationGraphInterceptor = null, bool organizerPublisher = false)
         {
-            var factory = new ProgramFactory(useSqlite, creationGraphInterceptor);
+            var factory = new ProgramFactory(postgres, creationGraphInterceptor);
             try
             {
-                if (factory._database is not null)
-                    await factory._database.StartAsync();
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                factory.ConfigureDatabase(options);
-                await using (var db = new ExploreDbContext(options.Options))
-                {
-                    if (useSqlite)
-                    {
-                        await db.Database.EnsureCreatedAsync();
-                        await SqliteDatabaseInitializer.InitializeAsync(db, default);
-                    }
-                    else
-                    {
-                        await db.Database.MigrateAsync();
-                        await LookupTableSeeder.SeedAsync(db);
-                    }
-                }
-                using var scope = factory.Services.CreateScope();
-                var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+                if (postgres is not null)
+                    await postgres.ResetAsync();
+                await using var context = await factory.CreateSeedContextAsync();
+                DateTime grantedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddDays(-1);
                 TenantScenarioSeed.TenantScenarioResult owner;
                 if (organizerPublisher)
                 {
@@ -93,8 +66,6 @@ public sealed partial class NativeEventProgramHttpTests
                 }
                 var outsider = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
                 var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
-                var tenant = scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>();
-                tenant.SetTenant(owner.TenantId);
                 factory.OwnerId = owner.UserId;
                 factory.OutsiderId = outsider.UserId;
                 var published = Parent(owner, EventStatusEnum.Published, VisibilityTypeEnum.Public);
@@ -105,7 +76,7 @@ public sealed partial class NativeEventProgramHttpTests
                 {
                     context.Events.Add(parent);
                     context.EventRoleAssignments.Add(EventRoleAssignment.Create(owner.TenantId, parent.Id, owner.UserId,
-                        (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, DateTime.UtcNow.AddDays(-1), null, owner.UserId));
+                        (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, grantedAt, null, owner.UserId));
                     context.EventSessions.Add(Session(parent, "Managed draft item", EventSessionStatusEnum.Draft));
                 }
                 var location = new Location
@@ -170,7 +141,6 @@ public sealed partial class NativeEventProgramHttpTests
                 await context.SaveChangesAsync();
                 deleted.IsDeleted = true;
                 await context.SaveChangesAsync();
-                tenant.SetTenant(foreign.TenantId);
                 var foreignEvent = Parent(foreign, EventStatusEnum.Published, VisibilityTypeEnum.Public);
                 context.Events.Add(foreignEvent);
                 context.EventSessions.Add(Session(foreignEvent, "Foreign item", EventSessionStatusEnum.Published));
@@ -276,52 +246,15 @@ public sealed partial class NativeEventProgramHttpTests
             return client;
         }
 
-        private void ConfigureDatabase(DbContextOptionsBuilder options)
-        {
-            if (_database is not null)
-                options.UseNpgsql(_database.GetConnectionString());
-            else
-                PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-                { Role = PrimaryDatabaseRole.Runtime, Provider = PrimaryDatabaseProvider.Sqlite, Database = _sqlitePath });
-            options.UseSnakeCaseNamingConvention();
-            if (_creationGraphInterceptor is not null)
-                options.AddInterceptors(_creationGraphInterceptor);
-        }
-
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
+            if (_creationGraphInterceptor is null) return;
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-                services.AddScoped(provider =>
-                {
-                    var db = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    db.TenantContext = provider.GetRequiredService<ITenantContext>();
-                    db.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                    return db;
-                });
+                services.ConfigureDbContext<ExploreDbContext>(
+                    options => options.AddInterceptors(_creationGraphInterceptor), ServiceLifetime.Singleton);
             });
-        }
-
-        public override async ValueTask DisposeAsync()
-        {
-            await base.DisposeAsync();
-            if (_database is not null)
-            {
-                await _database.DisposeAsync();
-            }
-            else
-            {
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                ConfigureDatabase(options);
-                await using var db = new ExploreDbContext(options.Options);
-                SqliteConnection.ClearPool((SqliteConnection)db.Database.GetDbConnection());
-                File.Delete(_sqlitePath);
-                File.Delete(_sqlitePath + "-wal");
-                File.Delete(_sqlitePath + "-shm");
-            }
         }
     }
 }

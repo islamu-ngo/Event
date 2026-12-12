@@ -9,6 +9,7 @@ using Explore.Application.Services;
 using Explore.Application.Services.Registration;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Application.UnitTests.Features.RegistrationOrders.Commands;
@@ -314,7 +315,7 @@ public sealed class RegistrationParticipantCommandHandlerTests
                 _currentUser,
                 new TenantContext(TenantId),
                 _unitOfWork,
-                new FixedTimeProvider(UtcNow));
+                new FakeTimeProvider(new DateTimeOffset(UtcNow)));
             Add = new AddRegistrationParticipantCommandHandler(commandService);
             Update = new UpdateRegistrationParticipantCommandHandler(commandService);
             Assign = new AssignRegistrationTicketCommandHandler(commandService);
@@ -326,7 +327,7 @@ public sealed class RegistrationParticipantCommandHandlerTests
                 _inventory, Substitute.For<IPromotionRedemptionRepository>(), _participants, _catalogs, _contributions, _sessions, _outbox, _unitOfWork, _finalization,
                 Substitute.For<IRegistrationPaymentAttemptRepository>(),
                 new NoOpScheduledDeadlineDispatcher(),
-                new FixedTimeProvider(UtcNow),
+                new FakeTimeProvider(new DateTimeOffset(UtcNow)),
                 Substitute.For<IPaidOrderAcceptanceService>(),
                 _transitions);
         }
@@ -415,11 +416,6 @@ public sealed class RegistrationParticipantCommandHandlerTests
     }
 
     private sealed record TenantContext(Guid TenantId) : ITenantContext;
-
-    private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(utcNow);
-    }
 
     private sealed class InlineUnitOfWork : IUnitOfWork
     {

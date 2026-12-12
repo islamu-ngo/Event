@@ -12,6 +12,7 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Domain.Services.Discovery;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Event.Application.UnitTests.Features.Events.Discovery;
 
@@ -22,11 +23,11 @@ public sealed class EventDiscoveryIdentityAuthorityTests
     [Test]
     public async Task Grant_expiring_during_provider_evaluation_cannot_commit_identity_audit_or_delivery()
     {
-        var clock = new ReviewClock(new DateTimeOffset(2040, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2040, 1, 1, 12, 0, 0, TimeSpan.Zero));
         using var fixture = new Fixture(clock);
-        fixture.GrantsExpireAtUtc = clock.Now.AddMinutes(1).UtcDateTime;
-        fixture.AfterProviderEvaluation = () => clock.Now = new DateTimeOffset(
-            fixture.GrantsExpireAtUtc.Value, TimeSpan.Zero);
+        fixture.GrantsExpireAtUtc = clock.GetUtcNow().AddMinutes(1).UtcDateTime;
+        fixture.AfterProviderEvaluation = () => clock.SetUtcNow(
+            new DateTimeOffset(fixture.GrantsExpireAtUtc.Value, TimeSpan.Zero));
         var result = await fixture.Handler.ExecuteAsync(fixture.Command(), CancellationToken.None);
         await Assert.That(result.IsSuccess).IsFalse();
         await fixture.AssertUnchanged();
@@ -595,12 +596,6 @@ public sealed class EventDiscoveryIdentityAuthorityTests
         public Task<int> DeleteCompletedOlderThan(DateTime cutoff, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
-    private sealed class ReviewClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     private abstract class Store<T> : IGenericRepository<T, Guid> where T : class
     {
         public List<T> Items { get; } = [];
@@ -662,6 +657,7 @@ public sealed class EventDiscoveryIdentityAuthorityTests
             item.TenantId == tenant && item.Id == id && !item.IsDeleted && item.VisibilityTypeId == (int)VisibilityTypeEnum.Public));
         public Task<Event?> GetScheduleGraphForUpdateAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<Event?> GetAuthorizedForUpdateAsync(Guid tenant, Guid user, Guid id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Guid> AttachDraftImageAsync(Event draft, Guid imageId, CancellationToken ct) => throw new NotSupportedException();
         public Task<Event?> GetAuthorizedForDeleteAsync(Guid tenant, Guid user, Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<Event?> GetAuthorizationTargetByIdAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<Event?> GetAiProposalAuthorizationTargetByIdAsync(Guid id, CancellationToken ct)

@@ -7,6 +7,7 @@ using System.Net.Security;
 using System.Text;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Event.Testing.DataProtection;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Infrastructure;
@@ -22,6 +23,7 @@ using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.QueryFilters;
 using Explore.Persistence.Seed;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
@@ -58,16 +60,13 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
 {
     private readonly KeycloakOnlyFixture _keycloak;
 
-    private readonly LocalRbacWebApplicationFactory _instanceAdminFactory;
+    private readonly LocalRbacWebApplicationFactory _factory;
     private readonly HttpClient _instanceAdminClient;
 
-    private readonly WebApplicationFactory<Program> _tenantAdminFactory;
     private readonly HttpClient _tenantAdminClient;
 
-    private readonly WebApplicationFactory<Program> _regularUserFactory;
     private readonly HttpClient _regularUserClient;
 
-    private readonly WebApplicationFactory<Program> _anonymousFactory;
     private readonly HttpClient _anonymousClient;
 
     private readonly ITenantContext _tenantContext;
@@ -82,25 +81,16 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
         _tenantContext = CreateTenantContext();
         _cerbosConfigResolver = CreateCerbosConfigResolver();
 
-        _instanceAdminFactory = new LocalRbacWebApplicationFactory(
+        _factory = new LocalRbacWebApplicationFactory(
             keycloak.Authority, keycloak.MetadataAddress, keycloak.TokenClient,
             _tenantContext, _cerbosConfigResolver);
-        _instanceAdminClient = _instanceAdminFactory.CreateClient();
+        _instanceAdminClient = _factory.CreateClient();
 
-        _tenantAdminFactory = new LocalRbacWebApplicationFactory(
-            keycloak.Authority, keycloak.MetadataAddress, keycloak.TokenClient,
-            _tenantContext, _cerbosConfigResolver);
-        _tenantAdminClient = _tenantAdminFactory.CreateClient();
+        _tenantAdminClient = _factory.CreateClient();
 
-        _regularUserFactory = new LocalRbacWebApplicationFactory(
-            keycloak.Authority, keycloak.MetadataAddress, keycloak.TokenClient,
-            _tenantContext, _cerbosConfigResolver);
-        _regularUserClient = _regularUserFactory.CreateClient();
+        _regularUserClient = _factory.CreateClient();
 
-        _anonymousFactory = new LocalRbacWebApplicationFactory(
-            keycloak.Authority, keycloak.MetadataAddress, keycloak.TokenClient,
-            _tenantContext, _cerbosConfigResolver);
-        _anonymousClient = _anonymousFactory.CreateClient();
+        _anonymousClient = _factory.CreateClient();
     }
 
     public async ValueTask DisposeAsync()
@@ -109,10 +99,7 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
         _tenantAdminClient.Dispose();
         _regularUserClient.Dispose();
         _anonymousClient.Dispose();
-        await _instanceAdminFactory.DisposeAsync();
-        await _tenantAdminFactory.DisposeAsync();
-        await _regularUserFactory.DisposeAsync();
-        await _anonymousFactory.DisposeAsync();
+        await _factory.DisposeAsync();
     }
 
     #region Instance Admin — Full Access
@@ -150,7 +137,7 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
                 _keycloak.TokenClient, _tenantContext, _cerbosConfigResolver, deploymentMode: "MultiTenant")
             : null;
         using var administrationClient = administrationFactory?.CreateClient();
-        var factory = administrationFactory ?? _instanceAdminFactory;
+        var factory = administrationFactory ?? _factory;
         var client = administrationClient ?? _instanceAdminClient;
         if (instanceAdministration)
             await Assert.That(await factory.Services.GetRequiredService<IDeploymentModeProvider>().GetCurrentModeAsync())
@@ -280,7 +267,7 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
 
         await Assert.That(new[] { HttpStatusCode.OK, HttpStatusCode.NotFound }).Contains(response.StatusCode).Because("instance admin should be allowed to update settings via local RBAC " +
         "(actual status depends on whether the setting exists, not authorization); " +
-        _instanceAdminFactory.RequestFailureSummary);
+        _factory.RequestFailureSummary);
     }
 
     [Test]
@@ -390,7 +377,7 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
     /// Uses real Keycloak JWTs and persisted role grants. Tenant selection and
     /// ICerbosConfigResolver control scope and ensure no BYO override is attempted.
     /// </summary>
-    private sealed class LocalRbacWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class LocalRbacWebApplicationFactory : MigratedSqliteWebApplicationFactory
     {
         private readonly KeycloakTokenClient _keycloakTokens;
         private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
@@ -421,18 +408,14 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            base.ConfigureWebHost(builder);
+            KeycloakSecuritySeed.ApplyAsync(Database, _keycloakTokens, _tenantContext.TenantId).GetAwaiter().GetResult();
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var testConfig = new Dictionary<string, string?>
                 {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_local_rbac",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
+                    [AuthenticationDeploymentOptions.CredentialAuthorityKey] = "keycloak",
                     ["Keycloak:Authority"] = _keycloakAuthority,
                     ["Keycloak:Realm"] = KeycloakContainerFixture.RealmName,
                     ["Keycloak:Audience"] = "islamu-event-api",
@@ -453,10 +436,6 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddKeycloakSecurityDbContext($"LocalRbacDb_{Guid.NewGuid():N}", _keycloakTokens, _tenantContext.TenantId);
-
                 services.RemoveAll<IDistributedCache>();
                 services.AddDistributedMemoryCache();
 
@@ -570,7 +549,8 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
         public async Task StartAsync(CancellationToken cancellationToken)
         {
             using var scope = _serviceProvider.CreateScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            await using var dbContext = await scope.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()
+                .CreateDbContextAsync(cancellationToken);
             var tenant = await dbContext.Tenants.FindAsync([DefaultTenantId], cancellationToken);
             if (tenant is null)
                 dbContext.Tenants.Add(new TenantBuilder().WithId(DefaultTenantId).Build());
@@ -583,7 +563,7 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
                 var administratorId = await dbContext.PlatformUserRoles
                     .Where(role => role.RoleId == (int)RoleEnum.Admin)
                     .Select(role => role.UserId).SingleAsync(cancellationToken);
-                var completedAt = DateTime.UtcNow;
+                var completedAt = TestDatabase.ClockStart.UtcDateTime;
                 var bootstrap = InstanceBootstrapState.CreateInteractivePending(
                     Guid.CreateVersion7(), DeploymentMode.MultiTenant, completedAt);
                 bootstrap.CompleteInteractive(administratorId, completedAt);
@@ -600,7 +580,7 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
                 Category = "Security",
                 Description = "Authorization provider (local RBAC)",
                 DisplayOrder = 0,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
 
             await SeedModuleGovernanceAsync(dbContext, cancellationToken);
@@ -613,7 +593,7 @@ public class LocalRbacAuthorizationTests : IAsyncDisposable
             ExploreDbContext dbContext,
             CancellationToken cancellationToken)
         {
-            var seedTimestamp = DateTime.UtcNow;
+            var seedTimestamp = TestDatabase.ClockStart.UtcDateTime;
 
             if (!await dbContext.ModuleDefinitions.AnyAsync(cancellationToken))
             {

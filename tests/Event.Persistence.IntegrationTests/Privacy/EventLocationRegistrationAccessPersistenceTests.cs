@@ -431,7 +431,7 @@ public sealed class EventLocationRegistrationAccessPersistenceTests(Registration
 public sealed class RegistrationCoveragePostgreSqlFixture : IAsyncInitializer, IAsyncDisposable
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
-        .WithImage("postgres:18-alpine")
+        .WithImage(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
         .WithDatabase("registration_coverage")
         .WithUsername("postgres")
         .WithPassword(global::Event.Testing.PostgreSql.PostgresTestRoleBootstrap.ReadBootstrapPassword())

@@ -1,12 +1,11 @@
-using Event.Persistence.IntegrationTests.Fixtures;
-using Explore.Application.Contracts.Infrastructure;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Domain.Services.Scheduling;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
-using Explore.Persistence.Seed;
-using Microsoft.Data.Sqlite;
+using Explore.Persistence.QueryFilters;
 using Microsoft.EntityFrameworkCore;
 using TUnit.Assertions;
 using TUnit.Core;
@@ -16,16 +15,16 @@ namespace Event.Persistence.IntegrationTests.Repositories;
 
 public sealed class EventSessionRepositorySqliteTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task GetSessionsByEvent_OnSqlite_ReturnsStartTimeAscending()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext context = CreateContext(connection, tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        DomainEvent @event = await SeedEventAsync(context, tenantId);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+        var (@event, _) = await SeedEventAsync(database, context, tenantId);
         DateTimeOffset later = new(2026, 8, 15, 12, 0, 0, TimeSpan.Zero);
         DateTimeOffset earlier = new(2026, 8, 15, 9, 0, 0, TimeSpan.Zero);
         context.EventSessions.AddRange(
@@ -44,13 +43,10 @@ public sealed class EventSessionRepositorySqliteTests
     [Test]
     public async Task GetPublicSessionsByEvent_OnSqlite_OrdersByAbsoluteStartTime()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext context = CreateContext(connection, tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        DomainEvent @event = await SeedEventAsync(context, tenantId, EventStatusEnum.Published);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+        var (@event, _) = await SeedEventAsync(database, context, tenantId, EventStatusEnum.Published);
         DateTimeOffset earlier = new(2026, 8, 15, 10, 0, 0, TimeSpan.FromHours(2));
         DateTimeOffset later = new(2026, 8, 15, 9, 0, 0, TimeSpan.Zero);
         var laterSession = CreateSession(@event, "Later instant", later);
@@ -70,13 +66,10 @@ public sealed class EventSessionRepositorySqliteTests
     [Test]
     public async Task MoveToEventAsync_OnPrefixedSqlite_UsesMappedSessionTable()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext context = CreateContext(connection, tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        MoveGraph graph = await SeedMoveGraphAsync(context, tenantId);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+        MoveGraph graph = await SeedMoveGraphAsync(database, context, tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync();
 
         await new EventSessionRepository(context, new Microsoft.AspNetCore.Http.HttpContextAccessor()).MoveToEventAsync(
@@ -98,13 +91,10 @@ public sealed class EventSessionRepositorySqliteTests
     [Test]
     public async Task MoveToEventAsync_OnPrefixedSqlite_UsesMappedAgendaTable()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext context = CreateContext(connection, tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        MoveGraph graph = await SeedMoveGraphAsync(context, tenantId);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+        MoveGraph graph = await SeedMoveGraphAsync(database, context, tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync();
 
         await new EventAgendaItemRepository(context, new Microsoft.AspNetCore.Http.HttpContextAccessor()).MoveToEventAsync(
@@ -126,16 +116,13 @@ public sealed class EventSessionRepositorySqliteTests
     [Test]
     public async Task MoveSessionToEvent_WhenAmbientTenantDiffers_RejectsTheMove()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext ownerContext = CreateContext(connection, tenantId);
-        await ownerContext.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(ownerContext);
-        MoveGraph graph = await SeedMoveGraphAsync(ownerContext, tenantId);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext ownerContext = await database.CreateTenantContextAsync(tenantId);
+        MoveGraph graph = await SeedMoveGraphAsync(database, ownerContext, tenantId);
         ownerContext.ChangeTracker.Clear();
 
-        await using ExploreDbContext foreignContext = CreateContext(connection, Guid.CreateVersion7());
+        await using ExploreDbContext foreignContext = await database.CreateTenantContextAsync(Guid.CreateVersion7());
         await using var transaction = await foreignContext.Database.BeginTransactionAsync();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -155,16 +142,13 @@ public sealed class EventSessionRepositorySqliteTests
     [Test]
     public async Task MoveAgendaItemToEvent_WhenAmbientTenantDiffers_RejectsTheMove()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext ownerContext = CreateContext(connection, tenantId);
-        await ownerContext.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(ownerContext);
-        MoveGraph graph = await SeedMoveGraphAsync(ownerContext, tenantId);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext ownerContext = await database.CreateTenantContextAsync(tenantId);
+        MoveGraph graph = await SeedMoveGraphAsync(database, ownerContext, tenantId);
         ownerContext.ChangeTracker.Clear();
 
-        await using ExploreDbContext foreignContext = CreateContext(connection, Guid.CreateVersion7());
+        await using ExploreDbContext foreignContext = await database.CreateTenantContextAsync(Guid.CreateVersion7());
         await using var transaction = await foreignContext.Database.BeginTransactionAsync();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -184,13 +168,10 @@ public sealed class EventSessionRepositorySqliteTests
     [Test]
     public async Task MoveSessionToEvent_WhenSoftDeleted_RejectsTheMove()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext context = CreateContext(connection, tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        MoveGraph graph = await SeedMoveGraphAsync(context, tenantId);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+        MoveGraph graph = await SeedMoveGraphAsync(database, context, tenantId);
         await context.EventSessions
             .Where(item => item.Id == graph.Session.Id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.IsDeleted, true));
@@ -207,7 +188,7 @@ public sealed class EventSessionRepositorySqliteTests
 
         await transaction.RollbackAsync();
         EventSession unchanged = await context.EventSessions
-            .IgnoreQueryFilters()
+            .IgnoreQueryFilters([QueryFilterNames.SoftDelete])
             .SingleAsync(item => item.Id == graph.Session.Id);
         await Assert.That(unchanged.EventId).IsNotEqualTo(graph.TargetEvent.Id);
         await Assert.That(unchanged.IsDeleted).IsTrue();
@@ -216,13 +197,10 @@ public sealed class EventSessionRepositorySqliteTests
     [Test]
     public async Task MoveAgendaItemToEvent_WhenSoftDeleted_RejectsTheMove()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using ExploreDbContext context = CreateContext(connection, tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        MoveGraph graph = await SeedMoveGraphAsync(context, tenantId);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+        MoveGraph graph = await SeedMoveGraphAsync(database, context, tenantId);
         await context.EventAgendaItems
             .Where(item => item.Id == graph.AgendaItem.Id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.IsDeleted, true));
@@ -239,7 +217,7 @@ public sealed class EventSessionRepositorySqliteTests
 
         await transaction.RollbackAsync();
         EventAgendaItem unchanged = await context.EventAgendaItems
-            .IgnoreQueryFilters()
+            .IgnoreQueryFilters([QueryFilterNames.SoftDelete])
             .SingleAsync(item => item.Id == graph.AgendaItem.Id);
         await Assert.That(unchanged.EventId).IsNotEqualTo(graph.TargetEvent.Id);
         await Assert.That(unchanged.IsDeleted).IsTrue();
@@ -250,12 +228,10 @@ public sealed class EventSessionRepositorySqliteTests
     [Arguments(true)]
     public async Task AgendaByEvent_OnSqlite_PreservesSortPriorityInstantChronologyAndVisibility(bool publicOnly)
     {
-        await using var connection = await SqliteTestDatabaseFactory.CreateOpenIsolatedConnectionAsync();
-        Guid tenantId = Guid.CreateVersion7();
-        await using var context = CreateContext(connection, tenantId);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        var parent = await SeedEventAsync(context, tenantId, EventStatusEnum.Published);
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid tenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using var context = await database.CreateTenantContextAsync(tenantId);
+        var (parent, _) = await SeedEventAsync(database, context, tenantId, EventStatusEnum.Published);
         var hiddenDay = new EventDay
         {
             Id = Guid.CreateVersion7(),
@@ -289,7 +265,7 @@ public sealed class EventSessionRepositorySqliteTests
         await Assert.That(context.ChangeTracker.Entries<EventAgendaItem>()).IsEmpty();
         await Assert.That(await read(Guid.CreateVersion7(), CancellationToken.None)).IsEmpty();
 
-        await using var foreignContext = CreateContext(connection, Guid.CreateVersion7());
+        await using var foreignContext = await database.CreateTenantContextAsync(Guid.CreateVersion7());
         var foreignRepository = new EventAgendaItemRepository(foreignContext, new Microsoft.AspNetCore.Http.HttpContextAccessor());
         var foreignItems = publicOnly
             ? await foreignRepository.GetPublicByEventAsync(parent.Id, CancellationToken.None)
@@ -315,22 +291,25 @@ public sealed class EventSessionRepositorySqliteTests
         return item;
     }
 
-    private static ExploreDbContext CreateContext(SqliteConnection connection, Guid tenantId) =>
-        new(TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options)
-        {
-            TenantContext = new FixedTenantContext(tenantId),
-            CurrentUserService = new FixedCurrentUser()
-        };
 
-    private static async Task<DomainEvent> SeedEventAsync(
-        ExploreDbContext context, Guid tenantId, EventStatusEnum status = EventStatusEnum.Draft)
+    private static async Task<(DomainEvent Event, Guid UserId)> SeedEventAsync(
+        TestDatabase database, ExploreDbContext context, Guid tenantId, EventStatusEnum status = EventStatusEnum.Draft)
     {
-        var tenant = new Tenant { Id = tenantId, FullName = "Session SQLite Tenant", Slug = $"session-sqlite-{Guid.NewGuid():N}", TenantStatusId = (int)TenantStatusEnum.Active, TenantStatus = null! };
-        var user = new User { Id = Guid.CreateVersion7(), Pii = new UserPii { Email = $"session-sqlite-{Guid.NewGuid():N}@example.test", FirstName = "Session", LastName = "Owner" } };
-        var actor = new Actor { Id = Guid.CreateVersion7(), Pii = new ActorPii { DisplayName = "Session SQLite Actor" }, ActorTypeId = (int)ActorTypeEnum.User, ActorType = null!, UserId = user.Id };
+        var user = await new UserBuilder().WithName("Session", "Owner").SaveAsync(database);
+        var actor = new Actor
+        {
+            Id = Guid.CreateVersion7(),
+            Pii = new ActorPii { DisplayName = "Session SQLite Actor" },
+            ActorTypeId = (int)ActorTypeEnum.User,
+            ActorType = null!,
+            UserId = user.Id,
+            CreatedAt = database.Time.GetUtcNow().UtcDateTime
+        };
+        await using (var global = await database.CreateGlobalContextAsync())
+        {
+            global.Actors.Add(actor);
+            await global.SaveChangesAsync();
+        }
         var @event = new DomainEvent(status)
         {
             Id = Guid.CreateVersion7(),
@@ -352,7 +331,7 @@ public sealed class EventSessionRepositorySqliteTests
             TotalViews = 0,
             ConcurrencyStamp = Guid.CreateVersion7()
         };
-        context.AddRange(tenant, user, actor, @event);
+        context.Events.Add(@event);
         if (status == EventStatusEnum.Published)
         {
             context.TenantUsers.Add(new TenantUser
@@ -366,13 +345,12 @@ public sealed class EventSessionRepositorySqliteTests
             });
         }
         await context.SaveChangesAsync();
-        return @event;
+        return (@event, user.Id);
     }
 
-    private static async Task<MoveGraph> SeedMoveGraphAsync(ExploreDbContext context, Guid tenantId)
+    private static async Task<MoveGraph> SeedMoveGraphAsync(TestDatabase database, ExploreDbContext context, Guid tenantId)
     {
-        DomainEvent sourceEvent = await SeedEventAsync(context, tenantId);
-        Guid actorUserId = await context.Users.Select(item => item.Id).SingleAsync();
+        var (sourceEvent, actorUserId) = await SeedEventAsync(database, context, tenantId);
         var targetEvent = new DomainEvent(EventStatusEnum.Draft)
         {
             Id = Guid.CreateVersion7(),
@@ -453,17 +431,6 @@ public sealed class EventSessionRepositorySqliteTests
         RegistrationModeId = (int)RegistrationModeEnum.Open,
         ConcurrencyStamp = Guid.CreateVersion7()
     };
-
-    private sealed class FixedTenantContext(Guid tenantId) : ITenantContext
-    {
-        public Guid TenantId { get; } = tenantId;
-    }
-
-    private sealed class FixedCurrentUser : ICurrentUserService
-    {
-        public Guid? UserId => null;
-        public bool IsAuthenticated => false;
-    }
 
     private sealed record MoveGraph(
         DomainEvent TargetEvent,

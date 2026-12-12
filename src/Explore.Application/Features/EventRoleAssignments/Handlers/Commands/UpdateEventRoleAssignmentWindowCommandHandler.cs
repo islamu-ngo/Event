@@ -35,7 +35,8 @@ public sealed class UpdateEventRoleAssignmentWindowCommandHandler
         IMachinePrincipalAccessor machine,
         ITenantContext tenant,
         IAuthorizationProvider authorization,
-        IEventRoleAssignmentWindowMutationBoundary mutation) : base(identity, machine, tenant, authorization)
+        IEventRoleAssignmentWindowMutationBoundary mutation,
+        TimeProvider clock) : base(identity, machine, tenant, authorization, clock)
     {
         _assignmentRepository = assignmentRepository;
         _eventRepository = eventRepository;
@@ -119,8 +120,8 @@ public sealed class UpdateEventRoleAssignmentWindowCommandHandler
         var previousExpiresAtUtc = assignment.ExpiresAtUtc;
         var previousVersion = assignment.Version;
         observeRole(assignment.RoleId);
-        assignment.UpdateValidityWindow(request.StartsAtUtc, request.ExpiresAtUtc, DateTime.UtcNow);
-        await _assignmentRepository.Update(assignment);
+        assignment.UpdateValidityWindow(request.StartsAtUtc, request.ExpiresAtUtc, UtcNow);
+        await _assignmentRepository.SaveTransitionAsync(assignment, previousVersion, cancellationToken);
         await WriteAuditAsync(
             _auditLogRepository,
             assignment.TenantId,

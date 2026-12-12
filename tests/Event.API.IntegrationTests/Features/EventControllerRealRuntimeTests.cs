@@ -7,6 +7,7 @@ using Event.Api.IntegrationTests.Seeds;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.DTOs.Event;
+using Explore.Application.DTOs.EventType;
 using Explore.Application.Responses;
 using Explore.Application.Services;
 using Explore.Application.Settings;
@@ -22,7 +23,7 @@ namespace Event.Api.IntegrationTests.Features;
 
 /// <summary>
 /// First vertical slice: EventController tests running against real PostgreSQL via Testcontainers.
-/// Each test resets the database via Respawn and seeds its own scenario data for full isolation.
+/// Each test restores the migrated database snapshot before seeding its own scenario data.
 /// Tests are sequential to avoid shared-database interference.
 /// </summary>
 [ClassDataSource<RealRuntimeApiFixture>(Shared = SharedType.PerAssembly)]
@@ -628,31 +629,72 @@ public class EventControllerRealRuntimeTests(RealRuntimeApiFixture fixture)
     }
 
     [Test]
-    public async Task GetAll_AfterReset_DoesNotReturnPreviouslySeededData()
+    public async Task LookupAfterReset_KeepsMigratedCatalogAndDropsScenarioRows()
     {
-        await _fixture.ResetDatabaseAsync();
-
-        using (var scope = _fixture.Factory.Services.CreateScope())
+        const int scenarioTypeId = 8201;
+        await _fixture.ResetWithActiveDefaultTenantAsync();
+        await using (var context = _fixture.Factory.CreateMigratorContext())
         {
-            var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-            var tenantResult = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
-            await EventScenarioSeed.SeedPublishedEventAsync(
-                context, tenantResult.ActorId, tenantResult.TenantId, "Ephemeral Event");
+            context.EventTypes.Add(new EventType
+            {
+                Id = scenarioTypeId,
+                MasterCode = "SNAPSHOT_SCENARIO",
+                FullName = "Snapshot scenario type"
+            });
+            await context.SaveChangesAsync();
         }
 
-        // Reset wipes all non-lookup data
-        await _fixture.ResetDatabaseAsync();
-        using (var scope = _fixture.Factory.Services.CreateScope())
+        var before = await ReadCatalogAsync();
+        await Assert.That(before.Any(row => row.Id == scenarioTypeId)).IsTrue();
+        await Assert.That(before.Any(row => row.Id == (int)EventTypeEnum.Conference
+            && row.MasterCode == "CONFERENCE")).IsTrue();
+
+        await _fixture.ResetWithActiveDefaultTenantAsync();
+
+        var after = await ReadCatalogAsync();
+        await Assert.That(after.Any(row => row.Id == scenarioTypeId)).IsFalse();
+        await Assert.That(after.Any(row => row.Id == (int)EventTypeEnum.Conference
+            && row.MasterCode == "CONFERENCE")).IsTrue();
+
+        async Task<List<EventTypeListDto>> ReadCatalogAsync()
         {
-            var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            using var response = await _fixture.Client.GetAsync("/api/eventtype");
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            return await response.Content.ReadFromJsonAsync<List<EventTypeListDto>>()
+                ?? throw new InvalidOperationException("Expected an event-type catalogue.");
+        }
+    }
+
+    [Test]
+    public async Task GetAll_AfterReset_DoesNotReturnPreviouslySeededData()
+    {
+        const string eventTitle = "Ephemeral Event";
+        await _fixture.ResetDatabaseAsync();
+
+        await using (var context = _fixture.Factory.CreateMigratorContext())
+        {
+            var tenantResult = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
+            await EventScenarioSeed.SeedPublishedEventAsync(
+                context, tenantResult.ActorId, tenantResult.TenantId, eventTitle);
+        }
+
+        using (var beforeReset = await _fixture.Client.GetAsync("/api/event"))
+        {
+            await Assert.That(beforeReset.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(await beforeReset.Content.ReadAsStringAsync()).Contains(eventTitle);
+        }
+
+        await _fixture.ResetDatabaseAsync();
+        await using (var context = _fixture.Factory.CreateMigratorContext())
+        {
             await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
         }
 
-        var response = await _fixture.Client.GetAsync("/api/event");
+        using var response = await _fixture.Client.GetAsync("/api/event");
         var content = await response.Content.ReadAsStringAsync();
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(content).DoesNotContain("Ephemeral Event");
+        await Assert.That(content).DoesNotContain(eventTitle);
     }
 
 }

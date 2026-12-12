@@ -1,3 +1,4 @@
+using Event.Persistence.IntegrationTests.Fixtures;
 using Event.Standalone.Hosting;
 using Event.Standalone.IntegrationTests.Fixtures;
 using Explore.Persistence;
@@ -131,16 +132,30 @@ public sealed class StandaloneProviderCompositionTests
     }
 
     [Test]
-    public async Task PostgreSqlReplicaCountGreaterThanOneStartsUnconstrained()
+    [NotInParallel]
+    [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+    public async Task PostgreSqlReplicaCountGreaterThanOneStartsUnconstrained(PostgreSqlContainerFixture postgres)
     {
-        await using var factory = new StandaloneWebApplicationFactory(new Dictionary<string, string?>
-        {
-            ["Hosting:ReplicaCount"] = "2",
-        });
+        await postgres.ResetAsync();
+        await postgres.PrepareLocalIdentityWriterAsync();
+        var runtime = postgres.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime);
+        var settings = postgres.ServingSettings();
+        settings["Hosting:ReplicaCount"] = "2";
+        await using var factory = new StandaloneWebApplicationFactory(settings);
 
         using var client = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
 
         await Assert.That(client).IsNotNull();
+        await Assert.That(factory.Services.GetRequiredService<IConfiguration>().GetValue<int>("Hosting:ReplicaCount"))
+            .IsEqualTo(2);
+        await Assert.That(context.Database.IsNpgsql()).IsTrue();
+        var connection = new NpgsqlConnectionStringBuilder(context.Database.GetDbConnection().ConnectionString);
+        await Assert.That(connection.Host).IsEqualTo(runtime.Host);
+        await Assert.That(connection.Port).IsEqualTo(runtime.Port!.Value);
+        await Assert.That(connection.Database).IsEqualTo(runtime.Database);
+        await Assert.That(await context.Database.CanConnectAsync()).IsTrue();
     }
 
     private static ServiceProvider ComposeStandalonePersistence(string databasePath) =>

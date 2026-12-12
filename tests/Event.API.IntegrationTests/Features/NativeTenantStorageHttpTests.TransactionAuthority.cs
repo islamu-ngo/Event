@@ -185,7 +185,7 @@ public sealed partial class NativeTenantStorageHttpTests
                 SettingKey = GovernanceSettingKeys.SupportAccess.AllowWriteMode,
                 Value = "false",
                 ValueType = SettingValueType.Boolean,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = SeededAt
             });
         else row.Value = "false";
         await global.SaveChangesAsync();
@@ -196,7 +196,7 @@ public sealed partial class NativeTenantStorageHttpTests
         int affected = change switch
         {
             "grant" => await database.TenantUserRoleGrants.Where(row => row.TenantUser.UserId == actor && row.RevokedAt == null)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAt, DateTime.UtcNow), token),
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAt, SeededAt.AddMinutes(1)), token),
             "binding" => await database.UserExternalLogins.Where(row => row.UserId == actor).ExecuteDeleteAsync(token),
             "support-setting" => await database.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.SupportAccess.AllowWriteMode)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Value, "true"), token),

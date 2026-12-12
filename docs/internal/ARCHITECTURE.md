@@ -630,6 +630,16 @@ classDiagram
    - Database check constraints (`ck_event_session_physical_location_requires_event_location`, `ck_event_agenda_item_physical_location_requires_event_location`) strictly enforce that `location_id IS NULL OR event_location_id IS NOT NULL`. No write path can bypass the event's disclosure authority to attach an unmediated venue.
    - When public or attendee agendas are queried, session locations are dynamically evaluated through the event's `EventLocation` policy before serialization, preventing undisclosed physical addresses or coordinates from leaking to unauthenticated clients.
 
+### Location evidence during event creation
+
+`EventLocationRepository.AddAsync` saves each placement and its initial disclosure
+audit together. This includes a to-be-announced placement. The creation receipt
+reads audit rows through the new event's placement IDs under the existing tenant
+filter. Each placement needs exactly one creation audit matching the verified
+event creator, the placement's creation time and its initial disclosure policy.
+A missing, extra or mismatched row leaves the
+creation outcome uncertain and prevents a successful replay.
+
 ### Disclosure Evaluation Engine
 
 - `EventLocationDisclosureEvaluator` is pure and synchronous. It takes immutable facts — placement, location, room, effective governance, requester authority, server time — and returns a result. It performs no I/O, so disclosure is decidable and exhaustively testable.

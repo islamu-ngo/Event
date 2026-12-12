@@ -10,6 +10,7 @@ using Explore.Domain;
 using Explore.Domain.Enums;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Application.UnitTests.Features.OrganizerPaymentConnections;
@@ -729,7 +730,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
             commerceConfiguration.ConnectPlatformId.Returns("platform-live-eu");
             IUnitOfWork unitOfWork = new InlineSerializableUnitOfWork();
             UnitOfWork = new RecordingSerializableUnitOfWork();
-            TimeProvider timeProvider = new FixedTimeProvider(Now);
+            TimeProvider timeProvider = new FakeTimeProvider(new DateTimeOffset(Now));
             RecordHandler = new RecordOrganizerPaymentConnectionCommandHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, unitOfWork, tenantContext, currentUser, timeProvider);
             ReplaceHandler = new ReplaceOrganizerPaymentConnectionCommandHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, unitOfWork, tenantContext, currentUser, timeProvider);
             DisableHandler = new DisableOrganizerPaymentConnectionCommandHandler(Repository, actorRepository, tenantUserRepository, organizationTenantRepository, groupTenantRepository, organizationMemberRepository, groupMemberRepository, unitOfWork, tenantContext, currentUser, timeProvider);
@@ -766,7 +767,7 @@ public sealed class OrganizerPaymentConnectionHandlerTests
                 PollingIntervalSeconds = 60,
                 InitialDelaySeconds = 0
             }),
-            new FixedTimeProvider(Now.AddMinutes(20)));
+            new FakeTimeProvider(new DateTimeOffset(Now.AddMinutes(20))));
 
         public RecordOrganizerPaymentConnectionCommand RecordCommand(string externalAccountId) =>
             new(TenantId, ActorId, "stripe", "platform-live-eu", externalAccountId);
@@ -1042,11 +1043,6 @@ public sealed class OrganizerPaymentConnectionHandlerTests
             Events.Add("save-operation");
             return Task.CompletedTask;
         }
-    }
-
-    private sealed class FixedTimeProvider(DateTime now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private static Actor UserActor(Guid? userId = null) => new()

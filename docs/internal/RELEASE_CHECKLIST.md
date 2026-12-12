@@ -15,7 +15,8 @@ Use this checklist before tagging or publishing a release. A release is not read
 
 ## Release Model And Activation Status
 
-- [ ] Verify the selected SDK (`global.json` `10.0.404`), shared runtime, and all four digest-pinned `.NET 10` Dockerfiles (`src/Explore.API/Dockerfile`, `src/Explore.Blazor/Dockerfile`, `src/Event.Standalone/Dockerfile`, `src/Event.MigrationService/Dockerfile`) match [the servicing baseline](OPERATIONS.md#sdk-and-runtime-servicing) and pass `validate-dockerfile-base-images.cs`.
+- [ ] Verify the selected SDK (`global.json` `10.0.405`), shared runtime, and all four digest-pinned `.NET 10` Dockerfiles (`src/Explore.API/Dockerfile`, `src/Explore.Blazor/Dockerfile`, `src/Event.Standalone/Dockerfile`, `src/Event.MigrationService/Dockerfile`) match [the servicing baseline](OPERATIONS.md#sdk-and-runtime-servicing) and pass `validate-dockerfile-base-images.cs`.
+- [ ] Verify the SNI 7.1.2 archive hash with the dependency license gate and inspect final Linux images for `Microsoft.Data.SqlClient.SNI.dll`. The archive is approved only for restore and Linux builds. Block any distribution containing the Windows native binary.
 - [ ] **Production signer & rehearsal gate:** confirm production SSH release signers are enrolled and active in `eng/release/trust/allowed-signers` (which fails closed with `tag_allowed_signers_empty` if no active entry exists) and that the post-merge authorized release-candidate rehearsal (with fault injection between digest-only staging and signing) has completed. Do not claim live OIDC/registry/Cosign operational readiness from source-level checks alone.
 
 ## Governed Release Pipeline Pre-Tag Gate
@@ -101,10 +102,11 @@ Confirm the tag-triggered `.github/workflows/release.yml` run completed every st
 
 Expected workflow artifact names:
 
-- `test-results-fast` / `test-results-integration`
-- `coverage-fast` / `coverage-runtime` (advisory)
+- `test-results-analyzed-build`, `test-results-unit`, `test-results-infrastructure`, `test-results-setup-live`,
+  `test-results-blazor`, `test-results-standalone`, `test-results-integration` and `dependency-audit`
+- `coverage-fast-*` (one per fast test job) / `coverage-runtime` (advisory)
 - `openapi-contract-guard`
-- `security-test-evidence`
+- `security-test-evidence-api` / `security-test-evidence-distributed`
 - `workflow-security-evidence`
 - `cerbos-policy-evidence` / `cerbos-policy-publish-evidence`
 - `container-build-*`

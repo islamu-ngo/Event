@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -13,7 +14,6 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.API.IntegrationTests.Authentication;
@@ -27,7 +27,6 @@ public sealed partial class VerifiedTenantJoinHttpTests
         internal string Failure => Volatile.Read(ref _failure);
         internal LocalAdmissionWebApplicationFactory Native { get; private set; } = null!;
         private LocalIdentityLifecycleHttpFixture? _local;
-        private WebApplicationFactory<Program>? _keycloakHost;
         internal HttpClient Client { get; private set; } = null!;
         internal string Token { get; private set; } = null!;
         internal Guid UserId { get; private set; }
@@ -46,13 +45,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
                 {
                     fixture.Native = await LocalAdmissionWebApplicationFactory.CreateAsync(
                         primaryProvider: AuthenticationProviderKind.Keycloak, exceptionObserver: fixture);
-                    fixture._keycloakHost = fixture.Native.WithWebHostBuilder(builder =>
-                        builder.ConfigureAppConfiguration((_, configuration) =>
-                            configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                            {
-                                ["Keycloak:ClientId"] = "islamu-event-api"
-                            })));
-                    fixture.Client = fixture._keycloakHost.CreateClient(new WebApplicationFactoryClientOptions
+                    fixture.Client = fixture.Native.CreateClient(new WebApplicationFactoryClientOptions
                     {
                         BaseAddress = new Uri("https://localhost"),
                         AllowAutoRedirect = false
@@ -68,8 +61,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
                     fixture.Token = await fixture._local.SignInAsync();
                 }
 
-                await using var database = fixture.Native.CreateDatabase();
-                database.BindTenantLease();
+                await using var database = await fixture.Native.CreateGlobalContextAsync();
                 await using var humanGate = new HumanSecuritySourceGate(database);
                 await using var human = await humanGate.AcquireAsync();
                 await using var discoveryGate = new EventDiscoveryEnrollmentGate(database);
@@ -95,7 +87,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
                     Tenant = target,
                     SettingKey = GovernanceSettingKeys.Tenants.UserRegistrationEnabled,
                     Value = registrationOpen ? "true" : "false",
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = TestDatabase.ClockStart.UtcDateTime
                 });
                 if (keycloak)
                 {
@@ -107,7 +99,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
                         ActorTypeId = (int)ActorTypeEnum.User,
                         ActorType = null!,
                         Pii = new ActorPii { DisplayName = "Verified join account" },
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = TestDatabase.ClockStart.UtcDateTime
                     });
                     database.Users.Add(new User
                     {
@@ -119,7 +111,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
                             LastName = "Account"
                         },
                         EmailVerified = true,
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = TestDatabase.ClockStart.UtcDateTime
                     });
                     string subject = "join-account-" + Guid.CreateVersion7().ToString("N");
                     database.UserExternalLogins.Add(new UserExternalLogin
@@ -131,7 +123,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
                         AuthenticationProvider = null!,
                         ProviderKey = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
                             fixture.Native.ExternalIssuer, subject).Value,
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = TestDatabase.ClockStart.UtcDateTime
                     });
                     fixture.Token = fixture.Native.CreateExternalProviderToken(
                     [
@@ -158,8 +150,8 @@ public sealed partial class VerifiedTenantJoinHttpTests
                         ActorId = actor.Id,
                         Actor = actor,
                         StatusId = (int)(membershipStatus ?? TenantUserStatusEnum.Active),
-                        JoinedAt = DateTime.UtcNow,
-                        CreatedAt = DateTime.UtcNow
+                        JoinedAt = TestDatabase.ClockStart.UtcDateTime,
+                        CreatedAt = TestDatabase.ClockStart.UtcDateTime
                     });
                 }
                 await database.SaveChangesAsync();
@@ -180,7 +172,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
             FullName = slug,
             TenantStatusId = (int)TenantStatusEnum.Active,
             TenantStatus = null!,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = TestDatabase.ClockStart.UtcDateTime
         };
 
         internal async Task<HttpResponseMessage> JoinAsync(string? slug = TargetSlug, object? body = null)
@@ -206,8 +198,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
 
         internal async Task<Guid> AssertJoinedAsync()
         {
-            await using var database = Native.CreateDatabase();
-            database.BindTenantLease();
+            await using var database = await Native.CreateGlobalContextAsync();
             var memberships = await database.TenantUsers.IgnoreQueryFilters().AsNoTracking()
                 .Where(row => row.TenantId == TargetId).ToArrayAsync();
             await Assert.That(memberships.Length).IsEqualTo(1);
@@ -221,8 +212,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
 
         internal async Task<string> ReadIdentitiesAsync()
         {
-            await using var database = Native.CreateDatabase();
-            database.BindTenantLease();
+            await using var database = await Native.CreateGlobalContextAsync();
             return JsonSerializer.Serialize(new
             {
                 Users = await database.Users.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id)
@@ -236,8 +226,7 @@ public sealed partial class VerifiedTenantJoinHttpTests
 
         internal async Task<string> ReadGraphAsync()
         {
-            await using var database = Native.CreateDatabase();
-            database.BindTenantLease();
+            await using var database = await Native.CreateGlobalContextAsync();
             return JsonSerializer.Serialize(new
             {
                 Identities = await ReadIdentitiesAsync(),
@@ -266,8 +255,6 @@ public sealed partial class VerifiedTenantJoinHttpTests
             else
             {
                 Client?.Dispose();
-                if (_keycloakHost is not null)
-                    await _keycloakHost.DisposeAsync();
                 if (Native is not null)
                     await Native.DisposeAsync();
             }

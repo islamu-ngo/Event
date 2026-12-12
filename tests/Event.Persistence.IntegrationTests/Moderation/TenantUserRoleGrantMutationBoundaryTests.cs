@@ -108,9 +108,9 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
         await using var database = await SourceDatabase.CreateAsync();
         await SeedAdministratorAsync(database);
         await using var context = database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = Session(database, context, database.AdministratorId,
-            privacy: privacy?.Authority(context, TimeProvider.System));
+            privacy: privacy?.Authority(context, database.Clock));
         await session.InitializeAsync();
         var membership = await context.TenantUsers.AsNoTracking().SingleAsync(row => row.UserId == database.SubjectId);
         var before = await RevisionAsync(context);
@@ -119,7 +119,7 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
             membership.Id, (int)RoleEnum.TenantModerator, async (actor, token) =>
             {
                 privacyOwnedCommit = context.IdentityFenceOwnsTransaction;
-                var grant = Grant(database.TenantId, membership.Id, (int)RoleEnum.TenantModerator, actor);
+                var grant = Grant(database, membership.Id, (int)RoleEnum.TenantModerator, actor);
                 context.TenantUserRoleGrants.Add(grant);
                 await context.SaveChangesAsync(token);
                 session.Http.HttpContext!.User = Principal(database.SubjectId);
@@ -162,7 +162,7 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
         await using var database = await SourceDatabase.CreateAsync();
         await SeedAdministratorAsync(database);
         await using var context = database.Context();
-        await database.Privacy.Authority(context, TimeProvider.System).AppendAsync(PrivacyErasureRequest.Create(
+        await database.Privacy.Authority(context, database.Clock).AppendAsync(PrivacyErasureRequest.Create(
             Guid.CreateVersion7(), PrivacyErasureSubjectKind.User,
             erasedActor ? database.AdministratorId : database.SubjectId,
             PrivacyErasureReasonCode.SubjectErasureRequest, 1));
@@ -193,7 +193,7 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
     [Arguments("self-revoke", true, true, true)]
     [Arguments("create", false, false, false)]
     [Arguments("self-revoke", false, false, false)]
-    public async Task Ambiguous_commit_reconciles_success_or_replays_only_a_rolled_back_attempt(
+    public async Task Ambiguous_commit_reconciles_success_or_requires_fresh_authority_after_rollback(
         string mutation, bool verify, bool rollBack, bool retry)
     {
         await using var database = await SourceDatabase.CreateAsync();
@@ -203,41 +203,49 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
         await using (var seed = database.Context())
         {
             membership = await seed.TenantUsers.Where(row => row.UserId == database.SubjectId).Select(row => row.Id).SingleAsync();
-            var grant = Grant(database.TenantId, membership, (int)RoleEnum.TenantModerator, database.AdministratorId);
+            var grant = Grant(database, membership, (int)RoleEnum.TenantModerator, database.AdministratorId);
             if (mutation == "revoke") { seed.Add(grant); await seed.SaveChangesAsync(); }
             targetGrant = mutation == "self-revoke" ? ownGrant : grant.Id;
         }
         var fault = new LostRoleCommit(verify, rollBack) { Armed = false };
         await using var baseline = database.Context();
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = database };
-        await using var session = Session(database, context, database.AdministratorId);
-        await session.InitializeAsync();
-        fault.Armed = true;
-        var repository = new TenantUserRoleGrantRepository(context);
+        await using var context = retry
+            ? database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : database.Context(fault);
         var before = await RevisionAsync(context);
-        if (mutation == "create")
+        async Task ExecuteAsync(ExploreDbContext attempt)
         {
-            var handler = new CreateTenantUserRoleGrantCommandHandler(repository,
-                new TenantUserRepository(context), new RoleRepository(context), database, session.Boundary, session.Preparation);
-            var result = await handler.ExecuteAsync(new()
+            await using var session = Session(database, attempt, database.AdministratorId);
+            await session.InitializeAsync();
+            fault.Armed = true;
+            var repository = new TenantUserRoleGrantRepository(attempt);
+            if (mutation == "create")
             {
-                TenantId = database.TenantId,
-                TenantUserRoleGrantDto = new() { TenantUserId = membership, RoleId = (int)RoleEnum.TenantModerator }
-            }, CancellationToken.None);
-            await Assert.That(result.IsSuccess).IsTrue();
-            await Assert.That(await context.TenantUserRoleGrants.CountAsync(row => row.Id == result.Id)).IsEqualTo(1);
-        }
-        else
-        {
-            var handler = new RevokeTenantUserRoleGrantCommandHandler(repository, session.Boundary, session.Preparation);
-            await Assert.That(await handler.ExecuteAsync(new() { TenantId = database.TenantId, Id = targetGrant },
+                var handler = new CreateTenantUserRoleGrantCommandHandler(repository,
+                    new TenantUserRepository(attempt), new RoleRepository(attempt), database, session.Boundary, session.Preparation);
+                var result = await handler.ExecuteAsync(new()
+                {
+                    TenantId = database.TenantId,
+                    TenantUserRoleGrantDto = new() { TenantUserId = membership, RoleId = (int)RoleEnum.TenantModerator }
+                }, CancellationToken.None);
+                await Assert.That(result.IsSuccess).IsTrue();
+                await Assert.That(await attempt.TenantUserRoleGrants.CountAsync(row => row.Id == result.Id)).IsEqualTo(1);
+                return;
+            }
+            var revoke = new RevokeTenantUserRoleGrantCommandHandler(repository, session.Boundary, session.Preparation);
+            await Assert.That(await revoke.ExecuteAsync(new() { TenantId = database.TenantId, Id = targetGrant },
                 CancellationToken.None)).IsTrue();
-            await Assert.That(await context.TenantUserRoleGrants.Where(row => row.Id == targetGrant)
+            await Assert.That(await attempt.TenantUserRoleGrants.Where(row => row.Id == targetGrant)
                 .Select(row => row.RevokedBy).SingleAsync()).IsEqualTo(database.AdministratorId);
         }
+        if (rollBack)
+        {
+            await Assert.ThrowsAsync<LostRoleCommitException>(() => ExecuteAsync(context));
+            await Assert.That(await RevisionAsync(baseline)).IsEqualTo(before);
+            await Assert.That(await baseline.TenantUserRoleGrants.CountAsync()).IsEqualTo(1);
+            await Assert.That(await baseline.TenantUserRoleGrants.AnyAsync(row => row.RevokedAt != null)).IsFalse();
+        }
+        await ExecuteAsync(rollBack ? baseline : context);
         await Assert.That(fault.Injected).IsTrue();
         await Assert.That(await RevisionAsync(context)).IsEqualTo(before + 1);
         await Assert.That(context.Database.CurrentTransaction).IsNull();
@@ -250,15 +258,13 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
         await SeedAdministratorAsync(database);
         await using var baseline = database.Context();
         var fault = new LostRoleCommit(verify: false, rollBack: true) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault).Options;
-        await using var context = new ExploreDbContext(options) { TenantContext = database };
+        await using var context = database.Context(fault);
         await using var session = Session(database, context, database.AdministratorId);
         await session.InitializeAsync();
         fault.Armed = true;
         var membership = await context.TenantUsers.AsNoTracking().Where(row => row.UserId == database.SubjectId)
             .Select(row => row.Id).SingleAsync();
-        var grant = Grant(database.TenantId, membership, (int)RoleEnum.TenantModerator, database.AdministratorId);
+        var grant = Grant(database, membership, (int)RoleEnum.TenantModerator, database.AdministratorId);
         var before = await RevisionAsync(context);
         await Assert.That(async () => await session.Boundary.ExecuteCreateAsync(database.TenantId, membership,
             grant.RoleId, async (_, token) =>
@@ -277,23 +283,23 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
     {
         await using var context = database.Context();
         var membership = await context.TenantUsers.SingleAsync(row => row.UserId == database.AdministratorId);
-        var grant = Grant(database.TenantId, membership.Id, (int)RoleEnum.TenantAdmin, database.AdministratorId);
+        var grant = Grant(database, membership.Id, (int)RoleEnum.TenantAdmin, database.AdministratorId);
         context.TenantUserRoleGrants.Add(grant);
         await context.SaveChangesAsync();
         return grant.Id;
     }
 
-    private static TenantUserRoleGrant Grant(Guid tenant, Guid membership, int role, Guid actor) => new()
+    private static TenantUserRoleGrant Grant(SourceDatabase database, Guid membership, int role, Guid actor) => new()
     {
         Id = Guid.CreateVersion7(),
-        TenantId = tenant,
+        TenantId = database.TenantId,
         Tenant = null!,
         TenantUserId = membership,
         TenantUser = null!,
         RoleId = role,
         Role = null!,
         RoleScopeId = (int)RoleScopeEnum.Tenant,
-        GrantedAt = DateTime.UtcNow,
+        GrantedAt = database.EvaluationTime.UtcDateTime,
         GrantedBy = actor
     };
 
@@ -307,7 +313,7 @@ public sealed class TenantUserRoleGrantMutationBoundaryTests
         SourceDatabase database, ExploreDbContext context, Guid actor, bool allowed = true,
         IPrivacyIdentityFenceAuthority? privacy = null)
     {
-        var authority = privacy ?? database.Privacy.Authority(context, TimeProvider.System);
+        var authority = privacy ?? database.Privacy.Authority(context, database.Clock);
         return new(context, authority, actor, new Provider(context, allowed), services =>
             new(context, authority, services.GetRequiredService<IUserContext>(), services.GetRequiredService<IAdminContext>(),
                 services.GetRequiredService<IMachinePrincipalAccessor>(), services.GetRequiredService<IAuthorizationProvider>(),

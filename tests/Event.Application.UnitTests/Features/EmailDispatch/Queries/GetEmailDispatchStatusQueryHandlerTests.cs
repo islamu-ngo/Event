@@ -40,7 +40,7 @@ public sealed class GetEmailDispatchStatusQueryHandlerTests
         var tenantId = Guid.NewGuid();
         var outboxId = Guid.NewGuid();
         var sourceId = Guid.NewGuid();
-        var deliveredAt = DateTime.UtcNow;
+        var deliveredAt = new DateTime(2026, 1, 15, 9, 0, 0, DateTimeKind.Utc);
         var contentRedactedAt = deliveredAt.AddDays(180);
 
         _repository.GetStatusRows(tenantId, 50, Arg.Any<CancellationToken>())
@@ -108,7 +108,7 @@ public sealed class GetEmailDispatchStatusQueryHandlerTests
     public async Task HandleParkedRowsPreservesTypedParkReason(EmailDispatchParkReason? parkReason)
     {
         var tenantId = Guid.NewGuid();
-        var parkedAt = DateTime.UtcNow;
+        var parkedAt = new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
         _repository.GetStatusRows(tenantId, 50, Arg.Any<CancellationToken>())
             .Returns([
                 new EmailDispatchOutbox

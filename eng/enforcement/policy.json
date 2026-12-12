@@ -7,10 +7,11 @@
   ],
   "allowed_gate_conditions": [
     "${{ inputs.run-fast-tests }}",
-    "${{ !cancelled() && steps.build.outcome == 'success' }}"
+    "${{ !cancelled() && steps.build.outcome == 'success' }}",
+    "${{ !cancelled() && steps.restore.outcome == 'success' }}"
   ],
   "required_check": {
-    "$comment": "The only branch-protection context (run-tests / Build & Test). GitHub reports a skipped job, even a skipped required check, as success, so this job runs always(), needs every job that runs dotnet test and nothing else, and lets the native decider judge each lane's result.",
+    "$comment": "The only branch-protection context (run-tests / Build & Test). GitHub reports a skipped job, even a skipped required check, as success, so this job runs always(), needs every job that runs dotnet test or hosts a declared gate and nothing else, and lets the native decider judge each job's result.",
     "job_name": "Build & Test",
     "condition": "always()",
     "decider_command": "decide-required-check"
@@ -113,7 +114,60 @@
   },
   "jobs": [
     {
-      "job": "fast-tests",
+      "job": "resolve-test-images",
+      "builds_code": false,
+      "required_families": []
+    },
+    {
+      "job": "analyzed-build",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "static-checks",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "unit-tests",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "infrastructure-tests",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "setup-live-tests",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "blazor-tests",
+      "builds_code": true,
+      "required_families": [
+        "package",
+        "sdk"
+      ]
+    },
+    {
+      "job": "standalone-tests",
       "builds_code": true,
       "required_families": [
         "package",
@@ -147,7 +201,7 @@
       ]
     },
     {
-      "$comment": "Reporting-only lane for registered quarantines (INV-TEST-004). It rebuilds only the quarantined test projects; analyzers over that same code are judged by the fast-tests build, so it requires no family.",
+      "$comment": "Reporting-only lane for registered quarantines (INV-TEST-004). It rebuilds only the quarantined test projects; analyzers over that same code are judged by the analyzed-build job, so it requires no family.",
       "job": "quarantined-tests",
       "builds_code": true,
       "required_families": []

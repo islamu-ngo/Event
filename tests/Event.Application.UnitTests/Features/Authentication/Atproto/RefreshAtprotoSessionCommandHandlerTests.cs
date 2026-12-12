@@ -29,7 +29,8 @@ public sealed class RefreshAtprotoSessionCommandHandlerTests
         gateway.RefreshAsync(Identity, Arg.Any<CancellationToken>())
             .Returns(AtprotoOAuthRefreshResult.Refreshed());
         issuer.IssueAsync(Identity.UserId, Identity.TenantId, Identity.Did, Arg.Any<CancellationToken>())
-            .Returns(new AtprotoIssuedSessionToken("replacement-jwt", DateTimeOffset.UtcNow.AddMinutes(15)));
+            .Returns(new AtprotoIssuedSessionToken(
+                "replacement-jwt", new DateTimeOffset(2026, 1, 15, 9, 15, 0, TimeSpan.Zero)));
 
         var result = await new RefreshAtprotoSessionCommandHandler(gateway, issuer)
             .ExecuteAsync(new RefreshAtprotoSessionCommand(Identity), CancellationToken.None);

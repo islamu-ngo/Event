@@ -5,6 +5,7 @@ using Explore.Application.Features.RegistrationProviders.Commands;
 using Explore.Application.Services.Registration;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using System.Text.Json;
 
 namespace Event.Application.UnitTests.Features.RegistrationProviders;
@@ -282,7 +283,7 @@ public sealed class RegistrationProviderCapabilityResolverTests
     private static RegistrationProviderSchemaFieldSnapshot Field(string key, string label, string type, bool required, IReadOnlyList<RegistrationProviderSchemaOptionSnapshot>? options = null) => new(key, label, type, required, options ?? []);
     private static RegistrationProviderSchemaOptionSnapshot Option(string key, string label) => new(key, label);
     private static RegistrationEvidenceHash Hash() => RegistrationEvidenceHash.Create(Convert.ToBase64String(new byte[32]));
-    private static TimeProvider TimeProviderFrom(DateTime now) => new FixedTimeProvider(now);
+    private static TimeProvider TimeProviderFrom(DateTime now) => new FakeTimeProvider(new DateTimeOffset(now));
 
     private static IncomingWebhookEffectOutbox ParkedEffect(RegistrationProviderBinding binding, string failureCategory, int generation, DateTime nextAttemptAt)
     {
@@ -346,10 +347,5 @@ public sealed class RegistrationProviderCapabilityResolverTests
         public Task AddChannelAsync(RegistrationChannel channel, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task AddSchemaRevisionAsync(RegistrationProviderSchemaRevision revision, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task SaveChangesAsync(CancellationToken cancellationToken) { SaveCount++; return Task.CompletedTask; }
-    }
-
-    private sealed class FixedTimeProvider(DateTime now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(now);
     }
 }

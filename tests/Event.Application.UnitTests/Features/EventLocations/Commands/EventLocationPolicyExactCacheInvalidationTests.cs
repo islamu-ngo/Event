@@ -7,6 +7,7 @@ using Explore.Application.Features.EventLocations.Handlers.Commands;
 using Explore.Application.Features.EventLocations.Requests.Commands;
 using Explore.Domain;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace ApplicationUnitTests.Features.EventLocations.Commands;
@@ -14,6 +15,8 @@ namespace ApplicationUnitTests.Features.EventLocations.Commands;
 [Category("EventLocationPrivacy")]
 public sealed class EventLocationPolicyExactCacheInvalidationTests
 {
+    private static readonly DateTimeOffset WriteTime = new(2026, 8, 25, 12, 0, 0, TimeSpan.Zero);
+
     [Test]
     public async Task SuccessfulWriteEvictsOnlyExactEventLocationEvaluatorKey()
     {
@@ -25,7 +28,7 @@ public sealed class EventLocationPolicyExactCacheInvalidationTests
             eventId,
             Guid.CreateVersion7(),
             actorId,
-            DateTime.UtcNow.AddDays(-1));
+            WriteTime.UtcDateTime.AddDays(-1));
         var eventLocations = Substitute.For<IEventLocationRepository>();
         eventLocations.GetForUpdateAsync(placement.Id, Arg.Any<CancellationToken>()).Returns(placement);
         var audits = Substitute.For<IEventLocationDisclosureAuditRepository>();
@@ -43,7 +46,7 @@ public sealed class EventLocationPolicyExactCacheInvalidationTests
             cache,
             tenantContext,
             userContext,
-            TimeProvider.System);
+            new FakeTimeProvider(WriteTime));
         var command = new UpdateEventLocationPolicyCommand
         {
             EventId = eventId,
@@ -71,7 +74,7 @@ public sealed class EventLocationPolicyExactCacheInvalidationTests
             eventId,
             Guid.CreateVersion7(),
             actorId,
-            DateTime.UtcNow.AddDays(-1));
+            WriteTime.UtcDateTime.AddDays(-1));
         var eventLocations = Substitute.For<IEventLocationRepository>();
         eventLocations.GetForUpdateAsync(placement.Id, Arg.Any<CancellationToken>()).Returns(placement);
         var audits = Substitute.For<IEventLocationDisclosureAuditRepository>();
@@ -90,7 +93,7 @@ public sealed class EventLocationPolicyExactCacheInvalidationTests
             cache,
             tenantContext,
             userContext,
-            TimeProvider.System);
+            new FakeTimeProvider(WriteTime));
         var command = new UpdateEventLocationPolicyCommand
         {
             EventId = eventId,

@@ -40,13 +40,13 @@ public sealed class LocalIdentityLifecycleHttpTests
             BaseAddress = new Uri("https://localhost"),
             AllowAutoRedirect = false
         });
-        await using ExploreDbContext before = factory.CreateDatabase();
+        await using ExploreDbContext before = await factory.CreateGlobalContextAsync();
         int users = await before.Users.CountAsync(CancellationToken);
         using HttpResponseMessage response = await client.PostAsJsonAsync(RecoveryPath,
             new { identifier = $"missing-{Guid.CreateVersion7():N}@example.test" }, CancellationToken);
 
         await AssertPrivateEmptyAsync(response, HttpStatusCode.Accepted);
-        await using ExploreDbContext after = factory.CreateDatabase();
+        await using ExploreDbContext after = await factory.CreateGlobalContextAsync();
         await Assert.That(await after.Users.CountAsync(CancellationToken)).IsEqualTo(users);
     }
 
@@ -55,8 +55,12 @@ public sealed class LocalIdentityLifecycleHttpTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(verified: false);
         var before = await fixture.ReadMirrorAsync();
-        using (HttpResponseMessage blocked = await fixture.Client.PostAsJsonAsync("/api/auth/local/login", fixture.Login, CancellationToken))
-            await Assert.That(blocked.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        using (HttpResponseMessage login = await fixture.Client.PostAsJsonAsync("/api/auth/local/login", fixture.Login, CancellationToken))
+        {
+            await Assert.That(login.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            using var body = JsonDocument.Parse(await login.Content.ReadAsStringAsync(CancellationToken));
+            await Assert.That(body.RootElement.GetProperty("emailVerified").GetBoolean()).IsFalse();
+        }
         using (HttpResponseMessage requested = await fixture.Client.PostAsJsonAsync(VerificationPath,
             new LocalEmailVerificationRequestDto { Identifier = fixture.Login.Identifier }, CancellationToken))
             await AssertPrivateEmptyAsync(requested, HttpStatusCode.Accepted);
@@ -251,9 +255,8 @@ public sealed class LocalIdentityLifecycleHttpTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(verified: false);
         string externalEmail = $"external-{Guid.CreateVersion7():N}@example.test";
-        await using (ExploreDbContext seed = fixture.Native.CreateDatabase())
+        await using (ExploreDbContext seed = await fixture.CreateGlobalContextAsync())
         {
-            seed.BindTenantLease();
             var external = new User
             {
                 Id = Guid.CreateVersion7(),
@@ -326,7 +329,7 @@ public sealed class LocalIdentityLifecycleHttpTests
         await AssertLinkAsync(publicLinks, "verify-email", VerificationPath);
         await AssertLinkAsync(publicLinks, "recover-password", RecoveryPath);
         await Assert.That(publicLinks.TryGetProperty("change-password", out _)).IsFalse();
-        await Assert.That(publicJson.RootElement.TryGetProperty("primaryProviderId", out _)).IsTrue();
+        await Assert.That(publicJson.RootElement.GetProperty("credentialAuthority").GetString()).IsEqualTo("local");
         string accessToken = await fixture.SignInAsync();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/User");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);

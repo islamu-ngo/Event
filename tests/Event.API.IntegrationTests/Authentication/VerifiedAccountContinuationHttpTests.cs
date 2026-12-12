@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -92,9 +93,8 @@ public sealed partial class VerifiedAccountContinuationHttpTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         Guid preferred = await ArrangeMembershipsAsync(fixture, multiTenant: false);
-        await using (var database = fixture.Native.CreateDatabase())
+        await using (var database = await fixture.Native.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             var tenant = await database.Tenants.SingleAsync(row => row.Id == preferred);
             database.TenantSettingOverrides.Add(new TenantSetting
             {
@@ -103,7 +103,7 @@ public sealed partial class VerifiedAccountContinuationHttpTests
                 Tenant = tenant,
                 SettingKey = GovernanceSettingKeys.Tenants.UserRegistrationEnabled,
                 Value = "false",
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
             await database.SaveChangesAsync();
         }
@@ -161,9 +161,8 @@ public sealed partial class VerifiedAccountContinuationHttpTests
                     }
                 ]));
         await ArrangeMembershipsAsync(fixture, multiTenant: true);
-        await using (var database = fixture.Native.CreateDatabase())
+        await using (var database = await fixture.Native.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             await using var transaction = await database.Database.BeginTransactionAsync();
             var tenant = await database.Tenants.SingleAsync(row => row.Id == PlatformDefaults.DefaultTenantId);
             database.TenantSettingOverrides.Add(new TenantSetting
@@ -173,7 +172,7 @@ public sealed partial class VerifiedAccountContinuationHttpTests
                 Tenant = tenant,
                 SettingKey = GovernanceSettingKeys.Domains.TenantCustomDomain,
                 Value = JsonSerializer.Serialize("continuation.example.test"),
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
             var customDomain = await database.SystemSettings.SingleOrDefaultAsync(
                 row => row.SettingKey == GovernanceSettingKeys.Routing.ResolverCustomDomainEnabled);
@@ -185,7 +184,7 @@ public sealed partial class VerifiedAccountContinuationHttpTests
                     Value = "true",
                     ValueType = SettingValueType.Boolean,
                     Category = "Routing",
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = TestDatabase.ClockStart.UtcDateTime
                 });
             else
                 customDomain.Value = "true";
@@ -221,9 +220,8 @@ public sealed partial class VerifiedAccountContinuationHttpTests
         string subject = "opaque-account-" + Guid.CreateVersion7().ToString("N");
         Guid tenant;
         string email;
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             var user = await database.Users.Include(row => row.Pii).SingleAsync();
             var destination = await database.Tenants.SingleAsync();
             tenant = destination.Id;
@@ -239,7 +237,7 @@ public sealed partial class VerifiedAccountContinuationHttpTests
                     AuthenticationProvider = null!,
                     ProviderKey = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
                         factory.ExternalIssuer, subject).Value,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = TestDatabase.ClockStart.UtcDateTime
                 });
                 database.TenantUsers.Add(new TenantUser
                 {
@@ -249,7 +247,7 @@ public sealed partial class VerifiedAccountContinuationHttpTests
                     UserId = user.Id,
                     User = user,
                     StatusId = (int)TenantUserStatusEnum.Active,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = TestDatabase.ClockStart.UtcDateTime
                 });
                 await database.SaveChangesAsync();
             }

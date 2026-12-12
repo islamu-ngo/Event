@@ -28,6 +28,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
@@ -66,13 +67,13 @@ public sealed class HumanAuthenticationLifetimeTests
         identity.RemoveClaim(identity.FindFirst("exp")!);
         identity.AddClaim(new Claim("exp", authority.ExpiresAt.AddYears(1).ToUnixTimeSeconds().ToString()));
         await Assert.That(await request.ObserveAsync()).IsSameReferenceAs(lifetime);
-        authority.Clock.Now = authority.ExpiresAt.AddMinutes(5);
-        await Assert.That(lifetime.IsValidAt(authority.Clock.Now)).IsTrue();
-        authority.Clock.Now = authority.Clock.Now.AddTicks(1);
-        await Assert.That(lifetime.IsValidAt(authority.Clock.Now)).IsFalse();
+        authority.Clock.AdjustTime(authority.ExpiresAt.AddMinutes(5));
+        await Assert.That(lifetime.IsValidAt(authority.Clock.GetUtcNow())).IsTrue();
+        authority.Clock.AdjustTime(authority.Clock.GetUtcNow().AddTicks(1));
+        await Assert.That(lifetime.IsValidAt(authority.Clock.GetUtcNow())).IsFalse();
         await Assert.That(await request.ObserveAsync()).IsNull();
 
-        authority.Clock.Now = authority.InitialTime;
+        authority.Clock.AdjustTime(authority.InitialTime);
         var original = request.Context.User;
         request.Context.User = new ClaimsPrincipal(original.Identities.Select(value => new ClaimsIdentity(value)));
         await Assert.That(await request.ObserveAsync()).IsNull();
@@ -836,11 +837,6 @@ public sealed class HumanAuthenticationLifetimeTests
         }
     }
 
-    private sealed class ObservationClock(DateTimeOffset now) : TimeProvider
-    {
-        internal DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     private sealed class BearerAuthority : IAsyncDisposable
     {
@@ -849,7 +845,7 @@ public sealed class HumanAuthenticationLifetimeTests
         private readonly string _issuer = $"https://lifetime-{Guid.NewGuid():N}.invalid/realms/event";
         internal DateTimeOffset InitialTime { get; } = DateTimeOffset.UtcNow;
         internal DateTimeOffset ExpiresAt { get; }
-        internal ObservationClock Clock { get; }
+        internal FakeTimeProvider Clock { get; }
         internal ServiceProvider Services { get; }
 
         internal BearerAuthority(bool legacy, Action<TokenValidatedContext>? afterValidation = null)

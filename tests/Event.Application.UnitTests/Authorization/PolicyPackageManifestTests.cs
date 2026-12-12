@@ -39,7 +39,7 @@ public class PolicyPackageManifestTests
             PackageId: "islamuevent-authorization-policies",
             Version: new string('b', 64),
             ContentHash: new string('b', 64),
-            GeneratedAt: DateTimeOffset.UtcNow,
+            GeneratedAt: new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero),
             Artifacts: [artifact]);
 
         await Assert.That(manifest.PackageId).IsEqualTo("islamuevent-authorization-policies");

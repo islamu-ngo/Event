@@ -18,7 +18,7 @@ public sealed class PrimaryDatabaseMigrationCompositionTests
 
         foreach (var provider in Enum.GetValues<PrimaryDatabaseProvider>())
         {
-            await using var context = CreateContext(provider);
+            await using var context = ProviderModel.Create(provider);
             IModel model = context.Model;
             string[] tableNames = model.GetEntityTypes()
                 .Select(entityType => entityType.GetTableName())
@@ -68,14 +68,13 @@ public sealed class PrimaryDatabaseMigrationCompositionTests
     [Arguments(PrimaryDatabaseProvider.SqlServer)]
     public async Task RuntimeSchemaCapableModelsUseConfiguredSchema(PrimaryDatabaseProvider provider)
     {
-        var builder = new DbContextOptionsBuilder<ExploreDbContext>();
         var options = CreateOptions(provider) with
         {
             Role = PrimaryDatabaseRole.Runtime,
             Schema = "operator_event",
         };
-        PrimaryDatabaseProviderComposition.ConfigureApplication(builder, options);
-        await using var context = new ExploreDbContext(builder.Options);
+        var factory = new TenantExploreDbContextFactory(options);
+        await using var context = await factory.CreateDbContextAsync(Guid.CreateVersion7());
 
         await Assert.That(context.Model.GetDefaultSchema()).IsEqualTo("operator_event");
         string[] tableNames = context.Model.GetEntityTypes()
@@ -91,7 +90,7 @@ public sealed class PrimaryDatabaseMigrationCompositionTests
     [Test]
     public async Task PostgresConstraintApplierSkipsSqlite()
     {
-        await using var context = CreateContext(PrimaryDatabaseProvider.Sqlite);
+        await using var context = ProviderModel.Create(PrimaryDatabaseProvider.Sqlite);
 
         await PostgresModelConstraintApplier.ApplyAsync(context);
     }
@@ -109,12 +108,6 @@ public sealed class PrimaryDatabaseMigrationCompositionTests
             .Throws<OptionsValidationException>();
     }
 
-    private static ExploreDbContext CreateContext(PrimaryDatabaseProvider provider)
-    {
-        var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(builder, CreateOptions(provider));
-        return new ExploreDbContext(builder.Options);
-    }
 
     private static PrimaryDatabaseConnectionOptions CreateOptions(PrimaryDatabaseProvider provider)
     {
@@ -139,7 +132,7 @@ public sealed class PrimaryDatabaseMigrationCompositionTests
             Host = "database.example.test",
             Database = "event_db",
             Username = "migration_user",
-            Password = "test-only-password",
+            Password = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             TlsMode = PrimaryDatabaseTlsMode.Required,
             ServerFlavor = flavor,
             ServerVersion = flavor is null ? null : new Version(11, 4),

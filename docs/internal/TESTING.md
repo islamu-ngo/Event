@@ -185,6 +185,89 @@ checks when executable behavior changes.
 - **In-Memory Domain Invariants (Ring 1)**: Pure algorithmic, normalization, validation, and state-machine tests (e.g., Unicode FormC normalization, string trimming, case-folding, regex matching, entity status transitions) MUST run in `Event.Domain.UnitTests` in **< 50ms**. Never write database integration tests to verify pure in-memory business logic.
 - **Containerized Integration Tests (Ring 2/3)**: `Event.Persistence.IntegrationTests` and `Event.API.IntegrationTests` are reserved strictly for EF Core mapping annotations, SQL dialect translation, transactions, RLS filters, and HTTP middleware pipelines.
 
+### Shared SQLite fixture
+
+For relational tests that do not need PostgreSQL, use the test-support project in
+[`tests/Event.Testing.Persistence`](../../tests/Event.Testing.Persistence/). `TestDatabaseTemplate` runs the
+production migrator and seed once per test session. Take a separate clone for each writer scenario and dispose
+it after the test. The clone uses SQLite's online backup API so it captures committed writes even in WAL mode;
+copying only the database file is not equivalent. `TestDatabase` composes production persistence for that clone,
+so contexts come from the production factories and the fixture can control time without replacing tenant
+authority (`INV-TEST-002`, `INV-TENANT-001`). Keep PostgreSQL-specific behavior in its real-provider lane.
+
+The static moderation scenario builders share a lazily migrated template for
+the assembly. They take separate clones for primary and independent privacy
+owners. A co-located privacy owner borrows the primary connection and uses its
+existing schema. For save and transaction fault injection, `TestDatabase.CreateTenantContext`
+uses an isolated pool with the same Runtime options, lease binding and provider
+interceptors as the asynchronous factory. The scenario owns its additional
+interceptors so an injected failure cannot follow a context into another test.
+
+The API and Persistence projects link `tests/Shared/PersistenceTestDatabases.cs`
+for synchronous host configuration and static scenario builders. Each test
+assembly owns its migrated template. `MigratedSqliteWebApplicationFactory`
+leases one clone per host, supplies its database path to production
+registration, and releases it after host shutdown. The ordinary, security
+and external API hosts keep their own authentication configuration. A host
+with an existing provider can apply `ConfigureHostDefaults` for HTTP and
+data protection without allocating a second database or replacing global
+and tenant factories with a common test owner.
+
+The Standalone replica and administrator startup cases share a provisioned
+PostgreSQL cluster and reset its snapshot between scenarios. Serving settings
+exclude the migrator login. Offline recovery opens the restored SQLite path
+through the Global factory even when the previous host has stopped.
+
+For architecture assertions, `ProviderModel.Create` requests the production
+design-time model in Testing with no database connection. Schema override
+tests use the Runtime tenant factory because the configured namespace is
+itself under test. Model inspection does not exercise a live database.
+
+`KeycloakSecuritySeed` reads the disposable realm's issuer and subject from
+real tokens before the host starts. It persists account bindings and platform
+grants through Global, then memberships and tenant grants through the selected
+tenant's Runtime lease. The production guardrail host uses a separate clone
+and the `ProductionGuardrail` environment. Its process-scoped bootstrap
+settings are restored on disposal, so the guardrail cases run exclusively.
+
+The tenant storage PATCH tests register an EF interceptor keyed by
+`typeof(ITenantExploreDbContextFactory)` in the test host. The tenant pool
+consumes that registration when constructed. This targets the selected
+transaction without affecting request reads, the Global pool or hosts without
+that registration. Observe both persisted leaves before injecting a failed
+commit, then verify the database, cached settings and provider configuration.
+
+Local admission leases the SQLite clone before bootstrap reads environment
+settings. Its ordinary host uses the original registrations. Scenarios that
+supply their own PostgreSQL or measurement database keep that owner. The
+authenticated event, setup and worker fixtures select their provider before
+building the host. A SQLite scenario therefore uses the same file for the
+request, purpose-specific factories and subsequent reads. Fault scenarios
+configure the relevant pool without replacing its factory.
+
+`SmtpAuthenticatedFixture` retains the signed Local request and selects
+the instance or tenant email pool before resolving the writer. Plan changes
+use the mixed-settings owner. Interceptor cases create isolated pools with
+the same validated database roles. The email preparation service obtains
+administrator authorities only after it has verified the original subject,
+credential and target. The same scoped authorities check the prepared
+operation through final admission.
+
+The deep native-operation check resolves each registered contract without
+executing it. Where construction is deferred until a scope is selected, it
+also resolves the implementation inside the construction guard. A failing
+factory keeps its original exception and identifies the handler being built.
+
+### PostgreSQL tenant and setup connections
+
+`PostgreSqlTestDatabase` runs the production migrator with the enrolled purpose
+logins. Its snapshot restores data in place so the catalogue still identifies
+the same database. For actor ownership tests, `PostgreSqlContainerFixture.TenantFactory`
+uses the restricted Runtime login and binds the exact tenant before returning
+the context. The query interruption test uses a separate pool with the same
+Runtime options. Setup uses `CreateMigratorContext` with its own lease. A
+successful seed provides no evidence of what the Runtime login can read.
+
 ### Quarantine
 
 A quarantined test keeps running and stays visible, but it no longer decides the required check. That lets a
@@ -254,7 +337,7 @@ Each project has a specific role. Run individually — never use solution-level 
 | `Explore.Blazor.Client.Tests` | UI | Component rendering, service behavior | No |
 | `Event.Wire.Contracts.UnitTests` | Wire contracts | Parsed/serialized protocol values and redacted bearer semantics | No |
 | `Explore.Diagnostic.UnitTests` | Diagnostic tooling | Doctor exit codes, bounded command evidence, and redaction | No |
-| `Event.Standalone.IntegrationTests` | Standalone host | In-process transport, combined host graph, configuration, and API parity | No |
+| `Event.Standalone.IntegrationTests` | Standalone host | In-process transport over migrated SQLite clones, combined host graph, configuration, and a live PostgreSQL replica-count witness | Yes, for the PostgreSQL witness |
 | `Event.Distributed.IntegrationTests` | Real AppHost, browser and load | Owned resources/authorities, topology/lifecycle, actual browser scripts/journeys and bounded process/workload profiles | No host for Harness; selected real profiles require their documented runtime/browser/k6 tools |
 | External `Configurator.Terminal.Tests` | Offline terminal (Configurator repository) | Definition workspace, localization and native secret/protected-save boundaries | No |
 | `ISLAMU.ReleaseEngineering.Tests` | Release engineering | Commit/scope policy, release artifact, Git trust, renderer, tag-anchored attestation, provider adapter plans | No (spawns `git`, `ssh-keygen`, and disposable repositories under the temp directory) |
@@ -624,12 +707,13 @@ dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTest
 #### Required check, lane floors and budgets
 
 The branch-protection context `run-tests / Build & Test` is the `required-check` job of
-`.github/workflows/_build-test.yml`. It always runs, depends on every gating job that runs `dotnet test`
-(`fast-tests`, `integration-tests`, `database-provider-matrix`; never the reporting-only `quarantined-tests`,
-see [Quarantine](#quarantine)) and calls the release engine's
-`decide-required-check`. The check passes only when every lane job succeeded, or was skipped because the caller
-disabled it; a failed, cancelled or unexpectedly skipped lane fails it. Inside each job, every step after the
-build runs whenever the build succeeded, so one red lane never hides another lane's result
+`.github/workflows/_build-test.yml`. It always runs, depends on every gating job that runs `dotnet test` or
+hosts a declared gate (`analyzed-build`, `static-checks`, `unit-tests`, `infrastructure-tests`,
+`setup-live-tests`, `blazor-tests`, `standalone-tests`, `integration-tests`, `database-provider-matrix`; never
+the reporting-only `quarantined-tests`, see [Quarantine](#quarantine)) and calls the release engine's
+`decide-required-check`. The check passes only when every needed job succeeded, or was skipped because the caller
+disabled it; a failed, cancelled or unexpectedly skipped job fails it. The fast jobs run side by side, and inside
+each job every step after the build runs whenever the build succeeded, so one red lane never hides another result
 (see [CI/CD Governance § Fail-late lanes](CI_CD_GOVERNANCE.md#fail-late-lanes-and-the-always-running-required-check)).
 
 Every `dotnet test` step declares `--minimum-expected-tests`. Microsoft.Testing.Platform exits with code 9 when
@@ -639,47 +723,74 @@ A floor is lowered only in the commit that deletes tests, next to that deletion'
 summary shows one row per lane (outcome, executed count, floor, duration, TRX present or missing), written by
 the release engine's `summarize-test-lanes` from the lane's TRX file and the workflow's own command.
 
-Floors and budgets were measured on 2026-12-06 at `12527286c4`. CI counts and durations come from job
-`146096774123`; lanes CI had not reached come from local runs. Step timeouts are the measured duration plus 50 %,
-with a 5-minute minimum.
-
-Two lanes were first budgeted from local runs made while their tests were still failing fast, without coverage and
-on a 16-core workstation. Their first CI run (2026-12-09, run `48268020561`, 4 vCPU runner, coverage on) hit both
-caps. Their step timeouts are therefore **provisional**: the local green duration with CI's coverage arguments,
-times the CI-to-local factor measured on the Infrastructure lane (587 s in CI against 324 s locally, about 1.8),
-times 1.5 headroom. A measured green CI duration replaces them (`PR-CI-SPEED` task CI 0.1). The Build step cap
-(21 min) is only 14 % above its latest measurement (18.5 min) and is re-measured in the same scope.
+Floors were measured on 2026-12-06 at `12527286c4` (CI job `146096774123`; lanes CI had not reached come from
+local runs). Durations come from the first two runs of the parallel layout on 2026-12-10: pull-request run
+`48437119688` and coverage run `48438848287` (its fast lanes passed apart from one release-engineering test); the
+analyzed-build figures also include pull-request run `48476600139`. Each
+timeout is the slower measurement plus 50 %. Step timeouts have a 5-minute minimum; job timeouts are rounded up to
+the next 5 minutes.
 
 | Job / lane | Floor | Source of the floor | Measured duration | Step timeout |
 |---|---:|---|---:|---:|
-| `fast-tests` Build | — | — | 13.5 min (CI 2026-12-06), 18.5 min (CI 2026-12-09) | 21 min |
-| `fast-tests` Governance Gates | 68 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) | 4 s | 5 min |
-| `fast-tests` Architecture Tests | 794 | CI 783 + the same 4 + the same 7 | 1.7 min | 5 min |
-| `fast-tests` SetupLive authority security gate | 41 | CI | 63.7 min (CI 2026-12-06), 78.3 min (CI 2026-12-09) | 96 min |
-| `fast-tests` Unit Tests — Application | 5551 | CI | 62 s | 5 min |
-| `fast-tests` Unit Tests — Domain | 4317 | CI | 12 s | 5 min |
-| `fast-tests` Distributed Ownership Harness | 255 | CI | 14 s | 5 min |
-| `fast-tests` Unit Tests — Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 10.3 min | 16 min |
-| `fast-tests` Blazor Client | 3857 | local | 112 s | 5 min |
-| `fast-tests` Blazor Integration | 1078 | local | 171 s local while tests were failing; at least 5.2 min in CI (hit the cap) | 12 min (provisional) |
-| `fast-tests` Wire Contracts | 87 | local | 6 s | 5 min |
-| `fast-tests` Generated Contract Tooling | 57 | local | 14 s | 5 min |
-| `fast-tests` Diagnostic Commands | 68 | local | 6 s | 5 min |
-| `fast-tests` Standalone Host | 117 | local | 241 s local while tests were failing, 329 s local green with coverage; at least 7.2 min in CI (hit the cap) | 15 min (provisional) |
-| `fast-tests` Release Engineering | 569 | local 534 + 35 decider and summary tests | 24 s | 5 min |
+| `analyzed-build` Build (whole solution, analyzers on) | — | — | 12.8, 14.4 and 16.3 min | 21 min (unchanged cap; 29 % above the slowest run) |
+| Lane builds (own projects, analyzers off) | — | — | 2.3 to 3.9 min | 5 min (unit, infrastructure, Blazor), 6 min (SetupLive, Standalone) |
+| `analyzed-build` Governance Gates | 69 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) + 1 lane-inventory rule | 6 s | 5 min |
+| `analyzed-build` Architecture Tests | 795 | CI 783 + the same 4 + the same 7 + the same 1 | 100 and 104 s | 5 min |
+| `setup-live-tests` SetupLive authority security gate | 41 | CI | 15.1 and 10.1 min | 23 min |
+| `unit-tests` Application | 5551 | CI | 52 and 67 s | 5 min |
+| `unit-tests` Domain | 4317 | CI | 14 and 18 s | 5 min |
+| `unit-tests` Distributed Ownership Harness | 255 | CI | 11 and 14 s | 5 min |
+| `infrastructure-tests` Infrastructure (`Category!=Runtime`) | 3121 | CI 3114 + 7 `TestDatabaseContractTests` | 8.2 and 9.0 min | 14 min |
+| `blazor-tests` Blazor Client | 3857 | local | 80 s | 5 min |
+| `blazor-tests` Blazor Integration | 1078 | local | 5.7 and 5.5 min | 9 min |
+| `unit-tests` Wire Contracts | 87 | local | 4 s | 5 min |
+| `unit-tests` Generated Contract Tooling | 57 | local | 13 and 18 s | 5 min |
+| `unit-tests` Diagnostic Commands | 68 | local | 12 and 15 s | 5 min |
+| `standalone-tests` Standalone Host | 117 | local | 8.9 and 7.0 min | 14 min |
+| `analyzed-build` Release Engineering | 569 | local 534 + 35 decider and summary tests | 30 s | 5 min |
 | `integration-tests` Issuance HTTP | 38 | discovery (no skip mechanism) | not yet measured | job budget |
-| `integration-tests` Persistence | 12122 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses | not yet measured | job budget |
+| `integration-tests` Persistence | 12124 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses, plus 2 snapshot tests | not yet measured | job budget |
 | `integration-tests` API | 9002 | discovery (no skip mechanism) | not yet measured | job budget |
 | `integration-tests` Infrastructure Email / RabbitMQ | 112 / 54 | discovery (no skip mechanism) | not yet measured | job budget |
 | `database-provider-matrix` lanes | unchanged (1, 2, 6, 16, 1) | provider contract owners; provider-conditional skips vary by engine | not yet measured | job budget |
 
-The `fast-tests` job budget is 155 minutes. The first full CI run (2026-12-09) took about 131 minutes serially,
-60 % of it the SetupLive gate and 14 % the analyzer build; `PR-CI-SPEED` (plan decision D7) is the scope that
-reduces it without removing or loosening a gate. The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
+Until 2026-12-09 every fast step ran in one serial job of about two hours, 60 % of it the SetupLive gate. The first
+green pull-request run of the parallel layout finished in 22 minutes of wall time. These measurements predate the
+Standalone fixture migration and do not establish timings for the reconciled delivery graph.
+
+| Job | Measured | Job timeout |
+|---|---:|---:|
+| `analyzed-build` | 16.6, 18.2 and 20.8 min | 30 min (unchanged; 9.2 min above the slowest run) |
+| `static-checks` | 2.6 and 3.1 min | 10 min |
+| `unit-tests` | 5.3 and 7.0 min | 15 min |
+| `infrastructure-tests` | 11.8 and 12.9 min | 20 min |
+| `setup-live-tests` | 20.4 and 15.2 min | 35 min |
+| `blazor-tests` | 10.5 and 10.9 min | 20 min |
+| `standalone-tests` | 13.6 and 11.3 min | 25 min |
+
+The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
 2026-04-25, and `PR-INTEGRATION-GREEN` Phase 4 replaces it, the provisional Persistence floor and the provider
 floors with measured values from the `coverage.yml` baseline dispatch.
 
 ### Multi-provider database verification
+
+`eng/ci/postgresql-test-image.txt` pins the multi-platform PostgreSQL 18 Alpine
+image by digest. The workflow checks its static `postgres-image` YAML anchor
+against this file before starting dependent jobs. Update both together when
+rotating the digest. The integration workflow's PostgreSQL services, the API and
+Persistence fixtures, and the direct containers in Distributed and BenchmarkDotNet
+use that same pin. The Distributed Security and Performance Smoke workflows
+pre-pull the image because those direct containers run without pulling at
+creation time. For a local supervised run, preload it on the same Docker
+endpoint from the repository root:
+
+```bash
+docker --host "$DOCKER_HOST" pull "$(<eng/ci/postgresql-test-image.txt)"
+```
+
+When servicing the pin, verify service startup and the affected fixtures on the
+new digest. The historical PostgreSQL 16 migration lane keeps its separate
+image because it deliberately tests an older engine.
 
 `PostgresMigrationAuthorityIsolationTests.CanonicalMigrationOwnsItsExecutionLeaseWithoutBindingTheCaller`
 uses a fresh PostgreSQL cluster with the fixture's declared accounts and selected
@@ -1335,7 +1446,6 @@ Event.API.IntegrationTests/
 │   ├── StressApiFixture.cs               (PostgreSQL, rate limiting enabled)
 │   ├── PostgreSqlApiFixtureBase.cs       (abstract base for PG fixtures)
 │   ├── PostgreSqlApiWebApplicationFactory.cs
-│   ├── TestDatabaseReset.cs              (Respawn wrapper)
 │   └── TestHostProfile.cs               (profile constants)
 ├── Features/           # Test classes organized by feature
 │   ├── Hateoas/        # HAL contract + scenario tests
@@ -1347,12 +1457,26 @@ Event.API.IntegrationTests/
 ### Database Lifecycle (PostgreSQL Fixtures)
 
 ```
-Container Start → MigrateAsync → LookupTableSeeder (27 tables) → Respawner.CreateAsync
+Container start → provision (migrations, provider contracts, lookup seed) → capture rows and sequences
 
-Per Test: ResetAsync (Respawn) → Seed scenario data → Execute test
+Per test: restore them in one transaction → seed scenario data → execute test
 ```
 
-Respawn resets ALL tables except `__EFMigrationsHistory` and 27 lookup tables.
+This is the lifecycle of the API fixtures. `PostgreSqlContainerFixture` in `Event.Persistence.IntegrationTests` still
+resets by deleting rows (`PostgreSqlDatabaseReset`).
+
+`PostgreSqlDatabaseSnapshot` (`tests/Event.Testing.Persistence`) keeps the rows (binary `COPY`) and sequence values
+of the provisioned database. A restore switches off the `ENABLE ALWAYS` guard triggers, truncates every table,
+copies the rows back and switches the triggers on again, all in one transaction, so no other session sees them
+disabled and every test still runs fully guarded. A reset that deletes and seeds again pays every catalogue guard on
+every test: for the Setup Live gate that was about 95 of every 99 seconds of per-test setup on the CI runner (run
+`48268020561`).
+
+Do not replace this with a `CREATE DATABASE … TEMPLATE` clone. The catalogue guards treat a function owned by their
+roles in any other database of the cluster as authority drift, so a second provisioned copy, template included,
+makes every guarded write fail with `mixed_settings_authority_drift`. The same rule means one PostgreSQL cluster
+holds one provisioned Event database. A restore covers rows and sequences only; schema changes a test makes remain.
+Tests that share one fixture database stay `[NotInParallel]`.
 
 The bare `RecipientDeliveryMigrationContainerFixture` leaves migrations and
 scenario setup to its caller. Its ordinary default remains PostgreSQL 18. The
@@ -1381,7 +1505,7 @@ and three unexpected-MAINTAIN denial controls remain separate, pending verificat
 |---|---|---|
 | Goal | Prove correctness: status codes, HAL contracts, auth behavior, tenant isolation, migrations, and persistence rules. | Compare endpoint cost through ASP.NET Core `TestServer`, EF Core, Npgsql, and PostgreSQL for performance work. |
 | Runner | TUnit via `dotnet test --project ...`; never solution-level `dotnet test`. | BenchmarkDotNet via `dotnet run --configuration Release --project tests/Event.Benchmarks/Event.Benchmarks.csproj -- --filter "*ApiEndpointPostgreSqlBenchmarks*"`. |
-| Database setup | PostgreSQL Testcontainer, `MigrateAsync()`, lookup seeding, Respawn reset per scenario. | PostgreSQL Testcontainer in BenchmarkDotNet `GlobalSetup`, current EF model schema via `EnsureCreatedAsync()`, PostgreSQL model constraints, lookup and benchmark-owned event seed data. |
+| Database setup | PostgreSQL Testcontainer, `MigrateAsync()`, lookup seeding, snapshot restore per test. | PostgreSQL Testcontainer in BenchmarkDotNet `GlobalSetup`, production migration and lookup seeding, then benchmark-owned event data. |
 | Measured body | Assertions and scenario behavior; setup and assertions are part of the test. | Timed method only sends the HTTP request and reads the response; container start, schema creation, and seeding are outside measured iterations. |
 | Caching/auth | Uses profile-specific auth, Cerbos, rate-limit, and reset conventions according to the test purpose. | Uses benchmark auth and allow-all authorization; PostgreSQL suite disables output-cache replay with a no-op store so controller/handler/EF/Npgsql/PostgreSQL work remains visible. |
 
@@ -1428,7 +1552,7 @@ Key conventions:
 - Do not share data across tests — each test resets and seeds its own.
 - Do not assert `IsNotEqualTo(InternalServerError)` — assert the exact expected status code.
 - Do not guard assertions with `if (items.Length > 0)` — seed data to guarantee items exist.
-- Do not use `EnsureCreated()` for PostgreSQL test fixtures — use `MigrateAsync()`. The BenchmarkDotNet PostgreSQL harness is the intentional exception because it measures active-development current-model API performance rather than migration correctness.
+- Do not use `EnsureCreated()` for PostgreSQL test fixtures. The API benchmark also provisions its schema through the production migrator before measuring requests.
 - Do not test non-existent endpoints.
 - Do not test auth gates in isolation when covered by auth-family matrix tests.
 

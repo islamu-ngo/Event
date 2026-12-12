@@ -10,6 +10,7 @@ using Explore.Application.Features.EventSessions.Handlers.Commands;
 using Explore.Application.Services;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using TUnit.Core;
 
 namespace Event.Application.UnitTests.Services;
@@ -221,7 +222,7 @@ public sealed class EventLocationAttachmentServiceTests
             repository,
             new TestUserContext(ActorUserId),
             new TestTenantContext(TenantId),
-            new FixedTimeProvider(Now));
+            new FakeTimeProvider(Now));
 
     private sealed class StrictEventLocationRepository(Guid tenantId) : IEventLocationRepository
     {
@@ -325,10 +326,5 @@ public sealed class EventLocationAttachmentServiceTests
         public string? Username => null;
         public bool IsAuthenticated => true;
         public Guid GetRequiredUserId() => RequiredUserId;
-    }
-
-    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }

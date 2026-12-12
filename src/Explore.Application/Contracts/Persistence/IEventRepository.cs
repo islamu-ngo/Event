@@ -29,6 +29,8 @@ public interface IEventRepository : IGenericRepository<Event, Guid>
     Task<Event?> GetScheduleGraphForUpdateAsync(Guid id, CancellationToken cancellationToken);
     /// <summary>Holds current update authority through the caller-owned Serializable transaction.</summary>
     Task<Event?> GetAuthorizedForUpdateAsync(Guid tenantId, Guid userId, Guid id, CancellationToken cancellationToken);
+    /// <summary>Writes only the image and new stamp on the locked, authorized draft.</summary>
+    Task<Guid> AttachDraftImageAsync(Event draft, Guid imageId, CancellationToken cancellationToken);
     /// <summary>Holds current delete authority through the caller-owned Serializable transaction.</summary>
     Task<Event?> GetAuthorizedForDeleteAsync(Guid tenantId, Guid userId, Guid id, CancellationToken cancellationToken);
     Task<Event?> GetAuthorizationTargetByIdAsync(Guid id, CancellationToken cancellationToken);

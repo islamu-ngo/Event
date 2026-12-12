@@ -5,7 +5,6 @@ using System.Security.Cryptography;
 using System.Threading.Channels;
 using System.Threading.RateLimiting;
 using Event.Testing.DataProtection;
-using Event.Testing;
 using Explore.API.Authentication;
 using Explore.API.Configuration;
 using Explore.Application.Authentication;
@@ -16,18 +15,13 @@ using Explore.Application.Responses;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
-using Explore.Persistence;
-using Explore.Persistence.Database;
-using Explore.Persistence.Seed;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -38,14 +32,12 @@ using ApiKeyHashing = Explore.Application.Services.ApiKeyHashing;
 
 namespace Event.Api.IntegrationTests.Fixtures;
 
-public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFactory<Program>
+public sealed class ExternalApiPhase0WebApplicationFactory : MigratedSqliteWebApplicationFactory
 {
     public const string TestIssuer = "https://phase0-auth.test";
 
     private readonly byte[] _jwtSigningKey = RandomNumberGenerator.GetBytes(64);
     private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
-    private readonly string _databasePath = Path.Combine(
-        Path.GetTempPath(), $"external-api-phase0-{Guid.CreateVersion7():N}.db");
 
     public DeploymentMode DeploymentMode { get; init; } = DeploymentMode.MultiTenant;
 
@@ -95,7 +87,7 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        base.ConfigureWebHost(builder);
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
@@ -104,7 +96,7 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
                 ["Database:Provider"] = "Sqlite",
                 ["Database:Host"] = "localhost",
                 ["Database:Port"] = "5432",
-                ["Database:Database"] = _databasePath,
+                ["Database:Database"] = Database.DatabasePath,
                 ["Database:Runtime:TlsMode"] = "Prefer",
                 ["Database:Runtime:TrustServerCertificate"] = "false",
                 ["Keycloak:Authority"] = TestIssuer,
@@ -167,22 +159,11 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
 
         builder.ConfigureServices(services =>
         {
-            services.RemoveExploreDbContextRegistrations();
-
-            services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-            services.AddTestContextOwners();
-
             // Override Redis with in-memory distributed cache for tests
             services.RemoveAll<Microsoft.Extensions.Caching.Distributed.IDistributedCache>();
             services.AddDistributedMemoryCache();
 
-            using var scope = services.BuildServiceProvider().CreateScope();
-            var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ExploreDbContext>>();
-            using var dbContext = factory.CreateDbContext();
-            dbContext.BindTenantLease();
-            dbContext.Database.EnsureCreated();
-            SqliteDatabaseInitializer.InitializeAsync(dbContext, CancellationToken.None).GetAwaiter().GetResult();
-            LookupTableSeeder.SeedAsync(dbContext).GetAwaiter().GetResult();
+            using var dbContext = Database.CreateGlobalContextAsync().GetAwaiter().GetResult();
             var tenantIds = TenantSlugMappings.Values.Concat(TenantDomainMappings.Values)
                 .Concat(ApiKeyClients.Select(client => client.TenantId))
                 .Concat(PersistedApiKeys.Where(key => key.TenantId.HasValue).Select(key => key.TenantId!.Value));
@@ -191,7 +172,7 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
             foreach (var tenantId in tenantIds.Distinct())
                 dbContext.Tenants.Add(new Event.Api.IntegrationTests.Builders.TenantBuilder().WithId(tenantId).Build());
 
-            var completedAt = DateTime.UtcNow;
+            var completedAt = Database.Time.GetUtcNow().UtcDateTime;
             var administratorId = Guid.CreateVersion7();
             dbContext.Users.Add(new Event.Api.IntegrationTests.Builders.UserBuilder()
                 .WithId(administratorId).Build());
@@ -212,9 +193,7 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
 
             foreach (var (domain, tenantId) in TenantDomainMappings)
             {
-                using var tenantContext = scope.ServiceProvider
-                    .GetRequiredService<ITenantExploreDbContextFactory>()
-                    .CreateDbContextAsync(tenantId).GetAwaiter().GetResult();
+                using var tenantContext = Database.CreateTenantContext(tenantId);
                 tenantContext.TenantSettingOverrides.Add(new TenantSetting
                 {
                     Id = Guid.CreateVersion7(),
@@ -222,7 +201,7 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
                     Tenant = null!,
                     SettingKey = GovernanceSettingKeys.Domains.TenantCustomDomain,
                     Value = System.Text.Json.JsonSerializer.Serialize(domain),
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = Database.Time.GetUtcNow().UtcDateTime
                 });
                 tenantContext.SaveChanges();
             }
@@ -445,39 +424,9 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
             // Some providers (like OpenFeature) may already be disposed or in the process of disposing.
             Console.WriteLine($"Ignoring WebApplicationFactory teardown ObjectDisposedException: {ex.Message}");
         }
-        finally
-        {
-            DeleteDatabase();
-        }
     }
 
-    private void ConfigureDatabase(DbContextOptionsBuilder options)
-    {
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = _databasePath
-        });
-        options.UseSnakeCaseNamingConvention();
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (disposing)
-            DeleteDatabase();
-    }
-
-    private void DeleteDatabase()
-    {
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        ConfigureDatabase(options);
-        using var database = new ExploreDbContext(options.Options);
-        database.Database.EnsureDeleted();
-    }
-
-    private static SystemSetting CreateSystemSetting(string key, bool value, bool isLocked = false)
+    private SystemSetting CreateSystemSetting(string key, bool value, bool isLocked = false)
     {
         return new SystemSetting
         {
@@ -487,7 +436,7 @@ public sealed class ExternalApiPhase0WebApplicationFactory : WebApplicationFacto
             ValueType = SettingValueType.Boolean,
             IsLocked = isLocked,
             Category = "Mcp",
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = Database.Time.GetUtcNow().UtcDateTime
         };
     }
 

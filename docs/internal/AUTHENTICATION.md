@@ -915,8 +915,16 @@ It still reads bootstrap status and validates the exact Local account, current
 external-login link and personal actor before and within synchronization.
 This path does not repeat the completed configured-administrator claim or lock
 bootstrap storage through `LocalIdentityWriter`; it grants no administrator
-role or additional database permission. Pending configured claims and external
-provider claim paths retain their existing admission rules.
+role or additional database permission.
+
+For external sign-in, the human and discovery gates cover the original privacy
+enrollment through physical commit. A matching configured selector can finish
+pending setup or reconcile the original completed claim. A missing selector
+cannot complete setup. After completion the original administrator can still
+sign in through the same provider account and persisted login, subject to
+ordinary admission checks. AT Protocol checks the login ID and user ID again
+inside the transaction so a replaced binding cannot inherit a session. A
+rejected write unwinds the owning transaction before the bridge maps the denial.
 
 For an owned PostgreSQL Local mutation, `LocalIdentityMutationTransaction` retains
 the existing SMTP claim resource on the original application connector before

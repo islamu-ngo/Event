@@ -65,6 +65,7 @@ public static class StorageUploadSessionStates
 
 public static class StorageOwningResourceKinds
 {
+    public const string AiEventDraft = "ai_event_draft";
     public const string OrganizationTenant = "organization_tenant";
     public const string EventResource = "event_resource";
 }

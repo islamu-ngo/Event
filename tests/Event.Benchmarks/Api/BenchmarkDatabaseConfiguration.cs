@@ -1,6 +1,7 @@
 using System.Net;
 using Explore.Persistence.Database;
 using Explore.Persistence.Security;
+using Explore.ServiceDefaults.Configuration;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -75,7 +76,8 @@ internal static class BenchmarkDatabaseConfiguration
             throw new InvalidOperationException("benchmark_environment_secret_authority_required");
         foreach (var (name, expected) in new[]
         {
-            ("AUTHENTICATION_PROVIDER", "Local"), ("AUTHORIZATION_PROVIDER", "Local"),
+            ("AUTHENTICATION_CREDENTIAL_AUTHORITY", "local"), ("AUTHENTICATION_ATPROTO_ENABLED", "false"),
+            ("AUTHORIZATION_PROVIDER", "Local"),
             ("DEPLOYMENT_MODE", "MultiTenant"), ("IDENTITY_DATABASE_TOPOLOGY", "colocated")
         })
             if (!string.Equals(Environment.GetEnvironmentVariable(name), expected, StringComparison.OrdinalIgnoreCase))
@@ -83,7 +85,8 @@ internal static class BenchmarkDatabaseConfiguration
 
         var factoryOwnedAliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "Authentication:Provider", "Authorization:Provider", "Deployment:Mode", "IdentityDatabase:Topology",
+            AuthenticationDeploymentOptions.CredentialAuthorityKey, AuthenticationDeploymentOptions.AtprotoEnabledKey,
+            "Authorization:Provider", "Deployment:Mode", "IdentityDatabase:Topology",
             "INSTANCE_BOOTSTRAP_MODE", "INSTANCE_BOOTSTRAP_ADMIN_PROVIDER", "INSTANCE_BOOTSTRAP_ADMIN_SUBJECT",
             "INSTANCE_BOOTSTRAP_ADMIN_EMAIL", "INSTANCE_BOOTSTRAP_BINDING_GENERATION",
             "INSTANCE_BOOTSTRAP_ADMIN_FIRST_NAME", "INSTANCE_BOOTSTRAP_ADMIN_LAST_NAME",

@@ -37,7 +37,9 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
             await Assert.That(preview.Id!.ConfirmationToken).IsNotNull();
             await Assert.That(services.GetRequiredService<ExploreDbContext>().Database.CurrentTransaction).IsNull();
         });
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = tenant
+            ? await fixture.CreateTenantContextAsync()
+            : await fixture.CreateIndependentContextAsync();
         string stored = tenant
             ? await observer.TenantSettingOverrides.Where(row => row.TenantId == fixture.TenantId
                 && row.SettingKey == GovernanceSettingKeys.Email.SmtpPort).Select(row => row.Value).SingleAsync()
@@ -75,7 +77,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
         {
             var admission = services.GetRequiredService<IHumanEmailMutationPreparation>();
             var prepared = await admission.PreparePreviewAsync(null);
-            await using (var revoke = fixture.CreateIndependentContext())
+            await using (var revoke = await fixture.CreateIndependentContextAsync())
                 await revoke.LocalIdentityUsers.Where(row => row.Id == fixture.Subject.PrincipalId)
                     .ExecuteUpdateAsync(update => update.SetProperty(row => row.SecurityStamp, Guid.CreateVersion7().ToString("D")));
             bool entered = false;
@@ -128,7 +130,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 admission.ExecutePreparedAsync(prepared, _ => Task.FromResult(true)));
         });
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Email.SmtpPort)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("587");
     }
@@ -189,7 +191,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
                 await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
             await Assert.That(context.Database.CurrentTransaction).IsNull();
         });
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Email.SmtpPort)
             .Select(row => row.Value).SingleAsync()).IsEqualTo(change == "unchanged" ? "2525" : "587");
     }

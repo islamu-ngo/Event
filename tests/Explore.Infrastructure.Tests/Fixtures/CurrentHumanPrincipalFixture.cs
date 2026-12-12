@@ -347,7 +347,12 @@ internal sealed class CurrentHumanPrincipalFixture : IAsyncDisposable
             throw new UnauthorizedAccessException("The signed PostgreSQL human requires its persisted Global-readable provider binding.");
     }
 
-    internal void EnterRequest() => _contexts.HttpContext = _request;
+    internal void EnterRequest()
+    {
+        // Reassigning the same request clears the AsyncLocal holder shared with the awaiting caller.
+        if (!ReferenceEquals(_contexts.HttpContext, _request))
+            _contexts.HttpContext = _request;
+    }
 
     /// <summary>Binds real authenticated custody on the selected context before its owning transaction starts.</summary>
     internal Task PrepareAsync(CancellationToken cancellationToken = default)

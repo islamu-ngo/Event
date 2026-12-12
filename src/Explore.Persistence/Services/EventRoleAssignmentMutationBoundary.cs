@@ -25,7 +25,7 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
     ExploreDbContext context, IPrivacyIdentityFenceAuthority privacy, IUserContext user, IAdminContext identity,
     IMachinePrincipalAccessor machine, IAuthorizationProvider authorization, TimeProvider clock,
     IModerationRecognitionContinuityReader continuity,
-    IHumanActionCommitFinalizer finalizer)
+    IHumanActionCommitFinalizer finalizer, IAiEventDraftRecoveryRepository draftRecovery)
     : IEventOwnershipTransferMutationBoundary, IEventRoleAssignmentWindowMutationBoundary,
       IEventRoleAssignmentRevocationMutationBoundary, IEventRoleAssignmentCreationMutationBoundary,
       IEventInitialCreationMutationBoundary
@@ -50,17 +50,9 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
         ExecuteMutationAsync(MutationKind.Create, tenantId, eventId, assignmentId, targetUserId, startsAtUtc, expiresAtUtc,
             auditId, new Creation(roleId, status, expectedEmail), operation, cancellationToken);
 
-    public Task<BaseCommandResponse<Guid>> ExecuteInCurrentTransactionAsync(Guid tenantId, Guid eventId, Guid assignmentId,
-        Guid targetUserId, int roleId, EventRoleAssignmentStatus status, DateTime startsAtUtc, DateTime? expiresAtUtc,
-        Guid auditId, string? expectedEmail, Func<Guid, CancellationToken, Task<BaseCommandResponse<Guid>>> operation,
-        CancellationToken cancellationToken) =>
-        ExecuteMutationAsync(MutationKind.Create, tenantId, eventId, assignmentId, targetUserId, startsAtUtc,
-            expiresAtUtc, auditId, new Creation(roleId, status, expectedEmail), operation, cancellationToken, joined: true);
-
     private async Task<BaseCommandResponse<Guid>> ExecuteMutationAsync(MutationKind kind, Guid tenantId, Guid eventId, Guid currentOwnerAssignmentId,
         Guid? newOwnerUserId, DateTime? windowStartsAtUtc, DateTime? windowExpiresAtUtc, Guid auditId, Creation? creation,
-        Func<Guid, CancellationToken, Task<BaseCommandResponse<Guid>>> operation, CancellationToken cancellationToken,
-        bool joined = false)
+        Func<Guid, CancellationToken, Task<BaseCommandResponse<Guid>>> operation, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(operation);
         bool transfer = kind == MutationKind.Transfer;
@@ -70,14 +62,12 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
         Guid targetUserId = newOwnerUserId ?? Guid.Empty;
         RequireContext();
         if (eventId == Guid.Empty || currentOwnerAssignmentId == Guid.Empty || (transfer || creating) && targetUserId == Guid.Empty || auditId == Guid.Empty) Deny();
-        if (joined) context.RequireHumanCommitAdmission();
-        else if (context.Database.CurrentTransaction is not null || context.ChangeTracker.HasChanges()) Deny();
+        if (context.Database.CurrentTransaction is not null || context.ChangeTracker.HasChanges()) Deny();
         Attempt? attempted = null;
         var admission = new NativeHumanMutationAdmission(context, finalizer);
         try
         {
-            return joined ? await ExecuteAttemptAsync(cancellationToken)
-                : await EfCoreUnitOfWork.ExecuteBootstrapConflictRetryAsync(() =>
+            return await EfCoreUnitOfWork.ExecuteNativeMutationAsync(context, () =>
                     context.Database.CreateExecutionStrategy().ExecuteAsync<object?, BaseCommandResponse<Guid>>(null,
                         (_, _, token) => ExecuteAttemptAsync(token),
                         async (_, _, token) => new ExecutionResult<BaseCommandResponse<Guid>>(
@@ -99,7 +89,7 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
                         throw new AuthorizationProviderUnavailableException(ResourceKinds.Event, action);
                     Deny();
                 }
-                if (!joined) context.ChangeTracker.Clear();
+                context.ChangeTracker.Clear();
                 int targetRoleId = creation?.RoleId ?? (int)RoleEnum.EventOwner;
                 if (!transfer && !creating)
                 {
@@ -163,8 +153,7 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
                 }
                 async Task<BaseCommandResponse<Guid>> ExecuteBodyAsync(CancellationToken inner)
                 {
-                    if (joined) admission.RegisterJoined(RecheckAsync, RequireCurrent);
-                    else admission.RegisterOwning(RecheckAsync, RequireCurrent);
+                    admission.RegisterOwning(RecheckAsync, RequireCurrent);
                     await using var installation = await RelationalNamedLock.AcquireTransactionAsync(
                         context, "moderation.authority-source.installation", inner);
                     var selectedHumans = new[] { actor.Value, targetUserId }.Distinct().Order().ToArray();
@@ -315,15 +304,14 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
                         if (!plan.Assignments.OrderBy(row => row.Id).SequenceEqual(current.OrderBy(row => row.Id))) throw Changed();
                     }
                 }
-                return joined ? await ExecuteBodyAsync(token)
-                    : await privacy.ExecuteEnrollmentSerializedAsync(privacyToken =>
+                return await privacy.ExecuteEnrollmentSerializedAsync(privacyToken =>
                         new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(
                             ExecuteBodyAsync, RecheckAsync, privacyToken), RecheckAsync, token);
             }
         }
-        catch (Exception exception) when (attempted is not null && TransportFailure(exception))
+        catch (Exception exception) when (attempted is not null && NativeHumanMutationAdmission.IsTransportFailure(exception))
         {
-            if (!joined && await VerifyAsync(cancellationToken)) return attempted!.Result;
+            if (await VerifyAsync(cancellationToken)) return attempted!.Result;
             throw;
         }
 
@@ -375,8 +363,6 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
 
     private static bool Effective(AssignmentState row, DateTime now) => row.Status == EventRoleAssignmentStatus.Active
         && row.StartsAtUtc <= now && (row.ExpiresAtUtc is null || row.ExpiresAtUtc > now);
-    private static bool TransportFailure(Exception failure) => failure is DbException or TimeoutException or IOException
-        || failure.InnerException is { } cause && TransportFailure(cause);
     private static ConcurrencyConflictException Changed() => new(ConcurrencyConflictException.ConcurrentUpdate,
         "Event assignments changed outside this mutation's exact fenced state.");
     private sealed record AssignmentState(Guid Id, Guid UserId, int RoleId, EventRoleAssignmentStatus Status,
@@ -397,6 +383,14 @@ public sealed partial class EventRoleAssignmentMutationBoundary(
 internal sealed class NativeHumanMutationAdmission(ExploreDbContext context, IHumanActionCommitFinalizer finalizer)
 {
     private int entered;
+
+    internal static bool IsTransportFailure(Exception failure) => failure switch
+    {
+        TransactionCommittedCleanupException or HumanMutationOutcomeUnknownException or AggregateException => false,
+        DbException or TimeoutException or IOException => true,
+        { InnerException: { } inner } => IsTransportFailure(inner),
+        _ => false
+    };
 
     internal void RegisterOwning(Func<CancellationToken, Task> validate, Action? requireCurrent = null)
     {

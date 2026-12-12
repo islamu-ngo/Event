@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Event.Testing.DataProtection;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
@@ -13,6 +14,8 @@ using Explore.Application.Models;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
+using Explore.Persistence.Database;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -44,16 +47,15 @@ namespace Event.Api.IntegrationTests.Features;
 /// </list>
 /// </summary>
 [Category(TestCategories.Security)]
-[ClassDataSource<KeycloakOnlyFixture>(Shared = SharedType.PerClass)]
+[ClassDataSource<KeycloakOnlyFixture>(Shared = SharedType.PerAssembly)]
 [NotInParallel("SecurityInfra")]
 public class CoverageGovernanceTests : IAsyncDisposable
 {
     private readonly KeycloakOnlyFixture _keycloak;
 
-    private readonly WebApplicationFactory<Program> _regularUserFactory;
+    private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _regularUserClient;
 
-    private readonly WebApplicationFactory<Program> _instanceAdminFactory;
     private readonly HttpClient _instanceAdminClient;
 
     private readonly HttpClient _anonymousClient;
@@ -64,13 +66,12 @@ public class CoverageGovernanceTests : IAsyncDisposable
     {
         _keycloak = keycloak;
 
-        _regularUserFactory = CreateFactory(CreateRegularUserContext());
-        _regularUserClient = _regularUserFactory.CreateClient();
+        _factory = CreateFactory();
+        _regularUserClient = _factory.CreateClient();
 
-        _instanceAdminFactory = CreateFactory(CreateInstanceAdminContext());
-        _instanceAdminClient = _instanceAdminFactory.CreateClient();
+        _instanceAdminClient = _factory.CreateClient();
 
-        _anonymousClient = _regularUserFactory.CreateClient();
+        _anonymousClient = _factory.CreateClient();
     }
 
     public async ValueTask DisposeAsync()
@@ -78,8 +79,7 @@ public class CoverageGovernanceTests : IAsyncDisposable
         _regularUserClient.Dispose();
         _instanceAdminClient.Dispose();
         _anonymousClient.Dispose();
-        await _regularUserFactory.DisposeAsync();
-        await _instanceAdminFactory.DisposeAsync();
+        await _factory.DisposeAsync();
     }
 
     #region Instance Settings — All Sub-Endpoints Deny Regular Users
@@ -513,39 +513,7 @@ public class CoverageGovernanceTests : IAsyncDisposable
         return request;
     }
 
-    private static IAdminContext CreateRegularUserContext()
-    {
-        var ctx = Substitute.For<IAdminContext>();
-        ctx.UserId.Returns(Guid.NewGuid());
-        ctx.ResolveUserIdAsync(Arg.Any<CancellationToken>()).Returns(Guid.NewGuid());
-        ctx.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsInstanceAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsTenantAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsOrganizationAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.GetAdminTenantIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid>().AsReadOnly());
-        ctx.GetAdminOrganizationIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid>().AsReadOnly());
-        return ctx;
-    }
-
-    private static IAdminContext CreateInstanceAdminContext()
-    {
-        var ctx = Substitute.For<IAdminContext>();
-        ctx.UserId.Returns(Guid.NewGuid());
-        ctx.ResolveUserIdAsync(Arg.Any<CancellationToken>()).Returns(Guid.NewGuid());
-        ctx.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(true);
-        ctx.IsInstanceAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        ctx.IsTenantAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        ctx.IsOrganizationAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        ctx.GetAdminTenantIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid> { DefaultTenantId }.AsReadOnly());
-        ctx.GetAdminOrganizationIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid>().AsReadOnly());
-        return ctx;
-    }
-
-    private WebApplicationFactory<Program> CreateFactory(IAdminContext adminContext)
+    private WebApplicationFactory<Program> CreateFactory()
     {
         var tenantContext = Substitute.For<ITenantContext>();
         tenantContext.TenantId.Returns(DefaultTenantId);
@@ -555,20 +523,19 @@ public class CoverageGovernanceTests : IAsyncDisposable
 
         return new GovernanceWebApplicationFactory(
             _keycloak.Authority, _keycloak.MetadataAddress, _keycloak.TokenClient,
-            adminContext, tenantContext, cerbosConfigResolver);
+            tenantContext, cerbosConfigResolver);
     }
 
     #endregion
 
     #region WebApplicationFactory
 
-    private sealed class GovernanceWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class GovernanceWebApplicationFactory : MigratedSqliteWebApplicationFactory
     {
         private readonly KeycloakTokenClient _keycloakTokens;
         private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
         private readonly string _keycloakAuthority;
         private readonly string _keycloakMetadataAddress;
-        private readonly IAdminContext _adminContext;
         private readonly ITenantContext _tenantContext;
         private readonly ICerbosConfigResolver _cerbosConfigResolver;
 
@@ -576,32 +543,26 @@ public class CoverageGovernanceTests : IAsyncDisposable
             string keycloakAuthority,
             string keycloakMetadataAddress,
             KeycloakTokenClient keycloakTokens,
-            IAdminContext adminContext,
             ITenantContext tenantContext,
             ICerbosConfigResolver cerbosConfigResolver)
         {
             _keycloakTokens = keycloakTokens;
             _keycloakAuthority = keycloakAuthority;
             _keycloakMetadataAddress = keycloakMetadataAddress;
-            _adminContext = adminContext;
             _tenantContext = tenantContext;
             _cerbosConfigResolver = cerbosConfigResolver;
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            base.ConfigureWebHost(builder);
+            KeycloakSecuritySeed.ApplyAsync(Database, _keycloakTokens, _tenantContext.TenantId).GetAwaiter().GetResult();
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var testConfig = new Dictionary<string, string?>
                 {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_governance",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
+                    [AuthenticationDeploymentOptions.CredentialAuthorityKey] = "keycloak",
                     ["Keycloak:Authority"] = _keycloakAuthority,
                     ["Keycloak:Realm"] = KeycloakContainerFixture.RealmName,
                     ["Keycloak:Audience"] = "islamu-event-api",
@@ -622,15 +583,8 @@ public class CoverageGovernanceTests : IAsyncDisposable
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddKeycloakSecurityDbContext($"GovernanceDb_{Guid.NewGuid():N}", _keycloakTokens, _tenantContext.TenantId);
-
                 services.RemoveAll<IDistributedCache>();
                 services.AddDistributedMemoryCache();
-
-                services.RemoveAll<IAdminContext>();
-                services.AddScoped(_ => _adminContext);
 
                 services.RemoveAll<ITenantContext>();
                 services.AddScoped(_ => _tenantContext);
@@ -695,7 +649,8 @@ public class CoverageGovernanceTests : IAsyncDisposable
         public async Task StartAsync(CancellationToken cancellationToken)
         {
             using var scope = _serviceProvider.CreateScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            await using var dbContext = await scope.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()
+                .CreateDbContextAsync(cancellationToken);
             var tenant = await dbContext.Tenants.FindAsync([DefaultTenantId], cancellationToken);
             if (tenant is null)
                 dbContext.Tenants.Add(new TenantBuilder().WithId(DefaultTenantId).Build());
@@ -712,7 +667,7 @@ public class CoverageGovernanceTests : IAsyncDisposable
                 Category = "Security",
                 Description = "Authorization provider (local RBAC)",
                 DisplayOrder = 0,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
 
             await dbContext.SaveChangesAsync(cancellationToken);

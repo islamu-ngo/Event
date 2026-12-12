@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Event.Standalone.IntegrationTests.Fixtures;
 using Explore.API.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -8,6 +9,9 @@ namespace Event.Standalone.IntegrationTests;
 
 public sealed class StandaloneSchedulerSurfaceTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     private const string DashboardPath = "/quartz";
 
     /// <summary>
@@ -17,7 +21,8 @@ public sealed class StandaloneSchedulerSurfaceTests
     [Test]
     public async Task DashboardIsNotMappedWhenOperatorHasNotOptedIn()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         _ = factory.CreateClient();
 
         var patterns = RoutePatterns(factory);
@@ -34,7 +39,8 @@ public sealed class StandaloneSchedulerSurfaceTests
     [Test]
     public async Task SchedulerAdministrationApiIsComposedIntoTheCombinedGraph()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         _ = factory.CreateClient();
 
         var patterns = RoutePatterns(factory);
@@ -54,7 +60,8 @@ public sealed class StandaloneSchedulerSurfaceTests
     [Test]
     public async Task SchedulerRouteOwnershipSeparatesApiTrafficFromDashboardCircuits()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         _ = factory.CreateClient();
 
         var classifier = new ApiHostRouteClassifier(
@@ -75,7 +82,8 @@ public sealed class StandaloneSchedulerSurfaceTests
     [Test]
     public async Task CombinedHostOwnsExactlyOneBlazorCircuitEndpoint()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         _ = factory.CreateClient();
 
         var blazorEndpoints = RoutePatterns(factory)

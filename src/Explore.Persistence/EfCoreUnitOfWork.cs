@@ -173,6 +173,19 @@ public sealed partial class EfCoreUnitOfWork : IUnitOfWork, IPrivacyIdentityEnro
         return ExecuteCoreAsync(operation, IsolationLevel.Serializable, ct, beforeCommit);
     }
 
+    internal static Task<T> ExecuteNativeMutationAsync<T>(
+        ExploreDbContext context, Func<Task<T>> operation, CancellationToken ct)
+    {
+        if (!context.HasHumanCommitContextLease)
+            return ExecuteBootstrapConflictRetryAsync(operation, ct);
+        if (ExecutionStrategy.Current?.RetriesOnFailure == true)
+            throw new InvalidOperationException("Prepared authority cannot execute inside a replaying outer strategy.");
+
+        // The owner can reconcile a lost acknowledgement. Only a fresh preparation may repeat the write.
+        ct.ThrowIfCancellationRequested();
+        return new SingleAttemptExecutionStrategy(context).ExecuteAsync(operation);
+    }
+
     internal static async Task<T> ExecuteBootstrapConflictRetryAsync<T>(
         Func<Task<T>> operation, CancellationToken ct)
     {
@@ -452,7 +465,7 @@ public sealed partial class EfCoreUnitOfWork : IUnitOfWork, IPrivacyIdentityEnro
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
         {
-            if (current is TransactionCommittedCleanupException or HumanMutationOutcomeUnknownException)
+            if (current is TransactionCommittedCleanupException or HumanMutationOutcomeUnknownException or AggregateException)
                 return false;
             if (current is SqliteException { SqliteErrorCode: 5 or 6 }
                 || current is SqliteException
@@ -479,7 +492,7 @@ public sealed partial class EfCoreUnitOfWork : IUnitOfWork, IPrivacyIdentityEnro
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
         {
-            if (current is TransactionCommittedCleanupException or HumanMutationOutcomeUnknownException)
+            if (current is TransactionCommittedCleanupException or HumanMutationOutcomeUnknownException or AggregateException)
                 return false;
             if (current is SqliteException { SqliteErrorCode: 5 or 6 }
                 || current is PostgresException

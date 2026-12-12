@@ -9,7 +9,7 @@ namespace Event.Api.IntegrationTests.Builders;
 /// </summary>
 public sealed class TenantBuilder
 {
-    private Guid _id = Guid.NewGuid();
+    private Guid _id = Guid.CreateVersion7();
     private string _fullName = "Test Tenant";
     private string _slug = $"test-tenant-{Guid.NewGuid().ToString("N")[..8]}";
     private string? _description;

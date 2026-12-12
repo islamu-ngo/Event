@@ -46,7 +46,7 @@ public sealed partial class HumanEventTeamCustodyTests
         Task operation = Invoke();
         await ReleaseAfterEntry(operation, entered, release);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await operation);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.EventRoleAssignments.AsNoTracking().CountAsync(row => row.EventId == target.Event)).IsEqualTo(1);
         await Assert.That(await observer.EventRoleAssignments.AsNoTracking().Where(row => row.Id == target.Assignment)
             .Select(row => row.Status).SingleAsync()).IsEqualTo(EventRoleAssignmentStatus.Active);
@@ -108,7 +108,7 @@ public sealed partial class HumanEventTeamCustodyTests
         var target = await Seed(fixture);
         DateTimeOffset expiry = fixture.Clock.GetUtcNow().AddMinutes(1);
         Guid sessionId;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             seed.PlatformUserRoles.Add(new PlatformUserRole
             {
@@ -157,7 +157,7 @@ public sealed partial class HumanEventTeamCustodyTests
         await ReleaseAfterEntry(operation, entered, release);
         if (state == "live") await Assert.That((await operation).IsSuccess).IsTrue();
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await operation);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.EventRoleAssignments.AsNoTracking().AnyAsync(row =>
             row.EventId == target.Event && row.RoleId == (int)RoleEnum.CheckInStaff)).IsEqualTo(state == "live");
         await Assert.That(await observer.SupportAccessSessions.AsNoTracking().Where(row => row.Id == sessionId)
@@ -170,7 +170,7 @@ public sealed partial class HumanEventTeamCustodyTests
         await using var fixture = await CreateFixture();
         var target = await Seed(fixture);
         var expiry = fixture.Clock.GetUtcNow().AddSeconds(10).UtcDateTime;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateTenantContextAsync())
             await seed.EventRoleAssignments.Where(row => row.Id == target.Assignment)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.ExpiresAtUtc, expiry));
         await using var request = new Request(fixture.Host.Services);
@@ -189,7 +189,7 @@ public sealed partial class HumanEventTeamCustodyTests
             .ExecuteAsync(Assignment(fixture, target.Event));
         await ReleaseAfterEntry(operation, entered, release);
         await Assert.ThrowsAsync<AuthorizationException>(async () => await operation);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.EventRoleAssignments.AsNoTracking().CountAsync(row => row.EventId == target.Event)).IsEqualTo(1);
     }
 
@@ -202,11 +202,13 @@ public sealed partial class HumanEventTeamCustodyTests
         await request.Authenticate(await fixture.SignInAsync());
         var lifetime = (await request.Services.GetRequiredService<IHumanAuthenticationLifetimeObserver>()
             .ObserveAsync(request.Context.User, default))!;
-        fixture.Clock.Advance(lifetime.ExpiresAt.AddMinutes(-1) - fixture.Clock.GetUtcNow());
+        // JWT timestamps have second precision. Authenticate both logins before crossing the first deadline.
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         await using var renewed = new Request(fixture.Host.Services);
         await renewed.Authenticate(await fixture.SignInAsync());
         var renewedLifetime = (await renewed.Services.GetRequiredService<IHumanAuthenticationLifetimeObserver>()
             .ObserveAsync(renewed.Context.User, default))!;
+        await Assert.That(renewedLifetime.ExpiresAt).IsGreaterThan(lifetime.ExpiresAt);
         request.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = request.Context;
         var context = request.Services.GetRequiredService<ExploreDbContext>();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -217,6 +219,7 @@ public sealed partial class HumanEventTeamCustodyTests
             await release.Task.WaitAsync(TimeSpan.FromSeconds(30), token);
             await context.EventRoleAssignments.AsNoTracking().SingleAsync(row => row.Id == target.Assignment, token);
             fixture.Clock.Advance(lifetime.ExpiresAt.Add(lifetime.ClockSkew).AddTicks(1) - fixture.Clock.GetUtcNow());
+            await Assert.That(lifetime.IsValidAt(fixture.Clock.GetUtcNow())).IsFalse();
             await Assert.That(renewedLifetime.IsValidAt(fixture.Clock.GetUtcNow())).IsTrue();
             request.Context.User = renewed.Context.User;
         };
@@ -224,7 +227,7 @@ public sealed partial class HumanEventTeamCustodyTests
             .ExecuteAsync(Assignment(fixture, target.Event));
         await ReleaseAfterEntry(operation, entered, release);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await operation);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.EventRoleAssignments.CountAsync(row => row.EventId == target.Event)).IsEqualTo(1);
         await Assert.That(await observer.AuditLogs.AnyAsync(row => row.EntityType == nameof(EventRoleAssignment)
             && row.ActorId == fixture.Binding.LocalSubjectId)).IsFalse();
@@ -243,7 +246,7 @@ public sealed partial class HumanEventTeamCustodyTests
 
     private static async Task MakeManagerDelegable(LocalIdentityLifecycleHttpFixture fixture)
     {
-        await using var seed = fixture.Native.CreateDatabase();
+        await using var seed = await fixture.CreateTenantContextAsync();
         var forbidden = new[]
         {
             PermissionCodes.EventManageOwner, PermissionCodes.EventTransferOwnership, PermissionCodes.EventDelete,

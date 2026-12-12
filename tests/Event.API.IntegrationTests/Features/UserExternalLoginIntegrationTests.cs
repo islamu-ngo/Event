@@ -37,6 +37,7 @@ namespace Event.Api.IntegrationTests.Features;
 public class UserExternalLoginIntegrationTests
 {
     private readonly AuthenticatedApiTestFixture _fixture;
+    private TimeProvider Clock => _fixture.Factory.Services.GetRequiredService<TimeProvider>();
 
     public UserExternalLoginIntegrationTests(AuthenticatedApiTestFixture fixture)
     {
@@ -51,14 +52,14 @@ public class UserExternalLoginIntegrationTests
         await runtime.ResetWithActiveDefaultTenantAsync();
         var existingUserId = Guid.NewGuid();
         string email = $"shared-{Guid.CreateVersion7():N}@example.test";
-        using (var seedScope = runtime.Factory.Services.CreateScope())
+        await using (var seed = runtime.Factory.CreateMigratorContext())
         {
-            var seed = seedScope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            DateTime now = runtime.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             seed.Users.Add(new User
             {
                 Id = existingUserId,
                 Pii = new UserPii { Email = email, FirstName = "Shared", LastName = "User" },
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = now
             });
             var priorBinding = new UserExternalLogin
             {
@@ -69,13 +70,13 @@ public class UserExternalLoginIntegrationTests
                 AuthenticationProvider = null!,
                 ProviderKey = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
                     "https://identity.example.test/realms/previous", Guid.CreateVersion7().ToString("N")).Value,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = now
             };
             var claim = UserIdentityEmailClaim.Create(existingUserId, email);
             seed.UserExternalLogins.Add(priorBinding);
             seed.UserIdentityEmailClaims.Add(claim);
             seed.UserIdentityEmailEvidence.Add(UserIdentityEmailEvidence.Create(
-                existingUserId, claim.Id, priorBinding.Id, DateTime.UtcNow));
+                existingUserId, claim.Id, priorBinding.Id, now));
             await seed.SaveChangesAsync();
         }
         var correlation = runtime.Factory.Services.GetRequiredService<IOptions<IdentityCorrelationOptions>>().Value;
@@ -112,8 +113,7 @@ public class UserExternalLoginIntegrationTests
         await Assert.That(body!.IsSuccess).IsTrue();
         await Assert.That(body.Id).IsEqualTo(existingUserId);
 
-        using var scope = runtime.Factory.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var dbContext = runtime.Factory.CreateMigratorContext();
         string providerKey = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
             "https://accounts.google.com",
             "google-sub-123").Value;
@@ -223,11 +223,16 @@ public class UserExternalLoginIntegrationTests
             }
         }
 
+        var bothVerified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int verifications = 0;
         var gateway = Substitute.For<IAtprotoOAuthSecurityGateway>();
         gateway.VerifyAsync(Arg.Any<AtprotoOAuthVerificationInput>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
+            .Returns(async call =>
             {
                 Record("verify");
+                // Both login attempts may verify concurrently. The original source gates serialize the reads that follow.
+                if (Interlocked.Increment(ref verifications) == 2) bothVerified.TrySetResult();
+                await bothVerified.Task.WaitAsync(TimeSpan.FromSeconds(5), call.Arg<CancellationToken>());
                 return AtprotoOAuthVerificationResult.Verified(new AtprotoVerifiedOAuthSession(
                     did,
                     "primary.example.test",
@@ -272,22 +277,16 @@ public class UserExternalLoginIntegrationTests
             ProviderDisplayName = "AT Protocol"
         };
         var logins = Substitute.For<IUserExternalLoginRepository>();
-        var bothInitialReads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int loginReads = 0;
         logins.GetByProviderAndKey(Arg.Any<ProviderAccountKey>())
-            .Returns(async _ =>
+            .Returns(_ =>
             {
-                int read = Interlocked.Increment(ref loginReads);
+                Interlocked.Increment(ref loginReads);
                 int attemptRead = readsByAttempt.AddOrUpdate(currentAttempt.Value!, 1, (_, count) => count + 1);
                 if (attemptRead == 1)
                 {
                     Record("initial-read");
-                    if (read == 2)
-                    {
-                        bothInitialReads.TrySetResult();
-                    }
-                    await bothInitialReads.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    return null;
+                    return (UserExternalLogin?)null;
                 }
 
                 Record(attemptRead == 2 ? "post-claim-reread" : "transaction-reread");
@@ -306,7 +305,7 @@ public class UserExternalLoginIntegrationTests
             .Returns(call =>
             {
                 Record("issue-token");
-                return new AtprotoIssuedSessionToken("platform-token", DateTimeOffset.UtcNow.AddMinutes(5));
+                return new AtprotoIssuedSessionToken("platform-token", Clock.GetUtcNow().AddMinutes(5));
             });
 
         var bootstrapReader = Substitute.For<IInstanceBootstrapStateReader>();
@@ -318,7 +317,7 @@ public class UserExternalLoginIntegrationTests
                 1,
                 new string('a', 64),
                 new string('b', 64),
-                DateTime.UtcNow));
+                Clock.GetUtcNow().UtcDateTime));
 
         using var firstScope = _fixture.Factory.Services.CreateScope();
         using var secondScope = _fixture.Factory.Services.CreateScope();
@@ -437,10 +436,10 @@ public class UserExternalLoginIntegrationTests
                 1,
                 new string('a', 64),
                 new string('b', 64),
-                DateTime.UtcNow));
+                Clock.GetUtcNow().UtcDateTime));
         var tokenIssuer = Substitute.For<IAtprotoSessionTokenIssuer>();
         tokenIssuer.IssueAsync(userId, Arg.Any<Guid>(), did, Arg.Any<CancellationToken>())
-            .Returns(new AtprotoIssuedSessionToken("platform-token", DateTimeOffset.UtcNow.AddMinutes(5)));
+            .Returns(new AtprotoIssuedSessionToken("platform-token", Clock.GetUtcNow().AddMinutes(5)));
         using var scope = _fixture.Factory.Services.CreateScope();
         BootstrapAtprotoSessionCommandHandler handler = CreateAtprotoHandler(
             scope.ServiceProvider,
@@ -466,7 +465,11 @@ public class UserExternalLoginIntegrationTests
     }
 
     [Test]
-    public async Task BootstrapAtprotoSession_NormalLinkedLogin_DoesNotInvokeConfiguredClaim()
+    [Arguments("unchanged")]
+    [Arguments("removed")]
+    [Arguments("replaced")]
+    [Arguments("transferred")]
+    public async Task BootstrapAtprotoSession_OrdinarySignInRequiresTheOriginalLogin(string binding)
     {
         AtprotoDid did = AtprotoDid.Parse($"did:plc:{Guid.NewGuid():N}");
         Guid userId = Guid.CreateVersion7();
@@ -505,11 +508,27 @@ public class UserExternalLoginIntegrationTests
             ProviderDisplayName = "AT Protocol"
         };
         var logins = Substitute.For<IUserExternalLoginRepository>();
-        logins.GetByProviderAndKey(Arg.Any<ProviderAccountKey>()).Returns(login);
+        UserExternalLogin? current = binding switch
+        {
+            "unchanged" => login,
+            "removed" => null,
+            "replaced" or "transferred" => new UserExternalLogin
+            {
+                Id = binding == "replaced" ? Guid.CreateVersion7() : login.Id,
+                UserId = binding == "transferred" ? Guid.CreateVersion7() : userId,
+                AuthenticationProviderId = login.AuthenticationProviderId,
+                ProviderKey = login.ProviderKey,
+                ProviderDisplayName = login.ProviderDisplayName,
+                AuthenticationProvider = null!,
+                User = null!
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(binding))
+        };
+        logins.GetByProviderAndKey(Arg.Any<ProviderAccountKey>()).Returns(login, current);
         var claimAdministratorHandler = Substitute.For<ICommandHandler<ClaimConfiguredInstanceAdministratorCommand, BaseCommandResponse<Guid>>>();
         var tokenIssuer = Substitute.For<IAtprotoSessionTokenIssuer>();
         tokenIssuer.IssueAsync(userId, Arg.Any<Guid>(), did, Arg.Any<CancellationToken>())
-            .Returns(new AtprotoIssuedSessionToken("platform-token", DateTimeOffset.UtcNow.AddMinutes(5)));
+            .Returns(new AtprotoIssuedSessionToken("platform-token", Clock.GetUtcNow().AddMinutes(5)));
         using var scope = _fixture.Factory.Services.CreateScope();
         BootstrapAtprotoSessionCommandHandler handler = CreateAtprotoHandler(
             scope.ServiceProvider,
@@ -523,7 +542,13 @@ public class UserExternalLoginIntegrationTests
             CreateBootstrapCommand(did),
             CancellationToken.None);
 
-        await Assert.That(result.Success).IsTrue();
+        await Assert.That(result.Success).IsEqualTo(binding == "unchanged");
+        if (binding != "unchanged")
+        {
+            await Assert.That(result.FailureCode).IsEqualTo("configured_claim_incomplete");
+            await gateway.DidNotReceiveWithAnyArgs().PersistPreparedAsync(default!, default);
+            await tokenIssuer.DidNotReceiveWithAnyArgs().IssueAsync(default, default, default!, default);
+        }
         await claimAdministratorHandler.DidNotReceiveWithAnyArgs().ExecuteAsync(
             default(ClaimConfiguredInstanceAdministratorCommand)!,
             default);
@@ -699,7 +724,7 @@ public class UserExternalLoginIntegrationTests
         return new BootstrapAtprotoSessionCommandHandler(
             gateway,
             tokenIssuer,
-            claimAdministratorHandler,
+            async (command, token) => await claimAdministratorHandler.ExecuteAsync(command, token),
             logins,
             bootstrapReader ?? Substitute.For<IInstanceBootstrapStateReader>(),
             settings,
@@ -713,16 +738,15 @@ public class UserExternalLoginIntegrationTests
             services.GetRequiredService<IVisitorAccessCapabilityResolver>(),
             tenantContext,
             configuration,
-            TimeProvider.System,
+            services.GetRequiredService<TimeProvider>(),
             new Explore.Application.Services.PrivacyIdentityFenceOperation(fenceAuthority, recognition,
-                TimeProvider.System, logins, services.GetRequiredService<IHumanActionCommitFinalizer>),
-            null!, tenantUsers); // These scenarios exercise Person login; membership participants have native-store coverage.
+                services.GetRequiredService<TimeProvider>(), logins, services.GetRequiredService<IHumanActionCommitFinalizer>),
+            services.GetRequiredService<IAtprotoParticipationMutationFactory>(), tenantUsers);
     }
 
     private async Task EnsureUserExistsAsync(Guid userId, string? email = null)
     {
-        using var scope = _fixture.Factory.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var dbContext = await _fixture.Factory.CreateSeedContextAsync();
 
         if (await dbContext.Users.AnyAsync(x => x.Id == userId))
         {
@@ -732,7 +756,7 @@ public class UserExternalLoginIntegrationTests
         dbContext.Users.Add(new User
         {
             Id = userId,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = Clock.GetUtcNow().UtcDateTime,
             CreatedBy = userId,
             Pii = new UserPii
             {
@@ -748,8 +772,7 @@ public class UserExternalLoginIntegrationTests
 
     private async Task SeedExternalLoginAsync(Guid userId, string provider, string providerKey)
     {
-        using var scope = _fixture.Factory.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var dbContext = await _fixture.Factory.CreateSeedContextAsync();
 
         dbContext.UserExternalLogins.Add(new UserExternalLogin
         {
@@ -760,7 +783,7 @@ public class UserExternalLoginIntegrationTests
             AuthenticationProvider = null!,
             ProviderKey = providerKey,
             ProviderDisplayName = provider,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = Clock.GetUtcNow().UtcDateTime,
             CreatedBy = userId
         });
         await dbContext.SaveChangesAsync();

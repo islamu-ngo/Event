@@ -229,7 +229,8 @@ public sealed class AtprotoVisitorAdmissionTests
     public async Task ConfiguredBootstrapProtectsClaimantWithoutCapturingCompletedInstanceVisitors(
         AuthenticationProviderKind primary, string change)
     {
-        var clock = new FakeTimeProvider(TestContext.Current!.Execution.TestStart);
+        var started = TestContext.Current!.Execution.TestStart ?? throw new InvalidOperationException("Missing test start.");
+        var clock = new FakeTimeProvider(started);
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
             primaryProvider: primary, enableAtproto: true, exceptionObserver: _failure, timeProvider: clock);
         var configuredProvider = new TestConfiguredAdministratorBootstrapProvider();

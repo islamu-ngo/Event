@@ -67,6 +67,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
             }
         }));
 
+    private sealed record ObservedTenant(Guid TenantId) : ITenantContext;
+
     private sealed class SettingsObservationContexts(LocalAdmissionWebApplicationFactory database)
         : IGlobalExploreDbContextFactory, ITenantExploreDbContextFactory
     {
@@ -84,7 +86,6 @@ public sealed partial class HumanSettingsMutationPreparationTests
             context.BindTenantLease();
             return Task.FromResult(context);
         }
-        private sealed record ObservedTenant(Guid TenantId) : ITenantContext;
     }
 
     private sealed class PublicationFixture : IAsyncDisposable

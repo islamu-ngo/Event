@@ -82,7 +82,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         // Reuse the original attempt, including expected absence, rather than overwriting the marker.
         fixture.Clock.Advance(TimeSpan.FromMinutes(1));
         await using var beforeRepeatContext = fixture.Native.CreateDatabase();
-        beforeRepeatContext.TenantContext = new SqliteGovernanceTenant(PlatformDefaults.DefaultTenantId);
+        beforeRepeatContext.TenantContext = new ObservedTenant(PlatformDefaults.DefaultTenantId);
         beforeRepeatContext.BindTenantLease();
         var beforeRepeat = await beforeRepeatContext.UserPreferences.AsNoTracking()
             .Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
@@ -93,7 +93,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         using var repeatResponse = await fixture.Client.PostAsJsonAsync(dismissHref, dismissal, token);
         var repeat = await ReadAnnouncementLifecycleHalAsync(repeatResponse, token);
         await using var afterRepeatContext = fixture.Native.CreateDatabase();
-        afterRepeatContext.TenantContext = new SqliteGovernanceTenant(PlatformDefaults.DefaultTenantId);
+        afterRepeatContext.TenantContext = new ObservedTenant(PlatformDefaults.DefaultTenantId);
         afterRepeatContext.BindTenantLease();
         var afterRepeat = await afterRepeatContext.UserPreferences.AsNoTracking()
             .Where(row => row.TenantId == PlatformDefaults.DefaultTenantId

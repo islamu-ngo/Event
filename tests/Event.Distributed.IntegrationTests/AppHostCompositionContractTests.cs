@@ -357,7 +357,8 @@ public sealed class AppHostCompositionContractTests
                                 {
                                 PrimaryDatabaseRole.EmailPolicyInstanceMutation,
                                 PrimaryDatabaseRole.EmailPolicyTenantMutation,
-                                PrimaryDatabaseRole.TenantRetirement
+                                PrimaryDatabaseRole.TenantRetirement,
+                                PrimaryDatabaseRole.ConfiguredSetup
                                 })
                                 {
                                     string prefix = $"Database__{purpose}__";
@@ -387,6 +388,7 @@ public sealed class AppHostCompositionContractTests
                                         {
                                             PrimaryDatabaseRole.EmailPolicyInstanceMutation => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_",
                                             PrimaryDatabaseRole.EmailPolicyTenantMutation => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_",
+                                            PrimaryDatabaseRole.ConfiguredSetup => "DATABASE_CONFIGURED_SETUP_",
                                             _ => "DATABASE_TENANT_RETIREMENT_"
                                         };
                                         // Use owned nonsecret coordinates; model endpoints have not been allocated.
@@ -428,12 +430,13 @@ public sealed class AppHostCompositionContractTests
                                 }
                             }
                             if (!ReferenceEquals(project, backend))
-                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement" })
+                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement", "ConfiguredSetup" })
                                     await Assert.That(!HasActiveEnvironmentEntry(environment, $"Database__{purpose}__Password")
                                         && !HasActiveEnvironmentEntry(environment, purpose switch
                                         {
                                             "EmailPolicyInstanceMutation" => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD",
                                             "EmailPolicyTenantMutation" => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD",
+                                            "ConfiguredSetup" => "DATABASE_CONFIGURED_SETUP_PASSWORD",
                                             _ => "DATABASE_TENANT_RETIREMENT_PASSWORD"
                                         })).IsTrue()
                                         .Because("BFF-only and migration resources must not receive dedicated workflow passwords.");

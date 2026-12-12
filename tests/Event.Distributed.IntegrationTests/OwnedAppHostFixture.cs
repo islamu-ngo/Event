@@ -27,7 +27,7 @@ public sealed class OwnedAppHostFixture : IAsyncDisposable
     [
         "RUNTIME", "GLOBAL", "LOCAL_IDENTITY_WRITER", "INSTANCE_KEY_READ", "INSTANCE_KEY_WRITE",
         "INSTANCE_KEY_ISSUANCE", "PLATFORM_KEY_REPORT", "EMAIL_POLICY_INSTANCE_MUTATION",
-        "EMAIL_POLICY_TENANT_MUTATION", "TENANT_RETIREMENT"
+        "EMAIL_POLICY_TENANT_MUTATION", "TENANT_RETIREMENT", "CONFIGURED_SETUP"
     ];
     private readonly string topology;
     private readonly OwnedAppHostProfile profile;

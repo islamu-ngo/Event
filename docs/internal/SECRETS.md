@@ -2080,6 +2080,8 @@ Infisical uses `SCREAMING_SNAKE_CASE` with path-based sections. The provider map
 | `/database/DATABASE_LOCAL_IDENTITY_WRITER_USERNAME` | Dedicated application-side Local Identity workflow login; distinct from Runtime, Global and Migrator |
 | `/database/DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD` | Dedicated Local Identity workflow password; never a sibling-role fallback |
 | `/database/DATABASE_TENANT_RETIREMENT_USERNAME` | Dedicated application-side human tenant-retirement login; distinct from Runtime, Global, Email mutation and Migrator |
+| `/database/DATABASE_CONFIGURED_SETUP_USERNAME` | Dedicated PostgreSQL login for configured administrator enrollment. Migration receives only the login name. |
+| `/database/DATABASE_CONFIGURED_SETUP_PASSWORD` | Rotate with the login and restart API or combined hosts to discard pooled sessions. Excluded from migration and BFF. |
 | `/database/DATABASE_TENANT_RETIREMENT_PASSWORD` | Dedicated tenant-retirement password; delivered only to API/Combined hosts, never MigrationService or BFF |
 | `/database/DATABASE_MIGRATOR_USERNAME` | Migrator database username |
 | `/database/DATABASE_MIGRATOR_PASSWORD` | Migrator database password |

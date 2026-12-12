@@ -769,6 +769,7 @@ foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>()
                 "DATABASE_INSTANCE_KEY_WRITE_USERNAME", "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME",
                 "DATABASE_PLATFORM_KEY_REPORT_USERNAME", "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME",
                 "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME", "DATABASE_TENANT_RETIREMENT_USERNAME",
+                "DATABASE_CONFIGURED_SETUP_USERNAME",
                 "DATABASE_MIGRATOR_USERNAME", "DATABASE_TLS_MODE",
                 "AUTHENTICATION_CREDENTIAL_AUTHORITY", "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION",
                 "IDENTITYCORRELATION__TRUSTEDISSUERS__0", "AUTHENTICATION_ATPROTO_ENABLED", "ATPROTO_PUBLIC_URL",
@@ -1852,6 +1853,9 @@ static IResourceBuilder<ProjectResource> WithApplicationDatabaseCapabilities(
     foreach (var role in roles)
         project = WithSelectedPrimaryDatabaseCredentials(
             builder, project, PrimaryDatabaseConfiguration.Bind(builder.Configuration, role));
+    if (PrimaryDatabaseConfiguration.TryBindUsername(builder.Configuration, PrimaryDatabaseRole.ConfiguredSetup, out _))
+        project = WithSelectedPrimaryDatabaseCredentials(builder, project,
+            PrimaryDatabaseConfiguration.Bind(builder.Configuration, PrimaryDatabaseRole.ConfiguredSetup));
     return project;
 }
 

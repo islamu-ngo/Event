@@ -243,6 +243,20 @@ storage grants outside C# workflow rules, so restrict delivery of
 `DATABASE_TENANT_RETIREMENT_PASSWORD` strictly to the API or combined host and
 never to the migration service or BFF.
 
+For a PostgreSQL configured first sign-in, reserve a separate login named by
+`DATABASE_CONFIGURED_SETUP_USERNAME`. Supply `DATABASE_CONFIGURED_SETUP_PASSWORD`
+only to the API or combined host through the selected secret provider. The
+migration worker receives the name alone. Keep both fields empty when the profile
+is unused. Declaring a name does not authorize setup or grant any table rights.
+Keep this account separate from all other database roles, with no superuser,
+role administration, database creation, replication or row-security bypass rights.
+
+To rotate the password, pause first sign-ins, change the password on that same
+PostgreSQL login, update the selected secret provider, and restart all API or
+combined replicas to clear existing pools. Verify a fresh connection before
+resuming first sign-ins. If verification fails, keep setup closed while restoring
+the previous password in both places and restarting those replicas.
+
 Configured administrator completion uses its existing Global enrollment owner
 to read only user existence and personal actor binding/state. It does not load
 private user or actor profiles. This fits the existing permission profile and
@@ -1419,6 +1433,8 @@ Defaults below are declared metadata, never values read from a deployment or sec
 | `DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_USERNAME` | database | public | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_PASSWORD` | database | sensitive | None | required | process |
+| `DATABASE_CONFIGURED_SETUP_USERNAME` | database | public | None | conditional | process |
+| `DATABASE_CONFIGURED_SETUP_PASSWORD` | database | sensitive | None | conditional | process |
 | `DATABASE_MIGRATOR_USERNAME` | database | public | None | required | process |
 | `DATABASE_MIGRATOR_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TLS_MODE` | database | public | Prefer | defaulted | process |

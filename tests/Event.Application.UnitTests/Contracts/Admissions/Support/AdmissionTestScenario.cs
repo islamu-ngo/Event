@@ -4,6 +4,7 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Domain.ValueObjects;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ApplicationUnitTests.Contracts.Admissions.Support;
 
@@ -29,14 +30,14 @@ internal sealed class AdmissionTestScenario
     private readonly Queue<string> deliveredCapabilities = new();
 
     private AdmissionTestScenario(
-        ManualAdmissionTimeProvider clock,
+        DateTime now,
         IReadOnlyList<AdmissionAssignmentSeed> assignments,
         bool paid = false)
     {
-        Clock = clock;
+        Clock = new FakeTimeProvider(new DateTimeOffset(now));
         Assignments = assignments;
         (Order, Catalog, AssignmentFacts) = BuildAuthority(
-            clock.GetUtcNow().UtcDateTime, assignments, paid);
+            Clock.GetUtcNow().UtcDateTime, assignments, paid);
         TenantId = Order.TenantId;
         EventId = Order.EventId;
         OrderId = Order.Id;
@@ -46,7 +47,7 @@ internal sealed class AdmissionTestScenario
     }
 
     internal static AdmissionTestScenario Free(DateTime now, IReadOnlyList<AdmissionAssignmentSeed> assignments) =>
-        new(new ManualAdmissionTimeProvider(now), assignments)
+        new(now, assignments)
         {
             Authority = "ConfirmedFreeOrder",
             IdentityPresent = true
@@ -55,7 +56,7 @@ internal sealed class AdmissionTestScenario
     internal static AdmissionTestScenario Paid(
         DateTime now,
         IReadOnlyList<AdmissionAssignmentSeed> assignments,
-        bool reconciled) => new(new ManualAdmissionTimeProvider(now), assignments, paid: true)
+        bool reconciled) => new(now, assignments, paid: true)
         {
             Authority = reconciled ? "ReconciledPaidFinalization" : "PaymentSucceeded",
             PaymentReconciled = reconciled,
@@ -67,14 +68,14 @@ internal sealed class AdmissionTestScenario
         AdmissionAssignmentSeed[] assignments = identityPresent
             ? [new(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), 0, true)]
             : [];
-        return new(new ManualAdmissionTimeProvider(now), assignments)
+        return new(now, assignments)
         {
             Authority = "ConfirmedFreeOrder",
             IdentityPresent = identityPresent
         };
     }
 
-    internal ManualAdmissionTimeProvider Clock { get; }
+    internal FakeTimeProvider Clock { get; }
     internal AdmissionTrackingUnitOfWork UnitOfWork { get; }
     internal IReadOnlyList<AdmissionAssignmentSeed> Assignments { get; }
     internal RegistrationOrder Order { get; }
@@ -239,13 +240,6 @@ internal sealed class AdmissionTestScenario
 }
 
 internal sealed class AdmissionDeliveryUnavailableException : Exception;
-
-internal sealed class ManualAdmissionTimeProvider(DateTime utcNow) : TimeProvider
-{
-    private DateTimeOffset now = new(utcNow);
-    public override DateTimeOffset GetUtcNow() => now;
-    internal void Advance(TimeSpan duration) => now = now.Add(duration);
-}
 
 internal sealed class AdmissionTrackingUnitOfWork(AdmissionTestScenario scenario) : IUnitOfWork
 {

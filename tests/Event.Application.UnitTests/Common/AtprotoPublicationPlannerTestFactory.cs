@@ -74,7 +74,7 @@ internal static class AtprotoPublicationPlannerTestFactory
             Cid = "bafy-lifecycle",
             Direction = AtprotoRecordDirection.Outbound,
             Provenance = AtprotoRecordProvenance.LocalLifecycle,
-            UpdatedAt = DateTime.UtcNow
+            UpdatedAt = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc)
         };
         var records = recordRepository ?? Substitute.For<IAtprotoRecordRepository>();
         records.GetOwnedRecordForSourceAsync(

@@ -347,14 +347,21 @@ jobs:
             --treenode-filter '/*/*/AppHostCompositionContractTests/LocalTopologiesDeclareTheSameContainerImages' \
             --minimum-expected-tests 1 --maximum-parallel-tests 1
           test -s "$ISLAMU_TEST_ROOT/images.txt"
+          postgres_id="$(docker --host "$DOCKER_HOST" image inspect --format '{{.Id}}' "$image")"
           while IFS= read -r reference; do
             [[ "$reference" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/@:-]+$ ]]
+            printf 'Preparing AppHost image %s\n' "$reference"
             case "$reference" in
               postgres:18-alpine|docker.io/postgres:18-alpine|docker.io/library/postgres:18-alpine)
-                docker --host "$DOCKER_HOST" tag "$image" "$reference" ;;
-              *) docker --host "$DOCKER_HOST" pull "$reference" >> "$TMPDIR/apphost-provision.log" 2>&1 ;;
+                docker --host "$DOCKER_HOST" tag "$postgres_id" "$reference"
+                [[ "$(docker --host "$DOCKER_HOST" image inspect --format '{{.Id}}' "$reference")" == "$postgres_id" ]] ;;
+              *)
+                if ! docker --host "$DOCKER_HOST" pull "$reference" > "$TMPDIR/apphost-provision.log" 2>&1; then
+                  echo "::error::Failed to pull AppHost image $reference"
+                  exit 1
+                fi
+                docker --host "$DOCKER_HOST" image inspect "$reference" > /dev/null ;;
             esac
-            docker --host "$DOCKER_HOST" image inspect "$reference" > /dev/null
           done < "$ISLAMU_TEST_ROOT/images.txt"
           printf 'Prerequisite %s ended: exit=0\n' "$stage"
           stage=browser

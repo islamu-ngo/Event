@@ -213,9 +213,7 @@ public static class PostgresLookupCatalogueReadPermissions
         string protectedTables = "ARRAY[" + string.Join(",", new[] { typeof(RolePermission), typeof(UserPii) }
             .Select(type => Text(Mapping(context, type, []).Table))) + "]::text[]";
         // Email source projections belong to their own contract; Runtime must remain unable to borrow that authority.
-        string otherLogins = "ARRAY[" + string.Join(",", new[] { enrollment.GlobalLogin,
-            enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
-            enrollment.TenantRetirementLogin }.Select(Text)) + "]::text[]";
+        string otherLogins = "ARRAY[" + string.Join(",", enrollment.OtherServingLogins.Select(Text)) + "]::text[]";
         // Recognize only the creator's fixed read columns on this owner's actual
         // reference sources. The optional package must be wholly absent or complete.
         var creatorReads = Lookups.SelectMany(lookup =>

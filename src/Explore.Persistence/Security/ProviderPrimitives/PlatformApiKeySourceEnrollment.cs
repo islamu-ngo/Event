@@ -21,9 +21,7 @@ public sealed record PlatformApiKeySourceEnrollment(
     public void Validate()
     {
         Original.Validate();
-        string[] logins = [Original.MigratorLogin, Original.GlobalLogin, Original.RuntimeLogin,
-            Original.EmailInstanceMutationLogin, Original.EmailTenantMutationLogin, Original.TenantRetirementLogin,
-            ReadLogin, WriteLogin, ReportLogin];
+        string[] logins = [.. Original.AllLogins, ReadLogin, WriteLogin, ReportLogin];
         if (logins.Any(login => string.IsNullOrWhiteSpace(login) || login != login.Trim()
                 || login.Any(char.IsControl) || Encoding.UTF8.GetByteCount(login) > 63)
             || logins.Distinct(StringComparer.Ordinal).Count() != logins.Length)

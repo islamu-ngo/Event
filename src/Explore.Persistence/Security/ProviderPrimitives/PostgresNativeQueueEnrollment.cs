@@ -16,23 +16,49 @@ public sealed record PostgresNativeQueueEnrollment(
     string EmailTenantMutationLogin,
     string TenantRetirementLogin)
 {
+    public string? ConfiguredSetupLogin { get; init; }
+
+    internal IEnumerable<string> OtherServingLogins
+    {
+        get
+        {
+            yield return GlobalLogin;
+            yield return EmailInstanceMutationLogin;
+            yield return EmailTenantMutationLogin;
+            yield return TenantRetirementLogin;
+            if (ConfiguredSetupLogin is { } setup) yield return setup;
+        }
+    }
+
+    internal IEnumerable<string> AllLogins => OtherServingLogins.Prepend(RuntimeLogin).Prepend(MigratorLogin);
+
     public static PostgresNativeQueueEnrollment Bind(IConfiguration configuration)
     {
+        PrimaryDatabaseConfiguration.TryBindUsername(configuration, PrimaryDatabaseRole.ConfiguredSetup, out var setup);
         var enrollment = new PostgresNativeQueueEnrollment(
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Migrator),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Global),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Runtime),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.EmailPolicyInstanceMutation),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.EmailPolicyTenantMutation),
-            PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.TenantRetirement));
+            PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.TenantRetirement))
+        {
+            ConfiguredSetupLogin = setup
+        };
         enrollment.Validate();
+        if (setup is not null)
+        {
+            foreach (var role in new[] { PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
+                PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport, PrimaryDatabaseRole.LocalIdentityWriter })
+                if (PrimaryDatabaseConfiguration.TryBindUsername(configuration, role, out var other) && setup == other)
+                    throw new InvalidOperationException("native_queue_login_enrollment_invalid");
+        }
         return enrollment;
     }
 
     public void Validate()
     {
-        string[] logins = [MigratorLogin, GlobalLogin, RuntimeLogin,
-            EmailInstanceMutationLogin, EmailTenantMutationLogin, TenantRetirementLogin];
+        string[] logins = AllLogins.ToArray();
         if (logins.Any(login => string.IsNullOrWhiteSpace(login) ||
                 login != login.Trim() || login.Any(char.IsControl) || Encoding.UTF8.GetByteCount(login) > 63) ||
             logins.Distinct(StringComparer.Ordinal).Count() != logins.Length)

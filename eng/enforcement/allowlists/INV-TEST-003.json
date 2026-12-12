@@ -21,24 +21,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoOperationalReadinessTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoOperationalReadinessTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalEndpointSecurityTests.cs",
       "fingerprint": "test-handrolled-clock",
       "count": 1,
@@ -59,7 +41,7 @@
     {
       "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalLoginFixture.cs",
       "fingerprint": "test-wall-clock",
-      "count": 3,
+      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -111,15 +93,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoTransientApiFixture.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoTransientProbeTests.cs",
       "fingerprint": "test-fixed-sleep",
       "count": 1,
@@ -130,24 +103,6 @@
     },
     {
       "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoTransientProbeTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoVisitorAdmissionTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/AuthenticatedCredentialLifetimeTests.cs",
       "fingerprint": "test-handrolled-clock",
       "count": 1,
       "kind": "current_issue",
@@ -249,24 +204,6 @@
       "path": "tests/Event.API.IntegrationTests/Authentication/EmailDisableHandlerScenario.cs",
       "fingerprint": "test-wall-clock",
       "count": 8,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/FederatedEnrollmentAdmissionTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanAuthenticationLifetimeTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -411,24 +348,6 @@
       "path": "tests/Event.API.IntegrationTests/Authentication/LocalSigningAuthorityConfigurationTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/LocalVisitorEnrollmentHttpTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/LocalVisitorEnrollmentHttpTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 4,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -714,27 +633,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.Fixture.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.cs",
       "fingerprint": "test-wall-clock",
-      "count": 6,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/VerifiedTenantJoinHttpTests.Fixture.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 7,
+      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -1011,34 +912,7 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/ConfiguredAdministratorBootstrapTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/ContractInvariantsTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/CoverageGovernanceTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/CrossTenantIsolationTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
       "kind": "current_issue",
@@ -1203,15 +1077,6 @@
       "path": "tests/Event.API.IntegrationTests/Features/EventDiscoveryTraversalTests.cs",
       "fingerprint": "test-handrolled-clock",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/EventListTemporalFilterTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 12,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -1803,15 +1668,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/LocalCredentialReplacementHttpTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 9,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/LocalIdentitySynchronizationTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 7,
@@ -1824,15 +1680,6 @@
       "path": "tests/Event.API.IntegrationTests/Features/LocalInstanceOnboardingHttpTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LocalRbacAuthorizationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -1938,36 +1785,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventAgendaItemHttpTests.Factory.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/NativeEventCategoriesOperationTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventDayHttpTests.Factory.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventProgramHttpTests.Factory.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2271,24 +2091,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeTenantStorageHttpTests.TransactionAuthority.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeTenantStorageHttpTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 6,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/NativeUiShellHttpTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
@@ -2436,15 +2238,6 @@
       "path": "tests/Event.API.IntegrationTests/Features/PrivateEventManagementNativeReadTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/PrivateInstanceManagementHttpTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 6,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2766,36 +2559,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/TenantVisitorReadAccessHttpTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/TokenClaimsVerificationTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/UserControllerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 7,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/UserExternalLoginIntegrationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 12,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2885,7 +2651,7 @@
     {
       "path": "tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs",
       "fingerprint": "test-wall-clock",
-      "count": 6,
+      "count": 3,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2903,7 +2669,7 @@
     {
       "path": "tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs",
       "fingerprint": "test-wall-clock",
-      "count": 5,
+      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2928,15 +2694,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEmailDispatchWebApplicationFactory.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventSeriesFactory.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
@@ -2949,15 +2706,6 @@
       "path": "tests/Event.API.IntegrationTests/Fixtures/NotificationOutboxExecutionFixture.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 6,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -3054,169 +2802,7 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Application.UnitTests/Authorization/PolicyPackageManifestTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Common/AtprotoPublicationPlannerTestFactory.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Common/EventLocationAttachmentServiceTestFixture.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Configuration/PrivacyErasureModelCompositionTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Contracts/Admissions/AdmissionCheckInOrchestrationRedTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Contracts/Admissions/Support/AdmissionTestScenario.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Contracts/Secrets/SecretResolutionResultTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/AiAssistant/Prompting/AiPromptContextBuilderTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 20,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/AiAssistant/Rag/AiRagIngestionPolicyTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Authentication/Atproto/RefreshAtprotoSessionCommandHandlerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Authentication/AtprotoTransientValidationTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationCommandHandlerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationContractTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 5,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/ConfigurationManifest/ConfigurationManifestEventResourceRoutingTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/CustomProperties/CustomPropertyAutomationConditionPolicyTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/CustomPropertyGovernance/Queries/GetCustomPropertyGovernanceReportQueryHandlerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/EmailDispatch/Queries/GetEmailDispatchStatusQueryHandlerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Application.UnitTests/Features/EventAggregateViews/Queries/GetEventWithSessionsAggregateViewQueryHandlerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/EventLocations/Commands/EventLocationPolicyExactCacheInvalidationTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 4,
       "kind": "current_issue",
@@ -3289,35 +2875,8 @@
     },
     {
       "path": "tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryIdentityAuthorityTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryIdentityAuthorityTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryIdentityCorrectionNotificationTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryResponseAuthorityTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -3333,27 +2892,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Application.UnitTests/Features/Events/Queries/GetEventPublishReadinessRequestHandlerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Application.UnitTests/Features/Federation/AtprotoEventPublicationSnapshotFactoryTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 20,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/Federation/GetPublicEventDiscoveryClockTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -3423,45 +2964,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Application.UnitTests/Features/OrganizerPaymentConnections/OrganizerPaymentConnectionHandlerTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/PublicExperience/HomeDiscoveryAllocationTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/PublicExperience/HomeDiscoveryAllocationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Application.UnitTests/Features/RegistrationForms/RegistrationFileAnswerPublicationGateTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 4,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/RegistrationOrders/Commands/RegistrationParticipantCommandHandlerTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -3479,51 +2984,6 @@
     {
       "path": "tests/Event.Application.UnitTests/Features/RegistrationOrders/RefundOutboxEnvelopeTests.cs",
       "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Features/RegistrationProviders/RegistrationProviderCapabilityResolverTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Moderation/ModerationModuleContractTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Moderation/ModerationRecognitionKeyLifecycleSnapshotTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Moderation/ModerationRecognitionKeyRingTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Moderation/PublicEventCalendarProjectionTests.cs",
-      "fingerprint": "test-handrolled-clock",
       "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
@@ -3594,15 +3054,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Application.UnitTests/Profiles/ActorFederationMapperTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Application.UnitTests/Profiles/EventOrganizerClaimMappingTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
@@ -3614,33 +3065,6 @@
     {
       "path": "tests/Event.Application.UnitTests/Profiles/EventSessionMappingHandlerTests.cs",
       "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Services/EventLifecycleReadinessEvaluatorTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 13,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Services/EventLocationAttachmentServiceTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Services/EventResourceAuditRetentionServiceTests.cs",
-      "fingerprint": "test-handrolled-clock",
       "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
@@ -4116,15 +3540,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Discovery/TenantVisitorDiscoveryPrivacyTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/EventResourceAuditRetentionPersistenceTests.cs",
       "fingerprint": "test-handrolled-clock",
       "count": 1,
@@ -4440,15 +3855,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Fixtures/EventVisitorCapabilitySqliteFixture.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Fixtures/InstanceSettingsCommandFixture.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
@@ -4461,15 +3867,6 @@
       "path": "tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlContainerFixture.cs",
       "fingerprint": "test-wall-clock",
       "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlDatabaseResetTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -5142,60 +4539,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.Publication.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.Publication.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationWriteReceiptTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventOwnershipTransferMutationTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventOwnershipTransferMutationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 10,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventPublicationModerationMutationTests.Promotions.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
@@ -5223,51 +4566,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentCreationMutationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 6,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentRevocationMutationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 7,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentWindowMutationTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentWindowMutationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 11,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAuthorityCeilingNativeTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventTeamMutationIdentityTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
@@ -5277,27 +4575,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/GroupCreationMutationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 5,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/GroupMemberMutationBoundaryTests.SourceOrder.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/GroupMemberMutationBoundaryTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -5556,24 +4836,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecognitionResourceFixture.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
@@ -5628,45 +4890,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/OrganizationCreationMutationTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 8,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/OrganizationMemberMutationBoundaryTests.SourceOrder.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/OrganizationMemberMutationBoundaryTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/RolePermissionMutationTests.Deletion.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 6,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/TenantUserRoleGrantMutationBoundaryTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 4,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -5998,17 +5224,8 @@
     },
     {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/AiEventDraftRecoveryTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/AiEventDraftRecoveryTests.cs",
       "fingerprint": "test-wall-clock",
-      "count": 6,
+      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -6476,7 +5693,7 @@
     {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/EventLifecycleStatusMaterializationTests.cs",
       "fingerprint": "test-wall-clock",
-      "count": 2,
+      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -6627,15 +5844,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyQuotaRepositorySqliteTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/ExternalBindingRepositoryTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 4,
@@ -6657,15 +5865,6 @@
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/GenericOutboxAdmissionTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 45,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyRepositoryPortabilityTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -7536,189 +6735,9 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Standalone.IntegrationTests/CombinedApiBridgeMiddlewareTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.External.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 7,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Freshness.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 5,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Keyring.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Restore.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 8,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Success.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/ConfiguredAdministratorBootstrapStartupTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/EarlyAdmissionTenantLookupTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/EarlyAdmissionTenantLookupTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/EffectiveHostSecurityTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/EffectiveHostSecurityTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/InProcessEventApiTransportTests.cs",
-      "fingerprint": "test-fixed-sleep",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/InProcessEventApiTransportTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 10,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/PrivacyErasureStartupRecoveryTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/StandaloneHostGraphTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Clients/ConfigurationManifestGeneratedClientTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Clients/EventResourceManagementGeneratedClientTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Common/FixedTimeProvider.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Explore.Blazor.Client.Tests/Components/Onboarding/KeycloakOperatorPanelTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Components/Registration/PaymentStatusPanelTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -7752,15 +6771,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Explore.Blazor.Client.Tests/Learning/LearningTourCoordinatorTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Explore.Blazor.Client.Tests/Moderation/PreFindingNoticeTests.cs",
       "fingerprint": "test-handrolled-clock",
       "count": 1,
@@ -7773,15 +6783,6 @@
       "path": "tests/Explore.Blazor.Client.Tests/Pages/Admin/ConfigurationModerationPreviewTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Pages/Admin/EmailDeliveryAdminSectionTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -7824,24 +6825,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Explore.Blazor.Client.Tests/Services/AnonymousRegistrationBrowserFlowTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Services/AnonymousRegistrationBrowserFlowTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Explore.Blazor.Client.Tests/Services/AnonymousRegistrationChallengeSolverTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 1,
@@ -7872,51 +6855,6 @@
       "path": "tests/Explore.Blazor.Client.Tests/Services/LocalIdentityAdministrationServiceTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Services/PublicExperienceServiceTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/Services/RegistrationOrderServiceTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/SetupLive/SetupLiveAdapterApplyTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/SetupLive/SetupLiveAdapterSecurityTests.cs",
-      "fingerprint": "test-fixed-sleep",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Explore.Blazor.Client.Tests/SetupLive/SetupLiveAdapterSecurityTests.cs",
-      "fingerprint": "test-handrolled-clock",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -9408,5 +8346,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 3458
+  "total": 3103
 }

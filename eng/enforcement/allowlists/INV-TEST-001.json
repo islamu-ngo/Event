@@ -518,7 +518,7 @@
     {
       "path": "tests/Event.API.IntegrationTests/Features/InstanceStorageAdminControllerTests.cs",
       "fingerprint": "test-internal-port-received",
-      "count": 4,
+      "count": 3,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -528,15 +528,6 @@
       "path": "tests/Event.API.IntegrationTests/Features/InstanceStorageAdminControllerTests.cs",
       "fingerprint": "test-internal-port-substitute",
       "count": 11,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LegalDocumentsControllerTests.cs",
-      "fingerprint": "test-internal-port-substitute",
-      "count": 1,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -1104,15 +1095,6 @@
       "path": "tests/Event.Application.UnitTests/Common/AtprotoPublicationPlannerTestFactory.cs",
       "fingerprint": "test-internal-port-substitute",
       "count": 7,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Application.UnitTests/Common/EventLocationAttachmentServiceTestFixture.cs",
-      "fingerprint": "test-internal-port-substitute",
-      "count": 2,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2514,5 +2496,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1431
+  "total": 1427
 }

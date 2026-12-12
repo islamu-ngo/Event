@@ -23,9 +23,9 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `INV-READ-001` | platform-build | 154 | 401 | current_issue ×154 | 2027-03-31 |
 | `INV-READ-002` | platform-build | 663 | 1157 | current_issue ×663 | 2027-03-31 |
 | `INV-ROUTE-001` | platform-api | 61 | 61 | current_issue ×61 | 2027-03-31 |
-| `INV-TEST-001` | maintainers | 222 | 1431 | current_issue ×279 | 2027-03-31 |
-| `INV-TEST-002` | platform-persistence | 541 | 1388 | current_issue ×852 | 2027-03-31 |
-| `INV-TEST-003` | maintainers | 933 | 3458 | current_issue ×1045 | 2027-03-31 |
+| `INV-TEST-001` | maintainers | 220 | 1427 | current_issue ×277 | 2027-03-31 |
+| `INV-TEST-002` | platform-persistence | 464 | 1164 | current_issue ×735 | 2027-03-31 |
+| `INV-TEST-003` | maintainers | 829 | 3103 | current_issue ×927 | 2027-03-31 |
 | `INV-TEST-004` | — | 0 | 0 | — | — |
 | `INV-WIRE-001` | platform-api | 116 | 402 | current_issue ×119 | 2027-03-31 |
 
@@ -1039,7 +1039,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `src/Explore.API/Controllers/UserController.cs` — route-controller-token ×1
 - `src/Explore.API/Controllers/VisibilityTypeController.cs` — route-controller-token ×1
 
-### `INV-TEST-001` (1431)
+### `INV-TEST-001` (1427)
 
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-internal-port-received ×3
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-internal-port-substitute ×3
@@ -1098,9 +1098,8 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/InstanceModerationReportingSettingsControllerTests.cs` — test-internal-port-substitute ×1
 - `tests/Event.API.IntegrationTests/Features/InstanceSettingGroupApiTests.cs` — test-internal-port-received ×11
 - `tests/Event.API.IntegrationTests/Features/InstanceSettingGroupApiTests.cs` — test-internal-port-substitute ×5
-- `tests/Event.API.IntegrationTests/Features/InstanceStorageAdminControllerTests.cs` — test-internal-port-received ×4
+- `tests/Event.API.IntegrationTests/Features/InstanceStorageAdminControllerTests.cs` — test-internal-port-received ×3
 - `tests/Event.API.IntegrationTests/Features/InstanceStorageAdminControllerTests.cs` — test-internal-port-substitute ×11
-- `tests/Event.API.IntegrationTests/Features/LegalDocumentsControllerTests.cs` — test-internal-port-substitute ×1
 - `tests/Event.API.IntegrationTests/Features/LocationPrivateHomeApiTests.cs` — test-internal-port-received ×2
 - `tests/Event.API.IntegrationTests/Features/LocationPrivateHomeApiTests.cs` — test-internal-port-substitute ×2
 - `tests/Event.API.IntegrationTests/Features/McpAiAssistantAdapterTests.cs` — test-internal-port-received ×2
@@ -1164,7 +1163,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/WebhooksControllerTests.cs` — test-internal-port-substitute ×23
 - `tests/Event.API.IntegrationTests/Privacy/PrivacyErasureReadinessHealthCheckTests.cs` — test-internal-port-substitute ×18
 - `tests/Event.Application.UnitTests/Common/AtprotoPublicationPlannerTestFactory.cs` — test-internal-port-substitute ×7
-- `tests/Event.Application.UnitTests/Common/EventLocationAttachmentServiceTestFixture.cs` — test-internal-port-substitute ×2
 - `tests/Event.Application.UnitTests/Features/Agenda/AgendaProjectionTests.cs` — test-internal-port-substitute ×4
 - `tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationCommandHandlerTests.cs` — test-internal-port-received ×1
 - `tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationCommandHandlerTests.cs` — test-internal-port-substitute ×6
@@ -1321,7 +1319,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs` — test-internal-port-substitute ×1
 - `tests/Explore.Infrastructure.Tests/SupportAccess/SupportAccessSessionServiceTests.cs` — test-internal-port-substitute ×1
 
-### `INV-TEST-002` (1388)
+### `INV-TEST-002` (1164)
 
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-manual-lease ×1
@@ -1331,13 +1329,8 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/CompletedLocalAdministratorSynchronizationNativeTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/ConfigurationImportHumanCommitAuthorityTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/CoordinatedSettingsNativeValidationTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Authentication/CurrentUserPrivacyPresenceNativeTests.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Authentication/CurrentUserPrivacyPresenceNativeTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/EmailDisableCommitAuthenticatedFixture.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/EmailDisableHandlerSession.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Authentication/FederatedEnrollmentAdmissionTests.cs` — test-manual-lease ×9
-- `tests/Event.API.IntegrationTests/Authentication/HumanAiModerationProposalPreparationTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Authentication/HumanAiToolProposalPreparationTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanEventProviderPreparationTests.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Authentication/HumanOrderedSettingOwnerTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DiscoveryCoordination.cs` — test-manual-lease ×3
@@ -1346,19 +1339,14 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.PublicationFixture.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.ResourceProviderCoordination.cs` — test-manual-lease ×7
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.Sources.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.SqliteGovernanceImage.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.SqliteGovernanceImage.cs` — test-handbuilt-context ×4
-- `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.SqliteGovernanceImage.cs` — test-manual-lease ×4
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.TypedOriginals.cs` — test-manual-lease ×3
 - `tests/Event.API.IntegrationTests/Authentication/IdentityEmailMirrorNativeTests.cs` — test-manual-lease ×6
-- `tests/Event.API.IntegrationTests/Authentication/LocalVisitorEnrollmentHttpTests.cs` — test-manual-lease ×7
 - `tests/Event.API.IntegrationTests/Authentication/LocationSettingsNativeFixture.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/LocationSettingsNativeFixture.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/PaidOrderAcceptanceFreshnessNativeAuthenticationTests.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Authentication/ProviderTransportDeferredCheckpointTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/ResourceImportNativeConsumptionTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/ResourceVisitorImportConsumptionTests.cs` — test-manual-lease ×2
-- `tests/Event.API.IntegrationTests/Authentication/SmtpAuthenticatedFixture.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/SmtpNativeInstanceHealthTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/StorageProbeNativeAuthenticationTests.cs` — test-manual-lease ×4
 - `tests/Event.API.IntegrationTests/Authentication/StorageProbeNativeFixture.cs` — test-manual-lease ×2
@@ -1370,9 +1358,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/TenantPlanCatalogueOriginalAdmissionTests.Scenarios.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/TenantPlanCatalogueOriginalAdmissionTests.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Authentication/TicketPurchaseAccessNativeAuthenticationTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.Fixture.cs` — test-manual-lease ×3
-- `tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.cs` — test-manual-lease ×3
-- `tests/Event.API.IntegrationTests/Authentication/VerifiedTenantJoinHttpTests.Fixture.cs` — test-manual-lease ×4
 - `tests/Event.API.IntegrationTests/Authentication/VisitorAccessSettingsWriterTests.cs` — test-manual-lease ×3
 - `tests/Event.API.IntegrationTests/Features/AiAssistantApiFlowFixture.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Features/ApiStartupOwnerSelectionTests.cs` — test-ensure-created ×1
@@ -1382,8 +1367,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/Calendar/EventCalendarRuntimeTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/Calendar/EventCalendarRuntimeTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Features/ConfigurationManifestBootstrapWorkerNativeTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Features/ConfiguredAdministratorBootstrapTests.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/ConfiguredAdministratorBootstrapTests.cs` — test-handbuilt-context ×2
 - `tests/Event.API.IntegrationTests/Features/CustomPropertyDefinitionPrerequisiteTests.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Features/CustomPropertyDefinitionPrerequisiteTests.cs` — test-handbuilt-context ×2
 - `tests/Event.API.IntegrationTests/Features/EmailDispatchQuartzClusterRecoveryTests.cs` — test-ensure-created ×1
@@ -1395,19 +1378,11 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/EventManagementMcpAuthenticatedFixture.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Features/ExternalApiKeyIssuanceHttpTests.cs` — test-ensure-created ×2
 - `tests/Event.API.IntegrationTests/Features/GenericOutboxWorkerAdmissionTests.cs` — test-factory-reimplementation ×1
-- `tests/Event.API.IntegrationTests/Features/Hateoas/PermissionActionContractTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/Hateoas/StorageRetentionHateoasTests.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Features/Hateoas/StorageRetentionHateoasTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/InventoryHoldExpiryJobTests.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/LegalDocumentsControllerTests.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/LegalDocumentsControllerTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/ListmonkIntegrationHealthCheckTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/ListmonkIntegrationHealthCheckTests.cs` — test-manual-lease ×2
-- `tests/Event.API.IntegrationTests/Features/LocalAppearanceHttpTests.cs` — test-manual-lease ×2
-- `tests/Event.API.IntegrationTests/Features/LocalCredentialReplacementHttpTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Features/LocalEventManagementHttpTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Features/LocalIdentityLifecycleHttpTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Features/LocalIdentityPublicFailureHttpTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Features/McpAdapterHealthCheckTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/McpAdapterHealthCheckTests.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Features/McpProtocolNativeFixture.cs` — test-handbuilt-context ×1
@@ -1416,18 +1391,8 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/Middleware/IdempotencyResponseCaptureTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/Middleware/ResponseCaptureBoundaryTests.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Features/Middleware/ResponseCaptureBoundaryTests.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Features/NativeAgendaProjectionHttpTests.Factory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/NativeAgendaProjectionHttpTests.Factory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Features/NativeBackgroundWorkerDiagnosticTests.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/NativeBackgroundWorkerDiagnosticTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/NativeEmailUnsubscribeHttpTests.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Features/NativeEmailUnsubscribeHttpTests.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Features/NativeEventAgendaItemHttpTests.Factory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/NativeEventAgendaItemHttpTests.Factory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Features/NativeEventDayHttpTests.Factory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/NativeEventDayHttpTests.Factory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Features/NativeEventProgramHttpTests.Factory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/NativeEventProgramHttpTests.Factory.cs` — test-handbuilt-context ×2
 - `tests/Event.API.IntegrationTests/Features/NativeEventPublicActionsHttpTests.RoomScheduleMutation.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Features/NativeEventSessionLanguageHttpTests.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Features/NativeEventSessionLanguageHttpTests.cs` — test-handbuilt-context ×2
@@ -1447,68 +1412,23 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/Notifications/NotificationOutboxWorkerAdmissionTests.Expiry.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/PreTenantAuthenticationLeaseTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/PrivateEventManagementNativeReadTests.cs` — test-manual-lease ×3
-- `tests/Event.API.IntegrationTests/Features/PrivateInstanceManagementHttpTests.cs` — test-manual-lease ×7
 - `tests/Event.API.IntegrationTests/Features/PublicFooterAvailabilityTests.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Features/SessionCustomPropertyNativeTests.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Features/SessionCustomPropertyNativeTests.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Features/SetupSecretFlowTests.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/SetupSecretFlowTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/StorageInstancePolicyReadTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Features/StripePaymentWebhookOrderingTests.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Features/StripePaymentWebhookOrderingTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/TenantDiscoveryCreationNativeTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Features/TenantDiscoveryCreationNativeTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Features/TenantRoutingScopeTests.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Features/TenantRoutingScopeTests.cs` — test-manual-lease ×2
-- `tests/Event.API.IntegrationTests/Features/TenantSettingsDocumentsControllerTests.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/TenantSettingsDocumentsControllerTests.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Features/TenantVisitorReadAccessHttpTests.cs` — test-manual-lease ×4
-- `tests/Event.API.IntegrationTests/Features/UserControllerTests.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Features/UserControllerTests.cs` — test-handbuilt-context ×2
 - `tests/Event.API.IntegrationTests/Features/VisitorAccessDiscoveryHttpTests.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Fixtures/AdminAuthorityFreshnessFactory.cs` — test-ensure-created ×1
 - `tests/Event.API.IntegrationTests/Fixtures/AdminAuthorityFreshnessFactory.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Fixtures/AgentBrowserPersonaFixture.cs` — test-handbuilt-context ×3
-- `tests/Event.API.IntegrationTests/Fixtures/AuthenticatedWebApplicationFactory.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Fixtures/AuthenticatedWebApplicationFactory.cs` — test-manual-lease ×3
-- `tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs` — test-ensure-created ×2
 - `tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs` — test-manual-lease ×2
-- `tests/Event.API.IntegrationTests/Fixtures/LocalIdentityLifecycleHttpFixture.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeCustomPropertyGovernanceFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeCustomPropertyGovernanceFactory.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEmailDispatchWebApplicationFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEmailDispatchWebApplicationFactory.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventAspectsFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventAspectsFactory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventCategoriesFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventCategoriesFactory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventSeriesFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventSeriesFactory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventTagsFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEventTagsFactory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Fixtures/SecurityWebApplicationFactory.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/SecurityWebApplicationFactory.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Fixtures/SecurityWebApplicationFactory.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs` — test-ensure-created ×1
-- `tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs` — test-handbuilt-context ×2
-- `tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs` — test-manual-lease ×3
-- `tests/Event.API.IntegrationTests/Helpers/IdentityQueryTestScope.cs` — test-factory-reimplementation ×1
+- `tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Learning/LearningContractTests.cs` — test-manual-lease ×2
-- `tests/Event.Architecture.Tests/ActorMediaCutoverGenerationTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Architecture.Tests/ConfiguredAdministratorBootstrapArchitectureTests.cs` — test-handbuilt-context ×2
-- `tests/Event.Architecture.Tests/KeycloakReceiptDowngradeGenerationTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Architecture.Tests/LegacyDecentralizationRetirementContractTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Architecture.Tests/PersistenceTenantFilterArchitectureTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Architecture.Tests/PrimaryDatabaseMigrationCompositionTests.cs` — test-handbuilt-context ×2
-- `tests/Event.Architecture.Tests/Privacy/UserPiiInventoryArchitectureTests.cs` — test-handbuilt-context ×3
-- `tests/Event.Architecture.Tests/ProviderMigrationOwnershipTests.cs` — test-handbuilt-context ×5
-- `tests/Event.Architecture.Tests/RegistrationProviderFoundationArchitectureTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Architecture.Tests/StorageSourceUriCutoverGenerationTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Benchmarks/Benchmarks/EfCoreQueryBenchmarks.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/AdministrativeAuthorityReaderTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/AdmissionCheckInPersistenceRedTests.cs` — test-ensure-created ×4
 - `tests/Event.Persistence.IntegrationTests/AdmissionCheckInPersistenceRedTests.cs` — test-handbuilt-context ×7
@@ -1543,8 +1463,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/ConfigurationManifestBootstrapTestHost.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/ConfigurationManifestConcurrencyTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/ConfigurationManifestConcurrencyTests.cs` — test-manual-lease ×3
-- `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/LegalDocumentPersistenceTests.cs` — test-ensure-created ×3
-- `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/LegalDocumentPersistenceTests.cs` — test-handbuilt-context ×4
+- `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/LegalDocumentPersistenceTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/PostgresManifestExportAuthorityTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/ConfigurationManifest/PostgresManifestExportAuthorityTests.cs` — test-manual-lease ×4
 - `tests/Event.Persistence.IntegrationTests/CustomPropertyPatternModelTests.cs` — test-handbuilt-context ×1
@@ -1630,7 +1549,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Fixtures/EmailDispatchSqliteFixture.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/EmailDispatchSqliteFixture.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/EmailDispatchSqliteFixture.cs` — test-manual-lease ×1
-- `tests/Event.Persistence.IntegrationTests/Fixtures/EventVisitorCapabilitySqliteFixture.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/InstanceSettingsCommandFixture.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/LocalIdentitySqliteTemplate.cs` — test-ensure-created ×2
 - `tests/Event.Persistence.IntegrationTests/Fixtures/LocalIdentitySqliteTemplate.cs` — test-handbuilt-context ×2
@@ -1640,8 +1558,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Fixtures/NativeDraftGraphAuthentication.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/NativeIdentityRecognitionBoundary.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlContainerFixture.cs` — test-handbuilt-context ×2
-- `tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlContainerFixture.cs` — test-manual-lease ×3
-- `tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlDatabaseResetTests.cs` — test-handbuilt-context ×1
+- `tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlContainerFixture.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/PrimaryDatabaseProviderBehaviorFixture.cs` — test-handbuilt-context ×3
 - `tests/Event.Persistence.IntegrationTests/Fixtures/PrimaryDatabaseProviderBehaviorFixture.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/ProjectionTestContainerFixture.cs` — test-ensure-created ×1
@@ -1790,13 +1707,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Migrations/UnsupportedVarcharNarrowingMetadataTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/MixedSettingsNativeContractTests.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/MixedSettingsNativeContractTests.cs` — test-manual-lease ×2
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventOwnershipTransferMutationTests.cs` — test-handbuilt-context ×3
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentCreationMutationTests.cs` — test-handbuilt-context ×4
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentRevocationMutationTests.cs` — test-handbuilt-context ×6
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentWindowMutationTests.cs` — test-handbuilt-context ×4
-- `tests/Event.Persistence.IntegrationTests/Moderation/GroupCreationMutationTests.cs` — test-handbuilt-context ×3
-- `tests/Event.Persistence.IntegrationTests/Moderation/GroupMemberMutationBoundaryTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationAuthoritySourcePersistenceTests.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationCaseNarrativeCustodyTests.PrivacyErasure.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationCaseNarrativeCustodyTests.PrivacyErasure.cs` — test-handbuilt-context ×1
@@ -1822,7 +1732,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticeCleanupTests.Fixture.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticeEmailTests.Fixture.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticeEmailTests.Retention.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticePrivacyFixture.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticeReadTests.CorrectionDisclosure.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticeReadTests.CorrectionDisclosureStrategies.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticeReadTests.cs` — test-handbuilt-context ×1
@@ -1831,8 +1740,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationPolicyPublicationTests.Fixture.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationPolicyPublicationTests.Fixture.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationPolicyPublicationTests.InstanceSnapshotCustody.cs` — test-factory-reimplementation ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecognitionErasureTransactionsTests.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecognitionKeyLifecycleNativeTests.cs` — test-handbuilt-context ×3
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecognitionKeyLifecycleNativeTests.cs` — test-manual-lease ×2
@@ -1843,10 +1750,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationResourceQuarantineExecutionTests.ReviewDuty.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationResourceQuarantineReleaseTests.Fixture.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationResourceQuarantineReleaseTests.InspectionFixture.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/OrganizationCreationMutationTests.cs` — test-handbuilt-context ×3
-- `tests/Event.Persistence.IntegrationTests/Moderation/OrganizationMemberMutationBoundaryTests.cs` — test-handbuilt-context ×2
-- `tests/Event.Persistence.IntegrationTests/Moderation/RolePermissionMutationTests.Deletion.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/TenantUserRoleGrantMutationBoundaryTests.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/Onboarding/ConfiguredAdministratorBootstrapStartupConcurrencyTests.cs` — test-ensure-created ×2
 - `tests/Event.Persistence.IntegrationTests/Onboarding/ConfiguredAdministratorBootstrapStartupConcurrencyTests.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/Onboarding/ConfiguredAdministratorBootstrapStartupConcurrencyTests.cs` — test-manual-lease ×2
@@ -1931,9 +1834,9 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Repositories/CustomPropertyGovernanceRepositoryTests.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/Repositories/CustomPropertyOptionLifecycleRepositoryTests.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/CustomPropertyOptionLifecycleRepositoryTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs` — test-ensure-created ×2
-- `tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs` — test-handbuilt-context ×2
-- `tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs` — test-manual-lease ×2
+- `tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs` — test-ensure-created ×1
+- `tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs` — test-handbuilt-context ×1
+- `tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/EmailDeliveryPolicyNativeAuthorityTests.cs` — test-manual-lease ×2
 - `tests/Event.Persistence.IntegrationTests/Repositories/EmailDispatchOutboxTransitionRepositoryTests.Authority.cs` — test-factory-reimplementation ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/EmailDispatchOutboxTransitionRepositoryTests.cs` — test-handbuilt-context ×1
@@ -1949,15 +1852,9 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventDiscoverySnapshotPersistenceTests.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventDiscoverySnapshotPersistenceTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventDiscoveryWriterRegressionTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/EventLifecycleStatusMaterializationTests.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/EventLifecycleStatusMaterializationTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventLocationPrivacyModelTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventLocationPrivacyRepositoryTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/EventSessionRepositorySqliteTests.cs` — test-ensure-created ×9
-- `tests/Event.Persistence.IntegrationTests/Repositories/EventSessionRepositorySqliteTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyIssuanceTests.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyQuotaRepositorySqliteTests.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyQuotaRepositorySqliteTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/GenericOutboxAdmissionTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/GenericRepositorySoftDeleteTests.cs` — test-handbuilt-context ×10
 - `tests/Event.Persistence.IntegrationTests/Repositories/GenericRepositorySoftDeleteTests.cs` — test-manual-lease ×1
@@ -1965,10 +1862,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Repositories/GlobalLookupCatalogueNativeContractTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/GlobalLookupManagedWorkerCompositionTests.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyConstraintTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyRepositoryPortabilityTests.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyRepositoryPortabilityTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/HierarchicalSettingsReaderTests.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/HierarchicalSettingsReaderTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/IdempotencyRepositorySqliteTests.cs` — test-ensure-created ×8
 - `tests/Event.Persistence.IntegrationTests/Repositories/IdempotencyRepositorySqliteTests.cs` — test-factory-reimplementation ×2
 - `tests/Event.Persistence.IntegrationTests/Repositories/IdempotencyRepositorySqliteTests.cs` — test-handbuilt-context ×1
@@ -1994,8 +1887,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Repositories/MutationScopeHumanGateTests.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/NotificationFanoutSettlementSqliteTests.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/NotificationFanoutSettlementSqliteTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/NullableDetailRepositoryTests.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/Repositories/NullableDetailRepositoryTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/OrganizationSettingTenantIsolationTests.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/OrganizationSettingTenantIsolationTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/OrganizationTenantEvidenceRepositorySqliteTests.cs` — test-ensure-created ×3
@@ -2067,8 +1958,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/SupportAdministrationNativeContractTests.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/ActorOwnershipReadPermissionTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/ActorOwnershipReadPermissionTests.cs` — test-manual-lease ×3
-- `tests/Event.Persistence.IntegrationTests/TenantIsolation/ActorOwnershipReaderTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/TenantIsolation/ActorOwnershipReaderTests.cs` — test-manual-lease ×9
+- `tests/Event.Persistence.IntegrationTests/TenantIsolation/ActorOwnershipReaderTests.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/ApiKeyAuthenticationReadPortTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/ApiKeyAuthenticationReadPortTests.cs` — test-manual-lease ×2
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/AuthenticationEfSourceTests.cs` — test-ensure-created ×1
@@ -2119,7 +2009,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/PostgresRegistrationRetentionAuthorityTests.cs` — test-manual-lease ×5
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/PostgresTenantApplicationTableIsolationTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/PostgresTenantApplicationTableIsolationTests.cs` — test-manual-lease ×1
-- `tests/Event.Persistence.IntegrationTests/TenantIsolation/PostgresTenantLeaseIsolationTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/ProvisioningPolicyPermissionsNativeTests.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/ProvisioningPolicyPermissionsNativeTests.cs` — test-manual-lease ×2
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/RegistrationRetentionUnsupportedProviderTests.cs` — test-ensure-created ×1
@@ -2149,8 +2038,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantPreferenceContractTests.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantPreferenceEfTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantPreferenceEfTests.cs` — test-manual-lease ×3
-- `tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantQueryFilterMutationTests.cs` — test-ensure-created ×1
-- `tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantQueryFilterMutationTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantRetirementNativeTests.cs` — test-handbuilt-context ×2
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantRetirementNativeTests.cs` — test-manual-lease ×4
 - `tests/Event.Persistence.IntegrationTests/TenantIsolation/UserMembershipReadPortTests.cs` — test-handbuilt-context ×1
@@ -2167,34 +2054,23 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/UnitOfWork/EfCoreUnitOfWorkRetryTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/UnitOfWork/HumanCommitFinalAdmissionTests.cs` — test-ensure-created ×1
 - `tests/Event.Persistence.IntegrationTests/UnitOfWork/HumanCommitFinalAdmissionTests.cs` — test-handbuilt-context ×8
-- `tests/Event.Standalone.IntegrationTests/ConfiguredAdministratorBootstrapStartupTests.cs` — test-ensure-created ×1
-- `tests/Event.Standalone.IntegrationTests/ConfiguredAdministratorBootstrapStartupTests.cs` — test-factory-reimplementation ×1
-- `tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs` — test-ensure-created ×1
-- `tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs` — test-handbuilt-context ×1
-- `tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs` — test-manual-lease ×1
-- `tests/Event.Standalone.IntegrationTests/PrivacyErasureStartupRecoveryTests.cs` — test-handbuilt-context ×1
 - `tests/Shared/ProviderContextOwners.cs` — test-factory-reimplementation ×1
 - `tests/Shared/ProviderContextOwners.cs` — test-manual-lease ×2
 
-### `INV-TEST-003` (3458)
+### `INV-TEST-003` (3103)
 
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoCombinedTransientTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-wall-clock ×13
-- `tests/Event.API.IntegrationTests/Authentication/AtprotoOperationalReadinessTests.cs` — test-handrolled-clock ×1
-- `tests/Event.API.IntegrationTests/Authentication/AtprotoOperationalReadinessTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalEndpointSecurityTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalEndpointSecurityTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalLoginFixture.cs` — test-wall-clock ×3
+- `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalLoginFixture.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalLoginFlowTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalLoginFlowTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalPreflightTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalPreflightTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoSoleProviderInvariantTests.cs` — test-wall-clock ×4
-- `tests/Event.API.IntegrationTests/Authentication/AtprotoTransientApiFixture.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoTransientProbeTests.cs` — test-fixed-sleep ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoTransientProbeTests.cs` — test-handrolled-clock ×1
-- `tests/Event.API.IntegrationTests/Authentication/AtprotoVisitorAdmissionTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Authentication/AuthenticatedCredentialLifetimeTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AuthorizationProviderConfigurationServiceTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/CompletedLocalAdministratorSynchronizationNativeTests.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Authentication/ConfigurationImportHumanCommitAuthorityTests.cs` — test-wall-clock ×1
@@ -2206,8 +2082,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/EmailDisableCommitAuthenticatedFixture.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/EmailDisableCommitTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/EmailDisableHandlerScenario.cs` — test-wall-clock ×8
-- `tests/Event.API.IntegrationTests/Authentication/FederatedEnrollmentAdmissionTests.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Authentication/HumanAuthenticationLifetimeTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanAuthenticationLifetimeTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DataBoundary.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DiscoveryCoordination.cs` — test-fixed-sleep ×2
@@ -2224,8 +2098,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/LocalCredentialBindingTests.Binding.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Authentication/LocalCredentialBindingTests.Fixture.cs` — test-wall-clock ×4
 - `tests/Event.API.IntegrationTests/Authentication/LocalSigningAuthorityConfigurationTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Authentication/LocalVisitorEnrollmentHttpTests.cs` — test-handrolled-clock ×1
-- `tests/Event.API.IntegrationTests/Authentication/LocalVisitorEnrollmentHttpTests.cs` — test-wall-clock ×4
 - `tests/Event.API.IntegrationTests/Authentication/LocalizationNativeJwtAuthority.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Authentication/LocationCorrectionAdmissionTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/LocationCorrectionAdmissionTests.cs` — test-wall-clock ×5
@@ -2257,9 +2129,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/TenantDelegationAuthenticationFixture.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/TenantPlanEmailAuthenticationTests.HumanAuthority.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Authentication/TrustedSetupSettingsAuthorityTests.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.Fixture.cs` — test-wall-clock ×3
-- `tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.cs` — test-wall-clock ×6
-- `tests/Event.API.IntegrationTests/Authentication/VerifiedTenantJoinHttpTests.Fixture.cs` — test-wall-clock ×7
+- `tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/VisitorAccessSettingsWriterTests.cs` — test-wall-clock ×6
 - `tests/Event.API.IntegrationTests/Builders/EventBuilder.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Controllers/LocalAuthControllerTests.cs` — test-wall-clock ×2
@@ -2290,10 +2160,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/Calendar/GuestRegistrationCalendarAffordanceTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/Calendar/PublicEventCalendarHttpResultTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Features/ConfigurationManifestBootstrapWorkerNativeTests.cs` — test-wall-clock ×5
-- `tests/Event.API.IntegrationTests/Features/ConfiguredAdministratorBootstrapTests.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Features/ContractInvariantsTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/CoverageGovernanceTests.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Features/CrossTenantIsolationTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/CustomPropertyDefinitionPrerequisiteTests.Mutations.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/CustomPropertyProjectionAdminControllerTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/EmailDeliveryDisableHttpTests.cs` — test-wall-clock ×7
@@ -2312,7 +2179,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/EventDiscoveryIdentityAuthorityTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/EventDiscoveryIdentitySurfaceTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/EventDiscoveryTraversalTests.cs` — test-handrolled-clock ×1
-- `tests/Event.API.IntegrationTests/Features/EventListTemporalFilterTests.cs` — test-wall-clock ×12
 - `tests/Event.API.IntegrationTests/Features/EventLocationControllerTests.cs` — test-wall-clock ×4
 - `tests/Event.API.IntegrationTests/Features/EventLocationPrivacyApiContractTests.cs` — test-wall-clock ×8
 - `tests/Event.API.IntegrationTests/Features/EventManagementMcpAuthenticatedFixture.cs` — test-wall-clock ×8
@@ -2378,10 +2244,8 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/LinkTableControllerTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/LocalAdmissionPolicyHttpTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/LocalCredentialAdministrationHttpTests.cs` — test-wall-clock ×13
-- `tests/Event.API.IntegrationTests/Features/LocalCredentialReplacementHttpTests.cs` — test-wall-clock ×9
 - `tests/Event.API.IntegrationTests/Features/LocalIdentitySynchronizationTests.cs` — test-wall-clock ×7
 - `tests/Event.API.IntegrationTests/Features/LocalInstanceOnboardingHttpTests.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Features/LocalRbacAuthorizationTests.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Features/ManagedTenantLocalAdministratorHttpTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/McpProtocolContractTests.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Features/McpProtocolNativeFixture.cs` — test-wall-clock ×9
@@ -2393,10 +2257,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/ModerationReconciliationCursorTests.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Features/NativeBackgroundWorkerDiagnosticTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/NativeEmailUnsubscribeHttpTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/NativeEventAgendaItemHttpTests.Factory.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/NativeEventCategoriesOperationTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/NativeEventDayHttpTests.Factory.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/NativeEventProgramHttpTests.Factory.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/NativeEventPublicActionsHttpTests.AddOnVisibility.cs` — test-wall-clock ×5
 - `tests/Event.API.IntegrationTests/Features/NativeEventPublicActionsHttpTests.AiGraphAuthority.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Features/NativeEventPublicActionsHttpTests.AiGraphAuthority.cs` — test-wall-clock ×25
@@ -2430,8 +2291,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/NativeStorageObjectHttpTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/NativeTenantPreferenceHttpTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Features/NativeTenantPreferenceHttpTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/NativeTenantStorageHttpTests.TransactionAuthority.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/NativeTenantStorageHttpTests.cs` — test-wall-clock ×6
 - `tests/Event.API.IntegrationTests/Features/NativeUiShellHttpTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/NotificationControllerTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/NotificationHttpFixture.cs` — test-wall-clock ×1
@@ -2449,7 +2308,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/PaymentReconciliationQuartzRestartTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/PrivateEventManagementNativeReadTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Features/PrivateEventManagementNativeReadTests.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/PrivateInstanceManagementHttpTests.cs` — test-wall-clock ×6
 - `tests/Event.API.IntegrationTests/Features/PrivateProfileCompletionContractTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/ProviderCredentialHttpBoundaryTests.cs` — test-wall-clock ×9
 - `tests/Event.API.IntegrationTests/Features/ProvisioningTenantAccessHttpTests.Native.cs` — test-wall-clock ×17
@@ -2485,10 +2343,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/StripePaymentWebhookOrderingTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/SupportAccessApiTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/TenantDiscoveryCreationNativeTests.Authorization.cs` — test-wall-clock ×2
-- `tests/Event.API.IntegrationTests/Features/TenantVisitorReadAccessHttpTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Features/TokenClaimsVerificationTests.cs` — test-wall-clock ×3
-- `tests/Event.API.IntegrationTests/Features/UserControllerTests.cs` — test-wall-clock ×7
-- `tests/Event.API.IntegrationTests/Features/UserExternalLoginIntegrationTests.cs` — test-wall-clock ×12
 - `tests/Event.API.IntegrationTests/Features/VisitorAccessDiscoveryHttpTests.cs` — test-wall-clock ×11
 - `tests/Event.API.IntegrationTests/Features/WebhookBulkReplayOperationsTests.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Features/WebhookPortalHalAuthorityTests.cs` — test-wall-clock ×4
@@ -2498,15 +2353,13 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/WebhooksControllerTests.cs` — test-wall-clock ×16
 - `tests/Event.API.IntegrationTests/Fixtures/AgentBrowserPersonaFixture.Http.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Fixtures/AgentBrowserPersonaFixture.cs` — test-wall-clock ×3
-- `tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs` — test-wall-clock ×6
+- `tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Fixtures/KeycloakTokenContextFixture.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs` — test-wall-clock ×5
+- `tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Fixtures/LocalIdentityLifecycleHttpFixture.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Fixtures/LocalIdentityLifecycleHttpFixture.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Fixtures/NativeEmailDispatchWebApplicationFactory.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Fixtures/NativeEventSeriesFactory.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Fixtures/NotificationOutboxExecutionFixture.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs` — test-wall-clock ×6
 - `tests/Event.API.IntegrationTests/Learning/LearningOperationTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Learning/LearningOperationTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Learning/LearningRequirementAdmissionTests.cs` — test-handrolled-clock ×1
@@ -2517,25 +2370,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Seeds/TenantScenarioSeed.cs` — test-wall-clock ×6
 - `tests/Event.API.IntegrationTests/TicketPurchaseGovernanceApiTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Authorization/EventResourceAuthorityOrchestratorTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Authorization/PolicyPackageManifestTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Common/AtprotoPublicationPlannerTestFactory.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Common/EventLocationAttachmentServiceTestFixture.cs` — test-wall-clock ×2
-- `tests/Event.Application.UnitTests/Configuration/PrivacyErasureModelCompositionTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Contracts/Admissions/AdmissionCheckInOrchestrationRedTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Contracts/Admissions/Support/AdmissionTestScenario.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Contracts/Secrets/SecretResolutionResultTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/AiAssistant/Prompting/AiPromptContextBuilderTests.cs` — test-wall-clock ×20
-- `tests/Event.Application.UnitTests/Features/AiAssistant/Rag/AiRagIngestionPolicyTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/Authentication/Atproto/RefreshAtprotoSessionCommandHandlerTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/Authentication/AtprotoTransientValidationTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationCommandHandlerTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/Authentication/Local/LocalAuthenticationContractTests.cs` — test-wall-clock ×5
-- `tests/Event.Application.UnitTests/Features/ConfigurationManifest/ConfigurationManifestEventResourceRoutingTests.cs` — test-wall-clock ×3
-- `tests/Event.Application.UnitTests/Features/CustomProperties/CustomPropertyAutomationConditionPolicyTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/CustomPropertyGovernance/Queries/GetCustomPropertyGovernanceReportQueryHandlerTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/EmailDispatch/Queries/GetEmailDispatchStatusQueryHandlerTests.cs` — test-wall-clock ×2
 - `tests/Event.Application.UnitTests/Features/EventAggregateViews/Queries/GetEventWithSessionsAggregateViewQueryHandlerTests.cs` — test-wall-clock ×4
-- `tests/Event.Application.UnitTests/Features/EventLocations/Commands/EventLocationPolicyExactCacheInvalidationTests.cs` — test-wall-clock ×4
 - `tests/Event.Application.UnitTests/Features/EventLocations/Queries/PublicEventLocationProjectionTests.cs` — test-wall-clock ×4
 - `tests/Event.Application.UnitTests/Features/EventOrganizerClaims/Commands/SubmitEventOrganizerClaimCommandHandlerTests.cs` — test-wall-clock ×1
 - `tests/Event.Application.UnitTests/Features/EventReporting/Models/EventReportProviderContractTests.cs` — test-wall-clock ×1
@@ -2543,14 +2378,9 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Application.UnitTests/Features/EventResources/EventResourceProjectionBoundaryTests.cs` — test-wall-clock ×3
 - `tests/Event.Application.UnitTests/Features/EventSessionTemplateSync/EventSessionTemplateDiffServiceTests.cs` — test-wall-clock ×1
 - `tests/Event.Application.UnitTests/Features/EventTemplateSync/EventTemplateDiffServiceTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryIdentityAuthorityTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryIdentityAuthorityTests.cs` — test-wall-clock ×2
-- `tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryIdentityCorrectionNotificationTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Features/Events/Discovery/EventDiscoveryResponseAuthorityTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Features/Events/Moderation/EventHeavyRedactionApplicatorTests.cs` — test-wall-clock ×3
-- `tests/Event.Application.UnitTests/Features/Events/Queries/GetEventPublishReadinessRequestHandlerTests.cs` — test-wall-clock ×2
 - `tests/Event.Application.UnitTests/Features/Federation/AtprotoEventPublicationSnapshotFactoryTests.cs` — test-wall-clock ×20
-- `tests/Event.Application.UnitTests/Features/Federation/GetPublicEventDiscoveryClockTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Features/InstanceAdmin/Queries/GetInstanceOperationsQueryHandlerTests.cs` — test-wall-clock ×1
 - `tests/Event.Application.UnitTests/Features/InstanceOnboarding/InstanceOnboardingCompletionOperationTests.cs` — test-wall-clock ×5
 - `tests/Event.Application.UnitTests/Features/InstanceOnboarding/InstanceOperatorIdentityCommandTests.cs` — test-wall-clock ×1
@@ -2558,18 +2388,9 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Application.UnitTests/Features/InstanceOnboarding/KeycloakOperatorContractTests.cs` — test-wall-clock ×4
 - `tests/Event.Application.UnitTests/Features/Locations/Commands/LocationAddressWriteContractTests.cs` — test-wall-clock ×3
 - `tests/Event.Application.UnitTests/Features/Management/ManagedTenantWorkerCreationSnapshotTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/OrganizerPaymentConnections/OrganizerPaymentConnectionHandlerTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Features/PublicExperience/HomeDiscoveryAllocationTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Features/PublicExperience/HomeDiscoveryAllocationTests.cs` — test-wall-clock ×1
 - `tests/Event.Application.UnitTests/Features/RegistrationForms/RegistrationFileAnswerPublicationGateTests.cs` — test-wall-clock ×4
-- `tests/Event.Application.UnitTests/Features/RegistrationOrders/Commands/RegistrationParticipantCommandHandlerTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Features/RegistrationOrders/GetRegistrationCheckoutCompositionQueryHandlerTests.cs` — test-wall-clock ×2
 - `tests/Event.Application.UnitTests/Features/RegistrationOrders/RefundOutboxEnvelopeTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Features/RegistrationProviders/RegistrationProviderCapabilityResolverTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Moderation/ModerationModuleContractTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Moderation/ModerationRecognitionKeyLifecycleSnapshotTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Moderation/ModerationRecognitionKeyRingTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Moderation/PublicEventCalendarProjectionTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Notifications/DefaultNotificationOrchestratorTests.cs` — test-wall-clock ×1
 - `tests/Event.Application.UnitTests/Notifications/NotificationFanoutOccurrenceHandoffServiceTests.cs` — test-wall-clock ×2
 - `tests/Event.Application.UnitTests/Notifications/NotificationFanoutRecipientTemplateFactoryTests.cs` — test-wall-clock ×1
@@ -2577,12 +2398,8 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Application.UnitTests/Notifications/SettingNotificationDeliveryTests.cs` — test-wall-clock ×2
 - `tests/Event.Application.UnitTests/Notifications/SettingNotificationSecurityTests.cs` — test-wall-clock ×2
 - `tests/Event.Application.UnitTests/Operations/OperationPerformanceTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Profiles/ActorFederationMapperTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Profiles/EventOrganizerClaimMappingTests.cs` — test-wall-clock ×1
 - `tests/Event.Application.UnitTests/Profiles/EventSessionMappingHandlerTests.cs` — test-wall-clock ×1
-- `tests/Event.Application.UnitTests/Services/EventLifecycleReadinessEvaluatorTests.cs` — test-wall-clock ×13
-- `tests/Event.Application.UnitTests/Services/EventLocationAttachmentServiceTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Application.UnitTests/Services/EventResourceAuditRetentionServiceTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Application.UnitTests/Services/EventSessionTemplateInstantiationServiceTests.cs` — test-wall-clock ×8
 - `tests/Event.Application.UnitTests/Services/EventTemplateInstantiationServiceTests.cs` — test-wall-clock ×8
 - `tests/Event.Application.UnitTests/Services/EventTicketPriceSummaryMapperTests.cs` — test-wall-clock ×1
@@ -2635,7 +2452,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Database/PrimaryDatabaseProviderBehaviorContractTests.cs` — test-wall-clock ×4
 - `tests/Event.Persistence.IntegrationTests/Database/PrimaryPersistencePortabilityTests.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Discovery/PostgresDiscoveryTraversalTests.cs` — test-wall-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Discovery/TenantVisitorDiscoveryPrivacyTests.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/EventResourceAuditRetentionPersistenceTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/EventResourceAuthoritySnapshotPersistenceTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/EventResourceCleanupTests.cs` — test-handrolled-clock ×1
@@ -2671,10 +2487,8 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Fixtures/AuthenticatedSettingsFixture.cs` — test-wall-clock ×9
 - `tests/Event.Persistence.IntegrationTests/Fixtures/DiscoveryMetadataEnrollmentPostgresFixture.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Fixtures/EmailDispatchSqliteFixture.cs` — test-wall-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Fixtures/EventVisitorCapabilitySqliteFixture.cs` — test-wall-clock ×4
 - `tests/Event.Persistence.IntegrationTests/Fixtures/InstanceSettingsCommandFixture.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlContainerFixture.cs` — test-wall-clock ×3
-- `tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlDatabaseResetTests.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Fixtures/RecipientDeliveryMigrationContainerFixture.cs` — test-wall-clock ×3
 - `tests/Event.Persistence.IntegrationTests/Fixtures/SubscriptionClaimNativeFixture.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/GuestRegistrationStatusTests.cs` — test-handrolled-clock ×1
@@ -2749,24 +2563,11 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/MixedSettingsNativeContractTests.Typed.cs` — test-wall-clock ×5
 - `tests/Event.Persistence.IntegrationTests/MixedSettingsNativeContractTests.cs` — test-wall-clock ×7
 - `tests/Event.Persistence.IntegrationTests/Moderation/AtprotoParticipationMutationTests.cs` — test-wall-clock ×4
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.Publication.cs` — test-handrolled-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.Publication.cs` — test-wall-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.cs` — test-wall-clock ×3
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationWriteReceiptTests.cs` — test-wall-clock ×3
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventOwnershipTransferMutationTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventOwnershipTransferMutationTests.cs` — test-wall-clock ×10
 - `tests/Event.Persistence.IntegrationTests/Moderation/EventPublicationModerationMutationTests.Promotions.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/EventPublicationModerationMutationTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/EventPublicationModerationMutationTests.cs` — test-wall-clock ×4
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentCreationMutationTests.cs` — test-wall-clock ×6
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentRevocationMutationTests.cs` — test-wall-clock ×7
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentWindowMutationTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentWindowMutationTests.cs` — test-wall-clock ×11
-- `tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAuthorityCeilingNativeTests.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Moderation/EventTeamMutationIdentityTests.cs` — test-wall-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/GroupCreationMutationTests.cs` — test-wall-clock ×5
 - `tests/Event.Persistence.IntegrationTests/Moderation/GroupMemberMutationBoundaryTests.SourceOrder.cs` — test-wall-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/GroupMemberMutationBoundaryTests.cs` — test-wall-clock ×3
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationCaseNarrativeCustodyTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationCaseNativeProofTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationCaseTargetReceiptPersistenceTests.cs` — test-handrolled-clock ×1
@@ -2795,19 +2596,13 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationProfileConfigurationObservationTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationProfileDeploymentSourceOwnerTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationPolicyWriterTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs` — test-handrolled-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecognitionResourceFixture.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationReconciliationSourceTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationRecoveryStoreStatePersistenceTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationResourceQuarantineExecutionTests.Fixture.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationResourceQuarantineReleaseTests.Fixture.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Moderation/ModerationResourceTargetObservationTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/OrganizationCreationMutationTests.cs` — test-wall-clock ×8
 - `tests/Event.Persistence.IntegrationTests/Moderation/OrganizationMemberMutationBoundaryTests.SourceOrder.cs` — test-wall-clock ×1
-- `tests/Event.Persistence.IntegrationTests/Moderation/OrganizationMemberMutationBoundaryTests.cs` — test-wall-clock ×3
-- `tests/Event.Persistence.IntegrationTests/Moderation/RolePermissionMutationTests.Deletion.cs` — test-wall-clock ×6
-- `tests/Event.Persistence.IntegrationTests/Moderation/TenantUserRoleGrantMutationBoundaryTests.cs` — test-wall-clock ×4
 - `tests/Event.Persistence.IntegrationTests/Onboarding/ConfiguredAdministratorBootstrapStartupConcurrencyTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Onboarding/InstanceOperatorIdentityPersistenceTests.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Onboarding/PostgresBootstrapStartupStorageTests.cs` — test-wall-clock ×3
@@ -2844,8 +2639,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/RegistrationPaymentAttemptPersistenceTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/AiConversationPrivacyErasureTests.cs` — test-wall-clock ×11
 - `tests/Event.Persistence.IntegrationTests/Repositories/AiConversationRepositoryTests.cs` — test-wall-clock ×27
-- `tests/Event.Persistence.IntegrationTests/Repositories/AiEventDraftRecoveryTests.cs` — test-handrolled-clock ×2
-- `tests/Event.Persistence.IntegrationTests/Repositories/AiEventDraftRecoveryTests.cs` — test-wall-clock ×6
+- `tests/Event.Persistence.IntegrationTests/Repositories/AiEventDraftRecoveryTests.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/AtprotoBootstrapReplayRepositorySqliteTests.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Repositories/AtprotoBootstrapReplayRepositoryTests.cs` — test-wall-clock ×4
 - `tests/Event.Persistence.IntegrationTests/Repositories/AtprotoEventPublicationRepositoryTests.cs` — test-wall-clock ×32
@@ -2897,7 +2691,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventDiscoveryWriterProviderTests.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventGraphTenantForeignKeyTests.cs` — test-wall-clock ×11
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventHeavyRedactionRepositoryTests.cs` — test-wall-clock ×2
-- `tests/Event.Persistence.IntegrationTests/Repositories/EventLifecycleStatusMaterializationTests.cs` — test-wall-clock ×2
+- `tests/Event.Persistence.IntegrationTests/Repositories/EventLifecycleStatusMaterializationTests.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventLocationPrivacyRepositoryTests.cs` — test-wall-clock ×22
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventModerationConcurrencyTests.cs` — test-wall-clock ×14
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventModerationRecordRepositoryTests.cs` — test-wall-clock ×9
@@ -2914,11 +2708,9 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventSitemapRepositoryTests.cs` — test-wall-clock ×10
 - `tests/Event.Persistence.IntegrationTests/Repositories/EventTicketingRowLockConcurrencyTests.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyIssuanceTests.cs` — test-wall-clock ×22
-- `tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyQuotaRepositorySqliteTests.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/ExternalBindingRepositoryTests.cs` — test-wall-clock ×4
 - `tests/Event.Persistence.IntegrationTests/Repositories/GenericOutboxAdmissionTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/GenericOutboxAdmissionTests.cs` — test-wall-clock ×45
-- `tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyRepositoryPortabilityTests.cs` — test-wall-clock ×3
 - `tests/Event.Persistence.IntegrationTests/Repositories/HumanConsumerOwnerCompositionTests.cs` — test-wall-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/IdempotencyRepositorySqliteTests.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/Repositories/IdempotencyRepositoryTests.cs` — test-wall-clock ×2
@@ -3015,49 +2807,20 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/TicketingRecoveryHealthTestData.cs` — test-handrolled-clock ×1
 - `tests/Event.Persistence.IntegrationTests/UnitOfWork/EfCoreUnitOfWorkRetryTests.cs` — test-wall-clock ×2
 - `tests/Event.Persistence.IntegrationTests/UnitOfWork/PostgresAtprotoSessionRefreshLockTests.cs` — test-fixed-sleep ×1
-- `tests/Event.Standalone.IntegrationTests/CombinedApiBridgeMiddlewareTests.cs` — test-wall-clock ×1
-- `tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.External.cs` — test-wall-clock ×7
-- `tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Freshness.cs` — test-wall-clock ×5
-- `tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Keyring.cs` — test-wall-clock ×3
-- `tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Restore.cs` — test-wall-clock ×8
-- `tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.Success.cs` — test-wall-clock ×3
-- `tests/Event.Standalone.IntegrationTests/CombinedEventResourceTransportTests.cs` — test-wall-clock ×2
-- `tests/Event.Standalone.IntegrationTests/ConfiguredAdministratorBootstrapStartupTests.cs` — test-wall-clock ×1
-- `tests/Event.Standalone.IntegrationTests/EarlyAdmissionTenantLookupTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Standalone.IntegrationTests/EarlyAdmissionTenantLookupTests.cs` — test-wall-clock ×1
-- `tests/Event.Standalone.IntegrationTests/EffectiveHostSecurityTests.cs` — test-handrolled-clock ×1
-- `tests/Event.Standalone.IntegrationTests/EffectiveHostSecurityTests.cs` — test-wall-clock ×1
-- `tests/Event.Standalone.IntegrationTests/InProcessEventApiTransportTests.cs` — test-fixed-sleep ×2
-- `tests/Event.Standalone.IntegrationTests/InProcessEventApiTransportTests.cs` — test-wall-clock ×10
-- `tests/Event.Standalone.IntegrationTests/PrivacyErasureStartupRecoveryTests.cs` — test-wall-clock ×3
-- `tests/Event.Standalone.IntegrationTests/StandaloneHostGraphTests.cs` — test-wall-clock ×1
-- `tests/Explore.Blazor.Client.Tests/Clients/ConfigurationManifestGeneratedClientTests.cs` — test-wall-clock ×1
-- `tests/Explore.Blazor.Client.Tests/Clients/EventResourceManagementGeneratedClientTests.cs` — test-wall-clock ×1
-- `tests/Explore.Blazor.Client.Tests/Common/FixedTimeProvider.cs` — test-handrolled-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Components/Onboarding/KeycloakOperatorPanelTests.cs` — test-wall-clock ×2
-- `tests/Explore.Blazor.Client.Tests/Components/Registration/PaymentStatusPanelTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Layout/FooterTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Layout/MainLayoutTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Learning/LearningContextHelpTests.cs` — test-wall-clock ×1
-- `tests/Explore.Blazor.Client.Tests/Learning/LearningTourCoordinatorTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Moderation/PreFindingNoticeTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Pages/Admin/ConfigurationModerationPreviewTests.cs` — test-wall-clock ×2
-- `tests/Explore.Blazor.Client.Tests/Pages/Admin/EmailDeliveryAdminSectionTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Pages/Admin/InstanceSectionLockToggleTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Pages/Legal/PublicLegalDocumentPageTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Pages/Registration/GuestRegistrationStatusTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Pages/User/SettingsPersonalInfoTests.cs` — test-wall-clock ×3
-- `tests/Explore.Blazor.Client.Tests/Services/AnonymousRegistrationBrowserFlowTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Blazor.Client.Tests/Services/AnonymousRegistrationBrowserFlowTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Services/AnonymousRegistrationChallengeSolverTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Services/AuthenticatedRegistrationCreationRecoveryTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Services/FooterPresentationServiceTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.Client.Tests/Services/LocalIdentityAdministrationServiceTests.cs` — test-wall-clock ×3
-- `tests/Explore.Blazor.Client.Tests/Services/PublicExperienceServiceTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Blazor.Client.Tests/Services/RegistrationOrderServiceTests.cs` — test-wall-clock ×2
-- `tests/Explore.Blazor.Client.Tests/SetupLive/SetupLiveAdapterApplyTests.cs` — test-handrolled-clock ×1
-- `tests/Explore.Blazor.Client.Tests/SetupLive/SetupLiveAdapterSecurityTests.cs` — test-fixed-sleep ×1
-- `tests/Explore.Blazor.Client.Tests/SetupLive/SetupLiveAdapterSecurityTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Blazor.IntegrationTests/EarlyAdmissionBoundaryTests.cs` — test-handrolled-clock ×1
 - `tests/Explore.Blazor.IntegrationTests/EarlyAdmissionBoundaryTests.cs` — test-wall-clock ×1
 - `tests/Explore.Blazor.IntegrationTests/Endpoints/BffEventResourceDeliveryTests.cs` — test-fixed-sleep ×1

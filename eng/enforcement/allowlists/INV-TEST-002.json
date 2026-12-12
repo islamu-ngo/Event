@@ -75,24 +75,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/CurrentUserPrivacyPresenceNativeTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/CurrentUserPrivacyPresenceNativeTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/EmailDisableCommitAuthenticatedFixture.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
@@ -104,33 +86,6 @@
     {
       "path": "tests/Event.API.IntegrationTests/Authentication/EmailDisableHandlerSession.cs",
       "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/FederatedEnrollmentAdmissionTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 9,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanAiModerationProposalPreparationTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanAiToolProposalPreparationTests.cs",
-      "fingerprint": "test-manual-lease",
       "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
@@ -210,33 +165,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.SqliteGovernanceImage.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.SqliteGovernanceImage.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.SqliteGovernanceImage.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.TypedOriginals.cs",
       "fingerprint": "test-manual-lease",
       "count": 3,
@@ -249,15 +177,6 @@
       "path": "tests/Event.API.IntegrationTests/Authentication/IdentityEmailMirrorNativeTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 6,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/LocalVisitorEnrollmentHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 7,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -312,15 +231,6 @@
       "path": "tests/Event.API.IntegrationTests/Authentication/ResourceVisitorImportConsumptionTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/SmtpAuthenticatedFixture.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -426,33 +336,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.Fixture.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/VerifiedAccountContinuationHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/VerifiedTenantJoinHttpTests.Fixture.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/VisitorAccessSettingsWriterTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 3,
@@ -528,24 +411,6 @@
       "path": "tests/Event.API.IntegrationTests/Features/ConfigurationManifestBootstrapWorkerNativeTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/ConfiguredAdministratorBootstrapTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/ConfiguredAdministratorBootstrapTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -651,15 +516,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/Hateoas/PermissionActionContractTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/Hateoas/StorageRetentionHateoasTests.cs",
       "fingerprint": "test-ensure-created",
       "count": 1,
@@ -687,24 +543,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/LegalDocumentsControllerTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LegalDocumentsControllerTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/ListmonkIntegrationHealthCheckTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
@@ -717,51 +555,6 @@
       "path": "tests/Event.API.IntegrationTests/Features/ListmonkIntegrationHealthCheckTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LocalAppearanceHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LocalCredentialReplacementHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LocalEventManagementHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LocalIdentityLifecycleHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/LocalIdentityPublicFailureHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -840,42 +633,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeAgendaProjectionHttpTests.Factory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeAgendaProjectionHttpTests.Factory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeBackgroundWorkerDiagnosticTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeBackgroundWorkerDiagnosticTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/NativeEmailUnsubscribeHttpTests.cs",
       "fingerprint": "test-ensure-created",
       "count": 1,
@@ -886,60 +643,6 @@
     },
     {
       "path": "tests/Event.API.IntegrationTests/Features/NativeEmailUnsubscribeHttpTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventAgendaItemHttpTests.Factory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventAgendaItemHttpTests.Factory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventDayHttpTests.Factory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventDayHttpTests.Factory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventProgramHttpTests.Factory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/NativeEventProgramHttpTests.Factory.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 2,
       "kind": "current_issue",
@@ -1119,15 +822,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/PrivateInstanceManagementHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 7,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/PublicFooterAvailabilityTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 2,
@@ -1147,24 +841,6 @@
     },
     {
       "path": "tests/Event.API.IntegrationTests/Features/SessionCustomPropertyNativeTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/SetupSecretFlowTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/SetupSecretFlowTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
       "kind": "current_issue",
@@ -1218,69 +894,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Features/TenantRoutingScopeTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/TenantRoutingScopeTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/TenantSettingsDocumentsControllerTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/TenantSettingsDocumentsControllerTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/TenantVisitorReadAccessHttpTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/UserControllerTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/UserControllerTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Features/VisitorAccessDiscoveryHttpTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 2,
@@ -1317,51 +930,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/AuthenticatedWebApplicationFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/AuthenticatedWebApplicationFactory.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/ExternalApiPhase0WebApplicationFactory.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Fixtures/LocalAdmissionWebApplicationFactory.cs",
       "fingerprint": "test-ensure-created",
       "count": 2,
@@ -1389,179 +957,8 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/LocalIdentityLifecycleHttpFixture.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeCustomPropertyGovernanceFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeCustomPropertyGovernanceFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEmailDispatchWebApplicationFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEmailDispatchWebApplicationFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventAspectsFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventAspectsFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventCategoriesFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventCategoriesFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventSeriesFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventSeriesFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventTagsFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/NativeEventTagsFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/SecurityWebApplicationFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/SecurityWebApplicationFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/SecurityWebApplicationFactory.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Fixtures/TestDbContextServiceCollectionExtensions.cs",
       "fingerprint": "test-manual-lease",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Helpers/IdentityQueryTestScope.cs",
-      "fingerprint": "test-factory-reimplementation",
       "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
@@ -1572,105 +969,6 @@
       "path": "tests/Event.API.IntegrationTests/Learning/LearningContractTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/ActorMediaCutoverGenerationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/ConfiguredAdministratorBootstrapArchitectureTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/KeycloakReceiptDowngradeGenerationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/LegacyDecentralizationRetirementContractTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/PersistenceTenantFilterArchitectureTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/PrimaryDatabaseMigrationCompositionTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/Privacy/UserPiiInventoryArchitectureTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/ProviderMigrationOwnershipTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 5,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/RegistrationProviderFoundationArchitectureTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Architecture.Tests/StorageSourceUriCutoverGenerationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Benchmarks/Benchmarks/EfCoreQueryBenchmarks.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -1984,17 +1282,8 @@
     },
     {
       "path": "tests/Event.Persistence.IntegrationTests/ConfigurationManifest/LegalDocumentPersistenceTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/ConfigurationManifest/LegalDocumentPersistenceTests.cs",
       "fingerprint": "test-handbuilt-context",
-      "count": 4,
+      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2766,15 +2055,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Fixtures/EventVisitorCapabilitySqliteFixture.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Fixtures/InstanceSettingsCommandFixture.cs",
       "fingerprint": "test-manual-lease",
       "count": 1,
@@ -2858,15 +2138,6 @@
     {
       "path": "tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlContainerFixture.cs",
       "fingerprint": "test-manual-lease",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Fixtures/PostgreSqlDatabaseResetTests.cs",
-      "fingerprint": "test-handbuilt-context",
       "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
@@ -4206,69 +3477,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventInitialCreationMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventOwnershipTransferMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentCreationMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentRevocationMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 6,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/EventRoleAssignmentWindowMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 4,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/GroupCreationMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/GroupMemberMutationBoundaryTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationAuthoritySourcePersistenceTests.cs",
       "fingerprint": "test-ensure-created",
       "count": 1,
@@ -4494,15 +3702,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticePrivacyFixture.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationNoticeReadTests.CorrectionDisclosure.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
@@ -4568,24 +3767,6 @@
     {
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationPolicyPublicationTests.InstanceSnapshotCustody.cs",
       "fingerprint": "test-factory-reimplementation",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationQualificationWriterTests.Fixture.cs",
-      "fingerprint": "test-manual-lease",
       "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
@@ -4677,42 +3858,6 @@
       "path": "tests/Event.Persistence.IntegrationTests/Moderation/ModerationResourceQuarantineReleaseTests.InspectionFixture.cs",
       "fingerprint": "test-ensure-created",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/OrganizationCreationMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/OrganizationMemberMutationBoundaryTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/RolePermissionMutationTests.Deletion.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Moderation/TenantUserRoleGrantMutationBoundaryTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 2,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -5477,7 +4622,7 @@
     {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs",
       "fingerprint": "test-ensure-created",
-      "count": 2,
+      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -5486,7 +4631,7 @@
     {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs",
       "fingerprint": "test-handbuilt-context",
-      "count": 2,
+      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -5495,7 +4640,7 @@
     {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/EfFirstReadContractTests.cs",
       "fingerprint": "test-manual-lease",
-      "count": 2,
+      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -5637,24 +4782,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/EventLifecycleStatusMaterializationTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/EventLifecycleStatusMaterializationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/EventLocationPrivacyModelTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
@@ -5673,44 +4800,8 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/EventSessionRepositorySqliteTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 9,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/EventSessionRepositorySqliteTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyIssuanceTests.cs",
       "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyQuotaRepositorySqliteTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyQuotaRepositorySqliteTests.cs",
-      "fingerprint": "test-handbuilt-context",
       "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
@@ -5773,42 +4864,6 @@
     },
     {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyConstraintTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyRepositoryPortabilityTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/GroupHierarchyRepositoryPortabilityTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/HierarchicalSettingsReaderTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/HierarchicalSettingsReaderTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
       "kind": "current_issue",
@@ -6034,24 +5089,6 @@
     },
     {
       "path": "tests/Event.Persistence.IntegrationTests/Repositories/NotificationFanoutSettlementSqliteTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/NullableDetailRepositoryTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/Repositories/NullableDetailRepositoryTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
       "kind": "current_issue",
@@ -6700,17 +5737,8 @@
     },
     {
       "path": "tests/Event.Persistence.IntegrationTests/TenantIsolation/ActorOwnershipReaderTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/TenantIsolation/ActorOwnershipReaderTests.cs",
       "fingerprint": "test-manual-lease",
-      "count": 9,
+      "count": 1,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -7167,15 +6195,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/TenantIsolation/PostgresTenantLeaseIsolationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/TenantIsolation/ProvisioningPolicyPermissionsNativeTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 2,
@@ -7437,24 +6456,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantQueryFilterMutationTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantQueryFilterMutationTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/TenantIsolation/TenantRetirementNativeTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 2,
@@ -7599,60 +6600,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Standalone.IntegrationTests/ConfiguredAdministratorBootstrapStartupTests.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/ConfiguredAdministratorBootstrapStartupTests.cs",
-      "fingerprint": "test-factory-reimplementation",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs",
-      "fingerprint": "test-ensure-created",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/Fixtures/StandaloneWebApplicationFactory.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.Standalone.IntegrationTests/PrivacyErasureStartupRecoveryTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Shared/ProviderContextOwners.cs",
       "fingerprint": "test-factory-reimplementation",
       "count": 1,
@@ -7671,5 +6618,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1388
+  "total": 1164
 }

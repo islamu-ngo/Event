@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Explore.Blazor.Client.Clients;
 using Explore.Blazor.Client.Services.SetupLive;
+using Microsoft.Extensions.Time.Testing;
 using Wire = ISLAMU.Wire.Contracts.SetupLive;
 
 public sealed class SetupLiveAdapterApplyTests
@@ -151,7 +152,7 @@ public sealed class SetupLiveAdapterApplyTests
         using var artifact = new MemoryStream("{}"u8.ToArray());
         await scenario.Adapter.UploadConfigurationAsync(artifact);
         await scenario.Adapter.PreviewConfigurationAsync(Options());
-        scenario.Time.Current = Now.AddMinutes(6);
+        scenario.Time.Advance(TimeSpan.FromMinutes(6));
         await Assert.That(scenario.Adapter.CanApplyConfiguration).IsFalse();
         await Assert.ThrowsAsync<SetupLiveAffordanceUnavailableException>(
             () => scenario.Adapter.ApplyConfigurationAsync());
@@ -270,7 +271,7 @@ public sealed class SetupLiveAdapterApplyTests
         public string Capability { get; } = Token();
         public string ImportToken { get; } = Token();
         public Handler Handler { get; } = new();
-        public Clock Time { get; } = new();
+        public FakeTimeProvider Time { get; } = new(Now);
         public SetupLiveAdapter Adapter { get; }
 
         public Scenario(string? uploadHref = null, string uploadMethod = "POST", Uri? target = null)
@@ -312,12 +313,6 @@ public sealed class SetupLiveAdapterApplyTests
 
         private static string Token() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    }
-
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Current { get; set; } = Now;
-        public override DateTimeOffset GetUtcNow() => Current;
     }
 
     private sealed record Captured(Uri Uri, string Body, string? Capability, string? ImportToken, string? ContentType);

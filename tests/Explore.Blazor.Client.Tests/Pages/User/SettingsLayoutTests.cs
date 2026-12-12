@@ -7,6 +7,7 @@ using Explore.Blazor.Client.Pages.Admin.Components;
 using Explore.Blazor.Client.Pages.Events;
 using Explore.Blazor.Client.Pages.User.Components;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Blazor.Client.Tests.Pages.User;
 
@@ -113,7 +114,7 @@ public sealed class SettingsLayoutTests : IDisposable
     {
         var cut = RenderLayout();
 
-        cut.Find("input").Input("CrEdEnTiAlS");
+        await EnterSearchAsync(cut, "CrEdEnTiAlS");
         cut.WaitForState(() => cut.FindAll("section[data-settings-section]").Count == 1);
 
         var section = cut.Find("section[data-settings-section]");
@@ -125,7 +126,7 @@ public sealed class SettingsLayoutTests : IDisposable
     {
         var cut = RenderLayout();
 
-        cut.Find("input").Input("no matching settings metadata");
+        await EnterSearchAsync(cut, "no matching settings metadata");
         cut.WaitForState(() => cut.Markup.Contains("No settings sections match your search.", StringComparison.Ordinal));
 
         await Assert.That(cut.FindAll("section[data-settings-section]").Count).IsEqualTo(0);
@@ -168,6 +169,13 @@ public sealed class SettingsLayoutTests : IDisposable
 
         cut.WaitForState(() => cut.Markup.Contains("settings-section-notifications", StringComparison.Ordinal));
         await Assert.That(cut.Markup).DoesNotContain("settings-section-security");
+    }
+
+    private async Task EnterSearchAsync(IRenderedComponent<SettingsLayout> layout, string term)
+    {
+        var clock = (FakeTimeProvider)_ctx.Services.GetRequiredService<TimeProvider>();
+        await layout.Find("input").InputAsync(new ChangeEventArgs { Value = term });
+        clock.Advance(TimeSpan.FromMilliseconds(250));
     }
 
     private IRenderedComponent<SettingsLayout> RenderLayout(string? section = null) =>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Time.Testing;
 using EventCardComponent = Explore.Blazor.Client.Pages.Events.Components.EventCard;
 
 namespace Explore.Blazor.Client.Tests.Components.Event;
@@ -18,7 +19,7 @@ public class EventCardTests : IDisposable
     {
         _ctx = new BlazorTestContext();
         _ctx.Services.AddSingleton<TimeProvider>(
-            new FixedTimeProvider(TestNow));
+            new FakeTimeProvider(TestNow));
     }
 
     public void Dispose()

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute.Extensions;
 
 namespace Explore.Blazor.Client.Tests.Services;
@@ -9,7 +10,7 @@ public class PublicExperienceServiceTests
     [Arguments(true)]
     public async Task UnavailableCachedSettingsRecoverOnlyAfterExpiryOrExplicitReset(bool reset)
     {
-        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero));
         var service = new PublicExperienceService(_apiClient, Substitute.For<ILogger<PublicExperienceService>>(), clock);
         var recovered = SettingsWithIdentity("Recovered directory");
         _apiClient.GetPublicExperienceSettingsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
@@ -33,7 +34,7 @@ public class PublicExperienceServiceTests
     [Arguments(true)]
     public async Task UnavailableCachedShellRecoversOnlyAfterExpiryOrExplicitReset(bool reset)
     {
-        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero));
         var service = new PublicExperienceService(_apiClient, Substitute.For<ILogger<PublicExperienceService>>(), clock);
         var recovered = ShellWithIdentities("Recovered directory");
         _apiClient.GetPublicExperienceShellAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
@@ -173,7 +174,7 @@ public class PublicExperienceServiceTests
     [Test]
     public async Task ExpiredSettings503_DoesNotReturnStaleSentinelIdentityA()
     {
-        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 8, 29, 0, 0, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 8, 29, 0, 0, 0, TimeSpan.Zero));
         var service = new PublicExperienceService(_apiClient, Substitute.For<ILogger<PublicExperienceService>>(), clock);
         PublicExperienceSettingsDto sentinel = SettingsWithIdentity("Sentinel identity A");
         int calls = 0;
@@ -192,7 +193,7 @@ public class PublicExperienceServiceTests
     [Test]
     public async Task ExpiredShellMissingIdentity_DoesNotReturnStaleSentinelIdentityA()
     {
-        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 8, 29, 0, 0, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 8, 29, 0, 0, 0, TimeSpan.Zero));
         var service = new PublicExperienceService(_apiClient, Substitute.For<ILogger<PublicExperienceService>>(), clock);
         PublicExperienceShellDto sentinel = ShellWithIdentities("Sentinel identity A");
         _apiClient.GetPublicExperienceShellAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
@@ -574,13 +575,6 @@ public class PublicExperienceServiceTests
         DirectoryOperator = SettingsWithIdentity(name).DirectoryOperator,
         InstanceOperator = new InstanceOperatorPublicDto { PublicName = "Instance A", LegalName = "Instance A legal" }
     };
-
-    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        private DateTimeOffset _now = now;
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan duration) => _now += duration;
-    }
 
     [Test]
     [Arguments("LandingPage", "/home")]

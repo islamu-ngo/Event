@@ -9,6 +9,7 @@ using Explore.Blazor.Client.Services.Docking;
 using Explore.Blazor.Client.Services.Learning;
 using Explore.Blazor.Client.Services.Shell;
 using GuideFlow.Services;
+using Microsoft.Extensions.Time.Testing;
 using MudBlazor;
 using MudBlazor.Interop;
 using MudBlazor.Services;
@@ -135,7 +136,7 @@ public class BlazorTestContext : BunitContext
         defaultFooterClient.GetFooterConfigAsync(cancellationToken: Arg.Any<CancellationToken>())
             .Returns(new FooterConfigDto { Settings = new FooterSettingsDto { Enabled = false, ShowCookieSettingsLink = true } });
         Services.AddSingleton(defaultFooterClient);
-        Services.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)));
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)));
         Services.AddScoped<IFooterPresentationService, FooterPresentationService>();
 
         var defaultOperatorIdentityService = Substitute.For<IInstanceOperatorIdentityAdminService>();

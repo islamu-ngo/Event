@@ -17,6 +17,7 @@ using Explore.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,7 +50,7 @@ public sealed class AtprotoTransientApiFixture : IAsyncInitializer, IAsyncDispos
     public ISecretResolver Secrets { get; } = Substitute.For<ISecretResolver, IRetainedSecretResolver>();
     public PostgreSqlApiWebApplicationFactory Factory { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
-    public FrozenClock Clock { get; } = new();
+    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.Zero));
     public Func<CancellationToken, Task>? BeforeReplayInsert { get; set; }
 
     public AtprotoTransientApiFixture()
@@ -200,7 +201,7 @@ public sealed class AtprotoTransientApiFixture : IAsyncInitializer, IAsyncDispos
 
     public async Task<Guid> SeedTenantAsync(bool enabled = true, Guid? tenantId = null)
     {
-        await using var db = Database.CreateDbContext();
+        await using var db = Database.CreateMigratorContext();
         var status = await db.TenantStatuses.SingleAsync(status => status.Id == (int)(enabled ? TenantStatusEnum.Active : TenantStatusEnum.Suspended));
         Guid id = tenantId ?? Guid.CreateVersion7();
         db.Tenants.Add(new Explore.Domain.Tenant
@@ -226,11 +227,6 @@ public sealed class AtprotoTransientApiFixture : IAsyncInitializer, IAsyncDispos
         retiringKey.Dispose();
     }
 
-    public sealed class FrozenClock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = new(2026, 9, 6, 12, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     private sealed class ReplayInsertInterceptor(AtprotoTransientApiFixture fixture) : SaveChangesInterceptor
     {

@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 
 using System.Net;
 using System.Net.Http.Json;
@@ -6,15 +7,22 @@ using System.Text.Json;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.API.Authentication;
 using Explore.API.Models;
+using Explore.Application.Authentication;
 using Explore.Application.Constants;
 using Explore.Application.Contracts.Infrastructure;
+using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Features.Authentication.Atproto.Models;
+using Explore.Application.Features.InstanceOnboarding.Requests.Commands;
+using Explore.Application.Features.InstanceOnboarding.Services;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Domain.ValueObjects;
 using Explore.Persistence;
+using Explore.ServiceDefaults.Configuration;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +36,44 @@ namespace Event.API.IntegrationTests.Authentication;
 [NotInParallel("SecurityInfra")]
 public sealed class AtprotoVisitorAdmissionTests
 {
+    private readonly RequestFailureMetadata _failure = new();
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task IndependentConfiguredClaimRequiresTheOriginalPrivacyEnrollment(bool holdHumanGate)
+    {
+        await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(enableAtproto: true);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<ITenantContextAccessor>().BindExecutionTenant(PlatformDefaults.DefaultTenantId);
+        var completion = services.GetRequiredService<InstanceOnboardingCompletionOperation>();
+        var gate = services.GetRequiredService<IEventDiscoveryEnrollmentGate>();
+        var cancellation = TestContext.Current!.Execution.CancellationToken;
+        await using var human = holdHumanGate
+            ? await services.GetRequiredService<IHumanSecuritySourceGate>().AcquireAsync(cancellation)
+            : null;
+        await using var unrelated = await gate.AcquireAsync(cancellation);
+        var command = new ClaimConfiguredInstanceAdministratorCommand
+        {
+            AuthenticatedAccount = PlatformIdentityPrincipalExtensions.CreateAtprotoAccountKey(NewDid()),
+            UserId = Guid.CreateVersion7()
+        };
+
+        var rejection = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await completion.ClaimConfiguredAsync(command, cancellation));
+
+        await Assert.That(rejection!.Message).IsEqualTo("discovery_enrollment_gate_reentry");
+        var claim = services.GetRequiredService<ClaimConfiguredWithinEnrollment>();
+        var missingCustody = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await claim(command, cancellation));
+        await Assert.That(missingCustody!.Message).IsEqualTo(holdHumanGate
+            ? "Identity commit requires the enrollment gate."
+            : "human_security_source_gate_missing");
+        gate.RequireCurrent();
+        await AssertNoVisitorAsync(factory);
+    }
+
     [Test]
     [Arguments(AuthenticationProviderKind.Local)]
     [Arguments(AuthenticationProviderKind.Atproto)]
@@ -35,24 +81,24 @@ public sealed class AtprotoVisitorAdmissionTests
         AuthenticationProviderKind primary)
     {
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
-            primaryProvider: primary, enableAtproto: true);
+            primaryProvider: primary, enableAtproto: true, exceptionObserver: _failure);
         using HttpClient client = CreateClient(factory);
         AtprotoDid did = NewDid();
-        await using ExploreDbContext before = factory.CreateDatabase();
+        await using ExploreDbContext before = await factory.CreateGlobalContextAsync();
         int usersBefore = await before.Users.CountAsync();
         using HttpResponseMessage response = await BootstrapAsync(factory, client, did);
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
         var session = (await response.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
 
         await SetSettingAsync(factory, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
             JsonSerializer.Serialize(VisitorAccessMode.DirectoryListingOnly.ToString()));
         using HttpResponseMessage retry = await BootstrapAsync(factory, client, did);
-        await Assert.That(retry.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(retry.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
         var repeated = (await retry.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
         await Assert.That(repeated.UserId).IsEqualTo(session.UserId);
         await Assert.That(repeated.ActorId).IsEqualTo(session.ActorId);
         await Assert.That(repeated.ParticipationId).IsEqualTo(session.ParticipationId);
-        await using ExploreDbContext stored = factory.CreateDatabase();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         await Assert.That(await stored.Users.CountAsync()).IsEqualTo(usersBefore + 1);
         await Assert.That(await stored.Actors.CountAsync()).IsEqualTo(1);
         await Assert.That(await stored.UserExternalLogins.CountAsync()).IsEqualTo(1);
@@ -82,16 +128,18 @@ public sealed class AtprotoVisitorAdmissionTests
         AuthenticationProviderKind primary, VisitorAccessMode mode, bool enabled, bool usable)
     {
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
-            primaryProvider: primary, enableAtproto: true);
-        using HttpClient client = CreateClient(factory);
+            primaryProvider: primary, enableAtproto: true, exceptionObserver: _failure);
+        // Keep valid bridge keys and a stored opt-in so deployment denial is decisive.
+        await using var disabledHost = enabled ? null : factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { [AuthenticationDeploymentOptions.AtprotoEnabledKey] = "false" })));
+        using HttpClient client = CreateClient(disabledHost ?? factory);
         await SetSettingAsync(factory, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
             JsonSerializer.Serialize(mode.ToString()));
-        await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.AtprotoLoginEnabled,
-            enabled ? "true" : "false");
         await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.AtprotoPublicUrl,
             JsonSerializer.Serialize(usable ? "https://localhost" : string.Empty));
         using HttpResponseMessage response = await BootstrapAsync(factory, client, NewDid());
-        await Assert.That(response.StatusCode).IsEqualTo(enabled ? HttpStatusCode.Forbidden : HttpStatusCode.BadGateway);
+        await Assert.That(response.StatusCode).IsEqualTo(enabled ? HttpStatusCode.Forbidden : HttpStatusCode.BadGateway).Because(_failure.Metadata);
         await AssertNoVisitorAsync(factory);
     }
 
@@ -103,7 +151,7 @@ public sealed class AtprotoVisitorAdmissionTests
     [Arguments("verified-did-mismatch")]
     public async Task VisitorCapabilityCannotReplaceVerifiedProviderAndBridgeProof(string attack)
     {
-        await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(enableAtproto: true);
+        await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(enableAtproto: true, exceptionObserver: _failure);
         using HttpClient client = CreateClient(factory);
         AtprotoDid did = NewDid();
         string assertion = factory.CreateAtprotoBootstrapAssertion(
@@ -121,14 +169,14 @@ public sealed class AtprotoVisitorAdmissionTests
                         factory.AtprotoOAuthKeyId, call.ArgAt<AtprotoOAuthVerificationInput>(0).OAuthSessionPayload)));
         }
         using HttpResponseMessage response = await BootstrapAsync(factory, client, did, assertion);
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized).Because(_failure.Metadata);
         await AssertNoVisitorAsync(factory);
     }
 
     [Test]
     public async Task ConcurrentVerifiedSecondaryFirstLoginConvergesToOneExactDidBinding()
     {
-        await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(enableAtproto: true);
+        await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(enableAtproto: true, exceptionObserver: _failure);
         using HttpClient client = CreateClient(factory);
         AtprotoDid did = NewDid();
         var bothVerified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -157,13 +205,13 @@ public sealed class AtprotoVisitorAdmissionTests
         }
         using HttpResponseMessage firstResponse = await first.WaitAsync(TimeSpan.FromSeconds(20));
         using HttpResponseMessage secondResponse = await second.WaitAsync(TimeSpan.FromSeconds(20));
-        await Assert.That(firstResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(secondResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(firstResponse.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
+        await Assert.That(secondResponse.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
         var firstSession = (await firstResponse.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
         var secondSession = (await secondResponse.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
         await Assert.That(firstSession.UserId).IsEqualTo(secondSession.UserId);
         await Assert.That(firstSession.ActorId).IsEqualTo(secondSession.ActorId);
-        await using ExploreDbContext stored = factory.CreateDatabase();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         await Assert.That(await stored.Users.CountAsync()).IsEqualTo(2);
         await Assert.That(await stored.Actors.CountAsync()).IsEqualTo(1);
         await Assert.That(await stored.UserExternalLogins.CountAsync()).IsEqualTo(1);
@@ -171,24 +219,30 @@ public sealed class AtprotoVisitorAdmissionTests
     }
 
     [Test]
-    [Arguments(AuthenticationProviderKind.Local)]
-    [Arguments(AuthenticationProviderKind.Atproto)]
+    [Arguments(AuthenticationProviderKind.Local, "unchanged")]
+    [Arguments(AuthenticationProviderKind.Atproto, "unchanged")]
+    [Arguments(AuthenticationProviderKind.Local, "expired")]
+    [Arguments(AuthenticationProviderKind.Local, "replaced-assertion")]
+    [Arguments(AuthenticationProviderKind.Local, "changed-selector")]
+    [Arguments(AuthenticationProviderKind.Local, "replaced-before-capture")]
+    [Arguments(AuthenticationProviderKind.Local, "replaced-principal")]
     public async Task ConfiguredBootstrapProtectsClaimantWithoutCapturingCompletedInstanceVisitors(
-        AuthenticationProviderKind primary)
+        AuthenticationProviderKind primary, string change)
     {
+        var clock = new FakeTimeProvider(TestContext.Current!.Execution.TestStart);
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
-            primaryProvider: primary, enableAtproto: true);
+            primaryProvider: primary, enableAtproto: true, exceptionObserver: _failure, timeProvider: clock);
         var configuredProvider = new TestConfiguredAdministratorBootstrapProvider();
         AtprotoDid administratorDid = NewDid();
         configuredProvider.Configure(administratorDid);
-        await using (ExploreDbContext seed = factory.CreateDatabase())
+        await using (ExploreDbContext seed = await factory.CreateGlobalContextAsync())
         {
             seed.InstanceBootstrapStates.RemoveRange(await seed.InstanceBootstrapStates.ToListAsync());
             await seed.SaveChangesAsync();
             seed.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateConfiguredAdministratorPending(
                 Guid.CreateVersion7(), AuthenticationProviderKind.Atproto, DeploymentMode.MultiTenant,
                 configuredProvider.Generation, configuredProvider.ConfigurationFingerprint,
-                configuredProvider.IdentityFingerprint, DateTime.UtcNow));
+                configuredProvider.IdentityFingerprint, TestDatabase.ClockStart.UtcDateTime));
             await seed.SaveChangesAsync();
         }
         await using var configuredHost = factory.WithWebHostBuilder(builder =>
@@ -205,39 +259,71 @@ public sealed class AtprotoVisitorAdmissionTests
                 services.AddSingleton<IConfiguredAdministratorBootstrapProvider>(configuredProvider);
             });
         });
-        using HttpClient client = configuredHost.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            AllowAutoRedirect = false,
-            BaseAddress = new Uri("https://localhost")
-        });
+        using HttpClient client = CreateClient(configuredHost);
         // Even with public signup enabled, incomplete configured bootstrap admits no unrelated claimant.
         using HttpResponseMessage unrelatedPending = await BootstrapAsync(factory, client, NewDid());
-        await Assert.That(unrelatedPending.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        await Assert.That(unrelatedPending.StatusCode).IsEqualTo(HttpStatusCode.Forbidden).Because(_failure.Metadata);
         await AssertNoVisitorAsync(factory);
         await SetSettingAsync(factory, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
             JsonSerializer.Serialize(VisitorAccessMode.DirectoryListingOnly.ToString()));
+        int observations = 0;
+        configuredProvider.BeforeBindingRead = () =>
+        {
+            if (++observations != (change == "replaced-before-capture" ? 1 : 2)) return;
+            var context = configuredHost.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!;
+            switch (change)
+            {
+                case "expired": clock.Advance(TimeSpan.FromMinutes(1)); break;
+                case "replaced-assertion":
+                    context.Request.Headers[AtprotoJwtOptions.BootstrapHeaderName] =
+                        factory.CreateAtprotoBootstrapAssertion(administratorDid, AtprotoSubjectClassification.Person);
+                    break;
+                case "changed-selector": configuredProvider.Configure(NewDid()); break;
+                case "replaced-before-capture":
+                    context.User = new System.Security.Claims.ClaimsPrincipal(context.User.Identities);
+                    break;
+                case "replaced-principal": context.User = context.User.Clone(); break;
+            }
+        };
         using HttpResponseMessage administrator = await BootstrapAsync(factory, client, administratorDid);
-        await Assert.That(administrator.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        if (change != "unchanged")
+        {
+            await Assert.That(observations).IsGreaterThanOrEqualTo(change == "replaced-before-capture" ? 1 : 2);
+            await Assert.That(administrator.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized).Because(_failure.Metadata);
+            await AssertNoVisitorAsync(factory);
+            await using var denied = await factory.CreateGlobalContextAsync();
+            await Assert.That((await denied.InstanceBootstrapStates.SingleAsync()).Status)
+                .IsEqualTo(InstanceBootstrapStatus.Pending);
+            return;
+        }
+        await Assert.That(administrator.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
         var administratorSession = (await administrator.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
         using HttpResponseMessage exactRetry = await BootstrapAsync(factory, client, administratorDid);
-        await Assert.That(exactRetry.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(exactRetry.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
         var retrySession = (await exactRetry.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
         await Assert.That(retrySession.UserId).IsEqualTo(administratorSession.UserId);
         AtprotoDid visitorDid = NewDid();
         using HttpResponseMessage restrictedVisitor = await BootstrapAsync(factory, client, visitorDid);
-        await Assert.That(restrictedVisitor.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        await Assert.That(restrictedVisitor.StatusCode).IsEqualTo(HttpStatusCode.Forbidden).Because(_failure.Metadata);
         await SetSettingAsync(factory, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
             JsonSerializer.Serialize(VisitorAccessMode.FullRegistrationAndAuth.ToString()));
+        // Changing the selector cannot transfer setup or disable the original owner's linked sign-in.
+        configuredProvider.Configure(visitorDid);
+        using HttpResponseMessage linkedAdministrator = await BootstrapAsync(factory, client, administratorDid);
+        await Assert.That(linkedAdministrator.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
+        var linkedSession = (await linkedAdministrator.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
+        await Assert.That(linkedSession.UserId).IsEqualTo(administratorSession.UserId);
+        await Assert.That(linkedSession.ActorId).IsEqualTo(administratorSession.ActorId);
         using HttpResponseMessage visitor = await BootstrapAsync(factory, client, visitorDid);
-        await Assert.That(visitor.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(visitor.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
         var visitorSession = (await visitor.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
         await Assert.That(visitorSession.UserId).IsNotEqualTo(administratorSession.UserId);
         // An unrelated linked visitor also retains login after configured completion, not just its first JIT.
         await SetSettingAsync(factory, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
             JsonSerializer.Serialize(VisitorAccessMode.AnonymousOnly.ToString()));
         using HttpResponseMessage linkedVisitor = await BootstrapAsync(factory, client, visitorDid);
-        await Assert.That(linkedVisitor.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await using ExploreDbContext stored = factory.CreateDatabase();
+        await Assert.That(linkedVisitor.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         await Assert.That(await stored.Users.CountAsync()).IsEqualTo(3);
         await Assert.That(await stored.UserExternalLogins.CountAsync()).IsEqualTo(2);
         await Assert.That(await stored.LocalIdentityUsers.CountAsync()).IsEqualTo(0);
@@ -250,7 +336,7 @@ public sealed class AtprotoVisitorAdmissionTests
 
     private static async Task AssertNoVisitorAsync(LocalAdmissionWebApplicationFactory factory)
     {
-        await using ExploreDbContext stored = factory.CreateDatabase();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         await Assert.That(await stored.Users.CountAsync()).IsEqualTo(1);
         await Assert.That(await stored.Actors.CountAsync()).IsEqualTo(0);
         await Assert.That(await stored.UserExternalLogins.CountAsync()).IsEqualTo(0);
@@ -259,7 +345,7 @@ public sealed class AtprotoVisitorAdmissionTests
         await Assert.That(await stored.PlatformUserRoles.CountAsync()).IsEqualTo(0);
     }
 
-    private static HttpClient CreateClient(LocalAdmissionWebApplicationFactory factory) =>
+    private static HttpClient CreateClient(WebApplicationFactory<Program> factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -287,7 +373,7 @@ public sealed class AtprotoVisitorAdmissionTests
 
     private static async Task SetSettingAsync(LocalAdmissionWebApplicationFactory factory, string key, string value)
     {
-        await using ExploreDbContext database = factory.CreateDatabase();
+        await using ExploreDbContext database = await factory.CreateGlobalContextAsync();
         SystemSetting? setting = await database.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == key);
         if (setting is null)
         {
@@ -297,7 +383,7 @@ public sealed class AtprotoVisitorAdmissionTests
                 Value = value,
                 ValueType = SettingValueType.String,
                 Category = "Authentication",
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
         }
         else setting.Value = value;

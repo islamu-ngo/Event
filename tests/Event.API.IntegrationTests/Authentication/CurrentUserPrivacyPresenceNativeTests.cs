@@ -26,11 +26,7 @@ public sealed class CurrentUserPrivacyPresenceNativeTests
         CancellationToken token = TestContext.Current!.Execution.CancellationToken;
         await using var postgres = new PostgreSqlContainerFixture();
         await postgres.InitializeAsync();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(
-            options, postgres.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator));
-        await using var setup = new ExploreDbContext(options.Options);
-        setup.BindTenantLease();
+        await using var setup = postgres.CreateMigratorContext();
         await setup.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await PostgresTenantCreationPermissions.ApplyAsync(

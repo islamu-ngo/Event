@@ -597,6 +597,8 @@ internal sealed class TestConfiguredAdministratorBootstrapProvider
     : IConfiguredAdministratorBootstrapProvider
 {
     private ProviderAccountKey? _expectedAccount;
+    private readonly string _profileEmail = $"{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}@example.test";
+    public Action? BeforeBindingRead { get; set; }
 
     public long Generation { get; } = 9;
     public string ConfigurationFingerprint { get; } =
@@ -615,6 +617,7 @@ internal sealed class TestConfiguredAdministratorBootstrapProvider
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        BeforeBindingRead?.Invoke();
         ConfiguredAdministratorBootstrapBinding? binding =
             _expectedAccount is { } expected
             && authenticatedAccount == expected
@@ -634,7 +637,7 @@ internal sealed class TestConfiguredAdministratorBootstrapProvider
                                 .EmbeddedAdministrationAccess,
                     },
                     new ConfiguredAdministratorProfile(
-                        $"{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}@example.test",
+                        _profileEmail,
                         "Configured",
                         "Administrator"))
                 : null;

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
@@ -56,18 +57,18 @@ public sealed class AuthenticatedCredentialLifetimeTests
 
         DateTimeOffset first = request.NotBefore.AddMinutes(-5);
         DateTimeOffset last = request.ExpiresAt.AddMinutes(5);
-        request.Clock.Now = first.AddTicks(-1);
+        request.Clock.AdjustTime(first.AddTicks(-1));
         await Assert.That(await request.ObserveAsync(request.Context.User)).IsNull();
         await Assert.That(lifetime.IsValidAt(first.AddTicks(-1))).IsFalse();
-        request.Clock.Now = first;
+        request.Clock.AdjustTime(first);
         await Assert.That(await request.ObserveAsync(request.Context.User)).IsSameReferenceAs(lifetime);
         await Assert.That(lifetime.IsValidAt(first)).IsTrue();
-        request.Clock.Now = request.ExpiresAt;
+        request.Clock.AdjustTime(request.ExpiresAt);
         await Assert.That(await request.ObserveAsync(request.Context.User)).IsSameReferenceAs(lifetime);
-        request.Clock.Now = last;
+        request.Clock.AdjustTime(last);
         await Assert.That(await request.ObserveAsync(request.Context.User)).IsSameReferenceAs(lifetime);
         await Assert.That(lifetime.IsValidAt(last)).IsTrue();
-        request.Clock.Now = last.AddTicks(1);
+        request.Clock.AdjustTime(last.AddTicks(1));
         await Assert.That(await request.ObserveAsync(request.Context.User)).IsNull();
         await Assert.That(lifetime.IsValidAt(last.AddTicks(1))).IsFalse();
     }
@@ -99,9 +100,9 @@ public sealed class AuthenticatedCredentialLifetimeTests
         }
 
         await Assert.That((await request.ObserveAsync(request.Context.User))!.ExpiresAt).IsEqualTo(request.ExpiresAt);
-        request.Clock.Now = request.ExpiresAt.AddMinutes(5).AddTicks(1);
+        request.Clock.AdjustTime(request.ExpiresAt.AddMinutes(5).AddTicks(1));
         await Assert.That(await request.ObserveAsync(request.Context.User)).IsNull();
-        await Assert.That(lifetime.IsValidAt(request.Clock.Now)).IsFalse();
+        await Assert.That(lifetime.IsValidAt(request.Clock.GetUtcNow())).IsFalse();
     }
 
     [Test]
@@ -218,11 +219,6 @@ public sealed class AuthenticatedCredentialLifetimeTests
         await Assert.That(await request.ObserveAsync(request.Context.User)).IsNull();
     }
 
-    private sealed class ObservationClock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; }
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     /// <summary>
     /// Uses production registration and an independent RSA signer. Only discovery
@@ -237,7 +233,7 @@ public sealed class AuthenticatedCredentialLifetimeTests
         private readonly RSA authority = RSA.Create(2048);
         private readonly RSA untrustedAuthority = RSA.Create(2048);
         public KeycloakTokenContextFixture Authority { get; } = new();
-        public ObservationClock Clock { get; } = new();
+        public FakeTimeProvider Clock { get; }
         public Dictionary<string, object?> Payload { get; }
         public DateTimeOffset ExpiresAt { get; }
         public DateTimeOffset NotBefore { get; }
@@ -250,7 +246,7 @@ public sealed class AuthenticatedCredentialLifetimeTests
             Payload = Authority.ValidPayload();
             ExpiresAt = DateTimeOffset.FromUnixTimeSeconds((long)Payload["exp"]!);
             NotBefore = DateTimeOffset.FromUnixTimeSeconds((long)Payload["nbf"]!);
-            Clock.Now = ExpiresAt.AddMinutes(-30);
+            Clock = new FakeTimeProvider(ExpiresAt.AddMinutes(-30));
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
             builder.Configuration.Sources.Clear();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>

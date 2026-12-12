@@ -30,14 +30,13 @@ public sealed class TenantDelegationAuthenticationTests
                 if (key == heldKey) reachedLock.TrySetResult();
                 return Task.CompletedTask;
             }));
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
         {
             await SeedSettingAsync(seed, GovernanceSettingKeys.Deployment.Mode, "\"MultiTenant\"");
             await SeedSettingAsync(seed, GovernanceSettingKeys.TenantDelegation.LockSmtp, "true");
         }
 
-        await using var verification = fixture.CreateIndependentContext();
-        verification.TenantContext = new SnapshotTenant(fixture.TenantId);
+        await using var verification = await fixture.CreateTenantContextAsync();
         var before = await SnapshotAsync(verification);
         await Assert.That(before.Count(row => row.TenantId == fixture.TenantId
             && row.Key is GovernanceSettingKeys.Email.SmtpHost or GovernanceSettingKeys.Email.FromAddress))
@@ -49,7 +48,7 @@ public sealed class TenantDelegationAuthenticationTests
             // Independent connection: an uncommitted writer's tracked values cannot satisfy this check.
             publishedSnapshots.Add(await SnapshotAsync(verification));
         };
-        await using var holderContext = fixture.CreateIndependentContext();
+        await using var holderContext = await fixture.CreateIndependentContextAsync();
         var holderLock = new RelationalSettingMutationLock(holderContext, new EfCoreUnitOfWork(holderContext));
         var holderOwnsLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -210,10 +209,9 @@ public sealed class TenantDelegationAuthenticationTests
             await using var fixture = await SmtpAuthenticatedFixture.CreateAsync(
                 instanceAdministrator: false, tenantAdministrator: false,
                 configureServices: services => ConfigureObservations(services, notifications));
-            await using (var seed = fixture.CreateIndependentContext())
+            await using (var seed = await fixture.CreateIndependentContextAsync())
                 await SeedSettingAsync(seed, GovernanceSettingKeys.TenantDelegation.LockSmtp, "true");
-            await using var verification = fixture.CreateIndependentContext();
-            verification.TenantContext = new SnapshotTenant(fixture.TenantId);
+            await using var verification = await fixture.CreateTenantContextAsync();
             var before = await SnapshotAsync(verification);
             long revision = await RevisionAsync(verification);
             await fixture.ExecuteAsync(tenantOwner: false, async services =>

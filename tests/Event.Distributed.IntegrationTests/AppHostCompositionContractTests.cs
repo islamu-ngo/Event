@@ -13,6 +13,40 @@ namespace Event.Distributed.IntegrationTests;
 public sealed class AppHostCompositionContractTests
 {
     [Test]
+    public async Task LocalTopologiesDeclareTheSameContainerImages()
+    {
+        var images = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string topology in new[] { "Split", "Standalone" })
+        {
+            await InspectAsync(async builder =>
+            {
+                var selected = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var resource in builder.Resources.OfType<ContainerResource>())
+                {
+                    if (!resource.TryGetContainerImageName(false, out var image) || string.IsNullOrWhiteSpace(image)
+                        || image.Any(char.IsWhiteSpace) || image.StartsWith('-'))
+                        throw new InvalidOperationException("test_resource_container_image_unknown");
+                    selected.Add(image);
+                }
+                await Assert.That(selected.Count).IsGreaterThan(0);
+                if (topology == "Split") images.UnionWith(selected);
+                else await Assert.That(images.SetEquals(selected)).IsTrue();
+            }, topology: topology);
+        }
+
+        // Provision from the actual Aspire model before the isolated runtime enforces PullPolicy.Never.
+        if (Environment.GetEnvironmentVariable("ISLAMU_EXPORT_TEST_IMAGES") != "1") return;
+        var owner = await Event.Testing.AssuranceOwnershipContext.ValidateAssuranceContextAsync(
+            Environment.GetEnvironmentVariable("ISLAMU_TEST_RUN_ID"), Environment.GetEnvironmentVariable("ISLAMU_TEST_ROOT"),
+            Path.GetTempPath(), Environment.GetEnvironmentVariable("DOCKER_HOST"))
+            ?? throw new InvalidOperationException("test_creation_owner_required");
+        await using var output = new StreamWriter(new FileStream(Path.Combine(owner.Root, "images.txt"),
+            FileMode.CreateNew, FileAccess.Write, FileShare.None));
+        foreach (string image in images)
+            await output.WriteLineAsync(image);
+    }
+
+    [Test]
     public async Task TopologyDefaultsAndCaseVariantsSelectExactlyOneWebComposition()
     {
         foreach (string? topology in new[] { null, "", "  ", " sPlIt ", " sTaNdAlOnE " })

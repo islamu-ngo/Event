@@ -388,7 +388,19 @@ A timed-out selection may leave no TRX report. The repository resolves Microsoft
 
 When the Security selection returns, whether it passed, failed or ended on its cooperative timeout, the step still runs the PolicyContract selection: it captures each exit status and fails only after both selections have run. The 45-minute `timeout-minutes` hard stop is different: GitHub kills the whole step, so if the Security selection overruns its cooperative timeout far enough to reach it, PolicyContract does not run and writes no report. The 30 + 10 minute platform limits leave five minutes of margin to keep that case rare, not impossible.
 
-The distributed runtime, browser-journey, browser security-vector, load-control and load selections run in their own job, so an API failure cannot prevent them from starting. Inside that job's test step the selections still run in order under `set -euo pipefail`: a failing selection stops the step, and the selections after it do not run. The check fails whenever any selection fails.
+The distributed job creates a private parent directory and owner marker for
+direct container and browser operations. It checks the Split and Standalone
+AppHost image sets before starting the runtime. Only image references are
+exported into that directory. The job preloads those images, tagging the
+verified PostgreSQL digest for the AppHost's PostgreSQL 18 alias. The runtime
+keeps its no-pull policy and inspects each local image before creating resources.
+The distributed selection runs the built test DLL through `dotnet` so its
+managed-process calibration observes the executable and assembly it verifies.
+
+The distributed runtime, browser-journey, browser security-vector, load-control
+and load selections run in their own job, so an API failure cannot prevent
+them from starting. Inside the job, the selections run in order under
+`set -euo pipefail`. A failing selection stops that step and fails the check.
 
 From 2026-10-25 the Security category no longer fitted that budget: `SetupLiveAuthoritySecurityTests` deleted and seeded its database before each of its 41 tests, and every write paid the catalogue guards (about 95 seconds per reset on the runner). On 2026-12-05 the category passed 292 of 292 tests but took 2 hours 7 minutes, 88% of it in that class. The fixture now restores the arranged rows in one transaction (see [Testing § Database Lifecycle](TESTING.md#database-lifecycle-postgresql-fixtures)): locally a reset takes about 2 seconds and the 41 tests under 9 minutes. The budget was not raised. On the CI runner the 41 tests now take 10 to 15 minutes (runs `48437119688` and `48438848287`), against 64 to 78 minutes before.
 

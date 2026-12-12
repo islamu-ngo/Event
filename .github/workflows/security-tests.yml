@@ -281,6 +281,11 @@ jobs:
           export TMPDIR="$RUNNER_TEMP/islamu-security-private"
           mkdir -p "$TMPDIR" "$TMPDIR/trx" "$RUNNER_TEMP/islamu-security-tools"
           chmod 700 "$TMPDIR" "$TMPDIR/trx" "$RUNNER_TEMP/islamu-security-tools"
+          run_id="$(openssl rand -hex 16)"
+          root="$TMPDIR/islamu-assurance/$run_id"
+          mkdir -p "$TMPDIR/islamu-assurance"
+          mkdir -m 700 "$root"
+          printf '%s' "$run_id" > "$root/.islamu-test-owner"
           [[ "$DOCKER_HOST" == unix:///* ]]
           selected_socket="$(readlink --canonicalize-existing -- "${DOCKER_HOST#unix://}")"
           test -S "$selected_socket"
@@ -288,6 +293,8 @@ jobs:
             printf 'TMPDIR=%s\n' "$TMPDIR"
             printf 'PLAYWRIGHT_BROWSERS_PATH=%s/islamu-assurance-headless-browsers\n' "$RUNNER_TEMP"
             printf 'ISLAMU_K6_PATH=%s/islamu-security-tools/k6\n' "$RUNNER_TEMP"
+            printf 'ISLAMU_TEST_RUN_ID=%s\n' "$run_id"
+            printf 'ISLAMU_TEST_ROOT=%s\n' "$root"
             printf 'DOCKER_HOST=unix://%s\n' "$selected_socket"
           } >> "$GITHUB_ENV"
 
@@ -334,6 +341,22 @@ jobs:
           fi
           docker --host "$DOCKER_HOST" pull "$image" > "$TMPDIR/postgres-provision.log" 2>&1
           printf 'Prerequisite %s ended: exit=0\n' "$stage"
+          stage=AppHost
+          printf 'Prerequisite %s started\n' "$stage"
+          ISLAMU_EXPORT_TEST_IMAGES=1 dotnet "$GITHUB_WORKSPACE/tests/Event.Distributed.IntegrationTests/bin/Release/net10.0/Event.Distributed.IntegrationTests.dll" \
+            --treenode-filter '/*/*/AppHostCompositionContractTests/LocalTopologiesDeclareTheSameContainerImages' \
+            --minimum-expected-tests 1 --maximum-parallel-tests 1
+          test -s "$ISLAMU_TEST_ROOT/images.txt"
+          while IFS= read -r reference; do
+            [[ "$reference" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/@:-]+$ ]]
+            case "$reference" in
+              postgres:18-alpine|docker.io/postgres:18-alpine|docker.io/library/postgres:18-alpine)
+                docker --host "$DOCKER_HOST" tag "$image" "$reference" ;;
+              *) docker --host "$DOCKER_HOST" pull "$reference" >> "$TMPDIR/apphost-provision.log" 2>&1 ;;
+            esac
+            docker --host "$DOCKER_HOST" image inspect "$reference" > /dev/null
+          done < "$ISLAMU_TEST_ROOT/images.txt"
+          printf 'Prerequisite %s ended: exit=0\n' "$stage"
           stage=browser
           printf 'Prerequisite %s started\n' "$stage"
           dotnet run eng/tools/InstallAssuranceBrowser.cs > "$TMPDIR/browser-provisioning.log" 2>&1
@@ -362,8 +385,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet test --project tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj \
-            --configuration Release --no-build --verbosity minimal -- \
+          # The live process calibration checks the managed entry and its actual dotnet parent chain.
+          dotnet "$GITHUB_WORKSPACE/tests/Event.Distributed.IntegrationTests/bin/Release/net10.0/Event.Distributed.IntegrationTests.dll" \
             --treenode-filter "/*/*/*/*[Category=Distributed]" --minimum-expected-tests 1 --maximum-parallel-tests 1 \
             --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename owned-runtime-tests.trx
           dotnet test --project tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj \

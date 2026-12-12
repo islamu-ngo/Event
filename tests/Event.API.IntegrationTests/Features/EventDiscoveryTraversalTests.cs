@@ -23,7 +23,7 @@ public sealed partial class EventDiscoveryTraversalTests
     public async Task ExpiredCursorReturnsGoneAtControlledDeadlineWithoutMembershipMetadata()
     {
         var clock = new TraversalClock(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -44,7 +44,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task RankingMutationDoesNotReorderCapturedContinuationMembership()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         Guid[] expected;
@@ -90,7 +90,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task MoreThanOneThousandCandidatesTruncatesAndTerminatesAtStoredBound()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, 1001);
         string? route = $"/api/Event?searchTerm={seed.Title}&pageSize=100&sortBy=title&sortDescending=false";
@@ -122,7 +122,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task CursorFromAnotherTenantCannotReleaseMembership()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         string next = await NextAsync(client, Route(seed.Title));
@@ -152,7 +152,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task PrivateTenantFirstSearchIsConcealedWithoutHistoricalMembership()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         await PrivatizeAsync(factory);
@@ -164,7 +164,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task PublicCursorCannotReleaseMembershipAfterTenantBecomesPrivate()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         string next = await NextAsync(client, Route(seed.Title));
@@ -177,7 +177,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task ForwardHalTraversalIsUniqueAndReportsStoredMembershipNotLivePages()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         string? route = Route(seed.Title);
@@ -208,7 +208,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task ChangingOriginalCriteriaRejectsContinuationWithoutHistoricalMetadata()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         string next = await NextAsync(client, Route(seed.Title));
@@ -220,7 +220,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task RemovedMatchingSessionInvalidatesOldTraversalButFreshSearchOmitsIt()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         string next = await NextAsync(client, Route(seed.Title));
@@ -243,7 +243,7 @@ public sealed partial class EventDiscoveryTraversalTests
     [Test]
     public async Task TamperedCursorCannotReleaseMembershipOrCounts()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory);
         string next = await NextAsync(client, Route(seed.Title));

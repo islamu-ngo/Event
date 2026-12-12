@@ -2,17 +2,13 @@ using System.Data.Common;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
-using Explore.Application.Contracts.Infrastructure;
-using Explore.Application.Contracts.Services;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Domain.Services.Scheduling;
 using Explore.Domain.ValueObjects;
 using Explore.Persistence;
-using Explore.Persistence.Database;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +19,7 @@ public sealed partial class NativeAgendaProjectionHttpTests
 {
     private sealed class ProjectionFactory : AuthenticatedWebApplicationFactory
     {
-        private readonly string _path = Path.Combine(Path.GetTempPath(), $"agenda-projection-{Guid.CreateVersion7():N}.db");
+        protected override bool UsesPostgreSqlContainer => false;
         public Guid OwnerId { get; private set; }
         public Guid PublicId { get; private set; }
         public Guid PrivateId { get; private set; }
@@ -42,19 +38,9 @@ public sealed partial class NativeAgendaProjectionHttpTests
             var factory = new ProjectionFactory();
             try
             {
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                factory.ConfigureDatabase(options);
-                await using (var db = new ExploreDbContext(options.Options))
-                {
-                    await db.Database.EnsureCreatedAsync();
-                    await SqliteDatabaseInitializer.InitializeAsync(db, default);
-                }
-                using var scope = factory.Services.CreateScope();
-                var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+                await using var context = await factory.CreateSeedContextAsync();
                 var owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
                 var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
-                var tenant = scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>();
-                tenant.SetTenant(owner.TenantId);
                 factory.OwnerId = owner.UserId;
                 var published = Parent(owner, EventStatusEnum.Published, VisibilityTypeEnum.Public);
                 var privateEvent = Parent(owner, EventStatusEnum.Published, VisibilityTypeEnum.Private);
@@ -146,7 +132,6 @@ public sealed partial class NativeAgendaProjectionHttpTests
                 await context.SaveChangesAsync();
                 deleted.IsDeleted = true;
                 await context.SaveChangesAsync();
-                tenant.SetTenant(foreign.TenantId);
                 var foreignEvent = Parent(foreign, EventStatusEnum.Published, VisibilityTypeEnum.Public);
                 context.Events.Add(foreignEvent);
                 context.EventAgendaItems.Add(Item(foreignEvent, "Foreign agenda canary", 21, 7, 0));
@@ -232,41 +217,14 @@ public sealed partial class NativeAgendaProjectionHttpTests
             return client;
         }
 
-        private void ConfigureDatabase(DbContextOptionsBuilder options)
-        {
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            { Role = PrimaryDatabaseRole.Runtime, Provider = PrimaryDatabaseProvider.Sqlite, Database = _path });
-            options.UseSnakeCaseNamingConvention();
-            options.AddInterceptors(Tokens);
-        }
-
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-                services.AddScoped(provider =>
-                {
-                    var db = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    db.TenantContext = provider.GetRequiredService<ITenantContext>();
-                    db.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                    return db;
-                });
+                services.ConfigureDbContext<ExploreDbContext>(
+                    options => options.AddInterceptors(Tokens), ServiceLifetime.Singleton);
             });
-        }
-
-        public override async ValueTask DisposeAsync()
-        {
-            await base.DisposeAsync();
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            ConfigureDatabase(options);
-            await using var db = new ExploreDbContext(options.Options);
-            SqliteConnection.ClearPool((SqliteConnection)db.Database.GetDbConnection());
-            File.Delete(_path);
-            File.Delete(_path + "-wal");
-            File.Delete(_path + "-shm");
         }
     }
 

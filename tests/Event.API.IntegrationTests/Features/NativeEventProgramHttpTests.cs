@@ -1,3 +1,4 @@
+using Event.Persistence.IntegrationTests.Fixtures;
 using System.Net;
 using System.Text.Json;
 using Explore.API.Mcp;
@@ -12,15 +13,16 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Event.Api.IntegrationTests.Features;
 
 [Category("Runtime")]
-[NotInParallel("ApiTestFixture")]
+[NotInParallel]
 public sealed partial class NativeEventProgramHttpTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [Test]
-    public async Task BothSharedHandlerPorts_AreProtectedAndHttpPreservesPublicationTenantAndPrivacyBoundaries()
+    [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+    public async Task BothSharedHandlerPorts_AreProtectedAndHttpPreservesPublicationTenantAndPrivacyBoundaries(PostgreSqlContainerFixture postgres)
     {
-        await using var factory = await ProgramFactory.CreateAsync();
+        await using var factory = await ProgramFactory.CreateAsync(postgres);
         using var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
         var publicQuery = scope.ServiceProvider.GetRequiredService<IQueryHandler<GetEventProgramSummaryRequest, EventProgramSummaryDto?>>();
@@ -77,7 +79,7 @@ public sealed partial class NativeEventProgramHttpTests
     [Test]
     public async Task SqliteSummaries_PreservePublicAndManagedReadsAfterAgendaOrdering()
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var anonymous = factory.CreateClient();
         using var owner = factory.Client(factory.OwnerId);
         using var outsider = factory.Client(factory.OutsiderId);
@@ -119,9 +121,10 @@ public sealed partial class NativeEventProgramHttpTests
     }
 
     [Test]
-    public async Task SummaryGroupingAndMcp_KeepLocalDayOrderingApprovedDisclosureAndSafeNotFound()
+    [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+    public async Task SummaryGroupingAndMcp_KeepLocalDayOrderingApprovedDisclosureAndSafeNotFound(PostgreSqlContainerFixture postgres)
     {
-        await using var factory = await ProgramFactory.CreateAsync();
+        await using var factory = await ProgramFactory.CreateAsync(postgres);
         using var anonymous = factory.CreateClient();
         var summary = await SummaryAsync(anonymous, Public(factory.PublicId));
         await Assert.That(summary.GetProperty("timeZoneId").GetString()).IsEqualTo("Europe/Brussels");
@@ -168,9 +171,10 @@ public sealed partial class NativeEventProgramHttpTests
     }
 
     [Test]
-    public async Task RealMcpSummary_BoundsItemsWithoutTruncatingHttpSummary()
+    [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+    public async Task RealMcpSummary_BoundsItemsWithoutTruncatingHttpSummary(PostgreSqlContainerFixture postgres)
     {
-        await using var factory = await ProgramFactory.CreateAsync(publicItemCount: 101);
+        await using var factory = await ProgramFactory.CreateAsync(postgres, publicItemCount: 101);
         using var client = factory.CreateClient();
         await Assert.That(Items(await SummaryAsync(client, Public(factory.PublicId))).Count()).IsEqualTo(103);
         using var scope = factory.Services.CreateScope();

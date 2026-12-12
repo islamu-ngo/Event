@@ -19,7 +19,7 @@ public sealed class EventDiscoveryIdentitySurfaceTests
     [Test]
     public async Task Independent_reviewer_commits_alias_and_reversal_with_audit_and_durable_intent()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, VisibilityTypeEnum.Public, createRelationship: false);
         Guid reviewerId = Guid.CreateVersion7();
@@ -105,7 +105,7 @@ public sealed class EventDiscoveryIdentitySurfaceTests
     public async Task Discovery_selects_one_eligible_whole_member_without_exposing_a_private_primary(
         VisibilityTypeEnum primaryVisibility)
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, primaryVisibility);
         using var response = await client.GetAsync($"/api/event?searchTerm={Uri.EscapeDataString(seed.Title)}");
@@ -126,7 +126,7 @@ public sealed class EventDiscoveryIdentitySurfaceTests
     [Test]
     public async Task Malformed_alias_cycle_fails_closed_instead_of_releasing_cards()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, VisibilityTypeEnum.Public);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -163,7 +163,7 @@ public sealed class EventDiscoveryIdentitySurfaceTests
     [Test]
     public async Task PublicRelationshipLinksPreserveOriginalRecordAndNeverOfferAnonymousDecisions()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, VisibilityTypeEnum.Public);
         using var response = await client.GetAsync(Route(seed.SourceId));
@@ -186,7 +186,7 @@ public sealed class EventDiscoveryIdentitySurfaceTests
     [Arguments(true)]
     public async Task PrivatePrimaryHasNoIdentifierReasonOrRelationshipLinkEvenForSourceOwner(bool authenticated)
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, VisibilityTypeEnum.Private);
         if (authenticated)
@@ -205,7 +205,7 @@ public sealed class EventDiscoveryIdentitySurfaceTests
     [Test]
     public async Task PrivateOriginalGuidanceRequiresManagementAndKeepsItsManagementDetailTarget()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, VisibilityTypeEnum.Public, VisibilityTypeEnum.Private);
         using var anonymous = await client.GetAsync(Route(seed.SourceId));
@@ -223,7 +223,7 @@ public sealed class EventDiscoveryIdentitySurfaceTests
     [Test]
     public async Task OwnerGetsFlattenedCandidateHalButNoSelfReviewAuthority()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, VisibilityTypeEnum.Public);
         client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName,

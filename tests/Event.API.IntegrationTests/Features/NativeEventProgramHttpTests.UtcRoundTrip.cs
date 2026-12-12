@@ -15,7 +15,7 @@ public sealed partial class NativeEventProgramHttpTests
     public async Task SqliteLocationUtcRoundTrip_PreservesCreationAndOptionalReveal(bool explicitReveal)
     {
         DateTime? reveal = explicitReveal ? new DateTime(2026, 8, 1, 10, 15, 0, DateTimeKind.Utc) : null;
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true, revealFullDetailsFromUtc: reveal);
+        await using var factory = await ProgramFactory.CreateAsync(revealFullDetailsFromUtc: reveal);
         using var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
         var repository = scope.ServiceProvider.GetRequiredService<IEventLocationRepository>();

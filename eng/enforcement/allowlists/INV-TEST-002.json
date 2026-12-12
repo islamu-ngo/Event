@@ -75,24 +75,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/EmailDisableCommitAuthenticatedFixture.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/EmailDisableHandlerSession.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/HumanEventProviderPreparationTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 2,
@@ -6618,5 +6600,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1164
+  "total": 1162
 }

@@ -24,7 +24,7 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `INV-READ-002` | platform-build | 663 | 1157 | current_issue ×663 | 2027-03-31 |
 | `INV-ROUTE-001` | platform-api | 61 | 61 | current_issue ×61 | 2027-03-31 |
 | `INV-TEST-001` | maintainers | 220 | 1427 | current_issue ×277 | 2027-03-31 |
-| `INV-TEST-002` | platform-persistence | 464 | 1164 | current_issue ×735 | 2027-03-31 |
+| `INV-TEST-002` | platform-persistence | 462 | 1162 | current_issue ×733 | 2027-03-31 |
 | `INV-TEST-003` | maintainers | 829 | 3103 | current_issue ×927 | 2027-03-31 |
 | `INV-TEST-004` | — | 0 | 0 | — | — |
 | `INV-WIRE-001` | platform-api | 116 | 402 | current_issue ×119 | 2027-03-31 |
@@ -1319,7 +1319,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs` — test-internal-port-substitute ×1
 - `tests/Explore.Infrastructure.Tests/SupportAccess/SupportAccessSessionServiceTests.cs` — test-internal-port-substitute ×1
 
-### `INV-TEST-002` (1164)
+### `INV-TEST-002` (1162)
 
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-manual-lease ×1
@@ -1329,8 +1329,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/CompletedLocalAdministratorSynchronizationNativeTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/ConfigurationImportHumanCommitAuthorityTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/CoordinatedSettingsNativeValidationTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Authentication/EmailDisableCommitAuthenticatedFixture.cs` — test-handbuilt-context ×1
-- `tests/Event.API.IntegrationTests/Authentication/EmailDisableHandlerSession.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanEventProviderPreparationTests.cs` — test-manual-lease ×2
 - `tests/Event.API.IntegrationTests/Authentication/HumanOrderedSettingOwnerTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DiscoveryCoordination.cs` — test-manual-lease ×3

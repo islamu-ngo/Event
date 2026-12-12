@@ -21,9 +21,10 @@ internal static class StandalonePostgreSqlConfiguration
         };
         foreach (var role in Enum.GetValues<PrimaryDatabaseRole>())
         {
-            if (role == PrimaryDatabaseRole.Migrator) continue;
             var account = postgres.GetNativeQueueOptions(role);
             settings[$"Database:{role}:Username"] = account.Username;
+            // Enrollment checks the login name, but the serving host must never acquire its credentials.
+            if (role == PrimaryDatabaseRole.Migrator) continue;
             settings[$"Database:{role}:Password"] = account.Password;
             settings[$"Database:{role}:TlsMode"] = account.TlsMode.ToString();
         }

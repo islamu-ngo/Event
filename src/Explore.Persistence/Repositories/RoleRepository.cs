@@ -5,6 +5,8 @@ using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence.Database;
 using Explore.Persistence.QueryFilters;
+using Explore.Persistence.Security;
+using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -80,14 +82,21 @@ public class RoleRepository : GenericRepository<Role, int>, IRoleRepository
         {
             if (transaction.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable)
                 throw new InvalidOperationException("Role permission mutation requires a serializable transaction.");
+            HumanSecuritySourceGate.RequireCurrent(_dbContext);
             await ApplyAsync(CancellationToken.None);
         }
         else
         {
             if (_dbContext.ChangeTracker.HasChanges())
                 throw new InvalidOperationException("Role permission replay cannot own pending caller changes.");
+            await using var security = new HumanSecuritySourceGate(_dbContext);
+            bool held = HumanSecuritySourceGate.TryRequireCurrent(_dbContext);
+            if (!held && EventDiscoveryEnrollmentGate.TryRequireCurrent(_dbContext))
+                throw new InvalidOperationException("discovery_source_gate_order_invalid");
+            await using var owned = held ? null : await security.AcquireAsync();
             await new EfCoreUnitOfWork(_dbContext).ExecuteSerializableAsync(async token =>
             {
+                security.RequireCurrent();
                 await ApplyAsync(token);
                 return true;
             });

@@ -2,10 +2,12 @@ using Explore.Application.Authorization;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
+using Explore.Infrastructure.Tests.Fixtures;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Caching.Memory;
 using SourceDatabase = Event.Persistence.IntegrationTests.Moderation.ModerationQualificationWriterTests.SourceDatabase;
 
@@ -27,6 +29,16 @@ public sealed class EventRoleAuthorityCeilingNativeTests
         await Assert.That(owner.IsAllowed).IsFalse();
         await Assert.That(owner.FailureCode).IsEqualTo(EventRoleAuthorityFailureCodes.AuthorityCeilingExceeded);
         await Assert.That(owner.MissingPermissionCodes).Contains(PermissionCodes.EventManageOwner);
+    }
+
+    [Test]
+    public async Task Delegation_ends_at_the_exclusive_assignment_expiry()
+    {
+        await using var fixture = await CeilingFixture.CreateAsync();
+        fixture.Clock.Advance(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(1));
+        await Assert.That((await fixture.AssignAsync(RoleEnum.CheckInStaff)).IsAllowed).IsTrue();
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.That((await fixture.AssignAsync(RoleEnum.CheckInStaff)).IsAllowed).IsFalse();
     }
 
     [Test]
@@ -117,19 +129,20 @@ public sealed class EventRoleAuthorityCeilingNativeTests
     internal sealed class CeilingFixture(SourceDatabase database, ExploreDbContext context, Guid eventId) : IAsyncDisposable
     {
         public SourceDatabase Database => database;
+        public FakeTimeProvider Clock { get; } = new(CurrentHumanPrincipalFixture.DefaultClockStart);
         public ExploreDbContext Context => context;
         public Guid TenantId => database.TenantId;
         public Guid UserId => database.AdministratorId;
         public Guid EventId => eventId;
         public RoleRepository Roles { get; } = new(context);
-        public EventRoleAuthorityCeilingService Service { get; } = new(
-            new EventAuthoritySnapshotService(context), new RoleRepository(context), new PermissionRepository(context));
+        public EventRoleAuthorityCeilingService Service => new(
+            new EventAuthoritySnapshotService(context), Roles, new PermissionRepository(context), Clock);
         public Task<int> PermissionIdAsync(string code) => context.Permissions.Where(row => row.MasterCode == code).Select(row => row.Id).SingleAsync();
         public Task<EventRoleAssignmentAuthorityResult> AssignAsync(RoleEnum role) => Service.CanAssignRoleAsync(
             TenantId, EventId, UserId, (int)role, CancellationToken.None);
         public EventRoleAssignment Assignment(RoleEnum role) => EventRoleAssignment.Create(
             TenantId, EventId, UserId, (int)role, EventRoleAssignmentStatus.Active,
-            DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1), UserId);
+            Clock.GetUtcNow().UtcDateTime.AddDays(-1), Clock.GetUtcNow().UtcDateTime.AddDays(1), UserId);
 
         public static async Task<CeilingFixture> CreateAsync()
         {

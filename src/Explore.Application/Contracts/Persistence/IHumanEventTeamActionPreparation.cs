@@ -21,6 +21,8 @@ public interface IHumanEventTeamActionPreparation
 public interface IPreparedHumanEventTeamAction
 {
     DateTime ChangedAt { get; }
+    /// <summary>For lock planning only. Acquire before disclosing the result or assigning the role.</summary>
+    Guid? EmailCandidateId { get; }
     Task AcquireAsync(object originalRequest, CancellationToken token);
     void RequireTeamRead(GetEventTeamListRequest originalRequest);
     EventAuthorityForUser GetTeamAuthority();
@@ -31,13 +33,12 @@ public interface IPreparedHumanEventTeamAction
 }
 
 /// <summary>
-/// The email owner invokes the actual inner body with one acquired original action.
-/// It deliberately does not reenter the decorated command pipeline or start a second owner.
+/// The native assignment owner acquires the original email action and consumes its
+/// resolved target in the same attempt as the grant, audit and qualification change.
 /// </summary>
 public interface IHumanEventTeamAssignmentOwner
 {
-    Task<BaseCommandResponse<Guid>> ExecuteHandoffAsync(AssignEventRoleCommand request,
-        IPreparedHumanEventTeamAction prepared, CancellationToken token);
+    Task<BaseCommandResponse<Guid>> ExecuteByEmailAsync(AssignEventRoleByEmailCommand request, CancellationToken token);
 }
 
 /// <summary>Definition and target inputs that the ordinary assignment projection does not contain.</summary>

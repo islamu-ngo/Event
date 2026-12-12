@@ -1,6 +1,5 @@
 using System.Data;
 using System.Data.Common;
-using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Exceptions;
 using Explore.Domain;
 using Explore.Domain.Enums;
@@ -61,8 +60,8 @@ public sealed partial class RolePermissionMutationTests
             await new RoleRepository(seed).AssignPermissionsAsync(role, [first]);
             await SeedRoleReferenceAsync(seed, database, role, reference);
         }
-        await using var context = database.Context();
-        context.TenantContext = new OtherRoleTenant(Guid.CreateVersion7());
+        await using var context = await database.CreateOtherTenantContextAsync();
+        await Assert.That(context.TenantFilterTenantId).IsNotEqualTo(database.TenantId);
         await Assert.That(async () => await new RoleRepository(context).DeleteUnusedCustomRoleAsync(role, CancellationToken.None))
             .Throws<BadRequestException>();
         await Assert.That(context.IsTenantFilterBypassed).IsFalse();
@@ -82,9 +81,7 @@ public sealed partial class RolePermissionMutationTests
         var entity = baseline.Model.FindEntityType(typeof(Role))!;
         var table = baseline.GetService<ISqlGenerationHelper>().DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
         var fault = new FailAfterRoleDelete(table);
-        var options = TestDbContextOptions.Create<Explore.Persistence.ExploreDbContext>()
-            .UseSqlite(baseline.Database.GetDbConnection()).UseSnakeCaseNamingConvention().AddInterceptors(fault).Options;
-        await using (var context = new Explore.Persistence.ExploreDbContext(options) { TenantContext = database })
+        await using (var context = database.Context(fault))
             await Assert.That(async () => await new RoleRepository(context).DeleteUnusedCustomRoleAsync(role, CancellationToken.None))
                 .Throws<IOException>();
         await Assert.That(fault.Observed).IsTrue();
@@ -147,7 +144,7 @@ public sealed partial class RolePermissionMutationTests
         await using var database = await SourceDatabase.CreateAsync();
         var (role, _, _, _, _) = await SeedAsync(database);
         await using var context = database.Context();
-        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadUncommitted);
+        await using var transaction = await BeginWeakTransactionAsync(context);
         await Assert.That(async () => await new RoleRepository(context).DeleteUnusedCustomRoleAsync(role, CancellationToken.None))
             .Throws<InvalidOperationException>();
         await Assert.That(context.Database.CurrentTransaction).IsNotNull();
@@ -164,7 +161,7 @@ public sealed partial class RolePermissionMutationTests
                 User = null!,
                 RoleId = roleId,
                 Role = null!,
-                GrantedAt = DateTime.UtcNow
+                GrantedAt = database.EvaluationTime.UtcDateTime
             });
         else if (kind is "tenant" or "revoked-tenant")
         {
@@ -179,8 +176,8 @@ public sealed partial class RolePermissionMutationTests
                 RoleId = roleId,
                 Role = null!,
                 RoleScopeId = (int)RoleScopeEnum.Tenant,
-                GrantedAt = DateTime.UtcNow.AddDays(-2),
-                RevokedAt = kind == "revoked-tenant" ? DateTime.UtcNow.AddDays(-1) : null
+                GrantedAt = database.EvaluationTime.UtcDateTime.AddDays(-2),
+                RevokedAt = kind == "revoked-tenant" ? database.EvaluationTime.UtcDateTime.AddDays(-1) : null
             });
         }
         else if (kind is "invitation" or "expired-invitation")
@@ -194,7 +191,7 @@ public sealed partial class RolePermissionMutationTests
                 Role = null!,
                 Email = "role-reference@example.invalid",
                 Token = Guid.CreateVersion7().ToString("N"),
-                ExpiresAt = DateTime.UtcNow.AddDays(kind == "invitation" ? 1 : -1)
+                ExpiresAt = database.EvaluationTime.UtcDateTime.AddDays(kind == "invitation" ? 1 : -1)
             });
         }
         else if (kind == "organization")
@@ -253,7 +250,7 @@ public sealed partial class RolePermissionMutationTests
             };
             context.Events.Add(source);
             context.EventRoleAssignments.Add(EventRoleAssignment.Create(database.TenantId, source.Id, database.SubjectId, roleId,
-                EventRoleAssignmentStatus.Active, DateTime.UtcNow.AddDays(-2), DateTime.UtcNow.AddDays(-1), database.AdministratorId));
+                EventRoleAssignmentStatus.Active, database.EvaluationTime.UtcDateTime.AddDays(-2), database.EvaluationTime.UtcDateTime.AddDays(-1), database.AdministratorId));
         }
         else
         {
@@ -285,7 +282,6 @@ public sealed partial class RolePermissionMutationTests
         await context.SaveChangesAsync();
     }
 
-    private sealed record OtherRoleTenant(Guid TenantId) : ITenantContext;
 
     private sealed class FailAfterRoleDelete(string table) : DbCommandInterceptor
     {

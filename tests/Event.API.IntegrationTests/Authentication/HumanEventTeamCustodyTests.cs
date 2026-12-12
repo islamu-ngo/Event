@@ -45,7 +45,7 @@ public sealed partial class HumanEventTeamCustodyTests
         else
             await Assert.That((await handler.ExecuteAsync(command)).IsSuccess).IsTrue();
         await Assert.That(request.Admission.NativeSourcesReached).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.EventRoleAssignments.AsNoTracking().AnyAsync(row => row.Id == created))
             .IsEqualTo(!rejectAfterBody);
         await Assert.That(await observer.AuditLogs.AsNoTracking().AnyAsync(row =>
@@ -73,7 +73,7 @@ public sealed partial class HumanEventTeamCustodyTests
 
     private static async Task<(Guid Event, Guid Assignment)> Seed(LocalIdentityLifecycleHttpFixture fixture)
     {
-        await using var seed = fixture.Native.CreateDatabase();
+        await using var seed = await fixture.CreateTenantContextAsync();
         Guid actor = await seed.Actors.Where(row => row.UserId == fixture.Binding.LocalSubjectId)
             .Select(row => row.Id).SingleAsync();
         var parent = new Explore.Domain.Event(EventStatusEnum.Draft)
@@ -116,17 +116,20 @@ public sealed partial class HumanEventTeamCustodyTests
                 });
         await seed.Permissions.Where(row => staffPermissions.Contains(row.Id))
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.IsFiltered, false).SetProperty(row => row.IsActive, true));
+        await seed.SaveChangesAsync();
+
+        await using var global = await fixture.CreateGlobalContextAsync();
         foreach (var (key, value) in new[]
         {
             (GovernanceSettingKeys.Deployment.Mode, "\"MultiTenant\""),
             (GovernanceSettingKeys.Security.AuthorizationProvider, "\"local\"")
         })
         {
-            var setting = await seed.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == key);
-            if (setting is null) seed.SystemSettings.Add(new SystemSetting { SettingKey = key, Value = value });
+            var setting = await global.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == key);
+            if (setting is null) global.SystemSettings.Add(new SystemSetting { SettingKey = key, Value = value });
             else setting.Value = value;
         }
-        await seed.SaveChangesAsync();
+        await global.SaveChangesAsync();
         return (parent.Id, assignment.Id);
     }
 

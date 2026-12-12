@@ -43,7 +43,7 @@ public sealed class HumanSupportAccessNativeSourceFenceTests(PostgreSqlContainer
                     database[$"Database:{purpose}:Username"] = options.Username;
                     database[$"Database:{purpose}:Password"] = options.Password;
                 }
-            }, createSeedContext: () => fixture.CreateDbContext());
+            }, createSeedContext: fixture.CreateMigratorContext);
         var session = await HumanSupportAccessSourceFenceTests.SeedAsync(ingress);
         var (subject, forwarding, _) = await HumanSupportAccessSourceFenceTests.CaptureAsync(ingress, session.Id.ToString());
         await using var migration = fixture.CreateDbContext();

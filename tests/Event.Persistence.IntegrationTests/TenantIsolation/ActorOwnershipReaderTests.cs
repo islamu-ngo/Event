@@ -22,9 +22,18 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     [Test]
     public async Task ProjectedRuntimeReadPreservesUserMembershipAndSoftDeletionBoundaries()
     {
-        var rows = await SeedAsync();
-        await using var context = fixture.CreateEnrolledTenantDbContext(new SelectedTenant(rows.Tenant));
-        context.BindTenantLease();
+        var rows = await SeedAsync(async (context, tenant) =>
+        {
+            var active = await AddPersonAsync(context, tenant);
+            var suspended = await AddPersonAsync(context, tenant, TenantUserStatusEnum.Suspended);
+            var deletedMember = await AddPersonAsync(context, tenant, deletedMember: true);
+            var deletedActor = await AddPersonAsync(context, tenant, deletedActor: true);
+            var foreignTenant = Guid.CreateVersion7();
+            context.Tenants.Add(Tenant(foreignTenant));
+            var foreign = await AddPersonAsync(context, foreignTenant);
+            return new Rows(tenant, active, suspended, deletedMember, deletedActor, foreign);
+        });
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
         var reader = new ActorOwnershipReader(context, fixture.NativeQueueEnrollment);
 
         var active = await reader.ReadForUserAsync(rows.Active.User, rows.Tenant);
@@ -44,16 +53,16 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     public async Task FailedInitialReadinessReleasesOwnedConnectionAndRetainsRecoveryOnOriginalContext()
     {
         var rows = await SeedAsync();
-        await using var context = fixture.CreateEnrolledTenantDbContext(new SelectedTenant(rows.Tenant));
-        context.BindTenantLease();
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
         var reader = new ActorOwnershipReader(context, fixture.NativeQueueEnrollment);
         var connection = context.Database.GetDbConnection();
         var contextId = context.ContextId;
         var expected = new ActorOwnershipFacts(rows.Active.Actor, rows.Active.User, null, null);
+        await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Closed);
         await Assert.That(await reader.ReadForUserAsync(rows.Active.User, rows.Tenant)).IsEqualTo(expected);
         await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Closed);
 
-        await using var migration = OpenMigrator();
+        await using var migration = fixture.CreateMigratorContext();
         await migration.Database.OpenConnectionAsync();
         string table = new HumanPrincipalSourceSql(migration).Table(typeof(TenantUser));
         try
@@ -87,8 +96,9 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     {
         var rows = await SeedAsync();
         var interruption = new TerminateOriginalQueryBackend(fixture.ConnectionString);
-        await using var context = fixture.CreateEnrolledTenantDbContext(new SelectedTenant(rows.Tenant), interruption);
-        context.BindTenantLease();
+        var interrupted = new TenantExploreDbContextFactory(
+            fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime), poolSize: 1, interruption);
+        await using var context = await interrupted.CreateDbContextAsync(rows.Tenant);
         var reader = new ActorOwnershipReader(context, fixture.NativeQueueEnrollment);
         var connection = context.Database.GetDbConnection();
         var contextId = context.ContextId;
@@ -113,46 +123,52 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     public async Task HealthyNonemptyReaderRejectsEnabledActorRlsWithoutHidingTheActorOrRepairingPolicy()
     {
         var rows = await SeedAsync();
-        await using var context = fixture.CreateEnrolledTenantDbContext(new SelectedTenant(rows.Tenant));
-        context.BindTenantLease();
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
         await context.Database.OpenConnectionAsync();
-        var connection = context.Database.GetDbConnection();
-        int backend = ((NpgsqlConnection)connection).ProcessID;
-        var contextId = context.ContextId;
-        var reader = new ActorOwnershipReader(context, fixture.NativeQueueEnrollment);
-        var expected = new ActorOwnershipFacts(rows.Active.Actor, rows.Active.User, null, null);
-        await Assert.That(await reader.ReadForUserAsync(rows.Active.User, rows.Tenant)).IsEqualTo(expected);
-
-        await using var migration = OpenMigrator();
-        await migration.Database.OpenConnectionAsync();
-        string table = new HumanPrincipalSourceSql(migration).Table(typeof(Actor));
-        async Task<bool> RlsEnabledAsync() => await migration.Database.SqlQuery<bool>(
-            $"SELECT relrowsecurity AS \"Value\" FROM pg_catalog.pg_class WHERE oid=pg_catalog.to_regclass({table})").SingleAsync();
-        await Assert.That(await RlsEnabledAsync()).IsFalse();
         try
         {
-            await using (var change = new NpgsqlCommand($"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY",
-                (NpgsqlConnection)migration.Database.GetDbConnection()))
-                await change.ExecuteNonQueryAsync();
-            await Assert.That(await RlsEnabledAsync()).IsTrue();
-            var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                reader.ReadForUserAsync(rows.Active.User, rows.Tenant));
-            await Assert.That(denied?.Message).IsEqualTo("actor_ownership_read_permissions_drift");
-            await Assert.That(await RlsEnabledAsync()).IsTrue();
-            await Assert.That(context.ContextId).IsEqualTo(contextId);
-            await Assert.That(ReferenceEquals(context.Database.GetDbConnection(), connection)).IsTrue();
-            await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Open);
-            await Assert.That(((NpgsqlConnection)connection).ProcessID).IsEqualTo(backend);
+            var connection = context.Database.GetDbConnection();
+            int backend = ((NpgsqlConnection)connection).ProcessID;
+            var contextId = context.ContextId;
+            var reader = new ActorOwnershipReader(context, fixture.NativeQueueEnrollment);
+            var expected = new ActorOwnershipFacts(rows.Active.Actor, rows.Active.User, null, null);
+            await Assert.That(await reader.ReadForUserAsync(rows.Active.User, rows.Tenant)).IsEqualTo(expected);
+
+            await using var migration = fixture.CreateMigratorContext();
+            await migration.Database.OpenConnectionAsync();
+            string table = new HumanPrincipalSourceSql(migration).Table(typeof(Actor));
+            async Task<bool> RlsEnabledAsync() => await migration.Database.SqlQuery<bool>(
+                $"SELECT relrowsecurity AS \"Value\" FROM pg_catalog.pg_class WHERE oid=pg_catalog.to_regclass({table})").SingleAsync();
+            await Assert.That(await RlsEnabledAsync()).IsFalse();
+            try
+            {
+                await using (var change = new NpgsqlCommand($"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY",
+                    (NpgsqlConnection)migration.Database.GetDbConnection()))
+                    await change.ExecuteNonQueryAsync();
+                await Assert.That(await RlsEnabledAsync()).IsTrue();
+                var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                    reader.ReadForUserAsync(rows.Active.User, rows.Tenant));
+                await Assert.That(denied?.Message).IsEqualTo("actor_ownership_read_permissions_drift");
+                await Assert.That(await RlsEnabledAsync()).IsTrue();
+                await Assert.That(context.ContextId).IsEqualTo(contextId);
+                await Assert.That(ReferenceEquals(context.Database.GetDbConnection(), connection)).IsTrue();
+                await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Open);
+                await Assert.That(((NpgsqlConnection)connection).ProcessID).IsEqualTo(backend);
+            }
+            finally
+            {
+                await using var restore = new NpgsqlCommand($"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY",
+                    (NpgsqlConnection)migration.Database.GetDbConnection());
+                await restore.ExecuteNonQueryAsync(CancellationToken.None);
+            }
+
+            await Assert.That(await reader.ReadForUserAsync(rows.Active.User, rows.Tenant)).IsEqualTo(expected);
+            await Assert.That(await RlsEnabledAsync()).IsFalse();
         }
         finally
         {
-            await using var restore = new NpgsqlCommand($"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY",
-                (NpgsqlConnection)migration.Database.GetDbConnection());
-            await restore.ExecuteNonQueryAsync(CancellationToken.None);
+            await context.Database.CloseConnectionAsync();
         }
-
-        await Assert.That(await reader.ReadForUserAsync(rows.Active.User, rows.Tenant)).IsEqualTo(expected);
-        await Assert.That(await RlsEnabledAsync()).IsFalse();
     }
 
     [Test]
@@ -178,8 +194,7 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     [Arguments("profile")]
     public async Task RuntimeOwnershipReadDoesNotExposePrivateActorData(string field)
     {
-        await using var context = fixture.CreateEnrolledTenantDbContext(new SelectedTenant(Guid.CreateVersion7()));
-        context.BindTenantLease();
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(Guid.CreateVersion7());
         var actors = context.Actors.IgnoreAutoIncludes().AsNoTracking().Where(actor => actor.Id == Guid.Empty);
         var denied = await Assert.ThrowsAsync<PostgresException>(async () =>
         {
@@ -198,8 +213,7 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     public async Task MissingEnrollmentCannotLookLikeAnAbsentActor()
     {
         Guid tenant = Guid.CreateVersion7();
-        await using var context = fixture.CreateEnrolledTenantDbContext(new SelectedTenant(tenant));
-        context.BindTenantLease();
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(tenant);
         var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             new ActorOwnershipReader(context, null).ReadForUserAsync(Guid.CreateVersion7(), tenant));
         await Assert.That(denied?.Message).IsEqualTo("actor_ownership_enrollment_required");
@@ -209,7 +223,7 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     public async Task MigratorCannotReplaceTheConfiguredRuntimeReader()
     {
         Guid tenant = Guid.CreateVersion7();
-        await using var context = OpenMigrator(new SelectedTenant(tenant));
+        await using var context = fixture.CreateMigratorContext(new SelectedTenant(tenant));
         var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             new ActorOwnershipReader(context, fixture.NativeQueueEnrollment).ReadForUserAsync(Guid.CreateVersion7(), tenant));
         await Assert.That(denied?.Message).IsEqualTo("actor_ownership_read_wrong_identity");
@@ -219,55 +233,48 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     public async Task ReadPreservesCallerTransactionAndOpenConnection()
     {
         var rows = await SeedAsync();
-        await using var context = fixture.CreateEnrolledTenantDbContext(new SelectedTenant(rows.Tenant));
-        context.BindTenantLease();
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
         await context.Database.OpenConnectionAsync();
-        var connection = context.Database.GetDbConnection();
-        int backend = ((NpgsqlConnection)connection).ProcessID;
-        await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        try
         {
-            await using var transaction = await context.Database.BeginTransactionAsync();
-            var facts = await new ActorOwnershipReader(context, fixture.NativeQueueEnrollment)
-                .ReadForUserAsync(rows.Active.User, rows.Tenant);
-            await Assert.That(facts).IsEqualTo(new ActorOwnershipFacts(rows.Active.Actor, rows.Active.User, null, null));
-            await Assert.That(ReferenceEquals(context.Database.CurrentTransaction, transaction)).IsTrue();
-            await Assert.That(ReferenceEquals(context.Database.GetDbConnection(), connection)).IsTrue();
+            var connection = context.Database.GetDbConnection();
+            int backend = ((NpgsqlConnection)connection).ProcessID;
+            await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                var facts = await new ActorOwnershipReader(context, fixture.NativeQueueEnrollment)
+                    .ReadForUserAsync(rows.Active.User, rows.Tenant);
+                await Assert.That(facts).IsEqualTo(new ActorOwnershipFacts(rows.Active.Actor, rows.Active.User, null, null));
+                await Assert.That(ReferenceEquals(context.Database.CurrentTransaction, transaction)).IsTrue();
+                await Assert.That(ReferenceEquals(context.Database.GetDbConnection(), connection)).IsTrue();
+                await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Open);
+                await Assert.That(((NpgsqlConnection)connection).ProcessID).IsEqualTo(backend);
+                await transaction.RollbackAsync();
+            });
             await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Open);
-            await Assert.That(((NpgsqlConnection)connection).ProcessID).IsEqualTo(backend);
-            await transaction.RollbackAsync();
-        });
-        await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Open);
-    }
-
-    private async Task<Rows> SeedAsync()
-    {
-        await using var strategy = OpenMigrator();
-        return await strategy.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        }
+        finally
         {
-            await using var context = OpenMigrator();
-            await using var humanGate = new HumanSecuritySourceGate(context);
-            await using var human = await humanGate.AcquireAsync();
-            await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
-            await using var discovery = await discoveryGate.AcquireAsync();
-            Guid tenant = Guid.CreateVersion7(), foreignTenant = Guid.CreateVersion7();
-            context.Tenants.AddRange(Tenant(tenant), Tenant(foreignTenant));
-            Person active = AddPerson(context, tenant);
-            Person suspended = AddPerson(context, tenant, TenantUserStatusEnum.Suspended);
-            Person deletedMember = AddPerson(context, tenant, deletedMember: true);
-            Person deletedActor = AddPerson(context, tenant, deletedActor: true);
-            Person foreign = AddPerson(context, foreignTenant);
-            await context.SaveChangesAsync();
-            return new Rows(tenant, active, suspended, deletedMember, deletedActor, foreign);
-        });
+            await context.Database.CloseConnectionAsync();
+        }
     }
 
-    private ExploreDbContext OpenMigrator(ITenantContext? tenant = null)
+    private Task<(Guid Tenant, Person Active)> SeedAsync() =>
+        SeedAsync(async (context, tenant) => (tenant, await AddPersonAsync(context, tenant)));
+
+    private async Task<T> SeedAsync<T>(Func<ExploreDbContext, Guid, Task<T>> arrange)
     {
-        var options = TestDbContextOptions.Create<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator));
-        var context = new ExploreDbContext(options.Options) { TenantContext = tenant };
-        context.BindTenantLease();
-        return context;
+        await using var context = fixture.CreateMigratorContext();
+        await using var humanGate = new HumanSecuritySourceGate(context);
+        await using var human = await humanGate.AcquireAsync();
+        await using var discoveryGate = new EventDiscoveryEnrollmentGate(context);
+        await using var discovery = await discoveryGate.AcquireAsync();
+        return await new EfCoreUnitOfWork(context).ExecuteSerializableAsync(async _ =>
+        {
+            var tenant = Guid.CreateVersion7();
+            context.Tenants.Add(Tenant(tenant));
+            return await arrange(context, tenant);
+        });
     }
 
     private static Tenant Tenant(Guid id) => new()
@@ -279,7 +286,7 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
         TenantStatus = null!
     };
 
-    private static Person AddPerson(ExploreDbContext context, Guid tenant,
+    private static async Task<Person> AddPersonAsync(ExploreDbContext context, Guid tenant,
         TenantUserStatusEnum status = TenantUserStatusEnum.Active, bool deletedMember = false, bool deletedActor = false)
     {
         Guid user = Guid.CreateVersion7(), actor = Guid.CreateVersion7();
@@ -307,6 +314,8 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
             IsDeleted = deletedMember,
             JoinedAt = new DateTime(2028, 4, 5, 12, 0, 0, DateTimeKind.Utc)
         });
+        // Bound each provider batch to one ownership graph while the outer transaction holds both gates.
+        await context.SaveChangesAsync();
         return new Person(user, actor);
     }
 

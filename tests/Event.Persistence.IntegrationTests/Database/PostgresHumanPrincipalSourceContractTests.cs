@@ -245,7 +245,7 @@ public sealed partial class PostgresHumanPrincipalSourceContractTests(PostgreSql
             // Principal roles have cluster-wide ownership assertions. A database/schema in
             // the shared cluster would inherit those roles and could poison its authority.
             // Reuse the original injected credentials, but put all DDL in a disposable cluster.
-            var container = new PostgreSqlBuilder("postgres:18-alpine")
+            var container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
                 .WithDatabase("principal_source_" + Guid.CreateVersion7().ToString("N"))
                 .WithUsername(migrator.Username!)
                 .WithPassword(migrator.Password!)

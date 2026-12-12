@@ -433,7 +433,7 @@ public sealed class PostgresHumanWebhookResourceSourceContractTests(PostgreSqlCo
         {
             var original = fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator);
             // Contract roles have cluster-wide custody; never alter the fixture cluster.
-            var container = new PostgreSqlBuilder("postgres:18-alpine")
+            var container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
                 .WithDatabase("webhook_source_" + Guid.CreateVersion7().ToString("N"))
                 .WithUsername(original.Username!).WithPassword(original.Password!)
                 .ApplyBoundedResourcePolicy(Event.Testing.ContainerServiceRole.PostgreSql)

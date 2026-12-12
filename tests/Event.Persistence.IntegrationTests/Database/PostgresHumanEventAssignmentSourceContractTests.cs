@@ -430,7 +430,7 @@ public sealed class PostgresHumanEventAssignmentSourceContractTests(PostgreSqlCo
         internal static async Task<AssignmentDatabase> CreateAsync(PostgreSqlContainerFixture fixture, bool install = true)
         {
             var original = fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator);
-            var container = new PostgreSqlBuilder("postgres:18-alpine")
+            var container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
                 .WithDatabase("assignment_source_" + Guid.CreateVersion7().ToString("N"))
                 .WithUsername(original.Username!).WithPassword(original.Password!)
                 .ApplyBoundedResourcePolicy(global::Event.Testing.ContainerServiceRole.PostgreSql)

@@ -404,7 +404,7 @@ public sealed class PostgresHumanAdministratorCommitAuthorityContractTests(Postg
         {
             var original = fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator);
             // Dedicated roles are cluster-wide. Keep original enrolled credentials, not shared-cluster DDL.
-            var container = new PostgreSqlBuilder("postgres:18-alpine")
+            var container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
                 .WithDatabase("administrator_authority_" + Guid.CreateVersion7().ToString("N"))
                 .WithUsername(original.Username!)
                 .WithPassword(original.Password!)

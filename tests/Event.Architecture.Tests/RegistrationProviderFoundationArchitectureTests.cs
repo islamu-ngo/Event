@@ -1,6 +1,7 @@
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -36,7 +37,7 @@ public sealed class RegistrationProviderFoundationArchitectureTests
     [Test]
     public async Task RegistrationProviderConnectionStoresOnlySecretBindingReferences()
     {
-        await using ExploreDbContext context = CreateModelContext();
+        await using ExploreDbContext context = ProviderModel.Create(PrimaryDatabaseProvider.PostgreSql);
         IEntityType connection = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(RegistrationProviderConnection))!;
 
         string[] forbiddenNames = connection.GetProperties()
@@ -64,14 +65,10 @@ public sealed class RegistrationProviderFoundationArchitectureTests
 
     private static async Task AssertLookupParityAsync<TEnum, TLookup>() where TEnum : struct, Enum
     {
-        await using ExploreDbContext context = CreateModelContext();
+        await using ExploreDbContext context = ProviderModel.Create(PrimaryDatabaseProvider.PostgreSql);
         IEntityType lookup = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(TLookup))!;
         await Assert.That(lookup.FindPrimaryKey()!.Properties.Single().ClrType).IsEqualTo(typeof(int));
         await Assert.That(Enum.GetValues<TEnum>().Select(value => Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture)).Order().ToArray()).IsEquivalentTo(
             Enumerable.Range(1, Enum.GetValues<TEnum>().Length).ToArray());
     }
-
-    private static ExploreDbContext CreateModelContext() => new(new DbContextOptionsBuilder<ExploreDbContext>()
-        .UseNpgsql("Host=localhost;Database=provider_architecture;Username=unused;Password=unused")
-        .UseSnakeCaseNamingConvention().Options);
 }

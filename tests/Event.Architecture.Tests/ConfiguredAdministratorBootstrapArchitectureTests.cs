@@ -332,11 +332,7 @@ public sealed class ConfiguredAdministratorBootstrapArchitectureTests
         PrimaryDatabaseProvider provider,
         string expectedGeneratorName)
     {
-        var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(
-            builder,
-            CreateDatabaseOptions(provider));
-        await using var context = new ExploreDbContext(builder.Options);
+        await using var context = ProviderModel.Create(provider);
         IMigrationsSqlGenerator generator = context.GetService<IMigrationsSqlGenerator>();
         Type generatorType = generator.GetType();
         MethodInfo generate = generatorType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
@@ -359,11 +355,7 @@ public sealed class ConfiguredAdministratorBootstrapArchitectureTests
     public async Task FreshInitInstallsTypedBootstrapStateAndLifecycleConstraints(
         PrimaryDatabaseProvider provider)
     {
-        var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(
-            builder,
-            CreateDatabaseOptions(provider));
-        await using var context = new ExploreDbContext(builder.Options);
+        await using var context = ProviderModel.Create(provider);
         var assembly = context.GetService<IMigrationsAssembly>();
         var entry = assembly.Migrations.Single();
         await Assert.That(entry.Key).EndsWith("_Init");
@@ -565,36 +557,4 @@ public sealed class ConfiguredAdministratorBootstrapArchitectureTests
 
     private static string Describe(MethodBase method) =>
         $"{method.DeclaringType?.FullName}.{method.Name}";
-
-    private static PrimaryDatabaseConnectionOptions CreateDatabaseOptions(
-        PrimaryDatabaseProvider provider)
-    {
-        if (provider == PrimaryDatabaseProvider.Sqlite)
-        {
-            return new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Migrator,
-                Provider = provider,
-                Database = "configured-bootstrap-architecture.db"
-            };
-        }
-
-        PrimaryDatabaseServerFlavor? flavor =
-            Enum.TryParse(provider.ToString(), out PrimaryDatabaseServerFlavor parsed)
-                ? parsed
-                : null;
-        return new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Migrator,
-            Provider = provider,
-            Host = "database.example.test",
-            Database = "event_db",
-            Username = "migration_user",
-            Password = "test-only-password",
-            TlsMode = PrimaryDatabaseTlsMode.Required,
-            ServerFlavor = flavor,
-            ServerVersion = flavor is null ? null : new Version(11, 4)
-        };
-    }
-
 }

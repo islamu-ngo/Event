@@ -1,5 +1,6 @@
 using Explore.Application.Features.Federation.Atproto.Services;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Explore.Persistence.Privacy.ErasureAuthority;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -101,10 +102,7 @@ public sealed class UserPiiInventoryArchitectureTests
     [Test]
     public async Task InventoryCoversCurrentEfAndDesignatedProviderSurfaces()
     {
-        await using var context = new ExploreDbContext(
-            new DbContextOptionsBuilder<ExploreDbContext>()
-                .UseNpgsql("Host=invalid;Database=inventory;Username=inventory;Password=redacted")
-                .Options);
+        await using var context = ProviderModel.Create(PrimaryDatabaseProvider.PostgreSql);
         HashSet<string> modelProperties = context.Model.GetEntityTypes()
             .SelectMany(entity => entity.GetProperties()
                 .Select(property => $"{entity.ClrType.Name}.{property.Name}"))
@@ -214,18 +212,13 @@ public sealed class UserPiiInventoryArchitectureTests
     {
         UserPiiInventoryEntry entry = UserPiiInventory.Entries
             .Single(candidate => candidate.Copy == "PrivacyErasureIntent.SubjectId");
-        await using var primary = new ExploreDbContext(
-            new DbContextOptionsBuilder<ExploreDbContext>()
-                .UseNpgsql("Host=invalid;Database=inventory;Username=inventory;Password=redacted")
-                .Options);
+        await using var primary = ProviderModel.Create(PrimaryDatabaseProvider.PostgreSql);
         await using var embeddedAuthority = new EmbeddedPrivacyErasureAuthorityDbContext(
             new DbContextOptionsBuilder<EmbeddedPrivacyErasureAuthorityDbContext>()
                 .UseSqlite("Data Source=:memory:")
                 .Options);
-        await using var externalAuthority = new PrivacyErasureAuthorityDbContext(
-            new DbContextOptionsBuilder<PrivacyErasureAuthorityDbContext>()
-                .UseNpgsql("Host=invalid;Database=authority;Username=inventory;Password=redacted")
-                .Options);
+        await using var externalAuthority = new PrivacyErasureAuthorityDbContextFactory().CreateDbContext(
+            ["--DesignTime:ModelOnly=true", "--DOTNET_ENVIRONMENT=Testing"]);
 
         await Assert.That(entry.StorageBoundary).IsEqualTo(UserPiiStorageBoundary.PrivacyErasureAuthority);
         await Assert.That(entry.Disposition).IsEqualTo(UserPiiDisposition.BoundedRetain);
@@ -367,10 +360,7 @@ public sealed class UserPiiInventoryArchitectureTests
     [Test]
     public async Task RetainedAuditActorLinksAreNullableForErasure()
     {
-        await using var context = new ExploreDbContext(
-            new DbContextOptionsBuilder<ExploreDbContext>()
-                .UseNpgsql("Host=invalid;Database=inventory;Username=inventory;Password=redacted")
-                .Options);
+        await using var context = ProviderModel.Create(PrimaryDatabaseProvider.PostgreSql);
         string[] actorLinks =
         [
             "ConfigurationChangeLog.UserId",

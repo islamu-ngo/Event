@@ -41,7 +41,7 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
         // Retain every mapping for null masks without acquiring serving-writer passwords.
         SecretAcquisitionEntry[] entries = mappings.Where(mapping => mapping.Destination is not
             ("Database:LocalIdentityWriter:Password" or "IdentityDatabase:LocalIdentityWriter:Password"
-                or "Database:TenantRetirement:Password"))
+                or "Database:TenantRetirement:Password" or "Database:ConfiguredSetup:Password"))
             .Select(mapping => mapping.Entry).ToArray();
         SecretAuthorityAcquisition owner = await SecretAuthorityBootstrap.OpenAsync(
             bootstrap, environmentName, SecretConsumerRole.Migration, entries,
@@ -156,6 +156,7 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
                             PrimaryDatabaseRole.EmailPolicyTenantMutation => "EMAIL_POLICY_TENANT_MUTATION",
                             PrimaryDatabaseRole.LocalIdentityWriter => "LOCAL_IDENTITY_WRITER",
                             PrimaryDatabaseRole.TenantRetirement => "TENANT_RETIREMENT",
+                            PrimaryDatabaseRole.ConfiguredSetup => "CONFIGURED_SETUP",
                             _ => role.ToString().ToUpperInvariant()
                         };
                         foreach (string field in new[]

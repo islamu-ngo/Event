@@ -13,4 +13,5 @@ public enum PrimaryDatabaseRole
     EmailPolicyTenantMutation = 9,
     LocalIdentityWriter = 10,
     TenantRetirement = 11,
+    ConfiguredSetup = 12,
 }

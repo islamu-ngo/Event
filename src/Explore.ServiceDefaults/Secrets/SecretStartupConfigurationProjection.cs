@@ -227,6 +227,8 @@ internal static class SecretStartupConfigurationProjection
                 "DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD" or "LOCAL_IDENTITY_WRITER_PASSWORD" => "Database:LocalIdentityWriter:Password",
                 "DATABASE_TENANT_RETIREMENT_USERNAME" or "TENANT_RETIREMENT_USERNAME" => "Database:TenantRetirement:Username",
                 "DATABASE_TENANT_RETIREMENT_PASSWORD" or "TENANT_RETIREMENT_PASSWORD" => "Database:TenantRetirement:Password",
+                "DATABASE_CONFIGURED_SETUP_USERNAME" or "CONFIGURED_SETUP_USERNAME" => "Database:ConfiguredSetup:Username",
+                "DATABASE_CONFIGURED_SETUP_PASSWORD" or "CONFIGURED_SETUP_PASSWORD" => "Database:ConfiguredSetup:Password",
                 "DATABASE_INSTANCE_KEY_READ_USERNAME" or "INSTANCE_KEY_READ_USERNAME" => "Database:InstanceKeyRead:Username",
                 "DATABASE_INSTANCE_KEY_READ_PASSWORD" or "INSTANCE_KEY_READ_PASSWORD" => "Database:InstanceKeyRead:Password",
                 "DATABASE_INSTANCE_KEY_WRITE_USERNAME" or "INSTANCE_KEY_WRITE_USERNAME" => "Database:InstanceKeyWrite:Username",

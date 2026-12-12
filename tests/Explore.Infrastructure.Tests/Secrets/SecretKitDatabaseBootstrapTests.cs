@@ -59,7 +59,8 @@ public sealed class SecretKitDatabaseBootstrapTests
             ["EmailPolicyInstanceMutation"] = "EMAIL_POLICY_INSTANCE_MUTATION",
             ["EmailPolicyTenantMutation"] = "EMAIL_POLICY_TENANT_MUTATION",
             ["LocalIdentityWriter"] = "LOCAL_IDENTITY_WRITER",
-            ["TenantRetirement"] = "TENANT_RETIREMENT"
+            ["TenantRetirement"] = "TENANT_RETIREMENT",
+            ["ConfiguredSetup"] = "CONFIGURED_SETUP"
         };
         var usernames = roles.ToDictionary(pair => pair.Key, _ => Guid.NewGuid().ToString("N"));
         var values = new Dictionary<string, string?>
@@ -70,6 +71,8 @@ public sealed class SecretKitDatabaseBootstrapTests
         foreach (var role in roles)
             values[flatAliases ? $"DATABASE_{role.Value}_USERNAME" : $"Database:{role.Key}:Username"]
                 = usernames[role.Key];
+        values[flatAliases ? "DATABASE_CONFIGURED_SETUP_PASSWORD" : "Database:ConfiguredSetup:Password"]
+            = Guid.NewGuid().ToString("N");
         IConfiguration selected = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         IConfiguration bootstrap = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -84,6 +87,7 @@ public sealed class SecretKitDatabaseBootstrapTests
 
         await Assert.That(acquisition.Configuration["Database:Provider"]).IsEqualTo("Sqlite");
         await Assert.That(acquisition.Configuration["Database:Migrator:Password"]).IsNull();
+        await Assert.That(acquisition.Configuration["Database:ConfiguredSetup:Password"]).IsNull();
         foreach (string role in roles.Keys)
             await Assert.That(PrimaryDatabaseConfiguration.BindUsername(
                 acquisition.Configuration, Enum.Parse<PrimaryDatabaseRole>(role)))
@@ -91,6 +95,7 @@ public sealed class SecretKitDatabaseBootstrapTests
         IConfiguration overlaid = acquisition.ApplyTo(
             new ConfigurationBuilder().AddConfiguration(bootstrap)).Build();
         await Assert.That(overlaid["Database:Migrator:Password"]).IsNull();
+        await Assert.That(overlaid["Database:ConfiguredSetup:Password"]).IsNull();
     }
 
     [Test]

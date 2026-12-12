@@ -334,6 +334,11 @@ public sealed partial class LocalBootstrapConvergenceTests
             var lifecycle = new TenantLifecycleAccessService(new TenantRepository(Context), human.Admin,
                 BootstrapReader, new TenantLookupSource(
                     scope.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()));
+            var mutationLock = new RelationalSettingMutationLock(Context, owner);
+            var settings = new InstanceTenantSettingsReader(Context, Settings,
+                TenantSettingRepository.CreateReadOnly(Context, mutationLock), scope.ServiceProvider);
+            var visitorAccess = new VisitorAccessCapabilityResolver(settings,
+                new VisitorAccessProviderReader(Configuration), lifecycle);
             return new SyncUserCommandHandler(Users, logins,
                 new IdentityAccountResolver(Users, logins, emails, new PrivacyErasureStateRepository(Context),
                     Options.Create(new IdentityCorrelationOptions())),
@@ -341,8 +346,7 @@ public sealed partial class LocalBootstrapConvergenceTests
                 tenantContext, lifecycle, new Explore.Persistence.Services.IdentitySynchronizationBootstrapReader(Context), operation, cache, owner,
                 NullLogger<SyncUserCommandHandler>.Instance, fence, new EventDiscoveryEnrollmentGate(Context),
                 new Explore.Persistence.Security.HumanSecuritySourceGate(Context),
-                scope.ServiceProvider.GetRequiredService<IVisitorAccessCapabilityResolver>(),
-                 new RelationalSettingMutationLock(Context, owner),
+                visitorAccess, mutationLock,
                 new Explore.Persistence.Identity.IdentityEmailMirrorWriter(Context, Users))
                 .ExecuteAsync(new SyncUserCommand
                 {

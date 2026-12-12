@@ -254,7 +254,7 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
             string group = folder == "/database" && destination.EndsWith(":Database", StringComparison.Ordinal)
                 ? destination[..destination.LastIndexOf(':')] + ":Name" : destination;
             mappings.Add((new SecretAcquisitionEntry(folder, key, $"Acquired:{mappings.Count}")
-                { MigrationAliasGroup = group }, destination));
+            { MigrationAliasGroup = group }, destination));
         }
     }
 

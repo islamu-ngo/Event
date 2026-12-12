@@ -73,14 +73,21 @@ public sealed class EventInitialCreationWriteReceiptTests
         Guid eventId = Guid.CreateVersion7();
         var conversation = new AiConversation
         {
-            Id = Guid.CreateVersion7(), TenantId = database.TenantId, UserId = database.AdministratorId,
-            ActorId = actorId, CreatedAt = now
+            Id = Guid.CreateVersion7(),
+            TenantId = database.TenantId,
+            UserId = database.AdministratorId,
+            ActorId = actorId,
+            CreatedAt = now
         };
         var action = new AiProposedAction
         {
-            Id = Guid.CreateVersion7(), TenantId = database.TenantId, ConversationId = conversation.Id,
-            ActingActorId = actorId, Kind = AiProposedActionKind.CreateEventDraft,
-            PayloadJson = """{"title":"Reserved draft"}""", CreatedAt = now
+            Id = Guid.CreateVersion7(),
+            TenantId = database.TenantId,
+            ConversationId = conversation.Id,
+            ActingActorId = actorId,
+            Kind = AiProposedActionKind.CreateEventDraft,
+            PayloadJson = """{"title":"Reserved draft"}""",
+            CreatedAt = now
         };
         action.Confirm(database.AdministratorId, now);
         var execution = AiToolExecution.ReserveEventDraft(

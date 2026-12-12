@@ -1,6 +1,8 @@
 namespace Event.Persistence.IntegrationTests.ConfigurationManifest;
 
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Domain;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Infrastructure;
@@ -11,7 +13,6 @@ using Explore.Application.Features.LegalDocuments.Requests.Queries;
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Repositories;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -21,6 +22,9 @@ public sealed class LegalDocumentPersistenceTests
 {
     private static readonly DateTime OccurredAt =
         new(2026, 8, 30, 12, 0, 0, DateTimeKind.Utc);
+
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
 
     [Test]
     public async Task Model_MapsAggregateGraphWithoutAcceptanceFacts()
@@ -61,20 +65,10 @@ public sealed class LegalDocumentPersistenceTests
     [Test]
     public async Task Sqlite_RoundTripPreservesPublishedEvidenceAndLocalizedSource()
     {
-        await using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = ":memory:"
-            }.ToString());
-        await connection.OpenAsync();
-        var options = TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        await using var context = new ExploreDbContext(options);
-        await context.Database.EnsureCreatedAsync();
-
-        LegalDocument document = PublishedTenantDocument(Guid.CreateVersion7());
+        await using var database = await DatabaseTemplate.CloneAsync();
+        var tenant = await new TenantBuilder().SaveAsync(database);
+        await using var context = await database.CreateTenantContextAsync(tenant.Id);
+        LegalDocument document = PublishedTenantDocument(tenant.Id);
         context.Set<LegalDocument>().Add(document);
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
@@ -100,66 +94,56 @@ public sealed class LegalDocumentPersistenceTests
     [Test]
     public async Task RepositoryContract_ReturnsDomainEntitiesAndRequiresExplicitTarget()
     {
-        Type applicationContract = typeof(IConfigurationManifestOperationRepository).Assembly
-            .GetType("Explore.Application.Contracts.Persistence.ILegalDocumentRepository")
-            ?? throw new InvalidOperationException(
-                "ILegalDocumentRepository is missing.");
-        Type persistenceType = typeof(ExploreDbContext).Assembly
-            .GetType("Explore.Persistence.Repositories.LegalDocumentRepository")
-            ?? throw new InvalidOperationException(
-                "LegalDocumentRepository is missing.");
-
-        await Assert.That(applicationContract.IsAssignableFrom(persistenceType)).IsTrue();
+        Type applicationContract = typeof(ILegalDocumentRepository);
+        await Assert.That(applicationContract.IsAssignableFrom(typeof(LegalDocumentRepository))).IsTrue();
         foreach (var method in applicationContract.GetMethods())
         {
-            string signature = method.ReturnType.ToString();
-            await Assert.That(signature.Contains(
-                    nameof(LegalDocument),
-                    StringComparison.Ordinal)
-                || method.Name == "AddAsync")
-                .IsTrue();
+            Type expectedReturn = method.Name switch
+            {
+                nameof(ILegalDocumentRepository.CaptureConfigurationImportTransaction) => typeof(Guid),
+                nameof(ILegalDocumentRepository.AddAsync)
+                    or nameof(ILegalDocumentRepository.SaveImportedAsync)
+                    or nameof(ILegalDocumentRepository.FlushConfigurationImportInCurrentTransactionAsync) => typeof(Task),
+                nameof(ILegalDocumentRepository.GetForConfigurationExportAsync)
+                    or nameof(ILegalDocumentRepository.GetForInstanceConfigurationExportAsync) => typeof(Task<IReadOnlyList<LegalDocument>>),
+                _ => typeof(Task<LegalDocument>)
+            };
+            await Assert.That(method.ReturnType).IsEqualTo(expectedReturn).Because(method.Name);
         }
 
-        string[] methodNames = applicationContract.GetMethods()
-            .Select(method => method.Name)
-            .ToArray();
-        await Assert.That(methodNames).Contains("GetForUpdateAsync");
-        await Assert.That(methodNames).Contains("GetByIdForUpdateAsync");
-        await Assert.That(methodNames).Contains("GetPublishedAsync");
-        await Assert.That(methodNames).Contains("AddAsync");
+        Type[] byKind = [typeof(LegalDocumentScope), typeof(Guid?), typeof(LegalDocumentKind), typeof(CancellationToken)];
+        Type[] byId = [typeof(Guid), typeof(LegalDocumentScope), typeof(Guid?), typeof(CancellationToken)];
+        await Assert.That(applicationContract.GetMethod(nameof(ILegalDocumentRepository.GetForUpdateAsync), byKind)).IsNotNull();
+        await Assert.That(applicationContract.GetMethod(nameof(ILegalDocumentRepository.GetByIdForUpdateAsync), byId)).IsNotNull();
+        await Assert.That(applicationContract.GetMethod(nameof(ILegalDocumentRepository.GetPublishedAsync), byKind)).IsNotNull();
+        await Assert.That(applicationContract.GetMethod(nameof(ILegalDocumentRepository.AddAsync), [typeof(LegalDocument), typeof(CancellationToken)])).IsNotNull();
     }
 
     [Test]
     public async Task Repository_TargetCoordinatesPreventCrossTenantReads()
     {
-        await using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = ":memory:"
-            }.ToString());
-        await connection.OpenAsync();
-        var options = TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        await using var context = new ExploreDbContext(options);
-        await context.Database.EnsureCreatedAsync();
-        var repository = new LegalDocumentRepository(context);
-        Guid firstTenantId = Guid.CreateVersion7();
-        Guid secondTenantId = Guid.CreateVersion7();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Guid firstTenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        Guid secondTenantId = (await new TenantBuilder().SaveAsync(database)).Id;
+        await using var firstContext = await database.CreateTenantContextAsync(firstTenantId);
+        await using var secondContext = await database.CreateTenantContextAsync(secondTenantId);
+        var firstRepository = new LegalDocumentRepository(firstContext);
+        var secondRepository = new LegalDocumentRepository(secondContext);
         LegalDocument first = PublishedTenantDocument(firstTenantId);
         LegalDocument second = PublishedTenantDocument(secondTenantId);
-        await repository.AddAsync(first, CancellationToken.None);
-        await repository.AddAsync(second, CancellationToken.None);
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
+        await firstRepository.AddAsync(first, CancellationToken.None);
+        await firstContext.SaveChangesAsync();
+        await secondRepository.AddAsync(second, CancellationToken.None);
+        await secondContext.SaveChangesAsync();
+        firstContext.ChangeTracker.Clear();
+        secondContext.ChangeTracker.Clear();
 
-        LegalDocument? firstRead = await repository.GetPublishedAsync(
+        LegalDocument? firstRead = await firstRepository.GetPublishedAsync(
             LegalDocumentScope.Tenant,
             firstTenantId,
             LegalDocumentKind.TenantTerms,
             CancellationToken.None);
-        LegalDocument? crossTenantRead = await repository.GetByIdForUpdateAsync(
+        LegalDocument? crossTenantRead = await secondRepository.GetByIdForUpdateAsync(
             first.Id,
             LegalDocumentScope.Tenant,
             secondTenantId,
@@ -172,18 +156,8 @@ public sealed class LegalDocumentPersistenceTests
     [Test]
     public async Task PublicQuery_ComposesPersistedPublicationWithTargetIdentity()
     {
-        await using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = ":memory:"
-            }.ToString());
-        await connection.OpenAsync();
-        var options = TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        await using var context = new ExploreDbContext(options);
-        await context.Database.EnsureCreatedAsync();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var context = await database.CreateGlobalContextAsync();
         var repository = new LegalDocumentRepository(context);
         LegalDocument document = PublishedInstanceDocument();
         await repository.AddAsync(document, CancellationToken.None);
@@ -348,15 +322,14 @@ public sealed class LegalDocumentPersistenceTests
             };
         }
 
-        string ephemeralCredential = Guid.CreateVersion7().ToString("N");
         return new PrimaryDatabaseConnectionOptions
         {
             Role = PrimaryDatabaseRole.Migrator,
             Provider = provider,
             Host = "localhost",
             Database = "legal_document_model",
-            Username = ephemeralCredential,
-            Password = ephemeralCredential,
+            Username = $"legal_model_{Guid.CreateVersion7():N}",
+            Password = Guid.NewGuid().ToString("N"),
             TlsMode = PrimaryDatabaseTlsMode.Prefer,
             ServerFlavor = provider switch
             {

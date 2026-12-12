@@ -1,8 +1,11 @@
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
-using Microsoft.Data.Sqlite;
+using Explore.Persistence.Security;
+using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Event.Persistence.IntegrationTests.Repositories;
@@ -10,218 +13,173 @@ namespace Event.Persistence.IntegrationTests.Repositories;
 [NotInParallel("PersistenceSqlite")]
 public sealed class GroupHierarchyRepositoryPortabilityTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task HierarchyValidation_FileBackedSqlite_PreservesCycleDepthTenantAndSoftDeleteRules()
     {
-        var databasePath = Path.Combine(Path.GetTempPath(), $"event-group-hierarchy-{Guid.NewGuid():N}.db");
+        await using var database = await DatabaseTemplate.CloneAsync();
+        var tenant = await new TenantBuilder().WithFullName("Hierarchy primary").SaveAsync(database);
+        var otherTenant = await new TenantBuilder().WithFullName("Hierarchy other").SaveAsync(database);
+        DateTime createdAt = database.Time.GetUtcNow().UtcDateTime;
 
-        try
+        Guid otherRootId;
+        Guid otherChildId;
+        await using (var otherContext = await database.CreateTenantContextAsync(otherTenant.Id))
         {
-            await using var context = CreateSqliteContext(databasePath);
-            await context.Database.EnsureCreatedAsync();
+            var otherRoot = await SeedGroupAsync(otherContext, otherTenant.Id, "Other Root");
+            var otherChild = await SeedGroupAsync(otherContext, otherTenant.Id, "Other Child", otherRoot.Id);
+            otherRootId = otherRoot.GroupId;
+            otherChildId = otherChild.GroupId;
+        }
 
-            var tenantStatus = new TenantStatus
-            {
-                Id = (int)TenantStatusEnum.Active,
-                MasterCode = "ACTIVE",
-                FullName = "Active",
-                IsActiveState = true
-            };
-            var approvalStatus = new ApprovalStatus
-            {
-                Id = (int)ApprovalStatusEnum.Approved,
-                MasterCode = "APPROVED",
-                FullName = "Approved"
-            };
-            context.AddRange(tenantStatus, approvalStatus);
+        await using var context = await database.CreateTenantContextAsync(tenant.Id);
+        var root = await SeedGroupAsync(context, tenant.Id, "Root");
+        var child = await SeedGroupAsync(context, tenant.Id, "Child", root.Id);
+        var repository = new GroupRepository(context);
 
-            var tenant = await SeedTenantAsync(context, tenantStatus, "primary");
-            var otherTenant = await SeedTenantAsync(context, tenantStatus, "other");
-            var root = await SeedGroupAsync(context, tenant, approvalStatus, "Root");
-            var child = await SeedGroupAsync(context, tenant, approvalStatus, "Child", root.Id);
-            var otherRoot = await SeedGroupAsync(context, otherTenant, approvalStatus, "Other Root");
-            var otherChild = await SeedGroupAsync(context, otherTenant, approvalStatus, "Other Child", otherRoot.Id);
-            var repository = new GroupRepository(context);
+        await Assert.That(await repository.WouldCreateHierarchyCycle(
+            root.GroupId,
+            child.GroupId,
+            tenant.Id,
+            CancellationToken.None)).IsTrue();
+        await Assert.That(await repository.WouldCreateHierarchyCycle(
+            otherRootId,
+            otherChildId,
+            tenant.Id,
+            CancellationToken.None)).IsFalse();
 
-            await Assert.That(await repository.WouldCreateHierarchyCycle(
+        using (var cancellation = new CancellationTokenSource())
+        {
+            cancellation.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => repository.WouldCreateHierarchyCycle(
                 root.GroupId,
                 child.GroupId,
                 tenant.Id,
-                CancellationToken.None)).IsTrue();
-            await Assert.That(await repository.WouldCreateHierarchyCycle(
-                otherRoot.GroupId,
-                otherChild.GroupId,
-                tenant.Id,
-                CancellationToken.None)).IsFalse();
+                cancellation.Token));
+        }
 
-            using (var cancellation = new CancellationTokenSource())
+        GroupTenant? deepParent = null;
+        GroupTenant? allowedParent = null;
+        GroupTenant? allowedMoveParent = null;
+        for (var depth = 1; depth <= GroupHierarchyRules.MaxDepth; depth++)
+        {
+            deepParent = await SeedGroupAsync(
+                context,
+                tenant.Id,
+                $"Depth {depth}",
+                deepParent?.Id);
+            if (depth == GroupHierarchyRules.MaxDepth - 1)
             {
-                cancellation.Cancel();
-                await Assert.ThrowsAsync<OperationCanceledException>(() => repository.WouldCreateHierarchyCycle(
-                    root.GroupId,
-                    child.GroupId,
-                    tenant.Id,
-                    cancellation.Token));
+                allowedParent = deepParent;
             }
 
-            GroupTenant? deepParent = null;
-            GroupTenant? allowedParent = null;
-            GroupTenant? allowedMoveParent = null;
-            for (var depth = 1; depth <= GroupHierarchyRules.MaxDepth; depth++)
+            if (depth == GroupHierarchyRules.MaxDepth - 2)
             {
-                deepParent = await SeedGroupAsync(
-                    context,
-                    tenant,
-                    approvalStatus,
-                    $"Depth {depth}",
-                    deepParent?.Id);
-                if (depth == GroupHierarchyRules.MaxDepth - 1)
-                {
-                    allowedParent = deepParent;
-                }
-
-                if (depth == GroupHierarchyRules.MaxDepth - 2)
-                {
-                    allowedMoveParent = deepParent;
-                }
+                allowedMoveParent = deepParent;
             }
+        }
 
-            await Assert.That(await repository.WouldExceedHierarchyDepth(
-                allowedParent!.GroupId,
-                tenant.Id,
-                GroupHierarchyRules.MaxDepth,
-                CancellationToken.None)).IsFalse();
-            await Assert.That(await repository.WouldExceedHierarchyDepth(
-                deepParent!.GroupId,
-                tenant.Id,
-                GroupHierarchyRules.MaxDepth,
-                CancellationToken.None)).IsTrue();
+        await Assert.That(await repository.WouldExceedHierarchyDepth(
+            allowedParent!.GroupId,
+            tenant.Id,
+            GroupHierarchyRules.MaxDepth,
+            CancellationToken.None)).IsFalse();
+        await Assert.That(await repository.WouldExceedHierarchyDepth(
+            deepParent!.GroupId,
+            tenant.Id,
+            GroupHierarchyRules.MaxDepth,
+            CancellationToken.None)).IsTrue();
 
-            var movingRoot = await SeedGroupAsync(context, tenant, approvalStatus, "Moving Root");
-            await SeedGroupAsync(context, tenant, approvalStatus, "Moving Child", movingRoot.Id);
-            await Assert.That(await repository.WouldExceedHierarchyDepthForMove(
-                movingRoot.GroupId,
-                allowedMoveParent!.GroupId,
-                tenant.Id,
-                GroupHierarchyRules.MaxDepth,
-                CancellationToken.None)).IsFalse();
-            await Assert.That(await repository.WouldExceedHierarchyDepthForMove(
-                movingRoot.GroupId,
-                deepParent.GroupId,
-                tenant.Id,
-                GroupHierarchyRules.MaxDepth,
-                CancellationToken.None)).IsTrue();
+        var movingRoot = await SeedGroupAsync(context, tenant.Id, "Moving Root");
+        await SeedGroupAsync(context, tenant.Id, "Moving Child", movingRoot.Id);
+        await Assert.That(await repository.WouldExceedHierarchyDepthForMove(
+            movingRoot.GroupId,
+            allowedMoveParent!.GroupId,
+            tenant.Id,
+            GroupHierarchyRules.MaxDepth,
+            CancellationToken.None)).IsFalse();
+        await Assert.That(await repository.WouldExceedHierarchyDepthForMove(
+            movingRoot.GroupId,
+            deepParent.GroupId,
+            tenant.Id,
+            GroupHierarchyRules.MaxDepth,
+            CancellationToken.None)).IsTrue();
 
-            child.IsDeleted = true;
-            await context.SaveChangesAsync();
-            await Assert.That(await repository.WouldCreateHierarchyCycle(
-                root.GroupId,
-                child.GroupId,
-                tenant.Id,
-                CancellationToken.None)).IsFalse();
+        child.IsDeleted = true;
+        await context.SaveChangesAsync();
+        await Assert.That(await repository.WouldCreateHierarchyCycle(
+            root.GroupId,
+            child.GroupId,
+            tenant.Id,
+            CancellationToken.None)).IsFalse();
 
-            var cycleA = await SeedGroupAsync(context, tenant, approvalStatus, "Existing Cycle A");
-            var cycleB = await SeedGroupAsync(context, tenant, approvalStatus, "Existing Cycle B", cycleA.Id);
-            cycleA.ParentGroupTenantId = cycleB.Id;
-            await context.SaveChangesAsync();
-            await Assert.That(await repository.WouldCreateHierarchyCycle(
-                movingRoot.GroupId,
-                cycleA.GroupId,
-                tenant.Id,
-                CancellationToken.None)).IsFalse();
-            await Assert.That(await repository.WouldExceedHierarchyDepth(
-                cycleA.GroupId,
-                tenant.Id,
-                GroupHierarchyRules.MaxDepth,
-                CancellationToken.None)).IsTrue();
+        var cycleA = await SeedGroupAsync(context, tenant.Id, "Existing Cycle A");
+        var cycleB = await SeedGroupAsync(context, tenant.Id, "Existing Cycle B", cycleA.Id);
+        cycleA.ParentGroupTenantId = cycleB.Id;
+        await context.SaveChangesAsync();
+        await Assert.That(await repository.WouldCreateHierarchyCycle(
+            movingRoot.GroupId,
+            cycleA.GroupId,
+            tenant.Id,
+            CancellationToken.None)).IsFalse();
+        await Assert.That(await repository.WouldExceedHierarchyDepth(
+            cycleA.GroupId,
+            tenant.Id,
+            GroupHierarchyRules.MaxDepth,
+            CancellationToken.None)).IsTrue();
 
-            var lockedGroupId = await repository.ExecuteWithHierarchyMutationLock(
+        Guid lockedGroupId;
+        // This fixture writes protected rows inside the hierarchy transaction.
+        // Retain both production gates before BEGIN and through commit.
+        await using (var humanGate = new HumanSecuritySourceGate(context))
+        await using (var humanCustody = await humanGate.AcquireAsync())
+        await using (var enrollmentGate = new EventDiscoveryEnrollmentGate(context))
+        await using (var enrollmentCustody = await enrollmentGate.AcquireAsync())
+        {
+            lockedGroupId = await repository.ExecuteWithHierarchyMutationLock(
                 tenant.Id,
                 async token => (await SeedGroupAsync(
                     context,
-                    tenant,
-                    approvalStatus,
+                    tenant.Id,
                     "Locked SQLite Mutation",
                     cancellationToken: token)).Id,
                 CancellationToken.None);
-            await Assert.That(await context.GroupTenants.AnyAsync(
-                participation => participation.Id == lockedGroupId)).IsTrue();
         }
-        finally
+        await Assert.That(await context.GroupTenants.AnyAsync(
+            participation => participation.Id == lockedGroupId)).IsTrue();
+
+        async Task<GroupTenant> SeedGroupAsync(
+            ExploreDbContext owner,
+            Guid tenantId,
+            string fullName,
+            Guid? parentGroupTenantId = null,
+            CancellationToken cancellationToken = default)
         {
-            File.Delete(databasePath);
-            File.Delete(databasePath + "-shm");
-            File.Delete(databasePath + "-wal");
+            var group = new Group
+            {
+                Id = Guid.CreateVersion7(),
+                FullName = fullName,
+                CreatedAt = createdAt,
+                ConcurrencyStamp = Guid.CreateVersion7()
+            };
+            var participation = new GroupTenant
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                Tenant = null!,
+                GroupId = group.Id,
+                Group = group,
+                ApprovalStatusId = (int)ApprovalStatusEnum.Approved,
+                ApprovalStatus = null!,
+                ParentGroupTenantId = parentGroupTenantId,
+                CreatedAt = createdAt,
+                ConcurrencyStamp = Guid.CreateVersion7()
+            };
+            owner.GroupTenants.Add(participation);
+            await owner.SaveChangesAsync(cancellationToken);
+            return participation;
         }
-    }
-
-    private static ExploreDbContext CreateSqliteContext(string databasePath)
-    {
-        var connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-            ForeignKeys = true
-        }.ToString();
-        var context = new ExploreDbContext(
-            TestDbContextOptions.Create<ExploreDbContext>()
-                .UseSqlite(connectionString)
-                .UseSnakeCaseNamingConvention()
-                .Options);
-        context.EnableTenantFilterBypass("File-backed SQLite group hierarchy portability test.");
-        return context;
-    }
-
-    private static async Task<Tenant> SeedTenantAsync(
-        ExploreDbContext context,
-        TenantStatus tenantStatus,
-        string suffix)
-    {
-        var tenant = new Tenant
-        {
-            Id = Guid.CreateVersion7(),
-            FullName = $"Hierarchy {suffix}",
-            Slug = $"hierarchy-{suffix}-{Guid.NewGuid():N}",
-            TenantStatusId = tenantStatus.Id,
-            TenantStatus = tenantStatus,
-            CreatedAt = DateTime.UtcNow
-        };
-        context.Tenants.Add(tenant);
-        await context.SaveChangesAsync();
-        return tenant;
-    }
-
-    private static async Task<GroupTenant> SeedGroupAsync(
-        ExploreDbContext context,
-        Tenant tenant,
-        ApprovalStatus approvalStatus,
-        string fullName,
-        Guid? parentGroupTenantId = null,
-        CancellationToken cancellationToken = default)
-    {
-        var group = new Group
-        {
-            Id = Guid.CreateVersion7(),
-            FullName = fullName,
-            CreatedAt = DateTime.UtcNow,
-            ConcurrencyStamp = Guid.CreateVersion7()
-        };
-        var participation = new GroupTenant
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenant.Id,
-            Tenant = tenant,
-            GroupId = group.Id,
-            Group = group,
-            ApprovalStatusId = approvalStatus.Id,
-            ApprovalStatus = approvalStatus,
-            ParentGroupTenantId = parentGroupTenantId,
-            CreatedAt = DateTime.UtcNow,
-            ConcurrencyStamp = Guid.CreateVersion7()
-        };
-        context.GroupTenants.Add(participation);
-        await context.SaveChangesAsync(cancellationToken);
-        return participation;
     }
 }

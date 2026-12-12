@@ -23,7 +23,7 @@ namespace Event.Persistence.IntegrationTests;
 /// <summary>
 /// Restricted native DATA controls, not authenticated provider acceptance.
 /// Parent fixture composition must install the native contract after S/P/route/H and
-/// preserve local_administration_source through Respawn. All execution is deferred.
+/// preserve local_administration_source through snapshot restore. All execution is deferred.
 /// </summary>
 [NotInParallel]
 [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]

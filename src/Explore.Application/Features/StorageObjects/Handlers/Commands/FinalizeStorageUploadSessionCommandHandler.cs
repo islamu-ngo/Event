@@ -1,13 +1,17 @@
+using System.Diagnostics.CodeAnalysis;
+using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.DTOs.StorageObject;
 using Explore.Application.DTOs.StorageObject.Validators;
+using Explore.Application.Exceptions;
 using Explore.Application.Features.StorageObjects.Requests.Commands;
 using Explore.Application.Models.Storage;
 using Explore.Application.Responses;
 using Explore.Application.Services;
 using Explore.Application.Telemetry;
 using Explore.Domain;
+using Explore.Domain.Ai;
 using Explore.Domain.Enums;
 using Explore.Application.Contracts.Operations;
 
@@ -31,6 +35,7 @@ public class FinalizeStorageUploadSessionCommandHandler
     private readonly BusinessMetrics _metrics;
     private readonly IEventDiscoveryEnrollmentGate _enrollmentGate;
     private readonly TimeProvider _clock;
+    private readonly IAiEventDraftRecoveryRepository? _draftRecovery;
     private readonly EventResourceFileUploadWorkflow? _resourceUploads;
 
     public FinalizeStorageUploadSessionCommandHandler(
@@ -47,7 +52,8 @@ public class FinalizeStorageUploadSessionCommandHandler
         BusinessMetrics metrics,
         IEventDiscoveryEnrollmentGate enrollmentGate,
         EventResourceFileUploadWorkflow? resourceUploads = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAiEventDraftRecoveryRepository? draftRecovery = null)
     {
         _providerResolver = providerResolver;
         _storagePolicyResolver = storagePolicyResolver;
@@ -63,6 +69,7 @@ public class FinalizeStorageUploadSessionCommandHandler
         _enrollmentGate = enrollmentGate;
         _resourceUploads = resourceUploads;
         _clock = clock ?? TimeProvider.System;
+        _draftRecovery = draftRecovery;
     }
 
     public async Task<StorageUploadSessionResult> ExecuteAsync(
@@ -103,9 +110,9 @@ public class FinalizeStorageUploadSessionCommandHandler
     private async Task<BaseCommandResponse<StorageUploadSessionDto>> ExecuteOrdinaryAsync(
         FinalizeStorageUploadSessionCommand request, Guid tenantId, CancellationToken cancellationToken)
     {
-        var sessionResponse = await _unitOfWork.ExecuteInTransactionAsync(
-            async ct => await MarkUploadingAsync(request, tenantId, ct),
-            cancellationToken);
+        var sessionResponse = request.DraftOrigin is null
+            ? await _unitOfWork.ExecuteInTransactionAsync(ct => MarkUploadingAsync(request, tenantId, ct), cancellationToken)
+            : await _unitOfWork.ExecuteSerializableAsync(ct => MarkUploadingAsync(request, tenantId, ct), cancellationToken);
 
         if (!sessionResponse.IsSuccess || sessionResponse.Id is null)
         {
@@ -179,6 +186,41 @@ public class FinalizeStorageUploadSessionCommandHandler
 
             var provider = await _providerResolver.ResolveTargetAsync(
                 session.StorageProviderBindingId, session.Provider, cancellationToken);
+            if (request.DraftOrigin is { } origin)
+            {
+                try
+                {
+                    await AiDraftUploadFacts.ResolveAsync(origin, _tenantContext.TenantId, _draftRecovery,
+                        _uploadSessionRepository, request, cancellationToken, producer);
+                    DateTime now = _clock.GetUtcNow().UtcDateTime;
+                    if (session.ExpiresAt <= now || !AiProposedAction.IsWithinLifetime(origin.Identity.ActionCreatedAt, now)
+                        || _currentUserService.UserId != origin.Identity.PrincipalUserId)
+                        throw new AuthorizationException(ResourceKinds.StorageObject, AuthorizationActions.Create);
+                }
+                catch (AuthorizationException)
+                {
+                    // Settle only this producer's unused reservation, even when the principal has left.
+                    await ExecuteWithDiscoveryGateAsync(async ct =>
+                    {
+                        bool OwnsUpload(StorageUploadSession current) =>
+                            current.Status == StorageUploadSessionStates.Uploading
+                            && current.UserId == origin.Identity.PrincipalUserId
+                            && AiDraftUploadFacts.MatchesProducer(current, producer);
+                        if (await _uploadSessionRepository.GetForAuthorizationAsync(producer.SessionId, ct) is not { } current
+                            || !OwnsUpload(current))
+                            return;
+                        await _storageLifecycleRepository.RecordProducerSettlementAsync(
+                            producer, null, _clock.GetUtcNow().UtcDateTime, ct);
+                        // Settlement replaces the tracked row. Retiring the old instance loses ProducerSettled.
+                        var settled = await _uploadSessionRepository.GetByIdForUpdateAsync(producer.SessionId, ct);
+                        if (settled is not { ProducerSettled: true } || !OwnsUpload(settled))
+                            return;
+                        await FailOwnedSessionAsync(settled, FailureCodes.StorageUploadWriteFailed,
+                            "Draft image authority changed before transfer.", null, ct);
+                    }, CancellationToken.None);
+                    throw;
+                }
+            }
             var writeResult = await provider.WriteAsync(
                 new FileStorageWriteInput(
                     tenantId,
@@ -289,8 +331,11 @@ public class FinalizeStorageUploadSessionCommandHandler
         Guid tenantId,
         CancellationToken cancellationToken)
     {
+        if (request.DraftOrigin is { } origin)
+            await AiDraftUploadFacts.ResolveAsync(origin, tenantId, _draftRecovery, _uploadSessionRepository, request, cancellationToken);
         var session = await _uploadSessionRepository.GetByIdForUpdateAsync(request.UploadSessionId, cancellationToken);
-        if (!IsAccessibleSession(session, tenantId))
+        if (!IsAccessibleSession(session, tenantId)
+            || request.DraftOrigin is null && AiDraftUploadFacts.IsReserved(session.OwningResourceKind, session.IdempotencyKey))
         {
             return Failure(
                 "Upload session was not found.",
@@ -436,6 +481,17 @@ public class FinalizeStorageUploadSessionCommandHandler
             return Failure("Upload session was not found.", ["Upload session was not found."], FailureCodes.StorageUploadSessionNotFound);
         }
 
+        return await FailOwnedSessionAsync(session, failureCode, failureMessage, errors, cancellationToken);
+    }
+
+    private async Task<BaseCommandResponse<StorageUploadSessionDto>> FailOwnedSessionAsync(
+        StorageUploadSession session,
+        string failureCode,
+        string failureMessage,
+        IReadOnlyList<string>? errors,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = session.TenantId;
         var counter = await _usageCounterRepository.GetByTenantAndProviderAsync(
             tenantId,
             session.Provider,
@@ -643,7 +699,7 @@ public class FinalizeStorageUploadSessionCommandHandler
             PrivacyErasureFencedFailureCode,
             "Upload finalization failed.");
 
-    private bool IsAccessibleSession(StorageUploadSession? session, Guid tenantId)
+    private bool IsAccessibleSession([NotNullWhen(true)] StorageUploadSession? session, Guid tenantId)
         => session is not null &&
            session.TenantId == tenantId &&
            _currentUserService.UserId is { } userId &&

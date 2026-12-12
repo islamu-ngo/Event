@@ -3,6 +3,7 @@ using System.Reflection;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Exceptions;
+using Explore.Application.Features.AiAssistant.Requests.Commands;
 using Explore.Application.Features.Webhooks.Requests.Commands;
 using Explore.Application.Features.OrganizationMembers.Requests.Commands;
 using Explore.Application.Features.OrganizationMembers.Requests.Queries;
@@ -54,10 +55,10 @@ public sealed class RequestAuthorization<TRequest>(
         if (machinePrincipalAccessor.Current is null && request is CreateTenantCommand)
             return;
 
-        // Mandatory private readers evaluate these annotated actions from original
-        // human sources and retain their authority through native read finalization.
+        // The Event management owner evaluates these actions from original human
+        // sources and retains authority through final disclosure or image attachment.
         if (machinePrincipalAccessor.Current is null && request is
-            GetEventManagementDetailsRequest or GetEventPublishReadinessRequest or GetManagedEventProgramRequest
+            AttachAiDraftImageCommand or GetEventManagementDetailsRequest or GetEventPublishReadinessRequest or GetManagedEventProgramRequest
             or GetManagedEventCustomPropertiesRequest or GetEventRegistrationOrdersQuery
             or GetEventTeamListRequest or GetAssignableEventRolePresetsRequest or GetManagedEventTeamRequest
             or GetManagedSessionTemplateSyncHistoryQuery)

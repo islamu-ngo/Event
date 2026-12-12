@@ -37,6 +37,7 @@ public partial class FallbackAuthorizationService
 
         if (checks.Count <= 2 || IsInstanceScopedBatch(checks)
             || _machinePrincipalAccessor.IsMachineCaller
+            || checks.Any(check => check.Facts is AiDraftUploadFacts)
             || checks.Any(check => check.ResourceKind == ResourceKinds.Event
                 && (check.Facts is EventDiscoveryIdentityAuthorizationFacts
                     || EventDiscoveryIdentityAuthorizationFacts.IsDecisionAction(check.Action))))

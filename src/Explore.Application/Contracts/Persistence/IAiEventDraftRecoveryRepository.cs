@@ -12,6 +12,8 @@ public interface IAiEventDraftRecoveryRepository
 {
     Task<AiToolExecution?> AcquireAsync(AiEventDraftRecoveryIdentity identity, CancellationToken cancellationToken);
     Task<AiToolExecution?> ReadAsync(AiEventDraftRecoveryIdentity identity, CancellationToken cancellationToken);
+    /// <summary>Requires a live confirmation, its original image source and a linked editable draft.</summary>
+    Task<AiToolExecution?> ReadForImageUploadAsync(AiEventDraftRecoveryIdentity identity, CancellationToken cancellationToken);
     Task<AiToolExecution?> ReadForPrimaryCreationAsync(
         AiEventDraftRecoveryIdentity identity, Guid executionId, Guid reservedEventId, CancellationToken cancellationToken);
     Task LinkPrimaryAsync(

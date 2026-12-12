@@ -61,7 +61,7 @@ public sealed partial class EventRoleAssignmentMutationBoundary
                 discovery = await discoveryOwner.AcquireAsync(cancellationToken);
             try
             {
-                creationResult = await EfCoreUnitOfWork.ExecuteBootstrapConflictRetryAsync(() => settings.ExecuteOrderedGroupsAsync(
+                creationResult = await EfCoreUnitOfWork.ExecuteNativeMutationAsync(context, () => settings.ExecuteOrderedGroupsAsync(
                     [VisitorAccessCapabilityResolver.AuthoritySettingKeys, [publisherSetting, GovernanceSettingKeys.Events.RequireApproval]],
                     token => context.Database.CreateExecutionStrategy().ExecuteAsync<object?, BaseCommandResponse<Guid>>(null,
                         async (_, _, inner) => await ExecuteAttemptAsync(inner),
@@ -69,7 +69,7 @@ public sealed partial class EventRoleAssignmentMutationBoundary
                             await VerifyAsync(inner), attempted is null ? default! : attempted.Result), token),
                     cancellationToken), cancellationToken);
             }
-            catch (Exception transportFailure) when (attempted is not null && TransportFailure(transportFailure))
+            catch (Exception transportFailure) when (attempted is not null && NativeHumanMutationAdmission.IsTransportFailure(transportFailure))
             {
                 try
                 {
@@ -82,8 +82,6 @@ public sealed partial class EventRoleAssignmentMutationBoundary
                 {
                     var evidence = new AggregateException(
                         "Initial creation transport and reconciliation evidence.", transportFailure, reconciliationFailure);
-                    if (transportFailure is TransactionCommittedCleanupException)
-                        throw new TransactionCommittedCleanupException(evidence);
                     throw new HumanMutationOutcomeUnknownException(evidence);
                 }
             }
@@ -267,8 +265,24 @@ public sealed partial class EventRoleAssignmentMutationBoundary
                         if (publication.QualificationEpochId != epochId || publication.QualificationRevision != beforeRevision)
                             throw Changed();
                     }
+                    // A replay owns the original primary. Only a new write may require an empty graph.
+                    if (creation.DraftOrigin is { } origin)
+                    {
+                        if (origin.ReservedEventId != creation.EventId || origin.Identity.TenantId != creation.TenantId
+                            || origin.Identity.PrincipalUserId != creation.CreatorUserId
+                            || origin.Identity.ActingActorId != creation.PublisherActorId)
+                            DenyInitialCreation();
+                        var execution = await draftRecovery.ReadForPrimaryCreationAsync(
+                            origin.Identity, origin.ExecutionId, creation.EventId, inner);
+                        if (execution is null)
+                            return BaseCommandResponse.Failure<Guid>("ai_event_draft_authority_changed",
+                                "The confirmed AI event draft is not available for this creation or recovery.");
+                        if (execution.PrimaryEventId is { } primary)
+                            return BaseCommandResponse.Success(primary, "Event created successfully.");
+                    }
                     writes?.Dispose();
-                    writes = new EventInitialCreationWriteReceipt(context, creation.TenantId, creation.EventId, creation.ImageIds.ToArray());
+                    writes = new EventInitialCreationWriteReceipt(context, creation.TenantId, creation.EventId,
+                        creation.ImageIds.ToArray(), creation.DraftOrigin?.ExecutionId);
                     await writes.InitializeAsync(inner);
                     result = await operation(creation.CreatorUserId, inner);
                     if (result.IsSuccess && epoch is not null)

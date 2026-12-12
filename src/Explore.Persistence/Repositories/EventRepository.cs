@@ -396,6 +396,29 @@ public partial class EventRepository : GenericRepository<Event, Guid>, IEventRep
         new EventMutationAuthority(_dbContext, _timeProvider)
             .ForUpdateAsync(tenantId, userId, id, cancellationToken);
 
+    public async Task<Guid> AttachDraftImageAsync(Event draft, Guid imageId, CancellationToken cancellationToken)
+    {
+        if (_dbContext.Database.CurrentTransaction is null || draft.FeaturedImageId.HasValue
+            || imageId == Guid.Empty || draft.ConcurrencyStamp == Guid.Empty)
+            throw new InvalidOperationException("Image attachment requires a locked draft without an existing image.");
+
+        Guid originalStamp = draft.ConcurrencyStamp;
+        var entry = TrackForNarrowUpdate(draft);
+        var version = entry.Property(row => row.ConcurrencyStamp);
+        version.OriginalValue = originalStamp;
+        entry.Property(row => row.FeaturedImageId).CurrentValue = imageId;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        // SaveChanges owns concurrency rotation. The finalizer compares this exact write with the stored row.
+        if (version.CurrentValue == originalStamp || version.CurrentValue == Guid.Empty)
+            throw new InvalidOperationException("Draft image attachment did not advance the event version.");
+        var savedStamp = version.CurrentValue;
+        if (!await _dbContext.Events.AsNoTracking().AnyAsync(row => row.Id == draft.Id
+                && row.TenantId == draft.TenantId && row.ConcurrencyStamp == savedStamp
+                && row.FeaturedImageId == imageId, cancellationToken))
+            throw new UnauthorizedAccessException("The saved image no longer belongs to the original draft version.");
+        return savedStamp;
+    }
+
     public Task<Event?> GetAuthorizedForDeleteAsync(
         Guid tenantId, Guid userId, Guid id, CancellationToken cancellationToken) =>
         new EventMutationAuthority(_dbContext, _timeProvider)

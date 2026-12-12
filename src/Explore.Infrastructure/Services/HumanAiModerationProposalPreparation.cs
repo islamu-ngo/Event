@@ -152,7 +152,6 @@ public sealed class HumanAiModerationProposalPreparation(
                 RequireSupport(supportFacts, now);
                 RequireSupport(finalSupport ?? throw new InvalidOperationException("Final support sources are missing."), now);
                 prepared.RequireRetainedProposal();
-                prepared.Ended = true;
             });
         };
         return prepared;
@@ -242,12 +241,12 @@ public sealed class HumanAiModerationProposalPreparation(
         private int consumed;
         private bool acquired;
         internal bool Rejected { get; private set; }
-        internal bool Ended { get; set; }
         internal Func<CancellationToken, Task> Acquire { private get; set; } = null!;
 
         internal void RequireOriginalRequest()
         {
-            if (request != content || Ended || Rejected)
+            // Acquisition is single-use. The owner samples time again immediately before commit.
+            if (request != content || Rejected)
                 throw new UnauthorizedAccessException("The original proposal command or lifetime changed.");
         }
 

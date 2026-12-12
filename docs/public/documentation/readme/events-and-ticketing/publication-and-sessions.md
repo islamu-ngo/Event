@@ -167,6 +167,10 @@ but older code that assumes all drafts have start times is unsafe after these
 drafts are saved. Preserve the program and use compatible code or a forward
 correction rather than deleting drafts to downgrade.
 
+Creating a session with a venue or a to-be-announced location records the
+initial visibility policy for that event. Recording this policy does not grant
+attendees permission to see the address.
+
 If a creation response is lost, the save outcome is unknown. Keep the prepared
 input and inspect your managed events before creating again; do not
 automatically replay the create request or treat response loss as rollback.

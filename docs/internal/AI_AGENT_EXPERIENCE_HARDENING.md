@@ -43,6 +43,22 @@ A matching linked primary is recovered rather than rebuilding its graph.
 Settlement accepts only the exact tracked execution, stamp and transaction,
 and cannot fail or reopen a committed primary effect.
 
+The Local provider admits draft image reservations and transfers only for
+an original authenticated human with a server-issued `AiDraftUploadOrigin`.
+The origin stays off the wire. `AiDraftUploadFacts` binds it to the reloaded
+execution version, live confirmation, selected tenant, active conversation,
+original creator and editable event. A reservation carries the event ID and
+the execution's canonical operation key. Finalization additionally requires
+the exact retained session, size and media type. A generic upload cannot
+claim the reserved kind or key. A missing or changed retained session cannot
+authorize another reservation.
+
+The storage commands check these inputs in their Serializable attempts.
+The transfer checks them again after resolving the provider, before handing
+over bytes. External I/O runs outside the database transaction. Cerbos and
+outage fallback deny this typed grant. The storage object inherits the
+reservation's owner and must still match it when attached.
+
 Image source digest and upload custody identifiers are retained for later
 orchestration; these contracts themselves perform no image transfer. Exact
 settlement row-fences the native upload session and object: principal,
@@ -53,6 +69,13 @@ requires the retained image on the original event. Rejected custody or
 incomplete image settlement leaves the committed primary recoverable and
 the action Confirmed; it neither marks success nor creates a replacement.
 Two native adversarial cases cover these persistence boundaries.
+
+For attachment, `HumanEventManagementAuthority` prepares Event/Update on the
+original authenticated request before opening the Serializable transaction.
+The same attempt holds discovery enrollment and checks tenant, principal,
+provider route, role assignments and support access again before commit.
+Only a successful write can advance the event stamp. Replay must preserve it.
+The write uses the locked event's original stamp as its concurrency predicate.
 
 Native positive metadata-custody tests exercise attachment and replay on the
 original draft, settlement of that retained object and rejection of overwrite
@@ -109,8 +132,17 @@ and no database transaction is held at handoff. Success, lost byte-write
 acknowledgement and lost native finalization acknowledgement retain one
 primary, one upload identity and one byte handoff. Finalized custody can be
 recovered without transfer; an uncertain failed upload remains recovery
-required rather than being blindly repeated. These tests are authored and
-editor-checked, not executed.
+required. If consent expires or the original user signs out during provider
+resolution, the producer sends no bytes. Cleanup checks the original tenant,
+user, session, provider binding and object key before releasing quota.
+Retirement can proceed immediately for that unused reservation. A lost
+byte-write acknowledgement leaves a tombstone awaiting producer settlement.
+
+Initial creation under a retained human lease has one write attempt. On a
+lost acknowledgement the owner compares the entire original graph, including
+location disclosure audits and the qualification revision, against its
+receipt. A matching commit returns the original result. A confirmed rollback
+preserves the transport error and requires fresh preparation before retry.
 
 The API maps recovery and expired/changed-authority conflicts to HTTP 409.
 Only currently authorized `ai_draft_recovery_required` responses carry the

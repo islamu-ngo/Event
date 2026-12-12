@@ -51,12 +51,12 @@ public sealed class HumanAiModerationProposalPreparationTests
             .GetAuthorizationTargetByIdAsync(rows.Event, CancellationToken.None)).IsNull();
         var result = await handler.ExecuteAsync(Command(rows), CancellationToken.None);
         await Assert.That(result.IsSuccess).IsTrue();
-        await using var observer = CreateTenantDatabase(fixture, PlatformDefaults.DefaultTenantId);
+        await using var observer = await fixture.CreateTenantContextAsync();
         var proposal = await observer.AiProposedActions.SingleAsync(value => value.ConversationId == rows.Conversation);
         await Assert.That(proposal.TenantId).IsEqualTo(PlatformDefaults.DefaultTenantId);
         await Assert.That(proposal.CreatedBy).IsEqualTo(fixture.Binding.LocalSubjectId);
         await Assert.That(proposal.Status).IsEqualTo(AiProposedActionStatus.Proposed);
-        await using var targetObserver = CreateTenantDatabase(fixture, rows.Target);
+        await using var targetObserver = await fixture.CreateTenantContextAsync(rows.Target);
         var parent = await targetObserver.Events.SingleAsync(value => value.Id == rows.Event);
         await Assert.That(parent.ConcurrencyStamp).IsEqualTo(rows.Stamp);
         await Assert.That(parent.EventStatusId).IsEqualTo((int)EventStatusEnum.Draft);
@@ -90,7 +90,7 @@ public sealed class HumanAiModerationProposalPreparationTests
         var rows = await SeedAsync(fixture, instanceAdmin: control is not ("ordinary" or "tenant_admin"));
         if (control == "wrong_owner")
         {
-            await using var seed = CreateTenantDatabase(fixture, PlatformDefaults.DefaultTenantId);
+            await using var seed = await fixture.CreateTenantContextAsync();
             Guid owner = await seed.Users.Where(value => value.Id != fixture.Binding.LocalSubjectId)
                 .Select(value => value.Id).FirstAsync();
             await Assert.That(await seed.AiConversations.Where(value => value.Id == rows.Conversation)
@@ -98,7 +98,7 @@ public sealed class HumanAiModerationProposalPreparationTests
         }
         if (control == "tenant_admin")
         {
-            await using var seed = fixture.Native.CreateDatabase();
+            await using var seed = await fixture.CreateTenantContextAsync();
             var member = new TenantUser
             {
                 Id = Guid.CreateVersion7(),
@@ -142,7 +142,7 @@ public sealed class HumanAiModerationProposalPreparationTests
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.PrepareAsync(command, candidate, CancellationToken.None));
         await Assert.That(transport.Requests.Count).IsEqualTo(0);
-        await using var observer = CreateTenantDatabase(fixture, PlatformDefaults.DefaultTenantId);
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.AiProposedActions.AnyAsync(value => value.ConversationId == rows.Conversation)).IsFalse();
     }
 
@@ -170,8 +170,9 @@ public sealed class HumanAiModerationProposalPreparationTests
         var prepared = await preparation.PrepareAsync(command, candidate, CancellationToken.None);
         if (change is "admin_revoked" or "target_deleted")
         {
-            await using var revoke = CreateTenantDatabase(fixture,
-                change == "target_deleted" ? rows.Target : PlatformDefaults.DefaultTenantId);
+            await using var revoke = change == "target_deleted"
+                ? await fixture.CreateTenantContextAsync(rows.Target)
+                : await fixture.CreateGlobalContextAsync();
             if (change == "admin_revoked")
                 await revoke.PlatformUserRoles.Where(value => value.UserId == fixture.Binding.LocalSubjectId).ExecuteDeleteAsync();
             else
@@ -202,7 +203,7 @@ public sealed class HumanAiModerationProposalPreparationTests
                 }
                 return true;
             }));
-        await using var observer = CreateTenantDatabase(fixture, PlatformDefaults.DefaultTenantId);
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.AiProposedActions.AnyAsync(value => value.ConversationId == rows.Conversation)).IsFalse();
         await Assert.That(transport.Requests.Count).IsEqualTo(1);
     }
@@ -227,7 +228,7 @@ public sealed class HumanAiModerationProposalPreparationTests
         else
             await Assert.ThrowsAsync<AuthorizationException>(() =>
                 preparation.PrepareAsync(Command(rows), candidate, CancellationToken.None));
-        await using var observer = CreateTenantDatabase(fixture, PlatformDefaults.DefaultTenantId);
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.AiProposedActions.AnyAsync(value => value.ConversationId == rows.Conversation)).IsFalse();
     }
 
@@ -268,7 +269,7 @@ public sealed class HumanAiModerationProposalPreparationTests
 
     private static async Task<Rows> SeedAsync(LocalIdentityLifecycleHttpFixture fixture, bool instanceAdmin = true)
     {
-        await using var seed = fixture.Native.CreateDatabase();
+        await using var seed = await fixture.CreateGlobalContextAsync();
         Guid user = fixture.Binding.LocalSubjectId;
         Guid actor = await seed.Actors.Where(value => value.UserId == user).Select(value => value.Id).SingleAsync();
         var target = new Tenant
@@ -338,15 +339,6 @@ public sealed class HumanAiModerationProposalPreparationTests
         return new(conversation.Id, target.Id, parent.Id, parent.ConcurrencyStamp);
     }
 
-    private static ExploreDbContext CreateTenantDatabase(LocalIdentityLifecycleHttpFixture fixture, Guid tenant)
-    {
-        var context = fixture.Native.CreateDatabase();
-        context.TenantContext = new SelectedTenant(tenant);
-        context.BindTenantLease();
-        return context;
-    }
-
-    private sealed record SelectedTenant(Guid TenantId) : ITenantContext;
     private sealed record Rows(Guid Conversation, Guid Target, Guid Event, Guid Stamp);
 
     private sealed class Request : IAsyncDisposable

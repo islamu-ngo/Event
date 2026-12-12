@@ -7,6 +7,8 @@ namespace Explore.Domain.Ai;
 
 public class AiToolExecution : ITenantEntity
 {
+    public const string ImageUploadKeyPrefix = "ai-execution:";
+    public static string ImageUploadKey(Guid executionId) => $"{ImageUploadKeyPrefix}{executionId:N}:featured-image";
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
     public Guid ProposedActionId { get; set; }
@@ -71,7 +73,7 @@ public class AiToolExecution : ITenantEntity
             ReservedEventId = eventId,
             ImageSourceMessageId = imageSourceMessageId,
             ImageSourceDigest = imageSourceDigest,
-            ImageUploadOperationKey = imageSourceMessageId.HasValue ? $"ai-execution:{executionId:N}:featured-image" : null
+            ImageUploadOperationKey = imageSourceMessageId.HasValue ? ImageUploadKey(executionId) : null
         };
     }
 

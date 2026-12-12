@@ -52,6 +52,7 @@ public static class AuthorizationFactAttributeProjection
         PersonalResourceAuthorizationFacts value => PersonalResource(value),
         CustomPropertyProjectionAuthorizationFacts value => CustomPropertyProjection(value),
         StorageUploadIntentFacts value => StorageUploadIntent(value),
+        AiDraftUploadFacts value => TenantOnly(value.TenantId),
         WebhookOwnershipAuthorizationFacts value => Webhook(value),
         _ => null
     };

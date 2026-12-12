@@ -791,8 +791,19 @@ a replacement draft or overwrite a different selected image. Independently
 authorized recovery of an existing primary remains possible after a later
 conversation-state or action-lifetime change.
 
-The lifecycle/custody fixes and deterministic regression source await the
-programme's final executable verification.
+Attaching the image requires permission to update the draft through the end
+of the write. If the event changes or the proposal expires during attachment,
+reload the original draft and check its current image before trying again.
+Retrying an already attached image leaves the event version unchanged.
+
+Automatic draft image transfer is available with Local authorization for
+the original signed-in creator. Cerbos and outage fallback deny this transfer.
+If the image remains pending, return to the original draft and check the
+upload status. A copied upload session or operation key cannot authorize a
+manual retry. An unacknowledged transfer needs reconciliation before another
+attempt can safely proceed. If you sign out before transfer, the service
+releases the unused reservation. Sign back in with the original account
+and check the existing draft before taking further action.
 
 ## Rejected observation execution grants
 

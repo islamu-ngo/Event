@@ -30,8 +30,8 @@ public sealed partial class HumanEmailMutationPreparation(
     ISerializableAttemptOwner owner,
     ISettingMutationLock mutationLock,
     IHumanActionCommitFinalizer finalizer,
-    IInstanceAdministratorCommitAuthority instanceAuthority,
-    ITenantAdministratorCommitAuthority tenantAuthority,
+    Func<IInstanceAdministratorCommitAuthority> instanceAuthorityFactory,
+    Func<ITenantAdministratorCommitAuthority> tenantAuthorityFactory,
     TimeProvider clock,
     CerbosAuthorizationService cerbos,
     IOptions<AuthorizationProviderDeploymentOptions> authorizationOptions,
@@ -136,6 +136,10 @@ public sealed partial class HumanEmailMutationPreparation(
             || effects.Any(effect => effect.TenantId != selectedTenant)
             || operation == Operation.InstanceTenantApply && (!selectedTenant.HasValue || selectedCheck is null))
             throw new UnauthorizedAccessException("The Email effect must belong to its original selected owner.");
+
+        // Construction can precede human selection. Retain the selected scope's authorities for this preparation.
+        var instanceAuthority = instanceAuthorityFactory();
+        var tenantAuthority = tenantAuthorityFactory();
 
         void RequireCustody()
         {

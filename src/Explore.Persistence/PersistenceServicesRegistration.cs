@@ -164,8 +164,9 @@ public static class PersistenceServicesRegistration
                     : null));
             if (!skipDbContextRegistration)
                 services.AddHostedService<InstanceApiKeyCapabilityAdmissionService>();
-            services.AddSingleton<ITenantExploreDbContextFactory>(
-                new TenantExploreDbContextFactory(runtimeDatabaseOptions));
+            services.AddSingleton<ITenantExploreDbContextFactory>(provider =>
+                new TenantExploreDbContextFactory(runtimeDatabaseOptions, interceptors:
+                    provider.GetKeyedServices<IInterceptor>(typeof(ITenantExploreDbContextFactory)).ToArray()));
 
             services.AddDbContext<DataProtectionKeyContext>(options =>
                 PrimaryDatabaseProviderComposition.ConfigureDataProtection(options, runtimeDatabaseOptions));

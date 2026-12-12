@@ -2,7 +2,9 @@ using Explore.Application.Contracts.Infrastructure;
 using Explore.Persistence.Security;
 using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Explore.Persistence.Database;
 
@@ -11,7 +13,17 @@ public sealed class TenantExploreDbContextFactory : ITenantExploreDbContextFacto
 {
     private readonly PooledDbContextFactory<ExploreDbContext> _pool;
 
-    public TenantExploreDbContextFactory(PrimaryDatabaseConnectionOptions options, int poolSize = 128)
+    public TenantExploreDbContextFactory(PrimaryDatabaseConnectionOptions options, int poolSize = 128,
+        params IInterceptor[] interceptors)
+        : this(options, poolSize, interceptors, null) { }
+
+    public static TenantExploreDbContextFactory WithExecutionStrategy<TFactory>(
+        PrimaryDatabaseConnectionOptions options, params IInterceptor[] interceptors)
+        where TFactory : class, IExecutionStrategyFactory =>
+        new(options, 1, interceptors, builder => builder.ReplaceService<IExecutionStrategyFactory, TFactory>());
+
+    private TenantExploreDbContextFactory(PrimaryDatabaseConnectionOptions options, int poolSize,
+        IInterceptor[] interceptors, Action<DbContextOptionsBuilder<ExploreDbContext>>? configureStrategy)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.Role != PrimaryDatabaseRole.Runtime)
@@ -21,7 +33,25 @@ public sealed class TenantExploreDbContextFactory : ITenantExploreDbContextFacto
         PrimaryDatabaseProviderComposition.ConfigureApplication(builder, options);
         if (options.Provider == PrimaryDatabaseProvider.PostgreSql)
             builder.AddInterceptors(PostgresTenantSessionInterceptor.RuntimeInstance);
+        if (interceptors.Length != 0)
+            builder.AddInterceptors(interceptors);
+        configureStrategy?.Invoke(builder);
         _pool = new PooledDbContextFactory<ExploreDbContext>(builder.Options, poolSize);
+    }
+
+    public ExploreDbContext CreateDbContext(Guid tenantId)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(tenantId, Guid.Empty);
+        var context = _pool.CreateDbContext();
+        try
+        {
+            return Bind(context, tenantId);
+        }
+        catch
+        {
+            context.Dispose();
+            throw;
+        }
     }
 
     public async Task<ExploreDbContext> CreateDbContextAsync(
@@ -34,17 +64,22 @@ public sealed class TenantExploreDbContextFactory : ITenantExploreDbContextFacto
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            context.ClearTenantFilterBypass();
-            context.TenantContext = new TenantIdentity(tenantId);
-            context.CurrentUserService = null;
-            context.BindTenantLease();
-            return context;
+            return Bind(context, tenantId);
         }
         catch
         {
             await context.DisposeAsync();
             throw;
         }
+    }
+
+    private static ExploreDbContext Bind(ExploreDbContext context, Guid tenantId)
+    {
+        context.ClearTenantFilterBypass();
+        context.TenantContext = new TenantIdentity(tenantId);
+        context.CurrentUserService = null;
+        context.BindTenantLease();
+        return context;
     }
 
     private sealed record TenantIdentity(Guid TenantId) : ITenantContext;

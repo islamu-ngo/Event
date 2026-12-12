@@ -21,6 +21,20 @@ public sealed class OperationCompositionTests
     }
 
     [Test]
+    public async Task DeepValidationNamesTheHandlerAndPreservesTheHiddenFactoryFailure()
+    {
+        var services = Services(typeof(Write), typeof(MissingDependencyHandler));
+        var original = new InvalidOperationException("Dependency unavailable.");
+        services.AddScoped<IMissing>(_ => throw original);
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.ValidateNativeOperationsDeepAsync());
+
+        await Assert.That(failure!.Message).Contains(nameof(MissingDependencyHandler));
+        await Assert.That(failure.InnerException).IsSameReferenceAs(original);
+    }
+
+    [Test]
     public async Task NewlyDiscoveredOperationsResolveAllShapesWithoutManualHandlerEntries()
     {
         var services = Services(typeof(Write), typeof(ResultWrite), typeof(Read), typeof(StatefulHandler));

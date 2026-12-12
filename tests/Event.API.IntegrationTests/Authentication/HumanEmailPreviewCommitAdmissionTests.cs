@@ -48,7 +48,7 @@ public sealed class HumanEmailPreviewCommitAdmissionTests
             await Assert.That(observed).IsTrue();
             await Assert.That(services.GetRequiredService<ExploreDbContext>().Database.CurrentTransaction).IsNull();
         });
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         await Assert.That((await observer.SystemSettings.AsNoTracking().SingleAsync(row =>
             row.SettingKey == GovernanceSettingKeys.Email.DeliveryEnabled)).Value).IsEqualTo("true");
     }

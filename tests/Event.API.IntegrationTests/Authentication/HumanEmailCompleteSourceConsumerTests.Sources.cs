@@ -37,7 +37,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
         var expires = fixture.Clock.GetUtcNow().AddMinutes(5);
         await Assert.That(fixture.Lifetime.IsValidAt(expires)).IsTrue();
         Guid sessionId;
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
         {
             foreach (string key in new[] { GovernanceSettingKeys.SupportAccess.Enabled, GovernanceSettingKeys.SupportAccess.AllowWriteMode })
             {
@@ -87,7 +87,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
             else
                 await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
         });
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides.AnyAsync(row => row.TenantId == fixture.TenantId
             && row.SettingKey == GovernanceSettingKeys.Email.SmtpPort && row.Value == "2525")).IsEqualTo(change == "active");
         await Assert.That(await observer.SupportAccessSessions.Where(row => row.Id == sessionId)
@@ -115,7 +115,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
                 return ActivatorUtilities.CreateInstance<HumanEmailMutationPreparation>(
                     services, cerbos, Options.Create(new AuthorizationProviderDeploymentOptions()), options);
             }));
-        await using (var setup = fixture.CreateIndependentContext())
+        await using (var setup = await fixture.CreateIndependentContextAsync())
             await SetProviderAsync(setup, "cerbos");
         await fixture.ExecuteAsync(true, async services =>
         {
@@ -129,14 +129,15 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
                 var prepared = await pending;
                 if (change == "route-before-acquisition")
                 {
-                    await using var other = fixture.CreateIndependentContext();
+                    await using var other = await fixture.CreateIndependentContextAsync();
                     await SetProviderAsync(other, "local");
                 }
                 if (change == "principal-before-acquisition")
                 {
-                    await using var other = fixture.CreateIndependentContext();
-                    await other.TenantUserRoleGrants.Where(row => row.TenantId == fixture.TenantId
+                    await using var other = await fixture.CreateTenantContextAsync();
+                    var removed = await other.TenantUserRoleGrants.Where(row => row.TenantId == fixture.TenantId
                         && row.TenantUser.UserId == fixture.Subject.PrincipalId).ExecuteDeleteAsync();
+                    await Assert.That(removed).IsEqualTo(1);
                 }
                 var context = services.GetRequiredService<ExploreDbContext>();
                 var operation = admission.ExecutePreparedAsync(prepared, async token =>
@@ -163,7 +164,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
             await Assert.That(resource.Actions.Single()).IsEqualTo(AuthorizationActions.InstanceSettings.Update);
             await Assert.That(transport.Endpoint).IsEqualTo("http://email-platform-pdp.invalid:3593");
         });
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides.AnyAsync(row => row.TenantId == fixture.TenantId
             && row.SettingKey == GovernanceSettingKeys.Email.SmtpPort && row.Value == "2525")).IsEqualTo(change == "allow");
     }
@@ -243,7 +244,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
             if (expire) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
             else await Assert.That((await operation).Status).IsEqualTo(EmailDeliverySettingsWriteStatus.Applied);
         });
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Email.DeliveryEnabled)
             .Select(row => row.Value).SingleAsync()).IsEqualTo(expire ? "true" : "false");
     }
@@ -256,7 +257,7 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
         {
             var admission = services.GetRequiredService<IHumanEmailMutationPreparation>();
             var prepared = await admission.PreparePreviewAsync(null);
-            await using var other = fixture.CreateIndependentContext();
+            await using var other = await fixture.CreateIndependentContextAsync();
             var reader = new EmailDeliveryDisableImpactReader(other, services);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 admission.ExecutePreparedAsync(prepared, token => reader.ReadAsync(null, token)));

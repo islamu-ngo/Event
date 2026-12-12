@@ -152,7 +152,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             }
             await using var host = fixture.Host.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                { ["Authentication:Provider"] = "", ["AUTHENTICATION_PROVIDER"] = "" })));
+                { ["Authentication:CredentialAuthority"] = null, ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = null })));
             await using var request = await ProviderRequestAsync(host.Services, await fixture.SignInAsync(), null);
             await RequireApiCredentialBoundaryAsync(request.Services);
             var service = request.Services.GetRequiredService<IAuthProviderConfigurationService>();

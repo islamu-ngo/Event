@@ -26,7 +26,7 @@ namespace Event.Api.IntegrationTests.Authentication;
 
 /// <summary>
 /// Real Local login with a retained original request and an explicitly selected SQLite email owner.
-/// Only owner context construction is local, so deterministic interceptors reach the mutation
+/// Fault cases isolate interceptors in the production purpose-specific pool for the selected
 /// connection; human authority, writer, finalizer and hierarchical resolver come from production DI.
 /// </summary>
 internal sealed class SmtpAuthenticatedFixture : IAsyncDisposable
@@ -41,7 +41,8 @@ internal sealed class SmtpAuthenticatedFixture : IAsyncDisposable
     internal HumanCommitSubject Subject { get; private set; } = null!;
     internal HumanAuthenticationLifetime Lifetime { get; private set; } = null!;
     internal LocalIdentityLifecycleHttpFixture.LifecycleClock Clock => local.Clock;
-    internal ExploreDbContext CreateIndependentContext() => local.Native.CreateDatabase();
+    internal Task<ExploreDbContext> CreateIndependentContextAsync() => local.CreateGlobalContextAsync();
+    internal Task<ExploreDbContext> CreateTenantContextAsync() => local.CreateTenantContextAsync();
 
     private SmtpAuthenticatedFixture(LocalIdentityLifecycleHttpFixture local,
         Action<IServiceCollection>? configureServices)
@@ -49,18 +50,6 @@ internal sealed class SmtpAuthenticatedFixture : IAsyncDisposable
         this.local = local;
         host = local.Host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            // The base HTTP fixture replaces the production context registration. Restore selected
-            // lease adoption here, without changing that shared fixture or any production root.
-            services.AddScoped(provider =>
-            {
-                if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
-                    return selected;
-                var context = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                context.TenantContext = provider.GetService<ITenantContext>();
-                context.CurrentUserService = provider.GetService<ICurrentUserService>();
-                context.ClearTenantFilterBypass();
-                return context;
-            });
             configureServices?.Invoke(services);
         }));
         requestScope = host.Services.CreateAsyncScope();
@@ -123,31 +112,20 @@ internal sealed class SmtpAuthenticatedFixture : IAsyncDisposable
         accessor.HttpContext = request;
         try
         {
+            Guid? tenant = tenantOwner ? selectedTenantId ?? TenantId : null;
+            var interceptors = new[] { interceptor, commandInterceptor }.OfType<IInterceptor>().ToArray();
+            // Scoped preparations must release abandoned gates before the owning pool gets the connection back.
+            await using var context = await CreateOwnerAsync(host.Services, tenant, planAssignment, interceptors);
             await using var selected = host.Services.CreateAsyncScope();
             var services = selected.ServiceProvider;
-            Guid? tenant = tenantOwner ? selectedTenantId ?? TenantId : null;
             services.GetRequiredService<ITenantContextAccessor>().BindExecutionTenant(tenant ?? TenantId);
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options,
-                PrimaryDatabaseConfiguration.Bind(services.GetRequiredService<IConfiguration>(),
-                    planAssignment ? PrimaryDatabaseRole.Global
-                        : tenantOwner ? PrimaryDatabaseRole.EmailPolicyTenantMutation
-                        : PrimaryDatabaseRole.EmailPolicyInstanceMutation));
-            options.UseSnakeCaseNamingConvention();
-            if (interceptor is not null)
-                options.AddInterceptors(interceptor);
-            if (commandInterceptor is not null)
-                options.AddInterceptors(commandInterceptor);
-            await using var context = new ExploreDbContext(options.Options);
-            context.TenantContext = tenant.HasValue ? new SelectedTenant(tenant.Value) : null;
             context.CurrentUserService = requestScope.ServiceProvider.GetRequiredService<ICurrentUserService>();
-            context.ClearTenantFilterBypass();
-            await context.Database.OpenConnectionAsync();
             var lease = services.GetRequiredService<ExploreDbContextExecutionLease>();
             lease.Bind(context, tenant, planAssignment ? PolicyMutationPurpose.MixedSettings : PolicyMutationPurpose.EmailDelivery);
             lease.BindHuman(Subject, planAssignment ? HumanAdministratorCommitPurpose.MixedSettingsTenant
                 : tenantOwner ? HumanAdministratorCommitPurpose.EmailTenant
                 : HumanAdministratorCommitPurpose.EmailInstance, enrollment: null, Lifetime);
+            lease.BindOriginalCredential(request);
 
             await Assert.That(ReferenceEquals(services.GetRequiredService<ExploreDbContext>(), context)).IsTrue();
             var preparation = services.GetRequiredService<IHumanCommitScopePreparation>();
@@ -168,9 +146,33 @@ internal sealed class SmtpAuthenticatedFixture : IAsyncDisposable
         }
     }
 
+    private static Task<ExploreDbContext> CreateOwnerAsync(IServiceProvider services, Guid? tenant,
+        bool planAssignment, IInterceptor[] interceptors)
+    {
+        var token = TestContext.Current!.Execution.CancellationToken;
+        var configuration = services.GetRequiredService<IConfiguration>();
+        if (planAssignment)
+        {
+            IMixedSettingsDbContextFactory mixed = interceptors.Length == 0
+                ? services.GetRequiredService<GlobalExploreDbContextFactory>()
+                : new GlobalExploreDbContextFactory(PrimaryDatabaseConfiguration.BindGlobal(configuration),
+                    poolSize: 1, interceptors: interceptors);
+            return mixed.CreateMixedSettingsAsync(tenant, token);
+        }
+
+        var owners = interceptors.Length == 0
+            ? services.GetRequiredService<EmailPolicyMutationDbContextFactories>()
+            : new EmailPolicyMutationDbContextFactories(
+                PrimaryDatabaseConfiguration.BindRuntime(configuration), PrimaryDatabaseConfiguration.BindGlobal(configuration),
+                PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.EmailPolicyInstanceMutation),
+                PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.EmailPolicyTenantMutation),
+                interceptors);
+        return owners.CreateAsync(new PolicyMutationScope(tenant, PolicyMutationPurpose.EmailDelivery), token);
+    }
+
     private async Task SeedAsync(bool instanceAdministrator, bool tenantAdministrator)
     {
-        await using var context = local.Native.CreateDatabase();
+        await using var context = await CreateIndependentContextAsync();
         var values = new Dictionary<string, string>
         {
             [GovernanceSettingKeys.Deployment.Mode] = "\"MultiTenant\"",
@@ -261,5 +263,4 @@ internal sealed class SmtpAuthenticatedFixture : IAsyncDisposable
         await local.DisposeAsync();
     }
 
-    private sealed record SelectedTenant(Guid TenantId) : ITenantContext;
 }

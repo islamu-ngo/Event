@@ -6,6 +6,7 @@ using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.QueryFilters;
+using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +21,7 @@ public sealed class EmailDeliveryDisableImpactTests
     {
         await using var fixture = await SmtpAuthenticatedFixture.CreateAsync();
         {
-            await using var context = fixture.CreateIndependentContext();
+            await using var context = await fixture.CreateIndependentContextAsync();
             await UnlockDelegationAsync(context);
             await SetEmailSettingAsync(context, GovernanceSettingKeys.Email.SmtpHost, "\"smtp.impact.test\"");
             await SetTenantSettingsAsync(context, fixture.TenantId,
@@ -68,7 +69,7 @@ public sealed class EmailDeliveryDisableImpactTests
                 await Assert.That(services.GetRequiredService<ExploreDbContext>().ChangeTracker.Entries().Any()).IsFalse();
             });
 
-            await using var observer = fixture.CreateIndependentContext();
+            await using var observer = await fixture.CreateIndependentContextAsync();
             await Assert.That((await observer.SystemSettings.AsNoTracking().SingleAsync(
                 setting => setting.SettingKey == GovernanceSettingKeys.Email.DeliveryEnabled)).Value).IsEqualTo("true");
             await Assert.That((await observer.EmailDispatchProcessorStates.AsNoTracking().SingleAsync()).DeliveryPolicyRevision)
@@ -92,7 +93,7 @@ public sealed class EmailDeliveryDisableImpactTests
     {
         await using var fixture = await SmtpAuthenticatedFixture.CreateAsync();
         {
-            await using var context = fixture.CreateIndependentContext();
+            await using var context = await fixture.CreateIndependentContextAsync();
             await UnlockDelegationAsync(context);
             Guid tenantId = await AddTenantAsync(context);
             await SetTenantSettingsAsync(context, tenantId, (GovernanceSettingKeys.Email.DeliveryEnabled, "true"));
@@ -115,7 +116,7 @@ public sealed class EmailDeliveryDisableImpactTests
     {
         await using var fixture = await SmtpAuthenticatedFixture.CreateAsync();
         {
-            await using var context = fixture.CreateIndependentContext();
+            await using var context = await fixture.CreateIndependentContextAsync();
             await UnlockDelegationAsync(context);
             Guid selected = await AddTenantAsync(context);
             await AddTenantAsync(context);
@@ -141,7 +142,7 @@ public sealed class EmailDeliveryDisableImpactTests
     {
         await using var fixture = await SmtpAuthenticatedFixture.CreateAsync();
         {
-            await using var context = fixture.CreateIndependentContext();
+            await using var context = await fixture.CreateIndependentContextAsync();
             await UnlockDelegationAsync(context);
             Guid tenantId = await AddTenantAsync(context);
             if (tenantScope)
@@ -169,7 +170,7 @@ public sealed class EmailDeliveryDisableImpactTests
         {
             EmailDeliveryDisableImpactSnapshot before;
             before = (await ReadImpactAsync(fixture, null))!;
-            await using var writer = fixture.CreateIndependentContext();
+            await using var writer = await fixture.CreateIndependentContextAsync();
             Guid createdTenant = await AddTenantAsync(writer);
             {
                 var afterCreation = (await ReadImpactAsync(fixture, null))!;
@@ -179,7 +180,8 @@ public sealed class EmailDeliveryDisableImpactTests
                     new EmailDeliveryAffectedScope(TenantId: createdTenant, Revision: 0))).IsTrue();
             }
 
-            await writer.Tenants.Where(tenant => tenant.Id == createdTenant).ExecuteDeleteAsync();
+            var retired = await writer.Tenants.SingleAsync(tenant => tenant.Id == createdTenant);
+            await new TenantRepository(writer).Delete(retired);
             {
                 var afterRemoval = (await ReadImpactAsync(fixture, null))!;
                 await Assert.That(afterRemoval.Revision).IsEqualTo(before.Revision);

@@ -65,7 +65,7 @@ public sealed class EmailDeliveryHumanAuthorityAuthenticationTests
             await Assert.That((await services.GetRequiredService<EmailDeliverySettingsWriter>()
                 .ApplyInstanceTenantAsync(mutations, fixture.Subject.PrincipalId)).Status)
                 .IsEqualTo(EmailDeliverySettingsWriteStatus.Applied));
-        await using (var observer = fixture.CreateIndependentContext())
+        await using (var observer = await fixture.CreateIndependentContextAsync())
             await Assert.That((await observer.TenantSettingOverrides
                 .IgnoreTenantFilter(TenantFilterBypassReasons.EmailDeliveryPolicyReconciliation).AsNoTracking()
                 .SingleAsync(row => row.TenantId == fixture.TenantId
@@ -103,7 +103,7 @@ public sealed class EmailDeliveryHumanAuthorityAuthenticationTests
                 .ApplyAsync([new(null, GovernanceSettingKeys.Email.FromName,
                     EmailDeliverySettingMutationKind.SetValue, "\"Bound sender\"")], auditAdministrator)).Status)
                 .IsEqualTo(EmailDeliverySettingsWriteStatus.Applied));
-        await using (var observer = fixture.CreateIndependentContext())
+        await using (var observer = await fixture.CreateIndependentContextAsync())
             await Assert.That((await observer.SystemSettings.AsNoTracking()
                 .SingleAsync(row => row.SettingKey == GovernanceSettingKeys.Email.FromName)).UpdatedBy)
                 .IsEqualTo(fixture.Subject.PrincipalId);
@@ -171,7 +171,7 @@ public sealed class EmailDeliveryHumanAuthorityAuthenticationTests
         await fixture.ExecuteAsync(tenantTarget, async services =>
             await Assert.That((await services.GetRequiredService<ICommandHandler<DisableEmailDeliveryCommand,
                 BaseCommandResponse<Guid>>>().ExecuteAsync(command, CancellationToken.None)).IsSuccess).IsTrue());
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         var targetSetting = tenantTarget
             ? await observer.TenantSettingOverrides
                 .IgnoreTenantFilter(TenantFilterBypassReasons.EmailDeliveryPolicyReconciliation).AsNoTracking()
@@ -201,7 +201,7 @@ public sealed class EmailDeliveryHumanAuthorityAuthenticationTests
         });
         try
         {
-            await using var context = fixture.CreateIndependentContext();
+            await using var context = await fixture.CreateIndependentContextAsync();
             var writer = new InternalEmailDeliverySettingsWriter(context,
                 new RelationalSettingMutationLock(context, new EfCoreUnitOfWork(context)), new EfCoreUnitOfWork(context));
             var result = await writer.ApplyInternalAsync([new(fixture.TenantId, GovernanceSettingKeys.Email.DeliveryEnabled,
@@ -239,7 +239,7 @@ public sealed class EmailDeliveryHumanAuthorityAuthenticationTests
 
     private static async Task RevokeAsync(SmtpAuthenticatedFixture fixture, bool tenant)
     {
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateIndependentContextAsync();
         if (tenant)
             await context.TenantUserRoleGrants.IgnoreTenantFilter(TenantFilterBypassReasons.EmailDeliveryPolicyReconciliation)
                 .Where(row => row.TenantId == fixture.TenantId && row.TenantUser.UserId == fixture.Subject.PrincipalId)
@@ -250,7 +250,7 @@ public sealed class EmailDeliveryHumanAuthorityAuthenticationTests
 
     private static async Task<Guid> SeedAuditAdministratorAsync(SmtpAuthenticatedFixture fixture)
     {
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateIndependentContextAsync();
         var user = new User
         {
             Id = Guid.CreateVersion7(),
@@ -277,7 +277,7 @@ public sealed class EmailDeliveryHumanAuthorityAuthenticationTests
 
     private static async Task<string> StateAsync(SmtpAuthenticatedFixture fixture)
     {
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateIndependentContextAsync();
         return JsonSerializer.Serialize(new
         {
             System = await context.SystemSettings.AsNoTracking().OrderBy(row => row.SettingKey)

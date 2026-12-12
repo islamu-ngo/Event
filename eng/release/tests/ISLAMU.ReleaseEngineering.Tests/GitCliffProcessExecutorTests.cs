@@ -277,11 +277,7 @@ public sealed class GitCliffProcessExecutorTests
 
         public void WriteExecutable(string scriptBody, bool updateLockDigest)
         {
-            File.WriteAllText(executablePath, "#!/bin/sh\n" + scriptBody + "\n");
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(executablePath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
+            TestExecutable.Write(executablePath, "#!/bin/sh\n" + scriptBody + "\n");
 
             if (updateLockDigest)
             {

@@ -381,11 +381,7 @@ public sealed class ProgramTests
         {
             string path = Path.Combine(BundlePath, "git-cliff");
             string delay = delaySeconds == 0 ? string.Empty : $"sleep {delaySeconds}\n";
-            File.WriteAllText(path, $"#!/bin/sh\n{delay}printf '%s\\n' '{output}'\nexit {exitCode}\n");
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
+            TestExecutable.Write(path, $"#!/bin/sh\n{delay}printf '%s\\n' '{output}'\nexit {exitCode}\n");
 
             return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         }

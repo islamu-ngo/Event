@@ -5,7 +5,6 @@ using Explore.Application.Contracts.Infrastructure;
 using Explore.Domain.Constants;
 using Explore.Persistence;
 using Explore.Persistence.Database;
-using Explore.Persistence.Seed;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -17,7 +16,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Event.Api.IntegrationTests.Fixtures;
@@ -26,24 +24,23 @@ namespace Event.Api.IntegrationTests.Fixtures;
 /// WebApplicationFactory that replaces real authentication with TestAuthHandler,
 /// and optionally mocks IAuthorizationProvider for authorization integration tests.
 /// </summary>
-public class AuthenticatedWebApplicationFactory : WebApplicationFactory<Program>
+public class AuthenticatedWebApplicationFactory : MigratedSqliteWebApplicationFactory
 {
-    private readonly PostgreSqlContainerFixture _database;
+    private PostgreSqlContainerFixture? _database;
     private readonly bool _ownsDatabase;
-    private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
     private readonly Dictionary<string, string?> _previousEnvironment = [];
 
-    public AuthenticatedWebApplicationFactory() : this(new PostgreSqlContainerFixture(), ownsDatabase: true)
+    public AuthenticatedWebApplicationFactory() : this(null, ownsDatabase: true)
     {
     }
 
     /// <summary>The caller initializes and owns a supplied native database across host recreations.</summary>
-    protected AuthenticatedWebApplicationFactory(PostgreSqlContainerFixture database)
+    protected AuthenticatedWebApplicationFactory(PostgreSqlContainerFixture? database)
         : this(database, ownsDatabase: false)
     {
     }
 
-    private AuthenticatedWebApplicationFactory(PostgreSqlContainerFixture database, bool ownsDatabase)
+    private AuthenticatedWebApplicationFactory(PostgreSqlContainerFixture? database, bool ownsDatabase)
     {
         _database = database;
         _ownsDatabase = ownsDatabase;
@@ -66,25 +63,32 @@ public class AuthenticatedWebApplicationFactory : WebApplicationFactory<Program>
 
     protected virtual bool UsesPostgreSqlContainer => true;
 
+    internal async Task<ExploreDbContext> CreateSeedContextAsync()
+    {
+        _ = Services;
+        if (UsesPostgreSqlContainer)
+            return CreateMigratorContext();
+        return await Database.CreateGlobalContextAsync();
+    }
+
     /// <summary>Independent migration-owned arrangement and observation, never a request execution context.</summary>
     public ExploreDbContext CreateMigratorContext()
     {
-        if (!UsesPostgreSqlContainer)
+        if (!UsesPostgreSqlContainer || _database is null)
             throw new InvalidOperationException("This fixture does not own a PostgreSQL migration database.");
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(
-            options, _database.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator));
-        var context = new ExploreDbContext(options.Options);
+        var context = _database.CreateMigratorContext();
         context.EnableTenantFilterBypass("API integration test arrangement and observation.");
-        context.BindTenantLease();
         return context;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        if (!UsesPostgreSqlContainer)
+            base.ConfigureWebHost(builder);
         var nativeConfiguration = new Dictionary<string, string?>();
         if (UsesPostgreSqlContainer)
         {
+            _database ??= new PostgreSqlContainerFixture();
             if (_ownsDatabase)
                 _database.InitializeAsync().GetAwaiter().GetResult();
             _database.PrepareLocalIdentityWriterAsync().GetAwaiter().GetResult();
@@ -170,32 +174,13 @@ public class AuthenticatedWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            if (UsesPostgreSqlContainer)
-            {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-                services.AddScoped(provider =>
-                {
-                    if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
-                        return selected;
-                    var database = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    database.ClearTenantFilterBypass();
-                    database.TenantContext = provider.GetRequiredService<ITenantContext>();
-                    database.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                    database.BindTenantLease();
-                    return database;
-                });
-            }
-
             // Override Redis with in-memory distributed cache for tests
             services.RemoveAll<IDistributedCache>();
             services.AddDistributedMemoryCache();
 
-            // Register background seeder to ensure lookup data (roles, etc.) is available in tests
-            services.AddHostedService(provider => new SeedingHostedService(
-                provider, provider.GetRequiredService<IHostEnvironment>(), SeedActiveDefaultTenant,
-                UsesPostgreSqlContainer ? CreateMigratorContext : null));
+            if (SeedActiveDefaultTenant)
+                services.AddHostedService(provider => new SeedingHostedService(
+                    provider, UsesPostgreSqlContainer ? CreateMigratorContext : null));
         });
 
         // ConfigureTestServices runs AFTER the app's ConfigureServices,
@@ -204,7 +189,8 @@ public class AuthenticatedWebApplicationFactory : WebApplicationFactory<Program>
         {
             TestHostServicePruner.RemoveNoisyHostedServices(services);
             services.RemoveAll<IExternalDataProtectionSource>();
-            services.AddSingleton<IExternalDataProtectionSource>(_dataProtectionAuthority);
+            services.AddSingleton<IExternalDataProtectionSource>(provider =>
+                new ExternalDataProtectionTestAuthority("api", provider.GetRequiredService<TimeProvider>()));
 
             // Override ALL default schemes to use TestAuthHandler.
             // Must set DefaultScheme (not just Authenticate/Challenge) because
@@ -260,7 +246,7 @@ public class AuthenticatedWebApplicationFactory : WebApplicationFactory<Program>
         {
             foreach (var pair in _previousEnvironment)
                 Environment.SetEnvironmentVariable(pair.Key, pair.Value);
-            if (_ownsDatabase)
+            if (_ownsDatabase && _database is not null)
                 await _database.DisposeAsync();
         }
     }
@@ -271,25 +257,16 @@ public class AuthenticatedWebApplicationFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable(name, value);
     }
 
-    private void ConfigureDatabase(DbContextOptionsBuilder options)
-    {
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options,
-            _database.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime));
-        options.AddInterceptors(Explore.Persistence.Security.PostgresTenantSessionInterceptor.RuntimeInstance);
-    }
-
-    private sealed class SeedingHostedService(IServiceProvider serviceProvider, IHostEnvironment environment,
-        bool seedActiveDefaultTenant, Func<ExploreDbContext>? createNativeSeedingContext) : IHostedService
+    private sealed class SeedingHostedService(IServiceProvider serviceProvider,
+        Func<ExploreDbContext>? createNativeSeedingContext) : IHostedService
     {
         public async Task StartAsync(CancellationToken cancellationToken)
         {
             using var scope = serviceProvider.CreateScope();
-            await using var db = createNativeSeedingContext is null
-                ? scope.ServiceProvider.GetRequiredService<ExploreDbContext>()
-                : createNativeSeedingContext();
-            db.BindTenantLease();
-            await DatabaseSeeder.SeedAsync(db, environment, NullLogger.Instance, cancellationToken: cancellationToken);
-            if (seedActiveDefaultTenant && await db.Tenants.FindAsync([PlatformDefaults.DefaultTenantId], cancellationToken) is null)
+            await using var db = createNativeSeedingContext is not null ? createNativeSeedingContext()
+                : await scope.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()
+                    .CreateDbContextAsync(cancellationToken);
+            if (await db.Tenants.FindAsync([PlatformDefaults.DefaultTenantId], cancellationToken) is null)
             {
                 db.Tenants.Add(new Event.Api.IntegrationTests.Builders.TenantBuilder()
                     .WithId(PlatformDefaults.DefaultTenantId).Build());

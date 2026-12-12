@@ -20,10 +20,10 @@ using Explore.Persistence.Database;
 using Explore.Persistence.Identity;
 using Explore.Persistence.Privacy.ErasureAuthority;
 using Explore.Persistence.Seed;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
@@ -33,8 +33,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.IdentityModel.Protocols;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using NSubstitute;
 
@@ -44,17 +42,16 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
 {
     private const string SigningKeyVariable = "AUTHENTICATION_LOCAL_JWT_KEY";
     private readonly string _localJwtKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
-    private const string ExternalAudience = "islamu-event-api";
     private readonly AuthenticationProviderKind _primaryProvider;
     private readonly TimeProvider? _timeProvider;
-    private readonly RSA? _externalSigningKey;
+    internal TimeProvider Clock => _timeProvider ?? TimeProvider.System;
+    private readonly TestOidcAuthority? _externalAuthority;
     private readonly ECDsa? _atprotoOAuthKey;
     private readonly ECDsa? _atprotoSessionKey;
     private readonly string _atprotoOAuthKeyId = Guid.CreateVersion7().ToString("N");
     private readonly string _atprotoSessionKeyId = Guid.CreateVersion7().ToString("N");
     private readonly string _externalIssuer = $"https://issuer-{Guid.CreateVersion7():N}.example.test/realms/native";
-    private readonly string _externalKeyId = Guid.CreateVersion7().ToString("N");
-    private readonly string _databasePath = Path.Combine(
+    private string _databasePath = Path.Combine(
         Path.GetTempPath(), $"local-admission-{Guid.CreateVersion7():N}.db");
     private readonly string _identityDatabasePath = Path.Combine(
         Path.GetTempPath(), $"local-admission-identity-{Guid.CreateVersion7():N}.db");
@@ -63,7 +60,6 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
     private string? _passwordBlocklistHash;
     private readonly Dictionary<string, string?> _previousEnvironment = [];
     private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority;
-    private string? _connectionString;
     private IInterceptor? _persistenceInterceptor;
     private bool _poolContexts;
     internal event Action<ExploreDbContext, DbContextId>? ContextReturned;
@@ -109,7 +105,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
         }
         _timeProvider = timeProvider;
         _dataProtectionAuthority = new("api", timeProvider);
-        _externalSigningKey = primaryProvider == AuthenticationProviderKind.Keycloak ? RSA.Create(2048) : null;
+        _externalAuthority = primaryProvider == AuthenticationProviderKind.Keycloak ? new TestOidcAuthority(_externalIssuer) : null;
         if (primaryProvider == AuthenticationProviderKind.Atproto || enableAtproto)
         {
             _atprotoOAuthKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -118,12 +114,6 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
         SetEnvironment("SECRET_PROVIDER", "Environment");
         SetEnvironment("SecretProvider__Provider", "Environment");
         SetEnvironment("PrivacyErasure__Authority__Topology", "CoLocated");
-        if (_measurementDatabase is null)
-        {
-            SetEnvironment("Database__Provider", "Sqlite");
-            SetEnvironment("Database__Database", _databasePath);
-            SetEnvironment("Database__Runtime__Database", _databasePath);
-        }
         SetEnvironment("Authentication__Local__JwtKey", null);
         SetEnvironment(SigningKeyVariable, _localJwtKey);
         SetEnvironment("PRIVACY_ERASURE_IDENTITY_FENCE_KEY_ID", Guid.CreateVersion7().ToString("N"));
@@ -171,6 +161,14 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                 Passwords = new[] { Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) }
             });
             await File.WriteAllBytesAsync(factory._passwordBlocklistPath, passwordPolicy);
+            if (factory._measurementDatabase is null && postgreSqlConnectionString is null)
+            {
+                await factory.InitializeDatabaseAsync();
+                factory._databasePath = factory.Database.DatabasePath;
+                factory.SetEnvironment("Database__Provider", "Sqlite");
+                factory.SetEnvironment("Database__Database", factory._databasePath);
+                factory.SetEnvironment("Database__Runtime__Database", factory._databasePath);
+            }
             factory._passwordBlocklistHash = Convert.ToHexString(SHA256.HashData(passwordPolicy));
             factory.SetEnvironment("Authentication__Local__PasswordBlocklistPath", factory._passwordBlocklistPath);
             factory.SetEnvironment("Authentication__Local__PasswordBlocklistSha256", factory._passwordBlocklistHash);
@@ -200,11 +198,12 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        base.ConfigureWebHost(builder);
+        ConfigureHostDefaults(builder);
         if (_logCapture is not null)
             builder.ConfigureLogging(logging => logging.AddProvider(_logCapture));
-        string primaryProvider = _primaryProvider.ToString().ToLowerInvariant();
-        builder.UseSetting("Authentication:Provider", primaryProvider);
+        string credentialAuthority = _primaryProvider == AuthenticationProviderKind.Atproto
+            ? "none" : _primaryProvider.ToString().ToLowerInvariant();
+        builder.UseSetting(AuthenticationDeploymentOptions.CredentialAuthorityKey, credentialAuthority);
         builder.UseSetting("Authentication:Local:JwtKey", _localJwtKey);
         builder.UseSetting("SecretProvider:Provider", "Environment");
         builder.UseSetting("IdentityDatabase:Topology", _identityTopology.ToString().ToLowerInvariant());
@@ -214,7 +213,8 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
         {
             var settings = new Dictionary<string, string?>
             {
-                ["Authentication:Provider"] = primaryProvider,
+                [AuthenticationDeploymentOptions.CredentialAuthorityKey] = credentialAuthority,
+                [AuthenticationDeploymentOptions.AtprotoEnabledKey] = (_atprotoOAuthKey is not null).ToString(),
                 ["Authentication:Local:JwtKey"] = _localJwtKey,
                 ["Authentication:Local:PasswordBlocklistPath"] = _passwordBlocklistPath,
                 ["Authentication:Local:PasswordBlocklistSha256"] = _passwordBlocklistHash,
@@ -238,11 +238,8 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             {
                 settings["Keycloak:Authority"] = _externalIssuer;
                 settings["Keycloak:MetadataAddress"] = _externalIssuer + "/.well-known/openid-configuration";
-                settings["Keycloak:Audience"] = ExternalAudience;
-            }
-            else if (_primaryProvider == AuthenticationProviderKind.Atproto)
-            {
-                settings["Authentication:AtprotoLoginEnabled"] = "true";
+                settings["Keycloak:Audience"] = AuthenticationDeploymentOptions.DefaultKeycloakAudience;
+                settings["Keycloak:ClientId"] = "native-browser-client";
             }
             else if (_incompleteSetup)
             {
@@ -290,64 +287,56 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             }
             services.RemoveAll<IExternalDataProtectionSource>();
             services.AddSingleton<IExternalDataProtectionSource>(_dataProtectionAuthority);
-            services.RemoveExploreDbContextRegistrations();
-            if (_poolContexts)
+            if (_poolContexts || _persistenceInterceptor is not null
+                || _postgreSqlConnectionString is not null || _measurementDatabase is not null)
             {
-                services.AddPooledDbContextFactory<ExploreDbContext>(ConfigureDatabase, poolSize: 1);
-                services.AddScoped(_ => new PooledContextReturn(
-                    (context, lease) => ContextReturned?.Invoke(context, lease)));
-            }
-            else
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-            if ((_postgreSqlConnectionString is null && _measurementDatabase is null)
-                || _measurementDatabase?.Provider == PrimaryDatabaseProvider.Sqlite)
-            {
-                services.RemoveAll<IDbContextFactory<EmbeddedPrivacyErasureAuthorityDbContext>>();
-                services.AddDbContextFactory<EmbeddedPrivacyErasureAuthorityDbContext>(options =>
-                    EmbeddedPrivacyErasureAuthorityDbContextFactory.ConfigureCoLocated(options,
-                        _measurementDatabase ?? new PrimaryDatabaseConnectionOptions
-                        {
-                            Role = PrimaryDatabaseRole.Runtime,
-                            Provider = PrimaryDatabaseProvider.Sqlite,
-                            Database = _databasePath
-                        }));
-            }
-            else if (_measurementDatabase is not null)
-            {
-                services.RemoveAll<IDbContextFactory<CoLocatedPrivacyErasureAuthorityDbContext>>();
-                services.AddDbContextFactory<CoLocatedPrivacyErasureAuthorityDbContext>(options =>
-                    PrimaryDatabaseProviderComposition.ConfigureCoLocatedPrivacyErasureAuthority(options, _measurementDatabase));
-            }
-            services.AddScoped(provider =>
-            {
-                var returned = _poolContexts ? provider.GetRequiredService<PooledContextReturn>() : null;
-                if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
+                services.RemoveExploreDbContextRegistrations();
+                if (_poolContexts)
                 {
-                    returned?.Observe(selected);
-                    return selected;
+                    services.AddPooledDbContextFactory<ExploreDbContext>(ConfigureDatabase, poolSize: 1);
+                    services.AddScoped(_ => new PooledContextReturn(
+                        (context, lease) => ContextReturned?.Invoke(context, lease)));
                 }
-                var context = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>()
-                    .CreateDbContext();
-                context.TenantContext = provider.GetService<ITenantContext>();
-                context.CurrentUserService = provider.GetService<ICurrentUserService>();
-                context.ClearTenantFilterBypass();
-                context.BindTenantLease();
-                returned?.Observe(context);
-                return context;
-            });
-            if (_externalSigningKey is not null)
-            {
-                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+                else
+                    services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
+                if ((_postgreSqlConnectionString is null && _measurementDatabase is null)
+                    || _measurementDatabase?.Provider == PrimaryDatabaseProvider.Sqlite)
                 {
-                    var metadata = new OpenIdConnectConfiguration { Issuer = _externalIssuer };
-                    metadata.SigningKeys.Add(new RsaSecurityKey(_externalSigningKey.ExportParameters(false))
+                    services.RemoveAll<IDbContextFactory<EmbeddedPrivacyErasureAuthorityDbContext>>();
+                    services.AddDbContextFactory<EmbeddedPrivacyErasureAuthorityDbContext>(options =>
+                        EmbeddedPrivacyErasureAuthorityDbContextFactory.ConfigureCoLocated(options,
+                            _measurementDatabase ?? new PrimaryDatabaseConnectionOptions
+                            {
+                                Role = PrimaryDatabaseRole.Runtime,
+                                Provider = PrimaryDatabaseProvider.Sqlite,
+                                Database = _databasePath
+                            }));
+                }
+                else if (_measurementDatabase is not null)
+                {
+                    services.RemoveAll<IDbContextFactory<CoLocatedPrivacyErasureAuthorityDbContext>>();
+                    services.AddDbContextFactory<CoLocatedPrivacyErasureAuthorityDbContext>(options =>
+                        PrimaryDatabaseProviderComposition.ConfigureCoLocatedPrivacyErasureAuthority(options, _measurementDatabase));
+                }
+                services.AddScoped(provider =>
+                {
+                    var returned = _poolContexts ? provider.GetRequiredService<PooledContextReturn>() : null;
+                    if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
                     {
-                        KeyId = _externalKeyId
-                    });
-                    options.Configuration = metadata;
-                    options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata);
+                        returned?.Observe(selected);
+                        return selected;
+                    }
+                    var context = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>()
+                        .CreateDbContext();
+                    context.TenantContext = provider.GetService<ITenantContext>();
+                    context.CurrentUserService = provider.GetService<ICurrentUserService>();
+                    context.ClearTenantFilterBypass();
+                    context.BindTenantLease();
+                    returned?.Observe(context);
+                    return context;
                 });
             }
+            _externalAuthority?.Register(services);
             if (_atprotoOAuthKey is not null)
             {
                 ConfigureAtprotoAuthorities(services);
@@ -381,7 +370,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             throw new InvalidOperationException("The ATProto authority was not selected for this host.");
         }
 
-        DateTime now = DateTime.UtcNow;
+        DateTime now = Clock.GetUtcNow().UtcDateTime;
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = issuer ?? AtprotoJwtOptions.BootstrapIssuer,
@@ -424,7 +413,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                         Source: SecretSourceType.EnvironmentVariable,
                         Scope: SecretScope.Instance,
                         ScopeId: null,
-                        ResolvedAt: DateTimeOffset.UtcNow))
+                        ResolvedAt: Clock.GetUtcNow()))
                     : SecretResolutionResult.Unconfigured);
         services.RemoveAll<ISecretResolver>();
         services.AddSingleton(secrets);
@@ -455,7 +444,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                     SubjectDid: verified.Did,
                     PdsHost: verified.PdsUri.AbsoluteUri,
                     OAuthClientKeyId: verified.OAuthClientKeyId,
-                    ExpiresAt: DateTime.UtcNow.AddMinutes(15));
+                    ExpiresAt: Clock.GetUtcNow().UtcDateTime.AddMinutes(15));
             });
         gateway.PersistPreparedAsync(Arg.Any<AtprotoPreparedOAuthSession>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
@@ -500,27 +489,17 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
         return CreateExternalProviderToken(claims, _externalIssuer);
     }
 
-    public string CreateExternalProviderToken(IEnumerable<Claim> claims, string? issuer)
-    {
-        if (_externalSigningKey is null)
-        {
-            throw new InvalidOperationException("The external OIDC authority was not selected for this host.");
-        }
-        DateTime now = DateTime.UtcNow;
-        var descriptor = new SecurityTokenDescriptor
-        {
-            Issuer = issuer,
-            Audience = ExternalAudience,
-            Subject = new ClaimsIdentity(claims),
-            IssuedAt = now,
-            NotBefore = now,
-            Expires = now.AddMinutes(10),
-            SigningCredentials = new SigningCredentials(
-                new RsaSecurityKey(_externalSigningKey) { KeyId = _externalKeyId },
-                SecurityAlgorithms.RsaSha256)
-        };
-        return new JwtSecurityTokenHandler().CreateEncodedJwt(descriptor);
-    }
+    public string CreateExternalProviderToken(IEnumerable<Claim> claims, string? issuer) =>
+        _externalAuthority?.Issue(Clock, claims, issuer)
+        ?? throw new InvalidOperationException("The external OIDC authority was not selected for this host.");
+
+    internal Task<ExploreDbContext> CreateTenantContextAsync(Guid tenantId) =>
+        Services.GetRequiredService<ITenantExploreDbContextFactory>()
+            .CreateDbContextAsync(tenantId, TestContext.Current!.Execution.CancellationToken);
+
+    internal Task<ExploreDbContext> CreateGlobalContextAsync() =>
+        Services.GetRequiredService<IGlobalExploreDbContextFactory>()
+            .CreateDbContextAsync(TestContext.Current!.Execution.CancellationToken);
 
     public ExploreDbContext CreateDatabase()
     {
@@ -632,7 +611,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
         }
         finally
         {
-            _externalSigningKey?.Dispose();
+            _externalAuthority?.Dispose();
             _atprotoOAuthKey?.Dispose();
             _atprotoSessionKey?.Dispose();
             foreach ((string name, string? value) in _previousEnvironment)
@@ -640,11 +619,6 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                 Environment.SetEnvironmentVariable(name, value);
             }
 
-            if (_measurementDatabase is null && _connectionString is not null && _postgreSqlConnectionString is null)
-            {
-                using var connection = new SqliteConnection(_connectionString);
-                SqliteConnection.ClearPool(connection);
-            }
             if (_identityConnectionString is not null)
             {
                 using var connection = new SqliteConnection(_identityConnectionString);
@@ -653,9 +627,6 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
 
             if (_measurementDatabase is null)
             {
-                File.Delete(_databasePath);
-                File.Delete(_databasePath + "-wal");
-                File.Delete(_databasePath + "-shm");
                 File.Delete(_databasePath + ".setup");
             }
             File.Delete(_passwordBlocklistPath);
@@ -687,7 +658,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                 options.AddInterceptors(_persistenceInterceptor);
             return;
         }
-        PrimaryDatabaseConnectionResult database = PrimaryDatabaseProviderComposition.ConfigureApplication(
+        PrimaryDatabaseProviderComposition.ConfigureApplication(
             optionsBuilder: options,
             options: new PrimaryDatabaseConnectionOptions
             {
@@ -695,7 +666,6 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                 Provider = PrimaryDatabaseProvider.Sqlite,
                 Database = _databasePath
             });
-        _connectionString = database.ConnectionString;
         options.UseSnakeCaseNamingConvention();
         if (_persistenceInterceptor is not null)
             options.AddInterceptors(_persistenceInterceptor);
@@ -703,6 +673,13 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
 
     private async Task SeedDatabaseAsync()
     {
+        if (_measurementDatabase is null && _postgreSqlConnectionString is null)
+        {
+            await using var global = await Database.CreateGlobalContextAsync();
+            await SeedAdmissionAsync(global);
+            return;
+        }
+
         await using ExploreDbContext database = CreateDatabase();
         database.BindTenantLease();
         await database.Database.EnsureCreatedAsync();
@@ -714,8 +691,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             await LookupTableSeeder.SeedAsync(database);
             return;
         }
-        if (_measurementDatabase?.Provider == PrimaryDatabaseProvider.Sqlite
-            || _measurementDatabase is null && _postgreSqlConnectionString is null)
+        if (_measurementDatabase?.Provider == PrimaryDatabaseProvider.Sqlite)
         {
             await SqliteDatabaseInitializer.InitializeAsync(database, CancellationToken.None);
             await using var scope = Services.CreateAsyncScope();
@@ -732,7 +708,12 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             await authority.Database.ExecuteSqlRawAsync(authority.Database.GenerateCreateScript());
         }
         await LookupTableSeeder.SeedAsync(database);
-        DateTime now = (_timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        await SeedAdmissionAsync(database);
+    }
+
+    private async Task SeedAdmissionAsync(ExploreDbContext database)
+    {
+        DateTime now = Clock.GetUtcNow().UtcDateTime;
         var bootstrapUser = new User
         {
             Id = Guid.CreateVersion7(),

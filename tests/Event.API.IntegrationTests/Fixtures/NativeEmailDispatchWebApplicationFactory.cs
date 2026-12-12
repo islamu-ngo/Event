@@ -1,6 +1,4 @@
 using Event.Api.IntegrationTests.Seeds;
-using Explore.Application.Contracts.Infrastructure;
-using Explore.Application.Contracts.Services;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
@@ -16,12 +14,12 @@ namespace Event.Api.IntegrationTests.Fixtures;
 
 internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWebApplicationFactory
 {
-    private readonly string _database = Path.Combine(Path.GetTempPath(), $"native-email-dispatch-{Guid.CreateVersion7():N}.db");
+    protected override bool UsesPostgreSqlContainer => false;
     public Guid AdminId { get; private set; }
     public Guid TenantAdminId { get; private set; }
     public Guid MemberId { get; private set; }
     public Guid OtherTenantId { get; private set; }
-    public IInterceptor? Interceptor { get; set; }
+    private IInterceptor? Interceptor { get; init; }
 
     public static async Task<NativeEmailDispatchWebApplicationFactory> CreateAsync(IInterceptor? interceptor = null)
     {
@@ -31,15 +29,8 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
         factory.AdditionalConfiguration["EmailDispatchRabbitMq:Enabled"] = "false";
         try
         {
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            factory.ConfigureDatabase(options);
-            await using (var db = new ExploreDbContext(options.Options))
-            {
-                await db.Database.EnsureCreatedAsync();
-                await SqliteDatabaseInitializer.InitializeAsync(db, default);
-            }
-            using var scope = factory.Services.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            await using var context = await factory.CreateSeedContextAsync();
+            var now = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             factory.AdminId = (await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context)).UserId;
             factory.TenantAdminId = (await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context)).UserId;
             factory.MemberId = (await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context)).UserId;
@@ -55,8 +46,8 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
                 ActorId = other.ActorId,
                 Actor = null!,
                 StatusId = (int)TenantUserStatusEnum.Active,
-                JoinedAt = DateTime.UtcNow,
-                CreatedAt = DateTime.UtcNow
+                JoinedAt = now,
+                CreatedAt = now
             });
             var role = await context.Set<Role>().SingleAsync(item => item.MasterCode == "platform.admin");
             context.PlatformUserRoles.Add(new PlatformUserRole
@@ -67,8 +58,11 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
                 RoleId = role.Id,
                 Role = role
             });
-            var membership = await context.TenantUsers.SingleAsync(item => item.UserId == factory.TenantAdminId);
-            context.TenantUserRoleGrants.Add(new TenantUserRoleGrant
+            await context.SaveChangesAsync();
+            await using var tenant = await factory.Services.GetRequiredService<ITenantExploreDbContextFactory>()
+                .CreateDbContextAsync(PlatformDefaults.DefaultTenantId);
+            var membership = await tenant.TenantUsers.SingleAsync(item => item.UserId == factory.TenantAdminId);
+            tenant.TenantUserRoleGrants.Add(new TenantUserRoleGrant
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = membership.TenantId,
@@ -79,7 +73,7 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
                 Role = null!,
                 RoleScopeId = (int)RoleScopeEnum.Tenant
             });
-            await context.SaveChangesAsync();
+            await tenant.SaveChangesAsync();
             return factory;
         }
         catch { await factory.DisposeAsync(); throw; }
@@ -96,10 +90,8 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
 
     public async Task<Guid> SeedDispatchAsync(EmailDispatchStatus status, bool redacted = false, Guid? tenantId = null)
     {
-        using var scope = Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
         Guid tenant = tenantId ?? PlatformDefaults.DefaultTenantId;
-        scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(tenant);
+        await using var db = await Services.GetRequiredService<ITenantExploreDbContextFactory>().CreateDbContextAsync(tenant);
         var member = await db.TenantUsers.FirstAsync(item => item.TenantId == tenant);
         var now = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
         var intent = new NotificationIntent
@@ -197,40 +189,11 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
         return row.Id;
     }
 
-    private void ConfigureDatabase(DbContextOptionsBuilder options)
-    {
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = _database
-        });
-        options.UseSnakeCaseNamingConvention();
-        if (Interceptor is not null) options.AddInterceptors(Interceptor);
-    }
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.ConfigureTestServices(services =>
-        {
-            services.RemoveExploreDbContextRegistrations();
-            services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-            services.AddScoped(provider =>
-            {
-                var db = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                db.TenantContext = provider.GetRequiredService<ITenantContext>();
-                db.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                return db;
-            });
-        });
-    }
-
-    public override async ValueTask DisposeAsync()
-    {
-        await base.DisposeAsync();
-        File.Delete(_database);
-        File.Delete(_database + "-wal");
-        File.Delete(_database + "-shm");
+        if (Interceptor is { } interceptor)
+            builder.ConfigureTestServices(services => services.ConfigureDbContext<ExploreDbContext>(
+                options => options.AddInterceptors(interceptor), ServiceLifetime.Singleton));
     }
 }

@@ -2,21 +2,15 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Threading.Channels;
 using Event.Testing.DataProtection;
-using Event.Testing;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
-using Explore.Persistence;
-using Explore.Persistence.Database;
-using Explore.Persistence.Seed;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,14 +24,12 @@ namespace Event.Api.IntegrationTests.Fixtures;
 /// Uses real JWT Bearer authentication against a containerized Keycloak instance.
 /// Requires a <see cref="SecurityInfrastructureFixture"/> to provide container endpoints.
 /// </summary>
-public class SecurityWebApplicationFactory : WebApplicationFactory<Program>
+public class SecurityWebApplicationFactory : MigratedSqliteWebApplicationFactory
 {
     private readonly string _keycloakAuthority;
     private readonly string _keycloakMetadataAddress;
     private readonly string _cerbosGrpcEndpoint;
     private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
-    private readonly string _databasePath = Path.Combine(
-        Path.GetTempPath(), $"security-api-{Guid.CreateVersion7():N}.db");
 
     /// <summary>
     /// When non-null, replaces the real IAuthorizationProvider with this instance.
@@ -60,16 +52,17 @@ public class SecurityWebApplicationFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        base.ConfigureWebHost(builder);
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
             var testConfig = new Dictionary<string, string?>
             {
                 ["Database:Provider"] = "Sqlite",
-                ["Database:Database"] = _databasePath,
+                ["Database:Database"] = Database.DatabasePath,
                 ["Database:Runtime:TlsMode"] = "Prefer",
                 ["Database:Runtime:TrustServerCertificate"] = "false",
+                [AuthenticationDeploymentOptions.CredentialAuthorityKey] = "keycloak",
                 ["Keycloak:Authority"] = _keycloakAuthority,
                 ["Keycloak:Realm"] = KeycloakContainerFixture.RealmName,
                 ["Keycloak:Audience"] = "islamu-event-api",
@@ -89,20 +82,6 @@ public class SecurityWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            services.RemoveExploreDbContextRegistrations();
-
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            ConfigureDatabase(options);
-            using (var database = new ExploreDbContext(options.Options))
-            {
-                database.BindTenantLease();
-                database.Database.EnsureCreated();
-                SqliteDatabaseInitializer.InitializeAsync(database, CancellationToken.None).GetAwaiter().GetResult();
-                LookupTableSeeder.SeedAsync(database).GetAwaiter().GetResult();
-            }
-            services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-            services.AddTestContextOwners();
-
             services.RemoveAll<IDistributedCache>();
             services.AddDistributedMemoryCache();
         });
@@ -163,24 +142,6 @@ public class SecurityWebApplicationFactory : WebApplicationFactory<Program>
         });
     }
 
-    private void ConfigureDatabase(DbContextOptionsBuilder options)
-    {
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-        {
-            Role = PrimaryDatabaseRole.Runtime,
-            Provider = PrimaryDatabaseProvider.Sqlite,
-            Database = _databasePath
-        });
-        options.UseSnakeCaseNamingConvention();
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (disposing)
-            DeleteDatabase();
-    }
-
     public override async ValueTask DisposeAsync()
     {
         try
@@ -199,22 +160,8 @@ public class SecurityWebApplicationFactory : WebApplicationFactory<Program>
         {
             // Providers may already be disposed when the test host is shutting down.
         }
-        finally
-        {
-            DeleteDatabase();
-        }
     }
 
-    private void DeleteDatabase()
-    {
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        ConfigureDatabase(options);
-        using var database = new ExploreDbContext(options.Options);
-        SqliteConnection.ClearPool((SqliteConnection)database.Database.GetDbConnection());
-        File.Delete(_databasePath);
-        File.Delete(_databasePath + "-wal");
-        File.Delete(_databasePath + "-shm");
-    }
 
     private sealed class FixedDeploymentModeProvider(DeploymentMode mode) : IDeploymentModeProvider
     {

@@ -1,7 +1,6 @@
 using Event.Api.IntegrationTests.Builders;
 using Explore.Domain.Constants;
-using Explore.Persistence;
-using Explore.Persistence.Seed;
+using Explore.Persistence.Database;
 using Microsoft.Extensions.DependencyInjection;
 using TUnit.Core;
 using TUnit.Core.Interfaces;
@@ -17,9 +16,8 @@ public class ApiTestFixture : IAsyncInitializer, IAsyncDisposable
     {
         Factory = new CustomWebApplicationFactory();
         Client = Factory.CreateClient();
-        using var scope = Factory.Services.CreateScope();
-        var database = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        await LookupTableSeeder.SeedAsync(database);
+        await using var database = await Factory.Services.GetRequiredService<IGlobalExploreDbContextFactory>()
+            .CreateDbContextAsync();
         if (await database.Tenants.FindAsync(PlatformDefaults.DefaultTenantId) is null)
         {
             database.Tenants.Add(new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).Build());

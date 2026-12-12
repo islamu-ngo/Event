@@ -90,7 +90,7 @@ internal sealed partial class AgentBrowserPersonaFixture : IAsyncDisposable
                 ["ISLAMU_ASPIRE_MODE"] = "AgentBrowser",
                 ["Hosting:Topology"] = "Split",
                 ["IdentityDatabase:Topology"] = "colocated",
-                ["Authentication:Provider"] = "local",
+                ["Authentication:CredentialAuthority"] = "local",
                 ["Authorization:Provider"] = "local",
                 ["SecretProvider:Provider"] = "Environment",
                 ["Authentication:Local:JwtKey"] = fixture._secrets.Values[SecretDefinitionRegistry.Keys.Authentication.LocalJwtKey],
@@ -162,7 +162,7 @@ internal sealed partial class AgentBrowserPersonaFixture : IAsyncDisposable
             ["ISLAMU_ASPIRE_MODE"] = "AgentBrowser",
             ["Hosting:Topology"] = "Split",
             ["IdentityDatabase:Topology"] = "colocated",
-            ["Authentication:Provider"] = "local",
+            ["Authentication:CredentialAuthority"] = "local",
             ["Authorization:Provider"] = "local",
             ["CONFIGURATION_MANIFEST_MODE"] = "Off",
             ["PrivacyErasure:Authority:Topology"] = "EmbeddedSqlite",
@@ -313,8 +313,8 @@ internal sealed partial class AgentBrowserPersonaFixture : IAsyncDisposable
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            base.ConfigureWebHost(builder);
-            builder.UseSetting("Authentication:Provider", "local");
+            ConfigureHostDefaults(builder);
+            builder.UseSetting("Authentication:CredentialAuthority", "local");
             builder.UseSetting("SecretProvider:Provider", "Environment");
             builder.UseSetting("Authentication:Local:JwtKey", settings["Authentication:Local:JwtKey"]);
             builder.ConfigureAppConfiguration((_, configuration) =>

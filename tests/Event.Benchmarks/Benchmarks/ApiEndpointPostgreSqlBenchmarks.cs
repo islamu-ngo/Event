@@ -8,6 +8,7 @@ using DotNet.Testcontainers.Images;
 using Event.Benchmarks.Api;
 using Event.Benchmarks.Configuration;
 using Event.Testing;
+using Event.Testing.Persistence;
 using Event.Testing.PostgreSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testcontainers.PostgreSql;
@@ -15,11 +16,10 @@ using Testcontainers.PostgreSql;
 namespace Event.Benchmarks.Benchmarks;
 
 [Config(typeof(ExploreBenchmarkConfig))]
-[BenchmarkCategory("PostgreSql18", "TestServer", "OutputCacheDisabled", "NativeLocalAuthority", "HostedServicesDisabled", "CanonicalMigrations", "TenPurposeRoles")]
+[BenchmarkCategory("PostgreSql18", "TestServer", "OutputCacheDisabled", "NativeLocalAuthority", "HostedServicesDisabled", "CanonicalMigrations", "NativePurposeRoles")]
 [InvocationCount(1)]
 public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
 {
-    private const string PostgreSqlImage = "postgres:18-alpine";
     private readonly DateTime _constructedAtUtc = DateTime.UtcNow;
     private readonly DateTime _constructorReturnedAtUtc;
     private readonly string _ownedRunId = Guid.CreateVersion7().ToString("N");
@@ -60,7 +60,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
             RecordStage(AssuranceStage.InitializationEntered);
             var login = BenchmarkDatabaseConfiguration.ReadPostgreSqlMigratorLogin();
             RecordStage(AssuranceStage.CreationEntered);
-            _container = new PostgreSqlBuilder(PostgreSqlImage)
+            _container = new PostgreSqlBuilder(PostgreSqlTestImage.Reference)
                 .WithDockerEndpoint(_assurance.DockerEndpoint)
                 .WithName(_intendedContainerName)
                 .WithLabel("islamu.assurance.owner", _assurance.Owner)
@@ -74,7 +74,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
                 .WithPassword(login.Password)
                 .WithLogger(NullLogger.Instance)
                 .Build();
-            Console.WriteLine($"benchmark_owned_container: run_id={_ownedRunId} profile=native_ten_purpose_roles");
+            Console.WriteLine($"benchmark_owned_container: run_id={_ownedRunId} profile=native_purpose_roles");
             await _container.StartAsync(deadline.Token);
             string actualId = _container.Id;
             if (actualId.Length != 64 || !actualId.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f'))
@@ -280,7 +280,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
             resource = "postgres",
             intendedContainerName = _intendedContainerName,
             containerId = _knownContainerId,
-            imageReference = PostgreSqlImage,
+            imageReference = PostgreSqlTestImage.Reference,
             imagePullPolicy = "never",
             dockerEndpointSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(owner.DockerEndpoint.OriginalString))),
             intendedLabels = new Dictionary<string, string>

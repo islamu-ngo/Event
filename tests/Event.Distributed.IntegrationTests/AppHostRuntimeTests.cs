@@ -1,5 +1,6 @@
 using Explore.AppHost;
 using Aspire.Hosting.ApplicationModel;
+using Event.Testing.Persistence;
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
@@ -917,7 +918,7 @@ public sealed partial class AppHostRuntimeTests
     internal sealed class DirectContainerCreationObservation : IAsyncDisposable
     {
         private static readonly SemaphoreSlim Publication = new(1, 1);
-        internal const string ImageReference = "postgres:18-alpine";
+        internal static string ImageReference => PostgreSqlTestImage.Reference;
         private readonly Event.Testing.AssuranceOwnershipContext context;
         private readonly string resource;
         private readonly string creationId = Guid.CreateVersion7().ToString("N");

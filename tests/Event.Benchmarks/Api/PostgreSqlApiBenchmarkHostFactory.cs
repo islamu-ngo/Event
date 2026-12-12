@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using Explore.Application.Contracts.Operations;
 using Explore.Infrastructure.Services;
 using Explore.Persistence.Database;
 using Explore.Persistence.Schema;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -55,9 +57,9 @@ internal sealed class PostgreSqlApiBenchmarkHostFactory : WebApplicationFactory<
             ["Testing:UseRealDatabase"] = "true",
             ["Testing:ApplyMigrations"] = "false",
             ["Testing:SkipJwtAuthorityWarmup"] = "true",
-            ["Authentication:Provider"] = "local",
+            [AuthenticationDeploymentOptions.CredentialAuthorityKey] = "local",
+            [AuthenticationDeploymentOptions.AtprotoEnabledKey] = "false",
             ["Authorization:Provider"] = "local",
-            ["AUTHENTICATION_PROVIDER"] = "Local",
             ["AUTHORIZATION_PROVIDER"] = "Local",
             ["Authentication:Local:PasswordBlocklistPath"] = blocklistPath,
             ["Authentication:Local:PasswordBlocklistSha256"] = Convert.ToHexString(SHA256.HashData(_blocklist)),
@@ -110,7 +112,7 @@ internal sealed class PostgreSqlApiBenchmarkHostFactory : WebApplicationFactory<
         _ = ReplacementPassword;
         _ = RequiredEnvironment("AUTHENTICATION_LOCAL_JWT_KEY");
         await ExploreDatabaseMigrator.MigrateAndSeedAsync(new BenchmarkDatabaseEnvironment(), _configuration,
-            _database.Migrator, NullLogger.Instance, seedDevelopmentData: false, cancellationToken);
+            _database.Migrator, new MigrationProgressLogger(), seedDevelopmentData: false, cancellationToken);
     }
 
     internal HttpClient CreateAnonymousClient() => CreateClient(new WebApplicationFactoryClientOptions
@@ -164,6 +166,38 @@ internal sealed class PostgreSqlApiBenchmarkHostFactory : WebApplicationFactory<
         string? value = Environment.GetEnvironmentVariable(name);
         return string.IsNullOrWhiteSpace(value)
             ? throw new InvalidOperationException("benchmark_native_local_authority_missing") : value;
+    }
+
+    // Keep diagnostic output limited to known phase names and elapsed time. Do not format log messages,
+    // exceptions, or any of the state supplied by the migrator.
+    private sealed class MigrationProgressLogger : ILogger
+    {
+        private readonly Stopwatch _elapsed = Stopwatch.StartNew();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Information;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (!IsEnabled(logLevel) || state is not IReadOnlyList<KeyValuePair<string, object?>> fields)
+                return;
+
+            var operation = fields.FirstOrDefault(field => field.Key == "Operation").Value as string;
+            if (operation is not ("Application" or "ProviderAdjustments" or "DataProtection"
+                or "AuthorityEmbeddedSqlite" or "SeedLookups" or "SeedTenantBranding" or "Seed"))
+                return;
+
+            var transition = fields.FirstOrDefault(field => field.Key == "{OriginalFormat}").Value switch
+            {
+                "Database migration operation {Operation} started." => "started",
+                "Database migration operation {Operation} completed." => "completed",
+                _ => null
+            };
+            if (transition is not null)
+                Console.WriteLine(FormattableString.Invariant(
+                    $"benchmark_migration: operation={operation} transition={transition} elapsed_ms={_elapsed.ElapsedMilliseconds}"));
+        }
     }
 
     private sealed class NativeBenchmarkStartup(IServiceProvider services) : IHostedService

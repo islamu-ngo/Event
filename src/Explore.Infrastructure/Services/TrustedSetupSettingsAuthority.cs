@@ -42,6 +42,7 @@ public sealed class TrustedSetupSettingsAuthority(
             ?? throw new UnauthorizedAccessException("Setup requires its original authenticated request.");
         var principal = request?.User;
         HumanAuthenticationLifetime? lifetime = null;
+        AtprotoSetupAssertion? bridge = null;
         string? secret = null;
         if (request is not null)
         {
@@ -52,7 +53,15 @@ public sealed class TrustedSetupSettingsAuthority(
                 || !authenticated.Principal.Identities.Any(identity => principal.Identities.Contains(identity)))
                 throw new UnauthorizedAccessException("Setup request authentication custody is absent.");
             bool setupAuthentication = authenticated.Ticket?.AuthenticationScheme == ApiAuthenticationSchemeNames.SetupSecret;
-            if (source.Local is null && (source.Account is not null || !setupAuthentication))
+            if (authenticated.Ticket?.AuthenticationScheme == ApiAuthenticationSchemeNames.AtprotoBootstrap)
+            {
+                bridge = request.Features.Get<AtprotoSetupAssertion>()
+                    ?? throw new UnauthorizedAccessException("The original AT Protocol assertion is required.");
+                bridge.RequireCurrent(request, source, clock.GetUtcNow());
+            }
+            else if (source.VerifiedAtprotoTenantId.HasValue)
+                throw new UnauthorizedAccessException("The original AT Protocol bridge request is required.");
+            else if (source.Local is null && (source.Account is not null || !setupAuthentication))
             {
                 var observer = lifetimes.SingleOrDefault()
                     ?? throw new UnauthorizedAccessException("Setup enrollment has no authenticated lifetime observer.");
@@ -71,7 +80,7 @@ public sealed class TrustedSetupSettingsAuthority(
             }
         }
 
-        var lease = new Lease(this, source, request, principal, lifetime, secret);
+        var lease = new Lease(this, source, request, principal, lifetime, bridge, secret);
         await lease.RequireCurrentAsync(cancellationToken);
         lease.RequireCurrentTime();
         return lease;
@@ -80,7 +89,7 @@ public sealed class TrustedSetupSettingsAuthority(
     private sealed class Lease(
         TrustedSetupSettingsAuthority owner, TrustedSetupSettingsSource source,
         HttpContext? request, System.Security.Claims.ClaimsPrincipal? principal,
-        HumanAuthenticationLifetime? lifetime, string? secret) : ITrustedSetupSettingsAuthorityLease
+        HumanAuthenticationLifetime? lifetime, AtprotoSetupAssertion? bridge, string? secret) : ITrustedSetupSettingsAuthorityLease
     {
         public async Task RequireCurrentAsync(CancellationToken cancellationToken)
         {
@@ -135,6 +144,7 @@ public sealed class TrustedSetupSettingsAuthority(
             request.RequestAborted.ThrowIfCancellationRequested();
             if (!ReferenceEquals(owner.contexts.HttpContext, request) || !ReferenceEquals(request.User, principal))
                 throw new UnauthorizedAccessException("The original setup request changed.");
+            bridge?.RequireCurrent(request, source, owner.clock.GetUtcNow());
             // Durable pending/completed state is checked on the original transaction by
             // the coordinator, not through a new scope that could block on its own write.
             if (source.ConfiguredAccount is null

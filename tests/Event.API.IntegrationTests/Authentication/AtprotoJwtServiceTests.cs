@@ -101,6 +101,10 @@ public sealed class AtprotoJwtServiceTests
             CreateBootstrapToken(keys.OAuthKey, tenantId, issuedAt: DateTimeOffset.UtcNow.AddMinutes(2)),
             CreateBootstrapToken(keys.OAuthKey, tenantId, classification: null),
             CreateBootstrapToken(keys.OAuthKey, tenantId, classification: "unknown"),
+            CreateBootstrapToken(keys.OAuthKey, tenantId, extraClaims: [new Claim(AtprotoJwtOptions.DidClaim, "did:plc:other")]),
+            CreateBootstrapToken(keys.OAuthKey, tenantId, extraClaims: [new Claim(AtprotoJwtOptions.TenantClaim, Guid.CreateVersion7().ToString("D"))]),
+            CreateBootstrapToken(keys.OAuthKey, tenantId, extraClaims: [new Claim(AtprotoJwtOptions.ClassificationClaim, "group")]),
+            CreateBootstrapToken(keys.OAuthKey, tenantId, extraClaims: [new Claim(JwtRegisteredClaimNames.Jti, "second")]),
             CreateBootstrapToken(keys.UnknownKey, tenantId, keyId: "unknown"),
             CreateHs256Token(tenantId),
             CreateUnsignedToken(tenantId)

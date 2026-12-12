@@ -100,7 +100,7 @@ public sealed class AtprotoSessionController(
             classification,
             sessionPayload,
             targetActorId,
-            expectedTargetActorConcurrencyStamp), cancellationToken);
+            expectedTargetActorConcurrencyStamp) { BridgePrincipal = User }, cancellationToken);
 
         if (result.Success
             && result.UserId is { } userId

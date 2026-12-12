@@ -59,6 +59,11 @@ public sealed class TrustedSetupSettingsSource
 
     public ProviderAccountKey? Account { get; }
     public ProviderAccountKey? ConfiguredAccount { get; }
+    public Guid? VerifiedAtprotoTenantId { get; internal init; }
+    internal System.Security.Claims.ClaimsPrincipal? VerifiedBridgePrincipal { get; init; }
+
+    public bool IsOriginalBridgePrincipal(System.Security.Claims.ClaimsPrincipal principal) =>
+        VerifiedBridgePrincipal is not null && ReferenceEquals(principal, VerifiedBridgePrincipal);
     public long? ConfiguredGeneration { get; }
     public string? ConfiguredFingerprint { get; }
     public string? ConfiguredSettings { get; }

@@ -2,9 +2,12 @@ using Explore.Application.Authentication;
 
 namespace Explore.Application.Contracts.Services;
 
-/// <summary>Joins verified AT Protocol onboarding to its already-owned privacy and primary transaction.</summary>
+/// <summary>Protects verified AT Protocol enrollment and joins participation to its original transaction.</summary>
 public interface IAtprotoParticipationMutationFactory
 {
+    Task<T> ExecuteEnrollmentAsync<T>(Func<CancellationToken, Task<T>> enrollment,
+        CancellationToken cancellationToken);
+
     Task<IAtprotoParticipationMutation> AcquireAsync(ProviderAccountKey account, Guid userId,
         Guid externalLoginId, Guid tenantId, CancellationToken cancellationToken);
 }

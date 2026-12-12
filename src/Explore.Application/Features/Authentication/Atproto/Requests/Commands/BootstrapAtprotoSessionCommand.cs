@@ -25,6 +25,8 @@ public sealed record BootstrapAtprotoSessionCommand : ICommand<AtprotoSessionBoo
     }
 
     public AtprotoDid ExpectedDid { get; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal System.Security.Claims.ClaimsPrincipal? BridgePrincipal { get; init; }
     public string ExpectedPdsUri { get; }
     public string OAuthClientKeyId { get; }
     public AtprotoSubjectClassification Classification { get; }

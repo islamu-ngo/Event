@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.API.Hosting;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.HealthChecks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
@@ -116,7 +117,7 @@ public sealed class ApiHostCompositionTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["AUTHENTICATION_PROVIDER"] = provider,
+                [AuthenticationDeploymentOptions.CredentialAuthorityKey] = provider,
                 ["Keycloak:Authority"] = "http://127.0.0.1:51099"
             })
             .Build();

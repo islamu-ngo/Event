@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Event.Api.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Explore.API.Hateoas;
 using Explore.API.Hateoas.Policies;
 using Explore.Application.Contracts.Hateoas;
@@ -8,12 +9,10 @@ using Explore.Application.DTOs.Category;
 using Explore.Application.DTOs.Tag;
 using Explore.Application.DTOs.User;
 using Explore.Application.Hateoas;
-using Explore.Persistence;
 using Explore.Persistence.Repositories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -71,7 +70,7 @@ public sealed class PermissionActionContractTests
             FirstName = "Contract",
             LastName = "Subject"
         }, new UserDetailLinkPolicy(), new UserCollectionLinkPolicy(),
-            "islamuevent_user", [("edit", "update", update)]);
+            "islamuevent_user", [("profile-completion", "update", update), ("profile-image", "update", update)]);
 
     private static async Task AssertPipeline<TDto, TListDto>(
         TDto dto,
@@ -89,12 +88,14 @@ public sealed class PermissionActionContractTests
             {
                 IReadOnlyList<AuthorizationRequest> requests = call.Arg<IReadOnlyList<AuthorizationRequest>>();
                 observed.AddRange(requests);
-                return requests.Select(request => expected.Single(item => item.Action == request.Action).Allowed
+                return requests.Select(request => expected.Where(item => item.Action == request.Action)
+                    .Select(item => item.Allowed).Distinct().Single()
                     ? AuthorizationDecision.Allow(new AuthorizationProviderMetadata("controlled-pdp-adapter"))
                     : AuthorizationDecision.Deny(new AuthorizationProviderMetadata("controlled-pdp-adapter"))).ToArray();
             });
 
-        using var database = new ExploreDbContext(new DbContextOptions<ExploreDbContext>());
+        await using var clone = await PersistenceTestDatabases.CloneAsync();
+        await using var database = await clone.CreateTenantContextAsync(TenantId);
         var evaluator = new HateoasAuthorizationEvaluator(provider, new EventRepository(database),
             new SelectedTenant(), NullLogger<HateoasAuthorizationEvaluator>.Instance);
         var user = new ClaimsPrincipal(new ClaimsIdentity(
@@ -120,7 +121,7 @@ public sealed class PermissionActionContractTests
         HalResource<TDto> result = await assembler.ToResource(dto, context);
 
         await Assert.That(observed.Select(request => (request.ResourceKind, request.Action, request.ResourceId)))
-            .IsEquivalentTo(expected.Select(item => (expectedKind, item.Action, ResourceId.ToString("D"))));
+            .IsEquivalentTo(expected.Select(item => (expectedKind, item.Action, ResourceId.ToString("D"))).Distinct());
         foreach (var item in expected)
             await Assert.That(result.Links.ContainsKey(item.Relation)).IsEqualTo(item.Allowed);
         await Assert.That(result.Links.ContainsKey("self")).IsTrue();

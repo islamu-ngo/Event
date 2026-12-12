@@ -1,4 +1,6 @@
 using Event.Api.IntegrationTests.Fixtures;
+using Explore.API.Hosting;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -14,9 +16,9 @@ public sealed class SmtpHealthCheckRegistrationTests
     [Test]
     public async Task SmtpReadinessRegistrationUsesBoundedTimeoutAndCoreFailureFallback()
     {
-        await using var factory = new CustomWebApplicationFactory();
+        await using var services = ComposeApiServices();
 
-        var options = factory.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        var options = services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
         var registration = options.Registrations.Single(registration => registration.Name == "smtp");
 
         await Assert.That(registration.Timeout).IsEqualTo(ExpectedSmtpReadinessTimeout);
@@ -29,9 +31,9 @@ public sealed class SmtpHealthCheckRegistrationTests
     [Test]
     public async Task WebPushReadinessRegistrationUsesReadyDispatchInfrastructureTags()
     {
-        await using var factory = new CustomWebApplicationFactory();
+        await using var services = ComposeApiServices();
 
-        var options = factory.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        var options = services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
         var registration = options.Registrations.Single(registration => registration.Name == "web-push-dispatch");
 
         await Assert.That(registration.FailureStatus).IsEqualTo(HealthStatus.Unhealthy);
@@ -39,5 +41,16 @@ public sealed class SmtpHealthCheckRegistrationTests
         await Assert.That(registration.Tags).Contains("web-push");
         await Assert.That(registration.Tags).Contains("dispatch");
         await Assert.That(registration.Tags).Contains("infrastructure");
+    }
+
+    private static ServiceProvider ComposeApiServices()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Testing",
+            ApplicationName = typeof(SmtpHealthCheckRegistrationTests).Assembly.GetName().Name
+        });
+        builder.AddApiHostServices(static () => false);
+        return builder.Services.BuildServiceProvider();
     }
 }

@@ -56,22 +56,20 @@ jobs:
     if: ${{ inputs.run-fast-tests }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      postgres: ${{ steps.pins.outputs.postgres }}
+    env:
+      POSTGRES_IMAGE: &postgres-image postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Read PostgreSQL Image Pin
-        id: pins
         shell: bash
         run: |
           image="$(<eng/ci/postgresql-test-image.txt)"
-          if [[ ! "$image" =~ ^postgres:18-alpine@sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Invalid PostgreSQL 18 test image pin"
+          if [[ "$image" != "$POSTGRES_IMAGE" || ! "$image" =~ ^postgres:18-alpine@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid or inconsistent PostgreSQL 18 test image pin"
             exit 1
           fi
-          printf 'postgres=%s\n' "$image" >> "$GITHUB_OUTPUT"
 
   # Fail-late and parallel: one job builds the whole solution with every analyzer family and runs the governance
   # checks, and each fast lane builds only its own projects beside it, so no lane waits for another and one failure
@@ -784,7 +782,7 @@ jobs:
 
     services:
       postgres:
-        image: ${{ needs.resolve-test-images.outputs.postgres }}
+        image: *postgres-image
         env:
           POSTGRES_PASSWORD: password
           POSTGRES_DB: event_test
@@ -1066,7 +1064,7 @@ jobs:
       matrix:
         include:
           - provider: PostgreSql
-            engine_image: ${{ needs.resolve-test-images.outputs.postgres }}
+            engine_image: *postgres-image
             database: event_mdb
             port: "5432"
             username: event
@@ -1082,7 +1080,7 @@ jobs:
               --health-timeout 5s
               --health-retries 20
           - provider: Sqlite
-            engine_image: host file-backed SQLite
+            # With no engine_image, Actions skips the service and uses the host file.
             database: artifacts/database/Sqlite/event-mdb.sqlite3
             port: ""
             username: ""
@@ -1167,7 +1165,7 @@ jobs:
 
     services:
       database:
-        image: ${{ matrix.provider != 'Sqlite' && matrix.engine_image || '' }}
+        image: ${{ matrix.engine_image }}
         env:
           POSTGRES_USER: ${{ matrix.username }}
           POSTGRES_PASSWORD: ${{ matrix.password }}
@@ -1422,6 +1420,7 @@ jobs:
       - name: Write Provider Evidence Summary
         if: always()
         env:
+          ENGINE_IMAGE: ${{ matrix.engine_image || 'host file-backed SQLite' }}
           MIGRATION_OUTCOME: ${{ steps.migrations.outcome }}
           RUNTIME_SMOKE_OUTCOME: ${{ steps.runtime_smoke.outcome }}
           BEHAVIOR_OUTCOME: ${{ steps.behavior_contract.outcome }}
@@ -1431,7 +1430,7 @@ jobs:
           {
             echo "## Database Provider: ${{ matrix.provider }}"
             echo
-            echo "- Engine image: \`${{ matrix.engine_image }}\`"
+            printf -- '- Engine image: `%s`\n' "$ENGINE_IMAGE"
             echo "- TLS mode: \`${{ matrix.tls_mode }}\`; trust server certificate: \`${{ matrix.trust_server_certificate }}\`"
             echo "- Email dispatch mode: \`${{ matrix.email_dispatch_mode }}\`"
             echo "- Clean + idempotent migrations: \`${MIGRATION_OUTCOME:-not-run}\`"
@@ -1461,7 +1460,7 @@ jobs:
 
     services:
       postgres:
-        image: ${{ needs.resolve-test-images.outputs.postgres }}
+        image: *postgres-image
         env:
           POSTGRES_PASSWORD: password
           POSTGRES_DB: event_test

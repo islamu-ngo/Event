@@ -775,7 +775,9 @@ floors with measured values from the `coverage.yml` baseline dispatch.
 ### Multi-provider database verification
 
 `eng/ci/postgresql-test-image.txt` pins the multi-platform PostgreSQL 18 Alpine
-image by digest. The integration workflow's PostgreSQL services, the API and
+image by digest. The workflow checks its static `postgres-image` YAML anchor
+against this file before starting dependent jobs. Update both together when
+rotating the digest. The integration workflow's PostgreSQL services, the API and
 Persistence fixtures, and the direct containers in Distributed and BenchmarkDotNet
 use that same pin. The Distributed Security and Performance Smoke workflows
 pre-pull the image because those direct containers run without pulling at

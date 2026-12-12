@@ -205,6 +205,11 @@ missing observations or cleanup failures reject admission. These are bounded
 snapshots, not authenticated creation or continuous daemon-lifecycle proof.
 Ordinary tests without ownership context keep their existing fixture behavior.
 
+When updating the PostgreSQL 18 image, change the digest in
+`eng/ci/postgresql-test-image.txt` and the `postgres-image` anchor in
+`.github/workflows/_build-test.yml` together. CI checks that both pins match
+before running the database jobs.
+
 The bare migration fixture keeps PostgreSQL 18 as its ordinary default and offers
 one fixed, pinned PostgreSQL 16 prerequisite profile. That profile requires the
 parent-prepared ownership context; instrumented PostgreSQL 18 uses the same

@@ -49,8 +49,12 @@ excludes `Database:LocalIdentityWriter:Password`,
 `IdentityDatabase:LocalIdentityWriter:Password` from acquisition. It still acquires
 those roles' usernames for enrollment. Canonical and environment password aliases
 remain masked when this projection overlays lower-priority host configuration.
-An explicitly empty required migrator credential still rejects acquisition
-rather than selecting another alias.
+For migration and EF tooling, an empty or whitespace-only local setting stays
+masked when all supplied aliases are blank. A blank alongside a populated alias,
+or two distinct populated aliases, fails acquisition. Within each primary role,
+`Name` and `Database` identify the same field. Required server credentials still
+fail provider validation when absent. Infisical failures and ordinary secret
+groups retain their strict validation.
 
 Native entrypoints require `SecretProvider:Infisical:TokenLifetime` to be
 `Finite` or `Periodic`. Periodic additionally requires `TokenPeriodSeconds` equal

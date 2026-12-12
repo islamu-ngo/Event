@@ -321,21 +321,33 @@ public sealed partial class SecretAuthorityAcquisition : IAsyncDisposable
         using var retained = new RetainedAuthorityReader(_reader.Authority);
         var presentEntries = new List<SecretAcquisitionEntry>();
         var presentSelections = new List<SecretSelection>();
+        var localAliases = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         int index = 0;
         foreach (SecretSelection selection in selections)
         {
+            var entry = requested[index++];
+            // Only explicitly mapped migration settings may omit blanks. A populated sibling must never rescue one.
+            if (_selection.Consumer == SecretConsumerRole.Migration && entry.MigrationAliasGroup is { } group
+                && _local?.RuntimeValues.GetValueOrDefault(entry.Key) is { } value)
+            {
+                bool blank = string.IsNullOrWhiteSpace(value);
+                if (localAliases.TryGetValue(group, out bool previousBlank) && previousBlank != blank)
+                    return SecretOutcome<SecretAuthorityLease>.Failure(SecretStatus.Invalid);
+                localAliases[group] = blank;
+                if (blank)
+                    continue;
+            }
             var result = await _reader.ReadAsync(selection.Reference, cancellationToken).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 retained.Reads.Add(selection.Reference, result.Value);
-                presentEntries.Add(requested[index]);
+                presentEntries.Add(entry);
                 presentSelections.Add(new(selection.ConsumerKey, retained, selection.Reference));
             }
             else if (result.Status != SecretStatus.Absent)
             {
                 return SecretOutcome<SecretAuthorityLease>.Failure(result.Status, result.RetryAfter);
             }
-            index++;
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (presentEntries.Count == 0)

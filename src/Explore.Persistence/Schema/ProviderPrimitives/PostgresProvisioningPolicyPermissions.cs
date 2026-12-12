@@ -7,6 +7,7 @@ using Explore.Domain;
 using Explore.Domain.Settings;
 using Explore.Persistence.Database;
 using Explore.Persistence.Security;
+using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -22,6 +23,13 @@ public static class PostgresProvisioningPolicyPermissions
     private static readonly string[] Properties = ["Id", "SettingKey", "IsPresent", "IsLocked", "Value", "Revision"];
     private static readonly string[] Mutable = ["IsPresent", "IsLocked", "Value", "Revision"];
     private static readonly string[] EmailMutable = ["IsPresent", "IsLocked", "Revision"];
+
+    private static IEnumerable<string> Writers(PostgresNativeQueueEnrollment enrollment)
+    {
+        yield return enrollment.GlobalLogin;
+        yield return enrollment.EmailInstanceMutationLogin;
+        if (enrollment.ConfiguredSetupLogin is { } setup) yield return setup;
+    }
 
     /// <summary>Fixed mapped Global rights for this projection only; no live ACL-derived inventory.</summary>
     internal static bool TryGetGlobalColumns(ExploreDbContext context, Type type,
@@ -93,11 +101,11 @@ public static class PostgresProvisioningPolicyPermissions
             {
                 if (await ReadAsync($"SELECT ({Manifest(source, enrollment, false)}) AND ({Fresh(source)})") is not true)
                     throw new InvalidOperationException(Drift);
-                foreach (string login in new[] { enrollment.GlobalLogin, enrollment.EmailInstanceMutationLogin })
+                foreach (string login in Writers(enrollment))
                 {
                     await RunAsync($"GRANT USAGE ON SCHEMA {Quote(source.Schema)} TO {Quote(login)}");
                     await RunAsync($"GRANT SELECT({Columns(source, Properties)}) ON {source.Table} TO {Quote(login)}");
-                    string[] updates = login == enrollment.GlobalLogin ? Mutable : EmailMutable;
+                    string[] updates = login == enrollment.EmailInstanceMutationLogin ? EmailMutable : Mutable;
                     await RunAsync($"GRANT UPDATE({Columns(source, updates)}) ON {source.Table} TO {Quote(login)}");
                 }
                 await RunAsync($"ALTER TABLE {source.Table} ENABLE ROW LEVEL SECURITY; ALTER TABLE {source.Table} FORCE ROW LEVEL SECURITY");
@@ -184,13 +192,11 @@ public static class PostgresProvisioningPolicyPermissions
     private static string Manifest(Source source, PostgresNativeQueueEnrollment enrollment, bool complete)
     {
         string owner = RoleOid(enrollment.MigratorLogin);
-        string[] callers = [enrollment.GlobalLogin, enrollment.RuntimeLogin,
-            enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
-            enrollment.TenantRetirementLogin];
+        string[] callers = [enrollment.RuntimeLogin, .. enrollment.OtherServingLogins];
         string callerNames = string.Join(',', callers.Select(Text));
-        string expected = string.Join(',', new[] { enrollment.GlobalLogin, enrollment.EmailInstanceMutationLogin }
+        string expected = string.Join(',', Writers(enrollment)
             .SelectMany(login => Properties.Select(property => (Login: login, Property: property, Privilege: "SELECT"))
-                .Concat((login == enrollment.GlobalLogin ? Mutable : EmailMutable)
+                .Concat((login == enrollment.EmailInstanceMutationLogin ? EmailMutable : Mutable)
                     .Select(property => (Login: login, Property: property, Privilege: "UPDATE"))))
             .Select(item => $"({Text(item.Login)},{Text(source.Columns[item.Property])},{Text(item.Privilege)})"));
         string columnShape = string.Join(" AND ", Properties.Select(property => $"""
@@ -212,8 +218,7 @@ public static class PostgresProvisioningPolicyPermissions
                     AND a.column_name=e.column_name AND a.privilege_type=e.privilege))
             AND (SELECT count(*) FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid)={Policies(source, enrollment).Length}
             AND {string.Join(" AND ", Policies(source, enrollment).Select(policy => $"EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid AND ({PolicyPredicate(source, policy)}))"))}
-            AND pg_catalog.has_schema_privilege({RoleOid(enrollment.GlobalLogin)},{Text(source.Schema)},'USAGE')
-            AND pg_catalog.has_schema_privilege({RoleOid(enrollment.EmailInstanceMutationLogin)},{Text(source.Schema)},'USAGE')
+            AND {string.Join(" AND ", Writers(enrollment).Select(login => $"pg_catalog.has_schema_privilege({RoleOid(login)},{Text(source.Schema)},'USAGE')"))}
             """ : "";
         return $"""
             (WITH expected(login,column_name,privilege) AS (VALUES {expected}),
@@ -243,7 +248,7 @@ public static class PostgresProvisioningPolicyPermissions
                     OR NOT EXISTS (SELECT 1 FROM expected e WHERE a.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=e.login)
                         AND a.column_name=e.column_name AND a.privilege_type=e.privilege))
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members
-                    WHERE roleid IN ({RoleOid(enrollment.GlobalLogin)},{RoleOid(enrollment.EmailInstanceMutationLogin)}))
+                    WHERE roleid IN ({string.Join(',', Writers(enrollment).Select(RoleOid))}))
                 AND NOT EXISTS (
                     SELECT 1 FROM pg_catalog.pg_roles principal CROSS JOIN pg_catalog.pg_roles member
                     WHERE principal.rolname IN ({callerNames}) AND pg_catalog.pg_has_role(principal.oid,member.oid,'MEMBER')
@@ -302,7 +307,21 @@ public static class PostgresProvisioningPolicyPermissions
         string email = $"{Identity(enrollment.EmailInstanceMutationLogin)} AND {NullTenant} AND {Quote(source.Columns["SettingKey"])} IN ({string.Join(',', emailKeys.Select(Text))})";
         string global = $"{Identity(enrollment.GlobalLogin)} AND {NullTenant}";
         string migrator = Identity(enrollment.MigratorLogin);
+        Policy[] setupPolicies = [];
+        if (enrollment.ConfiguredSetupLogin is { } setup)
+        {
+            var keys = TrustedSetupSettingsWriter.Keys
+                .Intersect(ManagedTenantProvisioningPolicyInventory.Keys, StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal);
+            string condition = $"{Identity(setup)} AND {ConfiguredSetupSession} AND {Quote(source.Columns["SettingKey"])} IN ({string.Join(',', keys.Select(Text))})";
+            setupPolicies =
+            [
+                new("provisioning_policy_setup_read", setup, "SELECT", "r", condition),
+                new("provisioning_policy_setup_update", setup, "UPDATE", "w", condition)
+            ];
+        }
         return [
+            .. setupPolicies,
             new("provisioning_policy_global_read", enrollment.GlobalLogin, "SELECT", "r", global),
             new("provisioning_policy_global_update", enrollment.GlobalLogin, "UPDATE", "w", global),
             new("provisioning_policy_email_read", enrollment.EmailInstanceMutationLogin, "SELECT", "r", email),
@@ -359,6 +378,10 @@ public static class PostgresProvisioningPolicyPermissions
     }
 
     private const string NullTenant = "NULLIF(pg_catalog.current_setting('app.current_tenant_id',true),'') IS NULL";
+    internal const string ConfiguredSetupSession = """
+        pg_catalog.current_setting('transaction_isolation')='serializable'
+        AND NULLIF(pg_catalog.current_setting('app.current_tenant_id',true),'')::uuid <> '00000000-0000-0000-0000-000000000000'::uuid
+        """;
     private static string Identity(string login) => $"""
         session_user={Text(login)} AND current_user=session_user
         AND pg_catalog.current_setting('role') IN ('none',session_user::text)

@@ -34,7 +34,8 @@ using NSubstitute;
 
 namespace Event.API.IntegrationTests.Authentication;
 
-[NotInParallel("SecurityInfra")]
+// The admission host temporarily owns process-wide database and authentication settings.
+[NotInParallel]
 public sealed class AtprotoVisitorAdmissionTests
 {
     private readonly RequestFailureMetadata _failure = new();
@@ -302,8 +303,17 @@ public sealed class AtprotoVisitorAdmissionTests
         var readSettings = (ExploreDbContext db) => db.SystemSettings.AsNoTracking().OrderBy(row => row.SettingKey)
             .Select(row => new
             {
-                row.Id, row.SettingKey, row.Value, row.IsLocked, row.SettingValueTypeId, row.AllowedValues,
-                row.Description, row.Category, row.DisplayOrder, row.CreatedAt, row.UpdatedAt
+                row.Id,
+                row.SettingKey,
+                row.Value,
+                row.IsLocked,
+                row.SettingValueTypeId,
+                row.AllowedValues,
+                row.Description,
+                row.Category,
+                row.DisplayOrder,
+                row.CreatedAt,
+                row.UpdatedAt
             }).ToArrayAsync();
         var policy = await readPolicy(before);
         var settings = await readSettings(before);

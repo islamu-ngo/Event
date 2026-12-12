@@ -94,10 +94,10 @@ public class ContractApiFixture : IAsyncInitializer, IAsyncDisposable
 /// <summary>Document and route checks need the native HTTP pipeline and a migrated catalog.</summary>
 public sealed class OpenApiContractFixture : ContractApiFixture
 {
-    protected override AuthenticatedWebApplicationFactory CreateFactory() => new DocumentFactory();
+    protected override AuthenticatedWebApplicationFactory CreateFactory() => new SqliteContractWebApplicationFactory();
+}
 
-    private sealed class DocumentFactory : AuthenticatedWebApplicationFactory
-    {
-        protected override bool UsesPostgreSqlContainer => false;
-    }
+internal sealed class SqliteContractWebApplicationFactory : AuthenticatedWebApplicationFactory
+{
+    protected override bool UsesPostgreSqlContainer => false;
 }

@@ -2,8 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Security.Claims;
-using Explore.Application.Constants;
-using Microsoft.AspNetCore.Authentication;
 using System.Text.Json;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
@@ -31,7 +29,8 @@ using NSubstitute;
 
 namespace Event.Api.IntegrationTests.Features;
 
-[NotInParallel("ApiTestFixture")]
+// This host changes the same process environment as the local admission tests.
+[NotInParallel]
 public sealed class ConfiguredAdministratorBootstrapTests
 {
     private const string StatusRoute = "/api/instanceOnboarding/status";
@@ -600,14 +599,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
-                _issuer.Register(services);
-                services.PostConfigure<AuthenticationOptions>(options =>
-                {
-                    options.DefaultScheme = ApiAuthenticationSchemeNames.MultiAuth;
-                    options.DefaultAuthenticateScheme = ApiAuthenticationSchemeNames.MultiAuth;
-                    options.DefaultChallengeScheme = ApiAuthenticationSchemeNames.MultiAuth;
-                    options.DefaultForbidScheme = ApiAuthenticationSchemeNames.MultiAuth;
-                });
+                _issuer.RegisterWithProductionSchemes(services);
                 services.RemoveAll<IPrivacyIdentityFenceKeyProvider>();
                 services.AddSingleton<IPrivacyIdentityFenceKeyProvider>(_identityFenceKeys);
                 services.RemoveAll<IConfiguredAdministratorBootstrapProvider>();

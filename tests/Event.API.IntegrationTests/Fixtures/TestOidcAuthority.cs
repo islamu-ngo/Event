@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using Explore.Application.Constants;
 using Explore.ServiceDefaults.Configuration;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
@@ -15,6 +17,18 @@ internal sealed class TestOidcAuthority(string issuer) : IDisposable
 {
     private readonly RSA _key = RSA.Create(2048);
     private readonly string _keyId = Guid.CreateVersion7().ToString("N");
+
+    internal void RegisterWithProductionSchemes(IServiceCollection services)
+    {
+        Register(services);
+        services.PostConfigure<AuthenticationOptions>(options =>
+        {
+            options.DefaultScheme = ApiAuthenticationSchemeNames.MultiAuth;
+            options.DefaultAuthenticateScheme = ApiAuthenticationSchemeNames.MultiAuth;
+            options.DefaultChallengeScheme = ApiAuthenticationSchemeNames.MultiAuth;
+            options.DefaultForbidScheme = ApiAuthenticationSchemeNames.MultiAuth;
+        });
+    }
 
     internal void Register(IServiceCollection services) =>
         services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

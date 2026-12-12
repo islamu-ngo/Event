@@ -12,9 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Fixtures;
 
-internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWebApplicationFactory
+internal sealed class NativeEmailDispatchWebApplicationFactory : SignedHumanWebApplicationFactory
 {
-    protected override bool UsesPostgreSqlContainer => false;
     public Guid AdminId { get; private set; }
     public Guid TenantAdminId { get; private set; }
     public Guid MemberId { get; private set; }
@@ -34,6 +33,7 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
             factory.AdminId = (await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context)).UserId;
             factory.TenantAdminId = (await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context)).UserId;
             factory.MemberId = (await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context)).UserId;
+            factory.BindAccounts(context, factory.AdminId, factory.TenantAdminId, factory.MemberId);
             var other = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
             factory.OtherTenantId = other.TenantId;
             context.TenantUsers.Add(new TenantUser
@@ -83,8 +83,7 @@ internal sealed class NativeEmailDispatchWebApplicationFactory : AuthenticatedWe
     {
         var client = CreateClient();
         client.DefaultRequestHeaders.Accept.ParseAdd("application/problem+json");
-        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName,
-            TestAuthHandler.CreateAuthHeaderValue(userId ?? AdminId));
+        Authenticate(client, userId ?? AdminId);
         return client;
     }
 

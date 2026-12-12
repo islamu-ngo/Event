@@ -722,7 +722,7 @@ jobs:
           if [[ "$COLLECT_COVERAGE" == true ]]; then
             coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Event.Standalone.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
           fi
-          dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity minimal -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 117 "${coverage_args[@]}"
+          dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity normal --output Detailed -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 117 "${coverage_args[@]}"
 
       - name: Validate coverage reports
         id: coverage_reports

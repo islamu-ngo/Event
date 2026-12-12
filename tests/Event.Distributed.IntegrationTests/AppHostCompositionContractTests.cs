@@ -26,6 +26,8 @@ public sealed class AppHostCompositionContractTests
                     if (!resource.TryGetContainerImageName(false, out var image) || string.IsNullOrWhiteSpace(image)
                         || image.Any(char.IsWhiteSpace) || image.StartsWith('-'))
                         throw new InvalidOperationException("test_resource_container_image_unknown");
+                    if (resource.Name is "minio" or "minio-bootstrap")
+                        await Assert.That(image).Matches(@"^ghcr\.io/netvark/(minio|mc)@sha256:[0-9a-f]{64}$");
                     selected.Add(image);
                 }
                 await Assert.That(selected.Count).IsGreaterThan(0);

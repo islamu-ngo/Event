@@ -75,7 +75,7 @@ public sealed partial class ModerationNoticeReadTests
         var until = Now.AddMinutes(1);
         await using var fixture = await NoticeDatabase.CreateAsync(content: true, representativeUntil: until);
         await using var setup = fixture.Database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(setup) : null;
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(setup) : null;
         var expiry = new ExpireRepresentativeDuringRecipientCheck(fixture.Clock, until, recipientCheck);
         await using var reader = new ReaderSession(fixture, fixture.Database.SubjectId, null, [expiry], privacy);
         var result = await reader.Acknowledge(fixture.SubjectNoticeId, Guid.CreateVersion7(), fixture.SnapshotHash);
@@ -96,7 +96,7 @@ public sealed partial class ModerationNoticeReadTests
     {
         await using var fixture = await NoticeDatabase.CreateAsync(content: true);
         await using var setup = fixture.Database.Context();
-        await using var privacy = await ModerationNoticePrivacyFixture.CreateColocatedAsync(setup);
+        await using var privacy = ModerationNoticePrivacyFixture.ReuseColocated(setup);
         var checkpoint = new NoticeSourcesBeforeTenant(Guid.Empty, Guid.Empty, 0);
         var saved = new ChangeRepresentativeAfterAcknowledgement(changeAfterSave);
         await using var reader = new ReaderSession(fixture, fixture.Database.SubjectId, null, [checkpoint, saved], privacy);

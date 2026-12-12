@@ -291,7 +291,7 @@ public sealed partial class ModerationNoticeReadTests
         var original = await SeedCreatingNoticeLedgerAsync(fixture);
         await using var primary = fixture.Database.Context();
         primary.ModerationTrustDomainId = fixture.Database.Scope.TrustDomainId;
-        await using var sharedPrivacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary) : null;
+        await using var sharedPrivacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(primary) : null;
         var decision = await primary.ModerationDecisions.AsNoTracking()
             .SingleAsync(row => row.Id == fixture.DecisionId);
         var operation = ModerationOperation.Transition(ModerationOperationKind.Revoke, decision.Subject, decision.Scope,

@@ -28,10 +28,11 @@ public sealed partial class CombinedEventResourceTransportTests
         await Assert.That(provider.GetRequiredService<ExternalDataProtectionProvider>().Admission.Partition)
             .IsEqualTo("combined");
         var keys = provider.GetRequiredService<IKeyManager>();
+        var now = provider.GetRequiredService<TimeProvider>().GetUtcNow();
         await Assert.That(keys.GetAllKeys().Count).IsEqualTo(1);
-        await Assert.That(() => keys.CreateNewKey(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(90)))
+        await Assert.That(() => keys.CreateNewKey(now, now.AddDays(90)))
             .Throws<InvalidOperationException>();
-        await Assert.That(() => keys.RevokeAllKeys(DateTimeOffset.UtcNow)).Throws<InvalidOperationException>();
+        await Assert.That(() => keys.RevokeAllKeys(now)).Throws<InvalidOperationException>();
     }
 
     [Test]

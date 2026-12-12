@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -21,10 +22,14 @@ namespace Event.Standalone.IntegrationTests;
 [NotInParallel]
 public sealed partial class CombinedEventResourceTransportTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task ForgedBrowserAuthorityCannotExposeNativeResourceDelivery()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var clone = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(clone);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -49,7 +54,8 @@ public sealed partial class CombinedEventResourceTransportTests
     [Test]
     public async Task UntrustedBrowserSessionCannotReachNativeResourceUpload()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var clone = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(clone);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -95,9 +101,10 @@ public sealed partial class CombinedEventResourceTransportTests
     {
         var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
             .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+        var expires = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddMinutes(10);
         string token = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
-            expires: DateTime.UtcNow.AddMinutes(10)));
-        var properties = new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(10) };
+            expires: expires.UtcDateTime));
+        var properties = new AuthenticationProperties { ExpiresUtc = expires };
         properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = token }]);
         Guid userId = Guid.CreateVersion7();
         var principal = new ClaimsPrincipal(new ClaimsIdentity(

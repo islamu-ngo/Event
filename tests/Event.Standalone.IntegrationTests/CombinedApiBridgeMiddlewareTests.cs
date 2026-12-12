@@ -95,7 +95,7 @@ public sealed class CombinedApiBridgeMiddlewareTests
             "protected" => app.Services.GetRequiredService<ISetupSecretCookieProtector>().Protect(secret),
             "forged" => secret,
             "expired" => protection.CreateProtector("Explore.Blazor.SetupSecretCookie.v1")
-                .ToTimeLimitedDataProtector().Protect(secret, DateTimeOffset.UtcNow.AddMinutes(-1)),
+                .ToTimeLimitedDataProtector().Protect(secret, DateTimeOffset.UnixEpoch),
             _ => null
         };
         using var client = app.GetTestClient();

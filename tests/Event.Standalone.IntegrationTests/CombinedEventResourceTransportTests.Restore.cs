@@ -87,6 +87,7 @@ public sealed partial class CombinedEventResourceTransportTests
                 await transaction.CommitAsync();
             }
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             var user = await db.Users.SingleAsync(row => row.Id == deployment.Subject);
             var actor = await db.Actors.SingleAsync(row => row.UserId == user.Id);
             if (!await db.TenantUsers.AnyAsync(row => row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == user.Id))
@@ -99,7 +100,7 @@ public sealed partial class CombinedEventResourceTransportTests
                     User = user,
                     ActorId = actor.Id,
                     StatusId = (int)TenantUserStatusEnum.Active,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = now
                 });
             var parent = new Explore.Domain.Event
             {
@@ -117,7 +118,7 @@ public sealed partial class CombinedEventResourceTransportTests
                 VisibilityType = null!,
                 EventStatus = null!
             };
-            parent.Publish(DateTime.UtcNow);
+            parent.Publish(now);
             db.Events.Add(parent);
             var file = EventResource.CreateDraft(fileId, PlatformDefaults.DefaultTenantId, eventId, null,
                 new EventResourceMetadata
@@ -129,7 +130,7 @@ public sealed partial class CombinedEventResourceTransportTests
                 },
                 EventResourceDeliveryTypeEnum.StoredFile, EventResourceAvailability.Create(),
                 [EventResourceAudienceRule.Create(PlatformDefaults.DefaultTenantId, eventId, fileId,
-                    EventResourceAudienceKindEnum.Public)], user.Id, DateTime.UtcNow);
+                    EventResourceAudienceKindEnum.Public)], user.Id, now);
             var provider = scope.ServiceProvider.GetRequiredService<IFileStorageProviderResolver>()
                 .GetRequired(StorageProviders.Local);
             await using var content = new MemoryStream(bytes);
@@ -161,10 +162,10 @@ public sealed partial class CombinedEventResourceTransportTests
             };
             storage.RecordEventResourceInspection(storage.Id, storage.Sha256Checksum);
             db.AddRange(binding, storage);
-            file.SetStoredFile(storage.Id, file.ConcurrencyStamp, user.Id, DateTime.UtcNow);
+            file.SetStoredFile(storage.Id, file.ConcurrencyStamp, user.Id, now);
             file.Publish(new(PlatformDefaults.DefaultTenantId, eventId, null, EventStatusEnum.Published,
                 false, true, null, false, new(null, null, null, null)), true,
-                file.ConcurrencyStamp, user.Id, DateTime.UtcNow);
+                file.ConcurrencyStamp, user.Id, now);
             db.EventResources.Add(file);
             var link = EventResource.CreateDraft(linkId, PlatformDefaults.DefaultTenantId, eventId, null,
                 new EventResourceMetadata
@@ -176,14 +177,14 @@ public sealed partial class CombinedEventResourceTransportTests
                 },
                 EventResourceDeliveryTypeEnum.ExternalLink, EventResourceAvailability.Create(),
                 [EventResourceAudienceRule.Create(PlatformDefaults.DefaultTenantId, eventId, linkId,
-                    EventResourceAudienceKindEnum.Public)], user.Id, DateTime.UtcNow);
+                    EventResourceAudienceKindEnum.Public)], user.Id, now);
             var protector = scope.ServiceProvider.GetRequiredService<IEventResourceDestinationProtector>();
             ciphertext = protector.Protect(destination, PlatformDefaults.DefaultTenantId, linkId, protector.CurrentVersion);
             link.SetExternalDestination(ciphertext, protector.CurrentVersion, "https://files.example.org",
-                link.ConcurrencyStamp, user.Id, DateTime.UtcNow);
+                link.ConcurrencyStamp, user.Id, now);
             link.Publish(new(PlatformDefaults.DefaultTenantId, eventId, null, EventStatusEnum.Published,
                 false, true, null, false, new(null, null, null, null)), true,
-                link.ConcurrencyStamp, user.Id, DateTime.UtcNow);
+                link.ConcurrencyStamp, user.Id, now);
             db.EventResources.Add(link);
             await db.SaveChangesAsync();
             await Assert.That(await scope.ServiceProvider.GetRequiredService<DataProtectionKeyContext>()

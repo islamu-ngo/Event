@@ -73,6 +73,7 @@ public sealed partial class CombinedEventResourceTransportTests
         await using (var scope = selected.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             var actor = await db.Actors.SingleAsync(row => row.UserId == deployment.Subject);
             var unscanned = await db.SystemSettings.SingleOrDefaultAsync(row =>
                 row.SettingKey == GovernanceSettingKeys.EventResources.AllowUnscannedDocuments);
@@ -102,7 +103,7 @@ public sealed partial class CombinedEventResourceTransportTests
                 VisibilityType = null!,
                 EventStatus = null!
             };
-            parent.Publish(DateTime.UtcNow);
+            parent.Publish(now);
             db.Events.Add(parent);
             var bindings = scope.ServiceProvider.GetRequiredService<IStorageProviderBindingService>();
             var binding = await bindings.CaptureAsync(StorageProviders.Local, PlatformDefaults.DefaultTenantId, default);
@@ -145,11 +146,11 @@ public sealed partial class CombinedEventResourceTransportTests
                     DisclosureMode = EventResourceDisclosureModeEnum.EligibleOnly
                 }, EventResourceDeliveryTypeEnum.StoredFile, EventResourceAvailability.Create(),
                 [EventResourceAudienceRule.Create(PlatformDefaults.DefaultTenantId, eventId, resourceId,
-                    EventResourceAudienceKindEnum.Public)], deployment.Subject, DateTime.UtcNow);
-            resource.SetStoredFile(storageId, resource.ConcurrencyStamp, deployment.Subject, DateTime.UtcNow);
+                    EventResourceAudienceKindEnum.Public)], deployment.Subject, now);
+            resource.SetStoredFile(storageId, resource.ConcurrencyStamp, deployment.Subject, now);
             resource.Publish(new(PlatformDefaults.DefaultTenantId, eventId, null, EventStatusEnum.Published,
                 false, true, null, false, new(null, null, null, null)), true,
-                resource.ConcurrencyStamp, deployment.Subject, DateTime.UtcNow);
+                resource.ConcurrencyStamp, deployment.Subject, now);
             db.EventResources.Add(resource);
             await db.SaveChangesAsync();
         }
@@ -269,7 +270,8 @@ public sealed partial class CombinedEventResourceTransportTests
                 await using var scope = context.HttpContext.RequestServices.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
                 var resource = await db.EventResources.SingleAsync(row => row.Id == resourceId);
-                resource.Withdraw(resource.ConcurrencyStamp, resource.CreatedBy!.Value, DateTime.UtcNow);
+                resource.Withdraw(resource.ConcurrencyStamp, resource.CreatedBy!.Value,
+                    scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
                 await db.SaveChangesAsync();
             }
             await next();

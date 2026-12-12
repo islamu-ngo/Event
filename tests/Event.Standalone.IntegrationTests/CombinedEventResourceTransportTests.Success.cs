@@ -59,6 +59,7 @@ public sealed partial class CombinedEventResourceTransportTests
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             var user = await db.Users.SingleAsync(row => row.Id == deployment.Subject);
             var actor = await db.Actors.SingleAsync(row => row.UserId == user.Id);
             var membership = await db.TenantUsers.SingleOrDefaultAsync(row =>
@@ -73,7 +74,7 @@ public sealed partial class CombinedEventResourceTransportTests
                     User = user,
                     ActorId = actor.Id,
                     StatusId = (int)TenantUserStatusEnum.Active,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = now
                 });
             else
             {
@@ -107,7 +108,7 @@ public sealed partial class CombinedEventResourceTransportTests
                 VisibilityType = null!,
                 EventStatus = null!
             };
-            parent.Publish(DateTime.UtcNow);
+            parent.Publish(now);
             db.Events.Add(parent);
             var resource = EventResource.CreateDraft(resourceId, PlatformDefaults.DefaultTenantId, eventId, null,
                 new EventResourceMetadata
@@ -117,7 +118,7 @@ public sealed partial class CombinedEventResourceTransportTests
                     DisclosureMode = EventResourceDisclosureModeEnum.EligibleOnly
                 }, EventResourceDeliveryTypeEnum.StoredFile, EventResourceAvailability.Create(),
                 [EventResourceAudienceRule.Create(PlatformDefaults.DefaultTenantId, eventId, resourceId,
-                    EventResourceAudienceKindEnum.AuthenticatedTenantMember)], user.Id, DateTime.UtcNow);
+                    EventResourceAudienceKindEnum.AuthenticatedTenantMember)], user.Id, now);
             db.EventResources.Add(resource);
             await db.SaveChangesAsync();
             version = resource.ConcurrencyStamp;

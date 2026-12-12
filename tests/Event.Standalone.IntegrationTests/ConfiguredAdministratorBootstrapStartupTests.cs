@@ -1,3 +1,5 @@
+using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Standalone.IntegrationTests.Fixtures;
 using System.Collections.Concurrent;
 using System.Net;
 using Event.Testing.DataProtection;
@@ -29,7 +31,8 @@ using Quartz;
 namespace Event.Standalone.IntegrationTests;
 
 [NotInParallel]
-public sealed class ConfiguredAdministratorBootstrapStartupTests
+[ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+public sealed class ConfiguredAdministratorBootstrapStartupTests(PostgreSqlContainerFixture postgres)
 {
     private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
 
@@ -38,11 +41,11 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
     [Arguments(true)]
     public async Task SplitWaitsForMigrationThenRunsManifestAndPreparationExactlyOnceBeforeHttp(bool manifestFails)
     {
-        await using var timeline = new StartupTimeline();
+        var timeline = await StartTimelineAsync();
         timeline.Record("migration-dependency");
 
         var dataProtection = new ExternalDataProtectionTestAuthority("api").Input;
-        using var environment = new EnvironmentVariableScope(WithDatabaseAuthorities(new Dictionary<string, string?>(ConfiguredValues())
+        using var environment = new EnvironmentVariableScope(timeline.WithDatabaseAuthorities(new Dictionary<string, string?>(ConfiguredValues())
         {
             ["SecretProvider__Provider"] = "Environment",
             ["EVENT_DP_API_RING"] = dataProtection.Ring,
@@ -50,17 +53,6 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
             ["EVENT_DP_API_ADMISSION_SHA256"] = dataProtection.AdmissionSha256,
             ["EVENT_DP_API_MINIMUM_GENERATION"] = "1",
             ["Keycloak__Authority"] = "https://authority.example.test",
-            ["Database__Provider"] = "PostgreSql",
-            ["Database__Host"] = "postgres.example.test",
-            ["Database__Database"] = "event_test",
-            ["Database__Runtime__Database"] = "event_test",
-            ["Database__Migrator__Database"] = "event_test",
-            ["Database__Runtime__Username"] = "event_test",
-            ["Database__Global__Username"] = "event_test_global",
-            ["Database__Global__Password"] =
-                Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
-            ["Database__Runtime__Password"] =
-                Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
         }));
         await using var authority = await SecretAuthorityBootstrap.OpenAsync(
             new ConfigurationBuilder().AddEnvironmentVariables().Build(), "Staging", SecretConsumerRole.Api,
@@ -117,7 +109,7 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
     [Test]
     public async Task StandaloneRunsManifestAndPreparationAfterExternalMigrationWithoutMigratorCredentials()
     {
-        await using var timeline = new StartupTimeline();
+        var timeline = await StartTimelineAsync();
         await using var factory = new StartupFactory(timeline, ConfiguredValues());
 
         using HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -149,7 +141,7 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
     [Test]
     public async Task StandaloneManifestFailureAfterExternalMigrationBlocksPreparationAndHttp()
     {
-        await using var timeline = new StartupTimeline();
+        var timeline = await StartTimelineAsync();
         var failure = new InvalidOperationException("Injected manifest startup failure.");
         await using var factory = new StartupFactory(timeline, ConfiguredValues(), manifestFailure: failure);
 
@@ -178,7 +170,7 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
     [Test]
     public async Task InteractiveModePreparationIsAStartupNoOp()
     {
-        await using var timeline = new StartupTimeline();
+        var timeline = await StartTimelineAsync();
         await using var factory = new StartupFactory(timeline, InteractiveValues());
 
         using HttpClient client = factory.CreateClient();
@@ -195,14 +187,15 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
         await Assert.That(repository.CreateCount).IsEqualTo(0);
         await Assert.That(repository.UpdateCount).IsEqualTo(0);
         await Assert.That(repository.DeleteCount).IsEqualTo(0);
-        await using var database = await timeline.Database.CreateDbContextAsync();
+        await using var database = await inspection.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()
+            .CreateDbContextAsync(TestContext.Current!.Execution.CancellationToken);
         await Assert.That(await new InstanceBootstrapStateRepository(database).GetCurrent()).IsNull();
     }
 
     [Test]
     public async Task StandaloneBootsCleanlyWithoutConfiguredOperatorIdentity()
     {
-        await using var timeline = new StartupTimeline();
+        var timeline = await StartTimelineAsync();
         await using var factory = new StartupFactory(timeline, ConfiguredValues(), includeOperatorIdentity: false);
 
         using HttpClient client = factory.CreateClient();
@@ -216,7 +209,7 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
     [Test]
     public async Task PreparationFailureBlocksSetupCookieTokenAndHttpAuthorityWithoutRetry()
     {
-        await using var timeline = new StartupTimeline();
+        var timeline = await StartTimelineAsync();
         await using var factory = new StartupFactory(timeline, new Dictionary<string, string?>
         {
             ["INSTANCE_BOOTSTRAP_MODE"] = "invalid"
@@ -282,14 +275,11 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
         builder.Services.AddScoped<IInstanceBootstrapStateRepository>(services =>
             services.GetRequiredService<BootstrapRepositoryProbe>());
         builder.Services.AddScoped<IUnitOfWork, UnitOfWorkProbe>();
-        builder.Services.RemoveAll<IGlobalExploreDbContextFactory>();
-        builder.Services.AddSingleton<IGlobalExploreDbContextFactory>(timeline.Database);
         builder.Services.AddSingleton<ManifestProbe>();
         builder.Services.AddSingleton<IConfigurationManifestStartupRunner>(services =>
             services.GetRequiredService<ManifestProbe>());
         builder.Services.AddSingleton<ISetupSecretProvider, SetupAuthorityProbe>();
         builder.Services.AddSingleton<IPrivacyErasureReplayService, PrivacyReplayProbe>();
-        builder.Services.AddSingleton(TimeProvider.System);
 
         return builder.Build();
     }
@@ -339,18 +329,11 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
             ["INSTANCE_BOOTSTRAP_MODE"] = "Interactive"
         };
 
-    private static Dictionary<string, string?> WithDatabaseAuthorities(Dictionary<string, string?> values)
+    private async Task<StartupTimeline> StartTimelineAsync()
     {
-        foreach (var role in Enum.GetValues<Explore.Persistence.Database.PrimaryDatabaseRole>())
-        {
-            values.TryAdd($"Database__{role}__Username", $"event_test_{role}");
-            if (role != Explore.Persistence.Database.PrimaryDatabaseRole.Migrator)
-                values.TryAdd($"Database__{role}__Password",
-                    Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
-        }
-        values["Database__Migrator__Password"] = null;
-        values["DATABASE_MIGRATOR_PASSWORD"] = null;
-        return values;
+        await postgres.PrepareLocalIdentityWriterAsync();
+        await postgres.ResetAsync();
+        return new StartupTimeline(postgres.ServingSettings());
     }
 
     private static string FlattenMessages(Exception exception)
@@ -379,26 +362,13 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
             Exception? manifestFailure = null)
         {
             var dataProtection = new ExternalDataProtectionTestAuthority("combined").Input;
-            _environment = new(WithDatabaseAuthorities(new Dictionary<string, string?>(bootstrapValues)
+            _environment = new(timeline.WithDatabaseAuthorities(new Dictionary<string, string?>(bootstrapValues)
             {
                 ["SECRET_PROVIDER"] = "Environment",
                 ["EVENT_DP_COMBINED_RING"] = dataProtection.Ring,
                 ["EVENT_DP_COMBINED_ADMISSION"] = dataProtection.Admission,
                 ["EVENT_DP_COMBINED_ADMISSION_SHA256"] = dataProtection.AdmissionSha256,
                 ["EVENT_DP_COMBINED_MINIMUM_GENERATION"] = "1",
-                ["Database__Provider"] = "PostgreSql",
-                ["Database__Host"] = "postgres.example.test",
-                ["Database__Database"] = "event_test",
-                ["Database__Runtime__Database"] = "event_test",
-                ["Database__Migrator__Database"] = "event_test",
-                ["Database__Migrator__Password"] = null,
-                ["DATABASE_MIGRATOR_PASSWORD"] = null,
-                ["Database__Runtime__Username"] = "event_test",
-                ["Database__Global__Username"] = "event_test_global",
-                ["Database__Global__Password"] =
-                    Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
-                ["Database__Runtime__Password"] =
-                    Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
             }));
             _timeline = timeline;
             _bootstrapValues = bootstrapValues;
@@ -413,14 +383,8 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
             builder.UseEnvironment("Staging");
             builder.UseSetting("HttpsRedirection:Enabled", "false");
             builder.UseSetting("SecretProvider:Provider", "Environment");
-            builder.UseSetting("Database:Provider", "PostgreSql");
-            builder.UseSetting("Database:Host", "postgres.example.test");
-            builder.UseSetting("Database:Database", "event_test");
-            builder.UseSetting("Database:Runtime:Database", "event_test");
-            builder.UseSetting("Database:Migrator:Database", "event_test");
-            builder.UseSetting("Database:Runtime:Username", "event_test");
-            builder.UseSetting("Database:Runtime:Password",
-                Environment.GetEnvironmentVariable("Database__Runtime__Password")!);
+            foreach (var (key, value) in _timeline.Settings)
+                builder.UseSetting(key, value);
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(BaseValues(_bootstrapValues, _includeOperatorIdentity)));
             builder.ConfigureServices(services =>
@@ -438,8 +402,6 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
                     provider.GetRequiredService<BootstrapRepositoryProbe>());
                 services.RemoveAll<IUnitOfWork>();
                 services.AddScoped<IUnitOfWork, UnitOfWorkProbe>();
-                services.RemoveAll<IGlobalExploreDbContextFactory>();
-                services.AddSingleton<IGlobalExploreDbContextFactory>(_timeline.Database);
                 services.RemoveAll<ISetupSecretProvider>();
                 services.AddSingleton<ISetupSecretProvider, SetupAuthorityProbe>();
                 services.RemoveAll<IPrivacyErasureReplayService>();
@@ -662,58 +624,24 @@ public sealed class ConfiguredAdministratorBootstrapStartupTests
         public string PrivacyUrl => "https://standalone.example.test/privacy";
     }
 
-    private sealed class StartupDatabase : IGlobalExploreDbContextFactory, IAsyncDisposable
-    {
-        private readonly string _root = Directory.CreateTempSubdirectory("bootstrap-startup-").FullName;
-        private readonly PrimaryDatabaseConnectionOptions _options;
-        private readonly GlobalExploreDbContextFactory _factory;
 
-        public StartupDatabase()
-        {
-            _options = new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Global,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = Path.Combine(_root, "bootstrap.db")
-            };
-            _factory = new GlobalExploreDbContextFactory(_options);
-        }
-
-        public async Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
-        {
-            var database = await _factory.CreateDbContextAsync(cancellationToken);
-            try
-            {
-                await database.Database.EnsureCreatedAsync(cancellationToken);
-                return database;
-            }
-            catch
-            {
-                await database.DisposeAsync();
-                throw;
-            }
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
-                PrimaryDatabaseConfiguration.BuildConnectionString(_options).ConnectionString);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);
-            Directory.Delete(_root, recursive: true);
-            return ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class StartupTimeline : IAsyncDisposable
+    private sealed class StartupTimeline(IReadOnlyDictionary<string, string?> settings)
     {
         private readonly ConcurrentQueue<string> _events = [];
         private readonly ConcurrentDictionary<string, TaskCompletionSource> _signals =
             new(StringComparer.Ordinal);
 
-        public StartupDatabase Database { get; } = new();
+        public IReadOnlyDictionary<string, string?> Settings { get; } = settings;
         public string[] Events => _events.ToArray();
 
-        public ValueTask DisposeAsync() => Database.DisposeAsync();
+        public Dictionary<string, string?> WithDatabaseAuthorities(Dictionary<string, string?> values)
+        {
+            foreach (var (key, value) in Settings)
+                values[key.Replace(":", "__", StringComparison.Ordinal)] = value;
+            values["Database__Migrator__Password"] = null;
+            values["DATABASE_MIGRATOR_PASSWORD"] = null;
+            return values;
+        }
 
         public void Record(string value)
         {

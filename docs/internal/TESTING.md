@@ -1441,7 +1441,7 @@ of test runs and logs; no repository or operator secret access is required.
 Event.API.IntegrationTests/
 ├── Builders/           # Fluent entity builders (TenantBuilder, UserBuilder, ActorBuilder, EventBuilder)
 ├── Fixtures/           # WebApplicationFactory + TUnit fixtures
-│   ├── ContractApiFixture.cs             (InMemory, fast)
+│   ├── ContractApiFixture.cs             (PostgreSQL by default, migrated SQLite for OpenApiContractFixture)
 │   ├── RealRuntimeApiFixture.cs          (PostgreSQL, production-faithful)
 │   ├── StressApiFixture.cs               (PostgreSQL, rate limiting enabled)
 │   ├── PostgreSqlApiFixtureBase.cs       (abstract base for PG fixtures)

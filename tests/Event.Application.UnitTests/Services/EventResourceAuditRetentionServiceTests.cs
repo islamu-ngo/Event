@@ -4,6 +4,7 @@ using Explore.Application.Contracts.Services;
 using Explore.Application.Services;
 using Explore.Domain;
 using Explore.Domain.ValueObjects;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Application.UnitTests.Services;
@@ -108,7 +109,7 @@ public sealed class EventResourceAuditRetentionServiceTests
             var factory = Substitute.For<IEventResourceAuditRetentionExecutionScopeFactory>();
             factory.CreateAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
                 .Returns(_ => new ExecutionScope(repository, governance, unit));
-            Service = new(owners, factory, new Clock());
+            Service = new(owners, factory, new FakeTimeProvider(new DateTimeOffset(Now)));
         }
     }
 
@@ -121,10 +122,5 @@ public sealed class EventResourceAuditRetentionServiceTests
         public IEventResourceGovernancePolicyReader Governance { get; } = governance;
         public IUnitOfWork UnitOfWork { get; } = unitOfWork;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
-
-    private sealed class Clock : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(Now);
     }
 }

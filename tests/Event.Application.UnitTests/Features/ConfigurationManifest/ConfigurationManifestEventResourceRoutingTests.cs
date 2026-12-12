@@ -16,6 +16,8 @@ using NSubstitute;
 
 public sealed class ConfigurationManifestEventResourceRoutingTests
 {
+    private static readonly DateTime AppliedAtUtc = new(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+
     [Test]
     public async Task InstanceSettings_UnchangedPolicyDoesNotRequireADeferredNotification()
     {
@@ -30,7 +32,7 @@ public sealed class ConfigurationManifestEventResourceRoutingTests
         var result = await boundary.ApplyInCurrentTransactionAsync(
             new ConfigurationManifestInstanceSettingMutationInput(
                 [new(EventSettingDefinitions.RequireApproval.Key, "false")],
-                Guid.CreateVersion7(), DateTime.UtcNow));
+                Guid.CreateVersion7(), AppliedAtUtc));
 
         await Assert.That(result.Success).IsTrue();
         await Assert.That(result.DeferredNotifications).IsEmpty();
@@ -79,12 +81,12 @@ public sealed class ConfigurationManifestEventResourceRoutingTests
             SettingSource.SystemDefault,
             tenantId: null,
             actorUserId: Guid.CreateVersion7(),
-            DateTime.UtcNow);
+            AppliedAtUtc);
 
         var message = ConfigurationImportEffectOutbox.Create(
             Guid.CreateVersion7(),
             Guid.CreateVersion7(),
-            DateTime.UtcNow,
+            AppliedAtUtc.AddSeconds(1),
             [notification]);
         ImmutableArray<SettingChangedNotification> restored =
             ConfigurationImportEffectOutbox.ReadNotifications(message.Payload);

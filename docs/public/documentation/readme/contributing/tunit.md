@@ -51,6 +51,58 @@ Domain state test establishes deterministic transition/replay behaviour; real
 database races, authentication and external effects need their owning integration
 lanes. A test-only relocation does not require unrelated provider or browser suites.
 
+The full `Event.Standalone.IntegrationTests` suite needs Docker for PostgreSQL
+replica and administrator startup checks. The fixture provisions the database
+before the host starts and supplies only serving credentials. Combined-host
+transport cases use isolated SQLite files.
+
+Use `ProviderModel.Create` in architecture tests for provider metadata or
+migration SQL. The design-time model needs no credentials. Keep a live
+provider test for privileges, actual migration execution and locking.
+
+For relational scenarios that can use SQLite, share `TestDatabaseTemplate` per
+TUnit session and call `await using var database = await DatabaseTemplate.CloneAsync();`
+inside each test. Each clone owns its file and clock. Use
+`database.CreateTenantContextAsync(tenantId)` for tenant work and advance
+`database.Time` to test expiry. Keep PostgreSQL privileges, row-level security
+and provider-specific locking in the PostgreSQL lane.
+
+Moderation tests use a second clone for a separate privacy authority. Co-located
+tests reuse the schema in the primary clone. To inject a save or transaction
+failure, pass the interceptor to `database.CreateTenantContext(tenantId, interceptor)`.
+That context has an isolated pool and applies the same tenant checks.
+
+The ordinary, security and external API test hosts inherit
+`MigratedSqliteWebApplicationFactory`. Dispose the host after each scenario
+to release its private SQLite clone. Seed tenant data through the clone's
+tenant factory and leave the application's request and global registrations
+in place.
+
+Keycloak scenarios use `KeycloakSecuritySeed` with the disposable realm's
+token client and the scenario's tenant ID. The seed stores the issuer and
+subject binding, never the token. Production authorization guardrails use
+their own environment so test-only authorization cannot affect the result.
+
+For tenant storage rollback tests, register the fault interceptor on the
+tenant factory's pool. The initial HTTP request context and the transaction
+that commits the storage settings have separate owners. For a native handler
+construction failure, check the named handler and its inner exception.
+
+Keep the clients for different users on one host when testing a stateful
+authorization decision such as the safe-mode latch. Give each user a separate
+client and token. A new host starts with independent state.
+
+SMTP tests use a signed Local request. Select the instance or tenant owner
+before resolving the writer, and use an independent context to verify the
+committed settings or rollback. The fixture isolates injected failures from
+the other scenarios.
+
+For PostgreSQL tenant reads, use
+`await using var context = await fixture.TenantFactory.CreateDbContextAsync(tenantId);`.
+It opens connections as the restricted Runtime account. Use the fixture's
+migrator context for setup and a separate Runtime context for assertions so
+the test exercises the permissions that the application actually receives.
+
 The security workflow also checks named execution witnesses declared in the
 repository's existing security register. A passing count cannot stand in for a
 missing method or variant. Those API test-host results do not attest a database

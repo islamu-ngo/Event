@@ -47,6 +47,10 @@ updates:
       docker-base-images:
         patterns:
           - "*"
+    ignore:
+      # A .NET major follows the target framework in its own upgrade work, never an automated image bump.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: "/src/Explore.Blazor"
@@ -63,3 +67,7 @@ updates:
       docker-base-images:
         patterns:
           - "*"
+    ignore:
+      # A .NET major follows the target framework in its own upgrade work, never an automated image bump.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]

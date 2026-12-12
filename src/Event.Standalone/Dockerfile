@@ -1,4 +1,5 @@
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:fe0fd4e93bd2fbb47c883b7a6369e5c8d3db8bf01cdc5981f6ee35fbdf3ff4fb AS build
+# The OpenAPI generator loads the compiled API dependency, so use the target architecture.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 ARG TARGETARCH
 WORKDIR /src
 
@@ -44,7 +45,7 @@ RUN dotnet build "src/Event.MigrationService/Event.MigrationService.csproj" -c R
     && cp src/Event.Standalone/appsettings.json /app/publish/appsettings.json \
     && mkdir /app/data
 
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.15-noble-chiseled-extra@sha256:bf8715422b59a65719605d4fe2b8f3f0eb96209b84cb2ed6bf3b5af7d879f148 AS final
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.16-noble-chiseled-extra@sha256:124ea62c9a1cf8315f4110077c90b3fa76300535d3a80999d15e90c969980481 AS final
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080
 ENV HttpsRedirection__Enabled=false

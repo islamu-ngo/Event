@@ -12,7 +12,7 @@ This guide helps developers set up a local development workstation to contribute
 
 To build and run the complete solution from source, install:
 
-- **.NET 10 SDK** (v10.0.404 selected by `global.json`)
+- **.NET 10 SDK** (v10.0.405 selected by `global.json`)
 - **Docker Engine / Docker Desktop** (v24+ with Compose v2)
 - **.NET Aspire CLI**:
   ```bash

@@ -125,15 +125,15 @@ before relying on its rerun.
 
 ## SDK and runtime servicing
 
-The source build pins SDK `10.0.404` with SDK roll-forward disabled, so a missing
+The source build pins SDK `10.0.405` with SDK roll-forward disabled, so a missing
 selected SDK fails instead of silently generating locks with another patch.
-Server runtime is `10.0.15`; the separate
-browser/WASM runtime pin remains `10.0.14`. All four application image recipes
-retain the immutable Microsoft image digests selected in repository commit
-`0985001decb4c3673622b0796610d1bd10c9f563`.
-This replaces the SDK-selected vulnerable `Microsoft.DotNet.ILCompiler 10.0.10`
-reported by GHSA-p3jp-9v83-76w9. Regenerate affected locks through native restore
-and keep audit enabled. Treat `CVE-2026-118747` /
+Server runtime and the separate
+browser/WASM runtime pin are both `10.0.16`, which services `CVE-2026-128145` /
+`GHSA-jhxf-6qff-p2jg`, `CVE-2026-136568` / `GHSA-rqwp-67g9-2w53` and
+`CVE-2026-136581` / `GHSA-47j5-f64q-w7xc`. All four application image recipes use
+.NET 10 images pinned by immutable Microsoft digest; a .NET major version arrives
+with its own target-framework upgrade, not with an image bump. Regenerate affected
+locks through native restore and keep audit enabled. Treat `CVE-2026-118747` /
 `GHSA-vmv3-wvjp-wqpj` as a separate `System.Formats.Cbor` package update:
 runtime servicing does not update an independently packaged reference. For the
 10.0 package line, require version `10.0.15` or later. Inspect the final package

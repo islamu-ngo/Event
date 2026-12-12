@@ -31,5 +31,7 @@
     <ProjectReference Include="..\..\src\Explore.Application\Explore.Application.csproj" />
     <ProjectReference Include="..\..\src\Explore.Domain\Explore.Domain.csproj" />
     <ProjectReference Include="..\..\src\Explore.Persistence\Explore.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\Explore.Persistence.PrivacyErasureAuthority.Migrations.Sqlite\Explore.Persistence.PrivacyErasureAuthority.Migrations.Sqlite.csproj" />
+    <ProjectReference Include="..\Event.Testing.Persistence\Event.Testing.Persistence.csproj" />
   </ItemGroup>
 </Project>

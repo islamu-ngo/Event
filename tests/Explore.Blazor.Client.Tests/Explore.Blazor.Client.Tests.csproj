@@ -27,6 +27,7 @@
   <ItemGroup>
     <!-- Testing Framework -->
     <PackageReference Include="TUnit" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
 
     <!-- BUnit for Blazor Component Testing -->
     <PackageReference Include="bunit" />

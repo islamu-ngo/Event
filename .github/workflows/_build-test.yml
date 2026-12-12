@@ -1430,7 +1430,7 @@ jobs:
           {
             echo "## Database Provider: ${{ matrix.provider }}"
             echo
-            printf -- '- Engine image: `%s`\n' "$ENGINE_IMAGE"
+            echo "- Engine image: \`${ENGINE_IMAGE}\`"
             echo "- TLS mode: \`${{ matrix.tls_mode }}\`; trust server certificate: \`${{ matrix.trust_server_certificate }}\`"
             echo "- Email dispatch mode: \`${{ matrix.email_dispatch_mode }}\`"
             echo "- Clean + idempotent migrations: \`${MIGRATION_OUTCOME:-not-run}\`"

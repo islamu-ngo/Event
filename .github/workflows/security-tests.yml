@@ -163,6 +163,9 @@ jobs:
       - name: Restore
         run: dotnet restore --locked-mode
 
+      - name: Restore .NET Tools
+        run: dotnet tool restore
+
       - name: Build Registered Security Hosts
         shell: bash
         run: |
@@ -321,6 +324,15 @@ jobs:
           stage=Cerbos
           printf 'Prerequisite %s started\n' "$stage"
           docker --host "$DOCKER_HOST" pull ghcr.io/cerbos/cerbos:0.53.0 > "$TMPDIR/cerbos-provisioning.log" 2>&1
+          printf 'Prerequisite %s ended: exit=0\n' "$stage"
+          stage=PostgreSQL
+          printf 'Prerequisite %s started\n' "$stage"
+          image="$(<eng/ci/postgresql-test-image.txt)"
+          if [[ ! "$image" =~ ^postgres:18-alpine@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid PostgreSQL 18 test image pin"
+            exit 1
+          fi
+          docker --host "$DOCKER_HOST" pull "$image" > "$TMPDIR/postgres-provision.log" 2>&1
           printf 'Prerequisite %s ended: exit=0\n' "$stage"
           stage=browser
           printf 'Prerequisite %s started\n' "$stage"

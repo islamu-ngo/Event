@@ -114,6 +114,11 @@
   },
   "jobs": [
     {
+      "job": "resolve-test-images",
+      "builds_code": false,
+      "required_families": []
+    },
+    {
       "job": "analyzed-build",
       "builds_code": true,
       "required_families": [

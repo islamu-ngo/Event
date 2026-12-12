@@ -35,6 +35,29 @@ public sealed class EnforcementParityTests
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
 
     [Test]
+    public async Task RequiredCallerEnablesIntegrationLanes()
+    {
+        string caller = File.ReadAllText(ContextSystemHelpers.RepoPath(".github", "workflows", "test.yml"));
+        await Assert.That(EnforcementParity.IntegrationCallerViolation(caller)).IsNull();
+    }
+
+    [Test]
+    public async Task RequiredCallerRejectsExplicitlyDisabledIntegrationLanes()
+    {
+        const string caller = """
+            jobs:
+              run-tests:
+                uses: ./.github/workflows/_build-test.yml
+                with:
+                  run-fast-tests: ${{ needs.detect-build-test-changes.outputs.run-tests == 'true' }}
+                  run-integration-tests: false
+            """;
+
+        await Assert.That(EnforcementParity.IntegrationCallerViolation(caller))
+            .IsEqualTo("test.yml job 'run-tests' must enable integration tests whenever fast tests are selected.");
+    }
+
+    [Test]
     public async Task RequiredWorkflowExecutesDeclaredAnalyzerFamiliesAndGates()
     {
         string[] violations = EnforcementParity.Validate(EnforcementInputs.LoadCommitted(), Today);
@@ -44,6 +67,23 @@ public sealed class EnforcementParityTests
         }
 
         await Assert.That(violations).IsEmpty();
+    }
+
+    [Test]
+    public async Task ImageResolverCannotCompileUnderNonCompilingJobClassification()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        string mutated = ReplaceOnce(
+            inputs.RequiredWorkflow,
+            "      - name: Read PostgreSQL Image Pin",
+            "      - name: Compile in the image resolver\n"
+                + "        run: dotnet build --configuration Release\n"
+                + "      - name: Read PostgreSQL Image Pin");
+
+        string[] violations = EnforcementParity.Validate(inputs with { RequiredWorkflow = mutated }, Today);
+
+        await Assert.That(violations)
+            .Contains("job 'resolve-test-images' compiles code but policy.json declares builds_code: false");
     }
 
     [Test]
@@ -393,6 +433,30 @@ internal sealed record EnforcementInputs(
 /// <summary>Pure validator over <see cref="EnforcementInputs"/>; returns one actionable message per violation.</summary>
 internal static partial class EnforcementParity
 {
+    internal static string? IntegrationCallerViolation(string caller)
+    {
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(caller));
+        if (yaml.Documents.Single().RootNode is YamlMappingNode root
+            && root.Children.TryGetValue(new YamlScalarNode("jobs"), out var jobsNode)
+            && jobsNode is YamlMappingNode jobs
+            && jobs.Children.TryGetValue(new YamlScalarNode("run-tests"), out var jobNode)
+            && jobNode is YamlMappingNode job
+            && job.Children.TryGetValue(new YamlScalarNode("uses"), out var uses)
+            && uses is YamlScalarNode { Value: "./.github/workflows/_build-test.yml" }
+            && job.Children.TryGetValue(new YamlScalarNode("with"), out var with)
+            && with is YamlMappingNode inputs
+            && inputs.Children.TryGetValue(new YamlScalarNode("run-fast-tests"), out var fast)
+            && fast is YamlScalarNode { Value: "${{ needs.detect-build-test-changes.outputs.run-tests == 'true' }}" }
+            && inputs.Children.TryGetValue(new YamlScalarNode("run-integration-tests"), out var integration)
+            && integration is YamlScalarNode { Value: "${{ needs.detect-build-test-changes.outputs.run-tests == 'true' }}" })
+        {
+            return null;
+        }
+
+        return "test.yml job 'run-tests' must enable integration tests whenever fast tests are selected.";
+    }
+
     /// <summary>The tree-node filter tail that selects only registered quarantines.</summary>
     private const string QuarantineSelector = "[Category=Quarantine]";
 

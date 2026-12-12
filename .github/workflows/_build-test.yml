@@ -51,6 +51,28 @@ on:
         default: "Release"
 
 jobs:
+  resolve-test-images:
+    name: Resolve Test Images
+    if: ${{ inputs.run-fast-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      postgres: ${{ steps.pins.outputs.postgres }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read PostgreSQL Image Pin
+        id: pins
+        shell: bash
+        run: |
+          image="$(<eng/ci/postgresql-test-image.txt)"
+          if [[ ! "$image" =~ ^postgres:18-alpine@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid PostgreSQL 18 test image pin"
+            exit 1
+          fi
+          printf 'postgres=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
   # Fail-late and parallel: one job builds the whole solution with every analyzer family and runs the governance
   # checks, and each fast lane builds only its own projects beside it, so no lane waits for another and one failure
   # can never hide another result. Inside a job, every step after the build runs whenever that build succeeded, even
@@ -62,7 +84,7 @@ jobs:
   analyzed-build:
     name: Analyzed Build and Governance
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     outputs:
       build-ok: ${{ steps.build.outcome == 'success' }}
     env:
@@ -162,7 +184,7 @@ jobs:
   static-checks:
     name: Lint and Dependency Audits
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       DOTNET_CONFIGURATION: ${{ inputs.configuration }}
 
@@ -224,7 +246,7 @@ jobs:
     name: Unit and Contract Tests
     if: ${{ inputs.run-fast-tests }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     outputs:
       coverage: ${{ steps.coverage_reports.outcome }}
     env:
@@ -249,7 +271,7 @@ jobs:
 
       - name: Build
         id: build
-        timeout-minutes: 21
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           mkdir -p artifacts/build artifacts/coverage
@@ -371,7 +393,7 @@ jobs:
     name: Infrastructure Tests
     if: ${{ inputs.run-fast-tests && inputs.run-infrastructure-tests }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     outputs:
       coverage: ${{ steps.coverage_reports.outcome }}
     env:
@@ -396,7 +418,7 @@ jobs:
 
       - name: Build
         id: build
-        timeout-minutes: 21
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           mkdir -p artifacts/build artifacts/coverage
@@ -409,7 +431,7 @@ jobs:
       - name: Unit Tests — Infrastructure
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-infrastructure-tests }}
         id: test_infrastructure
-        timeout-minutes: 16
+        timeout-minutes: 14
         run: |
           coverage_args=()
           if [[ "$COLLECT_COVERAGE" == true ]]; then
@@ -459,7 +481,7 @@ jobs:
     name: SetupLive Authority Security Gate
     if: ${{ inputs.run-fast-tests && inputs.run-setup-tests }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 35
     outputs:
       coverage: ${{ steps.coverage_reports.outcome }}
     env:
@@ -484,7 +506,7 @@ jobs:
 
       - name: Build
         id: build
-        timeout-minutes: 21
+        timeout-minutes: 6
         run: |
           set -euo pipefail
           mkdir -p artifacts/build artifacts/coverage
@@ -497,7 +519,7 @@ jobs:
       - name: Event SetupLive authority security gate
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-setup-tests }}
         id: test_setup
-        timeout-minutes: 96
+        timeout-minutes: 23
         shell: bash
         run: |
           set -euo pipefail
@@ -555,7 +577,7 @@ jobs:
     name: Blazor Tests
     if: ${{ inputs.run-fast-tests && inputs.run-blazor-tests }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     outputs:
       coverage: ${{ steps.coverage_reports.outcome }}
     env:
@@ -580,7 +602,7 @@ jobs:
 
       - name: Build
         id: build
-        timeout-minutes: 21
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           mkdir -p artifacts/build artifacts/coverage
@@ -605,7 +627,7 @@ jobs:
       - name: Blazor Integration Tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.run-blazor-tests }}
         id: test_blazor_integration
-        timeout-minutes: 12
+        timeout-minutes: 9
         run: |
           coverage_args=()
           if [[ "$COLLECT_COVERAGE" == true ]]; then
@@ -658,7 +680,7 @@ jobs:
     name: Standalone Host Tests
     if: ${{ inputs.run-fast-tests }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     outputs:
       coverage: ${{ steps.coverage_reports.outcome }}
     env:
@@ -683,7 +705,7 @@ jobs:
 
       - name: Build
         id: build
-        timeout-minutes: 21
+        timeout-minutes: 6
         run: |
           set -euo pipefail
           mkdir -p artifacts/build artifacts/coverage
@@ -696,7 +718,7 @@ jobs:
       - name: Standalone Host Tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         id: test_standalone
-        timeout-minutes: 15
+        timeout-minutes: 14
         run: |
           coverage_args=()
           if [[ "$COLLECT_COVERAGE" == true ]]; then
@@ -744,9 +766,9 @@ jobs:
 
   integration-tests:
     name: Integration Tests
-    # Depends on the analyzed build only, not on the fast lanes passing, so a red fast lane never hides these lanes.
-    if: ${{ !cancelled() && needs.analyzed-build.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
-    needs: analyzed-build
+    # Independent of the fast test results; needs the analyzed build and the pinned database image.
+    if: ${{ !cancelled() && needs.resolve-test-images.result == 'success' && needs.analyzed-build.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
+    needs: [analyzed-build, resolve-test-images]
     runs-on: ubuntu-latest
     # Provisional: these lanes have not run since 2026-04-25. PR-INTEGRATION-GREEN Phase 4 replaces this with a
     # measured budget; until then it is wide enough for the baseline dispatch to finish every lane.
@@ -762,7 +784,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16.14@sha256:da8cf245a60506e50a0a8cbb0f39c559ca622d92490605b67fcadc74ca1ea8e4
+        image: ${{ needs.resolve-test-images.outputs.postgres }}
         env:
           POSTGRES_PASSWORD: password
           POSTGRES_DB: event_test
@@ -1034,9 +1056,9 @@ jobs:
 
   database-provider-matrix:
     name: Database Provider (${{ matrix.provider }})
-    # Depends on the analyzed build only, not on the fast lanes passing, so a red fast lane never hides these lanes.
-    if: ${{ !cancelled() && needs.analyzed-build.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
-    needs: analyzed-build
+    # Independent of the fast test results; needs the analyzed build and the pinned database image.
+    if: ${{ !cancelled() && needs.resolve-test-images.result == 'success' && needs.analyzed-build.outputs.build-ok == 'true' && inputs.run-fast-tests && inputs.run-integration-tests }}
+    needs: [analyzed-build, resolve-test-images]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -1044,7 +1066,7 @@ jobs:
       matrix:
         include:
           - provider: PostgreSql
-            engine_image: postgres:16.14@sha256:da8cf245a60506e50a0a8cbb0f39c559ca622d92490605b67fcadc74ca1ea8e4
+            engine_image: ${{ needs.resolve-test-images.outputs.postgres }}
             database: event_mdb
             port: "5432"
             username: event
@@ -1145,7 +1167,7 @@ jobs:
 
     services:
       database:
-        image: ${{ matrix.provider == 'PostgreSql' && 'postgres:16.14@sha256:da8cf245a60506e50a0a8cbb0f39c559ca622d92490605b67fcadc74ca1ea8e4' || matrix.provider == 'SqlServer' && 'mcr.microsoft.com/mssql/server:2022-CU21-ubuntu-22.04@sha256:b1395aa51b4ec39981883560f1379ea9eba2a1c0719bf8e6477902769316bb79' || matrix.provider == 'MariaDb' && 'mariadb:11.4.12@sha256:a6ee0e234c527de59d6a1924703e5512e7a762c74616a443ec9c729b3a9c5154' || matrix.provider == 'MySql' && 'mysql:8.4.6@sha256:c296d65ee6ab3ce2f608c1d1b2bdd3c08b087a5834101d76a6db2e00875216cc' || '' }}
+        image: ${{ matrix.provider != 'Sqlite' && matrix.engine_image || '' }}
         env:
           POSTGRES_USER: ${{ matrix.username }}
           POSTGRES_PASSWORD: ${{ matrix.password }}
@@ -1431,6 +1453,7 @@ jobs:
   quarantined-tests:
     name: Quarantined Tests (reporting only)
     if: ${{ inputs.run-fast-tests }}
+    needs: resolve-test-images
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -1438,7 +1461,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16.14@sha256:da8cf245a60506e50a0a8cbb0f39c559ca622d92490605b67fcadc74ca1ea8e4
+        image: ${{ needs.resolve-test-images.outputs.postgres }}
         env:
           POSTGRES_PASSWORD: password
           POSTGRES_DB: event_test

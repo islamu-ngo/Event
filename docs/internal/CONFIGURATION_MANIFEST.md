@@ -1320,6 +1320,43 @@ with no safe defaults. Split Compose projects them through the API-only
 `database-runtime-env` anchor, preserving the separate selected native mutation
 owners rather than borrowing Runtime, Global, or Migrator credentials.
 
+### Configured administrator database profile
+
+Configurator revision 2 adds `DATABASE_CONFIGURED_SETUP_USERNAME` and
+`DATABASE_CONFIGURED_SETUP_PASSWORD` under `/database/postgresRoles`. The two
+coordinates bind to `Database:ConfiguredSetup`. Only API, combined and their
+Compose environment outputs include the password. Compose supplies the migration
+worker with `Database__ConfiguredSetup__Username` alone. Migration acquisition
+masks all password aliases even when a lower-priority source contains one.
+The deployment uses a distinct login to prevent another database purpose from
+acquiring setup privileges. Leave both fields empty for an unused profile.
+
+On PostgreSQL, provision the login before migrating. Migration installs the
+declared column grants, tenant policies and discovery executor membership. The
+executor permits discovery maintenance through its fixed functions. The login
+cannot assume the executor role or grant it to another principal. The installer
+accepts either a clean login or the complete expected grants. If the inventory
+has drifted, restore the original permissions and rerun migration before starting
+the API. Changing the password does not require reinstalling grants.
+
+The initial Global read locates a pending generation. The dedicated connection
+then checks that generation under lock in the tenant transaction. The original
+signed Keycloak identity or verified personal AT Protocol assertion must remain
+current through commit. AT Protocol session issuance occurs before that commit.
+A failed issuance rolls back enrollment, administrator assignment, settings and
+the corresponding provisioning policy revisions together. A lost commit response
+requires reading the recorded completion before retrying with a fresh credential.
+The separate privacy counter connection serializes enrollment. It cannot publish
+an administrator or a session.
+
+The setup credential is privileged. PostgreSQL constrains the tables, columns,
+tenant and settings keys. The application authenticates the claimant and checks
+the generation. A tenant session variable alone cannot establish that identity.
+Keep the credential out of general query tools and rotate it in place. Never
+give Runtime membership in the setup login. This first-sign-in path fails closed
+on pre-existing moderation authority or retained recognition evidence requiring
+an independent review.
+
 ### Tenant retirement database profile
 
 `DATABASE_TENANT_RETIREMENT_USERNAME` and `DATABASE_TENANT_RETIREMENT_PASSWORD`

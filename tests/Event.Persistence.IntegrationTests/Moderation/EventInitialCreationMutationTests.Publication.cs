@@ -9,6 +9,7 @@ using ISLAMU.Moderation.Domain;
 using ISLAMU.Moderation.Domain.Policies;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Time.Testing;
 using SourceDatabase = Event.Persistence.IntegrationTests.Moderation.ModerationQualificationWriterTests.SourceDatabase;
 
 namespace Event.Persistence.IntegrationTests.Moderation;
@@ -49,12 +50,12 @@ public sealed partial class EventInitialCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var context = database.Context();
-        var clock = new InitialPublicationClock();
+        var clock = NewPublicationClock();
         var creation = (await PrepareAsync(database, context, "organization"))
             with
-        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.Now.UtcDateTime };
+        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.GetUtcNow().UtcDateTime };
         var publication = await AdoptInitialPublicationAsync(database);
-        await StoreInitialPublicationRestrictionAsync(database, publication, clock.Now, protective,
+        await StoreInitialPublicationRestrictionAsync(database, publication, clock.GetUtcNow(), protective,
             scope: instanceScope ? database.Instance : database.Scope);
         var entered = false;
         await using var session = await Session(database, context, clock: clock);
@@ -80,11 +81,11 @@ public sealed partial class EventInitialCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var context = database.Context();
-        var clock = new InitialPublicationClock();
-        var creation = (await PrepareAsync(database, context, "group")) with { CreatedAtUtc = clock.Now.UtcDateTime };
+        var clock = NewPublicationClock();
+        var creation = (await PrepareAsync(database, context, "group")) with { CreatedAtUtc = clock.GetUtcNow().UtcDateTime };
         var publication = await AdoptInitialPublicationAsync(database);
         if (malformed) await RemoveInitialPublicationHistoryAsync(database, publication.Id, "effect");
-        else await StoreInitialPublicationRestrictionAsync(database, publication, clock.Now);
+        else await StoreInitialPublicationRestrictionAsync(database, publication, clock.GetUtcNow());
         await using var session = await Session(database, context, clock: clock);
 
         var result = await session.Boundary.ExecuteCreationAsync(creation,
@@ -100,12 +101,12 @@ public sealed partial class EventInitialCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var context = database.Context();
-        var clock = new InitialPublicationClock();
+        var clock = NewPublicationClock();
         var creation = (await PrepareAsync(database, context, "organization"))
             with
-        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.Now.UtcDateTime };
+        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.GetUtcNow().UtcDateTime };
         var publication = await AdoptInitialPublicationAsync(database);
-        await StoreInitialPublicationRestrictionAsync(database, publication, clock.Now,
+        await StoreInitialPublicationRestrictionAsync(database, publication, clock.GetUtcNow(),
             subjectId: database.AdministratorId);
         await using var session = await Session(database, context, clock: clock);
 
@@ -124,12 +125,12 @@ public sealed partial class EventInitialCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var context = database.Context();
-        var clock = new InitialPublicationClock();
+        var clock = NewPublicationClock();
         var creation = (await PrepareAsync(database, context, "organization"))
             with
-        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.Now.UtcDateTime };
+        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.GetUtcNow().UtcDateTime };
         var publication = await AdoptInitialPublicationAsync(database);
-        await StoreInitialPublicationRestrictionAsync(database, publication, clock.Now, protective);
+        await StoreInitialPublicationRestrictionAsync(database, publication, clock.GetUtcNow(), protective);
         var declared = ModerationPolicyPublicationProjection.RestoreHistory(publication)!.Proposed;
         var retired = await database.PublishAsync(database.AdministratorId, database.Publication(2) with
         {
@@ -198,10 +199,10 @@ public sealed partial class EventInitialCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var context = database.Context();
-        var clock = new InitialPublicationClock();
-        var creation = (await PrepareAsync(database, context, "organization")) with { CreatedAtUtc = clock.Now.UtcDateTime };
+        var clock = NewPublicationClock();
+        var creation = (await PrepareAsync(database, context, "organization")) with { CreatedAtUtc = clock.GetUtcNow().UtcDateTime };
         var publication = await AdoptInitialPublicationAsync(database);
-        await StoreInitialPublicationRestrictionAsync(database, publication, clock.Now);
+        await StoreInitialPublicationRestrictionAsync(database, publication, clock.GetUtcNow());
         await using var session = await Session(database, context, clock: clock);
         var flushedPublished = false;
 
@@ -226,16 +227,16 @@ public sealed partial class EventInitialCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var setup = database.Context();
-        var clock = new InitialPublicationClock();
+        var clock = NewPublicationClock();
         var creation = (await PrepareAsync(database, setup, "organization"))
             with
-        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.Now.UtcDateTime };
+        { RequestedStatus = EventStatusEnum.Published, CreatedAtUtc = clock.GetUtcNow().UtcDateTime };
         var publication = await AdoptInitialPublicationAsync(database);
-        var startsAt = clock.Now.AddMinutes(1);
+        var startsAt = clock.GetUtcNow().AddMinutes(1);
         await StoreInitialPublicationRestrictionAsync(database, publication, startsAt);
         var crossing = new InitialPublicationStartsOnEpochSave(creation.EventId, clock, startsAt);
         await using var context = database.Context(crossing);
-        await using var retained = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var retained = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = await Session(database, context, retained?.Authority(context, clock), clock);
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await session.Boundary.ExecuteCreationAsync(creation,
@@ -339,13 +340,8 @@ public sealed partial class EventInitialCreationMutationTests
         }
     }
 
-    private sealed class InitialPublicationClock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
-    private sealed class InitialPublicationStartsOnEpochSave(Guid eventId, InitialPublicationClock clock,
+    private sealed class InitialPublicationStartsOnEpochSave(Guid eventId, FakeTimeProvider clock,
         DateTimeOffset startsAt) : SaveChangesInterceptor
     {
         private bool _pending;
@@ -374,7 +370,7 @@ public sealed partial class EventInitialCreationMutationTests
                     && row.EventStatusId == (int)EventStatusEnum.Published, cancellationToken)
                     && await context.Set<EventParticipationConfiguration>().AnyAsync(row => row.Id == eventId, cancellationToken)
                     && await context.EventRoleAssignments.AnyAsync(row => row.EventId == eventId, cancellationToken);
-                clock.Now = startsAt;
+                clock.SetUtcNow(startsAt);
             }
             return result;
         }

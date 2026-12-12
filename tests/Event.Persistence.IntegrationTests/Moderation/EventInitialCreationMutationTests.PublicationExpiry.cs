@@ -4,6 +4,7 @@ using Explore.Domain.Enums;
 using ISLAMU.Moderation.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -21,18 +22,18 @@ public sealed partial class EventInitialCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var setup = database.Context();
-        var clock = new InitialPublicationClock();
+        var clock = NewPublicationClock();
         var creation = (await PrepareAsync(database, setup, "organization")) with
         {
             RequestedStatus = EventStatusEnum.Published,
-            CreatedAtUtc = clock.Now.UtcDateTime
+            CreatedAtUtc = clock.GetUtcNow().UtcDateTime
         };
         var publication = await AdoptInitialPublicationAsync(database);
-        var originalUntil = clock.Now.AddMinutes(1);
+        var originalUntil = clock.GetUtcNow().AddMinutes(1);
         await StoreInitialPublicationRestrictionAsync(database, publication, originalUntil, protective: true);
         var crossing = new ExpireInitialPublicationDuringSnapshot(clock, originalUntil);
         await using var context = database.Context(crossing);
-        await using var retained = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var retained = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = await Session(database, context, retained?.Authority(context, clock), clock);
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await session.Boundary.ExecuteCreationAsync(
@@ -45,7 +46,7 @@ public sealed partial class EventInitialCreationMutationTests
         await Assert.That(context.IdentityFenceOwnsTransaction).IsFalse();
     }
 
-    private sealed class ExpireInitialPublicationDuringSnapshot(InitialPublicationClock clock, DateTimeOffset bound)
+    private sealed class ExpireInitialPublicationDuringSnapshot(FakeTimeProvider clock, DateTimeOffset bound)
         : DbCommandInterceptor
     {
         private int _reads;
@@ -61,7 +62,7 @@ public sealed partial class EventInitialCreationMutationTests
                 && command.CommandText.Contains($"FROM {table}", StringComparison.OrdinalIgnoreCase)
                 && ++_reads == 2)
             {
-                clock.Now = bound;
+                clock.SetUtcNow(bound);
                 CrossedOriginalBound = true;
             }
             return ValueTask.FromResult(result);

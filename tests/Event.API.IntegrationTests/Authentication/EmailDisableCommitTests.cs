@@ -26,7 +26,7 @@ public sealed class EmailDeliveryDisableCommitTests
     {
         await using var fixture = await EmailDisableCommitAuthenticatedFixture.CreateAsync(tenantScope);
         Guid? target = tenantScope ? fixture.TenantId : null;
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateGlobalContextAsync();
         var before = await ReadStateAsync(context, target);
         var otherBefore = await ReadStateAsync(context, tenantScope ? null : fixture.TenantId);
         var inheritedBefore = await ReadInheritedControlAsync(context, fixture.InheritedTenantId);
@@ -43,7 +43,7 @@ public sealed class EmailDeliveryDisableCommitTests
         var response = await DisableAsync(fixture, target, Command(preview));
 
         await Assert.That(response.IsSuccess).IsTrue();
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var after = await ReadStateAsync(observer, target);
         await Assert.That(after.Value).IsEqualTo("false");
         await Assert.That(after.Revision).IsEqualTo(before.Revision + 1);
@@ -70,7 +70,7 @@ public sealed class EmailDeliveryDisableCommitTests
     {
         await using var fixture = await EmailDisableCommitAuthenticatedFixture.CreateAsync(tenantAdministrator: false);
         var preview = await PreviewAsync(fixture, target: null);
-        await using (var writer = fixture.CreateIndependentContext())
+        await using (var writer = await fixture.CreateGlobalContextAsync())
         {
             if (addAffectedTenant)
                 await AddTenantAsync(writer);
@@ -87,13 +87,13 @@ public sealed class EmailDeliveryDisableCommitTests
         }
         else
             await Assert.That(fresh.ExpectedRevision).IsGreaterThan(preview.ExpectedRevision);
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateGlobalContextAsync();
         var before = await ReadStateAsync(context, target: null);
 
         var response = await DisableAsync(fixture, selectedTenant: null, Command(preview));
 
         await Assert.That(response.FailureCode).IsEqualTo(FailureCodes.ConcurrencyConflict);
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await ReadStateAsync(observer, target: null)).IsEqualTo(before);
         await Assert.That(fixture.Notifications.Published.Count).IsEqualTo(0);
     }
@@ -112,22 +112,23 @@ public sealed class EmailDeliveryDisableCommitTests
             tenantScope, secondAdministrator: invalid == InvalidConfirmation.DifferentActor);
         Guid? target = tenantScope ? fixture.TenantId : null;
         var preview = await PreviewAsync(fixture, target);
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateGlobalContextAsync();
         var before = await ReadStateAsync(context, target);
         var request = Command(preview);
-        BaseCommandResponse<Guid> response;
         if (invalid == InvalidConfirmation.DifferentActor)
         {
-            response = await DisableAsync(fixture, target, request, differentActor: true);
+            var response = await DisableAsync(fixture, target, request, differentActor: true);
+            await Assert.That(response.IsSuccess).IsFalse();
             await Assert.That(response.FailureCode).IsEqualTo(FailureCodes.ConcurrencyConflict);
             await Assert.That(fixture.Notifications.Published.Count).IsEqualTo(0);
         }
         else if (invalid == InvalidConfirmation.DifferentCurrentTenant)
         {
-            response = await DisableAsync(fixture, fixture.InheritedTenantId, request);
-            await Assert.That(response.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
-            var deniedPreview = await PreviewResponseAsync(fixture, fixture.InheritedTenantId, target);
-            await Assert.That(deniedPreview.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
+            var response = await DisableAsync(fixture, fixture.InheritedTenantId, request);
+            await Assert.That(response.IsSuccess).IsFalse();
+            await Assert.That(response.Errors).IsNotNull();
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                PreviewResponseAsync(fixture, fixture.InheritedTenantId, target));
             await Assert.That(fixture.Notifications.Published).IsEmpty();
         }
         else
@@ -136,25 +137,26 @@ public sealed class EmailDeliveryDisableCommitTests
                 request = request with { Acknowledgement = DisableEmailDeliveryCommand.RequiredAcknowledgement + " " };
             else if (invalid == InvalidConfirmation.RevokedTenantRole)
             {
-                await using var writer = fixture.CreateIndependentContext();
+                await using var writer = await fixture.CreateGlobalContextAsync();
                 var grant = await writer.TenantUserRoleGrants
                     .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate)
                     .SingleAsync(row => row.TenantId == fixture.TenantId && row.RoleId == (int)RoleEnum.TenantAdmin);
                 grant.RevokedAt = DateTime.UtcNow;
                 await writer.SaveChangesAsync();
             }
-            response = await DisableAsync(fixture, target, request);
             if (tenantScope)
             {
-                await Assert.That(response.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
-                var deniedPreview = await PreviewResponseAsync(fixture, target, target);
-                await Assert.That(deniedPreview.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => DisableAsync(fixture, target, request));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => PreviewResponseAsync(fixture, target, target));
             }
             else
+            {
+                var response = await DisableAsync(fixture, target, request);
+                await Assert.That(response.IsSuccess).IsFalse();
                 await Assert.That(response.Errors).IsNotNull();
+            }
         }
-        await Assert.That(response.IsSuccess).IsFalse();
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await ReadStateAsync(observer, target)).IsEqualTo(before);
         await Assert.That(fixture.Notifications.Published.Count).IsEqualTo(0);
     }
@@ -168,17 +170,17 @@ public sealed class EmailDeliveryDisableCommitTests
         Guid? target = tenantScope ? fixture.TenantId : null;
         var preview = await PreviewAsync(fixture, target);
         await Assert.That((await DisableAsync(fixture, target, Command(preview))).IsSuccess).IsTrue();
-        await using (var writer = fixture.CreateIndependentContext())
+        await using (var writer = await fixture.CreateGlobalContextAsync())
             await ApplyInternalAsync(writer,
                 [new(target, GovernanceSettingKeys.Email.DeliveryEnabled,
                     Explore.Application.Contracts.Persistence.EmailDeliverySettingMutationKind.SetValue, "true")]);
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateGlobalContextAsync();
         var reenabled = await ReadStateAsync(context, target);
 
         var replay = await DisableAsync(fixture, target, Command(preview));
 
         await Assert.That(replay.FailureCode).IsEqualTo(FailureCodes.ConcurrencyConflict);
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(reenabled.Value).IsEqualTo("true");
         await Assert.That(await ReadStateAsync(observer, target)).IsEqualTo(reenabled);
         await Assert.That(fixture.Notifications.Published.Count).IsEqualTo(1);
@@ -192,7 +194,7 @@ public sealed class EmailDeliveryDisableCommitTests
         await using var fixture = await EmailDisableCommitAuthenticatedFixture.CreateAsync(tenantScope);
         Guid? target = tenantScope ? fixture.TenantId : null;
         var preview = await PreviewAsync(fixture, target);
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateGlobalContextAsync();
         var before = await ReadStateAsync(context, target);
         var otherBefore = await ReadStateAsync(context, tenantScope ? null : fixture.TenantId);
         var inheritedBefore = await ReadInheritedControlAsync(context, fixture.InheritedTenantId);
@@ -213,7 +215,7 @@ public sealed class EmailDeliveryDisableCommitTests
         }
 
         await Assert.That(rejected).IsTrue();
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await ReadStateAsync(observer, target)).IsEqualTo(before);
         await Assert.That(await ReadStateAsync(observer, tenantScope ? null : fixture.TenantId)).IsEqualTo(otherBefore);
         var inheritedAfter = await ReadInheritedControlAsync(observer, fixture.InheritedTenantId);
@@ -229,18 +231,18 @@ public sealed class EmailDeliveryDisableCommitTests
     {
         await using var fixture = await EmailDisableCommitAuthenticatedFixture.CreateAsync(tenantAdministrator: true);
         var preview = await PreviewAsync(fixture, fixture.TenantId);
-        await using (var writer = fixture.CreateIndependentContext())
+        await using (var writer = await fixture.CreateGlobalContextAsync())
             await ApplyInternalAsync(writer,
                 [new(null, GovernanceSettingKeys.TenantDelegation.LockSmtp,
                     Explore.Application.Contracts.Persistence.EmailDeliverySettingMutationKind.SetValue, "true")]);
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateGlobalContextAsync();
         var before = await ReadStateAsync(context, fixture.TenantId);
         var metadata = await ReadRetainedMetadataAsync(context);
 
         var result = await DisableAsync(fixture, fixture.TenantId, Command(preview));
 
         await Assert.That(result.FailureCode).IsEqualTo(FailureCodes.ConcurrencyConflict);
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await ReadStateAsync(observer, fixture.TenantId)).IsEqualTo(before);
         await Assert.That((await ReadRetainedMetadataAsync(observer)).SequenceEqual(metadata)).IsTrue();
         await Assert.That(fixture.Notifications.Published).IsEmpty();

@@ -7,6 +7,7 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Exceptions;
 using Explore.Application.Features.Settings.Requests.Commands;
+using Explore.Domain.Constants;
 using Explore.Domain.Settings;
 using Explore.Infrastructure.Services;
 using Explore.Persistence;
@@ -31,12 +32,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
     [Arguments("callback-skips-guard")]
     [Arguments("forged-rollback")]
     [Arguments("nested-forged-rollback")]
-    [Arguments("genuine-conflict")]
+    [Arguments("domain-conflict")]
+    [Arguments("sqlite-busy")]
     public async Task OriginalCredentialAndOwnerControlSettingsCommit(string change)
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = await Request.CreateAsync(fixture);
-        var services = request.Services;
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
         var command = new UpdateSettingCommand { Key = "event_list.page_size", Value = "12", Scope = SettingScope.User };
         var proof = await preparation.PrepareAsync(command, "12");
@@ -46,10 +50,21 @@ public sealed partial class HumanSettingsMutationPreparationTests
             subject.PrincipalId, command.Key, HumanSettingsMutationKind.SetValue, "12");
         var lifetime = (await services.GetRequiredService<IHumanAuthenticationLifetimeObserver>()
             .ObserveAsync(request.Context.User, CancellationToken.None))!;
+        var originalKey = await context.UserExternalLogins.AsNoTracking()
+            .Where(login => login.Id == fixture.Binding.ExternalLoginId).Select(login => login.ProviderKey).SingleAsync();
+        var replacementKey = Guid.CreateVersion7().ToString("D");
+        async Task ReplaceBindingAsync(ExploreDbContext writer, CancellationToken token)
+        {
+            // Preserve the Local credential's foreign key while revoking the authenticated account mapping.
+            int changed = await writer.UserExternalLogins
+                .Where(login => login.Id == fixture.Binding.ExternalLoginId && login.ProviderKey == originalKey)
+                .ExecuteUpdateAsync(update => update.SetProperty(login => login.ProviderKey, replacementKey), token);
+            await Assert.That(changed).IsEqualTo(1);
+        }
         if (change == "revoked-before-acquisition")
         {
-            await using var revoke = fixture.Native.CreateDatabase();
-            await revoke.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId).ExecuteDeleteAsync();
+            await using var revoke = await fixture.CreateGlobalContextAsync();
+            await ReplaceBindingAsync(revoke, TestContext.Current!.Execution.CancellationToken);
         }
         if (change == "expired-before-acquisition")
             fixture.Clock.Advance(lifetime.ExpiresAt.Add(lifetime.ClockSkew).AddTicks(1) - fixture.Clock.GetUtcNow());
@@ -71,8 +86,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 CreatedBy = subject.PrincipalId
             });
             if (change == "revoked-in-owner")
-                await context.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
-                    .ExecuteDeleteAsync(token);
+                await ReplaceBindingAsync(context, token);
             if (change == "expired-at-finalization")
                 services.GetRequiredService<IHumanActionCommitFinalizer>().Register(_ =>
                 {
@@ -84,8 +98,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 var marker = new HumanMutationAttemptRolledBackException(new InvalidOperationException());
                 throw change == "forged-rollback" ? marker : new AggregateException(new AggregateException(marker));
             }
-            if (change == "genuine-conflict")
-                throw new ConcurrencyConflictException(ConcurrencyConflictException.ConcurrentUpdate, "Owner must roll back.");
+            if (change == "sqlite-busy")
+                throw new Microsoft.Data.Sqlite.SqliteException("Injected SQLITE_BUSY after the preference write.", 5);
+            if (change == "domain-conflict")
+                throw new ConcurrencyConflictException(ConcurrencyConflictException.ConcurrentUpdate, "Domain conflict.");
             return true;
         });
         bool committed = change is "unchanged" or "callback-skips-guard";
@@ -93,17 +109,20 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That(await execution).IsTrue();
         else if (change is "forged-rollback" or "nested-forged-rollback")
             await Assert.ThrowsAsync<InvalidOperationException>(() => execution);
-        else if (change == "genuine-conflict")
+        else if (change == "domain-conflict")
+            await Assert.ThrowsAsync<ConcurrencyConflictException>(() => execution);
+        else if (change == "sqlite-busy")
             await Assert.ThrowsAsync<HumanMutationAttemptRolledBackException>(() => execution);
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AsNoTracking()
             .Where(row => row.TenantId == effect.TenantId && row.UserId == subject.PrincipalId
                 && row.SettingKey == command.Key).Select(row => row.Value).SingleOrDefaultAsync())
             .IsEqualTo(committed ? "12" : null);
-        await Assert.That(await observer.UserExternalLogins.AnyAsync(row => row.Id == fixture.Binding.ExternalLoginId))
-            .IsEqualTo(change != "revoked-before-acquisition");
+        await Assert.That(await observer.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
+            .Select(row => row.ProviderKey).SingleAsync())
+            .IsEqualTo(change == "revoked-before-acquisition" ? replacementKey : originalKey);
         await Assert.That(calls).IsEqualTo(change is "revoked-before-acquisition" or "expired-before-acquisition" ? 0 : 1);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(proof, effect));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

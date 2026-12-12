@@ -6,7 +6,7 @@ using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.QueryFilters;
-using Explore.Persistence.Repositories;
+using Event.Api.IntegrationTests.Seeds;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -181,7 +181,7 @@ public sealed class EmailDeliveryDisableImpactTests
             }
 
             var retired = await writer.Tenants.SingleAsync(tenant => tenant.Id == createdTenant);
-            await new TenantRepository(writer).Delete(retired);
+            await TenantScenarioSeed.RetireAsync(writer, retired);
             {
                 var afterRemoval = (await ReadImpactAsync(fixture, null))!;
                 await Assert.That(afterRemoval.Revision).IsEqualTo(before.Revision);

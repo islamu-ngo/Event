@@ -146,7 +146,7 @@ internal sealed class SmtpAuthenticatedFixture : IAsyncDisposable
         }
     }
 
-    private static Task<ExploreDbContext> CreateOwnerAsync(IServiceProvider services, Guid? tenant,
+    internal static Task<ExploreDbContext> CreateOwnerAsync(IServiceProvider services, Guid? tenant,
         bool planAssignment, IInterceptor[] interceptors)
     {
         var token = TestContext.Current!.Execution.CancellationToken;

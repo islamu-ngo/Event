@@ -1,3 +1,4 @@
+using Event.Api.IntegrationTests.Seeds;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.EmailDispatch.Requests.Commands;
@@ -22,7 +23,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         await using var session = await scenario.OpenAsync();
         string before = await scenario.StateAsync();
         var preview = await session.PreviewAsync(null);
-        await using var observer = scenario.CreateIndependentContext();
+        await using var observer = await scenario.CreateGlobalContextAsync();
         long instanceRevision = (await observer.EmailDispatchProcessorStates.SingleAsync()).DeliveryPolicyRevision;
         long tenantRevision = await observer.EmailDispatchTenantControls
             .IgnoreTenantFilter(TenantFilterBypassReasons.EmailDeliveryPolicyReconciliation)
@@ -49,7 +50,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
     public async Task LockedOrNoOpPreviewNeverIssuesConfirmation(bool locked)
     {
         await using var scenario = await Scenario.CreateAsync();
-        await using (var writer = scenario.CreateIndependentContext())
+        await using (var writer = await scenario.CreateGlobalContextAsync())
         {
             if (locked)
                 await SetEmailSettingAsync(writer, GovernanceSettingKeys.TenantDelegation.LockSmtp, "true");
@@ -84,13 +85,37 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         if (reason == "revoked-admin") await scenario.RevokeAsync(tenantActor: true);
         Guid? target = reason == "instance-target" ? null : scenario.TenantId;
         string before = await scenario.StateAsync();
-        var preview = await session.PreviewCommandAsync(new(target), CancellationToken.None);
-        var result = await session.DisableCommandAsync(new(target, 0, null, null), CancellationToken.None);
-
-        await Assert.That(preview.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
-        await Assert.That(result.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            session.PreviewCommandAsync(new(target), CancellationToken.None));
+        var command = new DisableEmailDeliveryCommand(target, 0, null, null);
+        if (reason == "missing-actor")
+        {
+            var result = await session.DisableCommandAsync(command, CancellationToken.None);
+            await Assert.That(result.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
+        }
+        else if (reason == "other-tenant")
+        {
+            var result = await session.DisableCommandAsync(command, CancellationToken.None);
+            await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.Errors).IsNotNull();
+        }
+        else if (reason == "instance-target")
+        {
+            // A tenant writer cannot switch to the instance owner after selection.
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                session.DisableCommandAsync(command, CancellationToken.None));
+        }
+        else
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                session.DisableCommandAsync(command, CancellationToken.None));
         await Assert.That(await scenario.StateAsync()).IsEqualTo(before);
-        await session.AssertNoLeaseOrEffectsAsync();
+        if (reason == "revoked-admin")
+        {
+            await session.AssertFullLeaseAsync();
+            await session.AssertNoEffectsAsync();
+        }
+        else
+            await session.AssertNoLeaseOrEffectsAsync();
     }
 
     [Test]
@@ -133,10 +158,10 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
             await release.Task.WaitAsync(TimeSpan.FromSeconds(15), token);
         };
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        Task<string?>? action = null;
+        Task? action = null;
         try
         {
-            action = session.FailureAsync(preview, command, cancellation.Token);
+            action = session.AssertDeniedAsync(preview, command, cancellation.Token);
             var observed = await Task.WhenAny(reachedLock.Task, session.Transactions.Started.Task, action)
                 .WaitAsync(TimeSpan.FromSeconds(15));
             await Assert.That(observed).IsSameReferenceAs(reachedLock.Task);
@@ -145,7 +170,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
             await scenario.RevokeAsync(tenantTarget);
             string before = await scenario.StateAsync();
             release.TrySetResult();
-            await Assert.That(await action.WaitAsync(TimeSpan.FromSeconds(15))).IsEqualTo(FailureCodes.AdminRequired);
+            await action.WaitAsync(TimeSpan.FromSeconds(15));
             await Assert.That(await scenario.StateAsync()).IsEqualTo(before);
             await session.AssertNoEffectsAsync();
             await session.AssertFullLeaseAsync();
@@ -171,22 +196,26 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         await Assert.That(await session.CurrentAdminAsync(tenantTarget)).IsFalse();
         string before = await scenario.StateAsync();
 
-        string? failure = await session.FailureAsync(preview,
+        await session.AssertDeniedAsync(preview,
             new(tenantTarget ? scenario.TenantId : null, 0, DisableEmailDeliveryCommand.RequiredAcknowledgement, null));
 
-        await Assert.That(failure).IsEqualTo(FailureCodes.AdminRequired);
         await Assert.That(await scenario.StateAsync()).IsEqualTo(before);
-        await session.AssertNoLeaseOrEffectsAsync();
+        await session.AssertFullLeaseAsync();
+        await session.AssertNoEffectsAsync();
     }
 
     [Test]
     public async Task MissingPreviewScopeReturnsNotFoundWithoutMutation()
     {
         await using var scenario = await Scenario.CreateAsync();
-        await using var session = await scenario.OpenAsync();
+        await using var writer = await scenario.CreateGlobalContextAsync();
+        var missing = await AddTenantAsync(writer);
+        await using var session = await scenario.OpenAsync(currentTenant: missing, ownerTenant: missing);
+        // The owner requires a live tenant. Retire it between selection and the impact read.
+        var retired = await writer.Tenants.SingleAsync(tenant => tenant.Id == missing);
+        await TenantScenarioSeed.RetireAsync(writer, retired);
         string before = await scenario.StateAsync();
-        // The instance always exists; a nonexistent tenant is the native reader's missing-scope boundary.
-        var preview = await session.PreviewCommandAsync(new(Guid.CreateVersion7()), CancellationToken.None);
+        var preview = await session.PreviewCommandAsync(new(missing), CancellationToken.None);
 
         await Assert.That(preview.FailureCode).IsEqualTo(FailureCodes.NotFound);
         await Assert.That(await scenario.StateAsync()).IsEqualTo(before);
@@ -217,7 +246,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         session.Notifications.OnPublishing = async (notification, token) =>
         {
-            await using var observer = scenario.CreateIndependentContext();
+            await using var observer = await scenario.CreateGlobalContextAsync();
             var changed = await ReadSettingAsync(observer, target);
             await Assert.That(changed.Value).IsEqualTo("false");
             await Assert.That(changed.Actor).IsEqualTo(actor);
@@ -232,7 +261,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
 
         await Assert.That(response.IsSuccess).IsTrue();
         await published.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        await using var verification = scenario.CreateIndependentContext();
+        await using var verification = await scenario.CreateGlobalContextAsync();
         await Assert.That((await ReadSettingAsync(verification, tenantTarget ? null : scenario.TenantId)).Value).IsEqualTo("true");
         await Assert.That(await session.CachedSentinelAsync()).IsFalse();
         var notification = session.Notifications.Published.Single();
@@ -285,8 +314,9 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
     public async Task ConfirmationBindsActorTargetRevisionAndProtectedToken(string changed)
     {
         await using var scenario = await Scenario.CreateAsync();
-        await using var issuer = await scenario.OpenAsync();
-        var command = Command(await issuer.PreviewAsync(null));
+        DisableEmailDeliveryCommand command;
+        await using (var issuer = await scenario.OpenAsync())
+            command = Command(await issuer.PreviewAsync(null));
         await using var session = await scenario.OpenAsync(actor: changed == "actor" ? scenario.OtherPlatformActorId : null,
             ownerTenant: changed == "target" ? scenario.TenantId : null);
         command = changed switch
@@ -312,7 +342,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         await using var scenario = await Scenario.CreateAsync();
         await using var session = await scenario.OpenAsync();
         var preview = await session.PreviewAsync(null);
-        await using (var writer = scenario.CreateIndependentContext())
+        await using (var writer = await scenario.CreateGlobalContextAsync())
         {
             if (addAffectedTenant) await AddTenantAsync(writer);
             else await SetEmailSettingAsync(writer, GovernanceSettingKeys.Email.FromName, "\"Changed sender\"");
@@ -347,7 +377,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         await Assert.That((await session.DisableCommandAsync(command, CancellationToken.None)).FailureCode)
             .IsEqualTo(FailureCodes.ConcurrencyConflict);
         await Assert.That(await scenario.StateAsync()).IsEqualTo(disabled);
-        await using (var writer = scenario.CreateIndependentContext())
+        await using (var writer = await scenario.CreateGlobalContextAsync())
             await SetEmailSettingAsync(writer, GovernanceSettingKeys.Email.DeliveryEnabled, "true", tenantId: target);
         string reenabled = await scenario.StateAsync();
 
@@ -404,7 +434,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         var committed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         session.Notifications.OnPublishing = async (_, token) =>
         {
-            await using var observer = scenario.CreateIndependentContext();
+            await using var observer = await scenario.CreateGlobalContextAsync();
             await Assert.That((await ReadSettingAsync(observer, target)).Value).IsEqualTo("false");
             await Assert.That(token.CanBeCanceled).IsFalse();
             cancellation.Cancel();
@@ -421,7 +451,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         await committed.Task.WaitAsync(TimeSpan.FromSeconds(15));
         await Assert.That(cancellation.IsCancellationRequested).IsTrue();
         await Assert.That(await session.CachedSentinelAsync()).IsFalse();
-        await using var verification = scenario.CreateIndependentContext();
+        await using var verification = await scenario.CreateGlobalContextAsync();
         await Assert.That((await ReadSettingAsync(verification, target)).Value).IsEqualTo("false");
         await Assert.That((await ReadSettingAsync(verification, tenantTarget ? null : scenario.TenantId)).Value).IsEqualTo("true");
         await Assert.That(session.Notifications.Published.Count).IsEqualTo(1);

@@ -1,6 +1,8 @@
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -43,6 +45,16 @@ public sealed class TestDatabase : IAsyncDisposable
     /// <summary>A Runtime context leased to exactly <paramref name="tenantId"/>, from the production tenant factory.</summary>
     public Task<ExploreDbContext> CreateTenantContextAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
         _services.GetRequiredService<ITenantExploreDbContextFactory>().CreateDbContextAsync(tenantId, cancellationToken);
+
+    /// <summary>Isolates fault injection in a separate Runtime pool so it cannot affect another lease.</summary>
+    public ExploreDbContext CreateTenantContext(Guid tenantId, params IInterceptor[] interceptors) =>
+        new TenantExploreDbContextFactory(PrimaryDatabaseConfiguration.BindRuntime(Configuration),
+            poolSize: 1, interceptors: interceptors).CreateDbContext(tenantId);
+
+    public ExploreDbContext CreateTenantContext<TStrategyFactory>(Guid tenantId, params IInterceptor[] interceptors)
+        where TStrategyFactory : class, IExecutionStrategyFactory =>
+        TenantExploreDbContextFactory.WithExecutionStrategy<TStrategyFactory>(
+            PrimaryDatabaseConfiguration.BindRuntime(Configuration), interceptors).CreateDbContext(tenantId);
 
     /// <summary>An identity-free context from the production global factory.</summary>
     public Task<ExploreDbContext> CreateGlobalContextAsync(CancellationToken cancellationToken = default) =>

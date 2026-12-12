@@ -4,7 +4,6 @@ using Event.Testing.Persistence;
 using Explore.Application.Contracts.PrivacyErasure;
 using Explore.Persistence;
 using Explore.Persistence.Privacy.ErasureAuthority;
-using Explore.Persistence.Seed;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,8 +91,6 @@ public abstract class PostgreSqlApiFixtureBase : IAsyncInitializer, IAsyncDispos
         var factory = Factory ?? throw new InvalidOperationException("PostgreSQL API test host was not recreated.");
 
         await using var scope = factory.Services.CreateAsyncScope();
-        await using var dbContext = _database.CreateDbContext();
-        await LookupTableSeeder.SeedAsync(dbContext);
 
         var outputCacheStore = scope.ServiceProvider.GetRequiredService<IOutputCacheStore>();
 

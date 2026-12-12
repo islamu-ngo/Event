@@ -145,8 +145,8 @@ public static class PostgresVisitorSettingsStorage
                 END IF;
             END $roles$;
             GRANT {{OwnerRole}} TO {{Identifier(enrollment.MigratorLogin)}};
-            GRANT {{RuntimeRole}} TO {{Identifier(enrollment.RuntimeLogin)}};
-            GRANT {{GlobalRole}} TO {{Identifier(enrollment.GlobalLogin)}};
+            GRANT {{RuntimeRole}} TO {{Identifier(enrollment.RuntimeLogin)}} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;
+            GRANT {{GlobalRole}} TO {{Identifier(enrollment.GlobalLogin)}} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;
             GRANT USAGE,CREATE ON SCHEMA {{schema}} TO {{OwnerRole}};
             GRANT USAGE ON SCHEMA {{schema}} TO {{Identifier(enrollment.RuntimeLogin)}},{{Identifier(enrollment.GlobalLogin)}};
             {{settingRights}}

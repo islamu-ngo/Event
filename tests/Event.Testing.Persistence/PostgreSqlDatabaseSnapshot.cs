@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Npgsql;
 
 namespace Event.Testing.Persistence;
@@ -46,8 +47,8 @@ public sealed class PostgreSqlDatabaseSnapshot
         ORDER BY 1, 2
         """;
 
-    private const string SequenceValues = """
-        SELECT pg_catalog.format('%I.%I', schemaname, sequencename), COALESCE(last_value, start_value), last_value IS NOT NULL
+    private const string SequenceNames = """
+        SELECT pg_catalog.format('%I.%I', schemaname, sequencename)
         FROM pg_catalog.pg_sequences
         ORDER BY 1
         """;
@@ -89,8 +90,13 @@ public sealed class PostgreSqlDatabaseSnapshot
 
         var triggers = await ReadAsync(connection, TriggersThatSurviveReplicaRole,
             row => (row.GetString(0), row.GetString(1), row.GetString(2)), cancellationToken);
-        var sequences = await ReadAsync(connection, SequenceValues,
-            row => (row.GetString(0), row.GetInt64(1), row.GetBoolean(2)), cancellationToken);
+        var sequences = new List<(string, long, bool)>();
+        foreach (string sequence in await ReadAsync(connection, SequenceNames, row => row.GetString(0), cancellationToken))
+        {
+            var (value, called) = (await ReadAsync(connection, $"SELECT last_value, is_called FROM {sequence}",
+                row => (row.GetInt64(0), row.GetBoolean(1)), cancellationToken)).Single();
+            sequences.Add((sequence, value, called));
+        }
         await transaction.CommitAsync(cancellationToken);
         return new PostgreSqlDatabaseSnapshot(connectionString, tables, triggers, sequences);
     }
@@ -115,10 +121,15 @@ public sealed class PostgreSqlDatabaseSnapshot
 
         foreach (var (sequence, value, called) in _sequences)
         {
-            await using var setval = new NpgsqlCommand("SELECT pg_catalog.setval($1::regclass, $2, $3)", connection);
+            // RESTART replaces the sequence storage transactionally. Restore is_called on that
+            // replacement so a rollback also discards the setval, without advancing the sequence.
+            await ExecuteAsync(connection,
+                $"ALTER SEQUENCE {sequence} RESTART WITH {value.ToString(CultureInfo.InvariantCulture)}", cancellationToken);
+            if (!called)
+                continue;
+            await using var setval = new NpgsqlCommand("SELECT pg_catalog.setval($1::regclass, $2, true)", connection);
             setval.Parameters.Add(new NpgsqlParameter { Value = sequence });
             setval.Parameters.Add(new NpgsqlParameter { Value = value });
-            setval.Parameters.Add(new NpgsqlParameter { Value = called });
             await setval.ExecuteNonQueryAsync(cancellationToken);
         }
 

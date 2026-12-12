@@ -12,7 +12,6 @@ namespace Event.Persistence.IntegrationTests.Fixtures;
 
 public sealed class RecipientDeliveryMigrationContainerFixture : IAsyncInitializer, IAsyncDisposable
 {
-    private const string DefaultPostgresImage = "postgres:18-alpine";
     private const string Postgres16Image = "postgres:16.14@sha256:da8cf245a60506e50a0a8cbb0f39c559ca622d92490605b67fcadc74ca1ea8e4";
     private const string OwnerLabel = "islamu.assurance.owner";
     private const string ResourceLabel = "islamu.assurance.resource";
@@ -35,7 +34,7 @@ public sealed class RecipientDeliveryMigrationContainerFixture : IAsyncInitializ
     private static string SelectPostgresImage() =>
         Environment.GetEnvironmentVariable("EVENT_PERSISTENCE_TEST_POSTGRES_PROFILE") switch
         {
-            null or "" => DefaultPostgresImage,
+            null or "" => global::Event.Testing.Persistence.PostgreSqlTestImage.Reference,
             "PostgreSql16" => Postgres16Image,
             _ => throw new InvalidOperationException("recipient_migration_postgres_profile_invalid")
         };

@@ -4,6 +4,7 @@ using Explore.Application.Contracts.Infrastructure;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -12,7 +13,7 @@ using TUnit.Core;
 
 namespace Event.Persistence.IntegrationTests.TenantIsolation;
 
-[ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+[ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerClass)]
 [NotInParallel("PersistenceDb")]
 public sealed class PostgresTenantLeaseIsolationTests(PostgreSqlContainerFixture fixture)
 {
@@ -24,24 +25,14 @@ public sealed class PostgresTenantLeaseIsolationTests(PostgreSqlContainerFixture
     public async Task AlreadyOpenOrdinaryLeaseRejectsTenantReplacementBeforeApplicationRead(
         bool mutateIdentity, bool synchronousOpen)
     {
+        await fixture.ResetAsync();
         Guid tenantA = Guid.CreateVersion7();
         Guid tenantB = Guid.CreateVersion7();
         string key = $"lease.{Guid.CreateVersion7():N}";
         string role = $"lease_reader_{Guid.CreateVersion7():N}";
         string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-        string table;
-        string schema;
-        await using (var seed = fixture.CreateDbContext())
-        {
-            seed.Tenants.AddRange(CreateTenant(tenantA), CreateTenant(tenantB));
-            seed.TenantSettingOverrides.AddRange(
-                new TenantSetting { TenantId = tenantA, Tenant = null!, SettingKey = key, Value = "{}" },
-                new TenantSetting { TenantId = tenantB, Tenant = null!, SettingKey = key, Value = "{}" });
-            await seed.SaveChangesAsync();
-            var entity = seed.Model.FindEntityType(typeof(TenantSetting))!;
-            table = entity.GetTableName()!;
-            schema = entity.GetSchema()!;
-        }
+        var (schema, table) = await SeedTenantSettingAsync(tenantA, key);
+        await SeedTenantSettingAsync(tenantB, key);
 
         await using var administration = new NpgsqlConnection(fixture.ConnectionString);
         await administration.OpenAsync();
@@ -60,6 +51,7 @@ public sealed class PostgresTenantLeaseIsolationTests(PostgreSqlContainerFixture
         {
             Username = role,
             Password = password,
+            SearchPath = schema,
             MaxPoolSize = 1
         };
         try
@@ -126,38 +118,18 @@ public sealed class PostgresTenantLeaseIsolationTests(PostgreSqlContainerFixture
                 DROP ROLE "{role}";
                 """;
             await cleanup.ExecuteNonQueryAsync();
-            await using var ownedRows = fixture.CreateDbContext();
-            await ownedRows.TenantSettingOverrides.Where(setting => setting.SettingKey == key)
-                .ExecuteDeleteAsync();
-            await ownedRows.Tenants.Where(tenant => tenant.Id == tenantA || tenant.Id == tenantB)
-                .ExecuteDeleteAsync();
         }
     }
 
     [Test]
     public async Task PooledContextReturnClearsTenantAuthorityBeforeUnboundApplicationRead()
     {
+        await fixture.ResetAsync();
         Guid tenantId = Guid.CreateVersion7();
         string key = $"lease.pool.{Guid.CreateVersion7():N}";
         string role = $"lease_pool_{Guid.CreateVersion7():N}";
         string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-        string table;
-        string schema;
-        await using (var seed = fixture.CreateDbContext())
-        {
-            seed.Tenants.Add(CreateTenant(tenantId));
-            seed.TenantSettingOverrides.Add(new TenantSetting
-            {
-                TenantId = tenantId,
-                Tenant = null!,
-                SettingKey = key,
-                Value = "{}"
-            });
-            await seed.SaveChangesAsync();
-            var entity = seed.Model.FindEntityType(typeof(TenantSetting))!;
-            table = entity.GetTableName()!;
-            schema = entity.GetSchema()!;
-        }
+        var (schema, table) = await SeedTenantSettingAsync(tenantId, key);
 
         await using var administration = new NpgsqlConnection(fixture.ConnectionString);
         await administration.OpenAsync();
@@ -174,6 +146,7 @@ public sealed class PostgresTenantLeaseIsolationTests(PostgreSqlContainerFixture
         {
             Username = role,
             Password = password,
+            SearchPath = schema,
             MaxPoolSize = 1
         };
         try
@@ -212,11 +185,34 @@ public sealed class PostgresTenantLeaseIsolationTests(PostgreSqlContainerFixture
                 DROP ROLE "{role}";
                 """;
             await cleanup.ExecuteNonQueryAsync();
-            await using var ownedRows = fixture.CreateDbContext();
-            await ownedRows.TenantSettingOverrides.Where(setting => setting.SettingKey == key)
-                .ExecuteDeleteAsync();
-            await ownedRows.Tenants.Where(tenant => tenant.Id == tenantId).ExecuteDeleteAsync();
         }
+    }
+
+    private async Task<(string Schema, string Table)> SeedTenantSettingAsync(Guid tenantId, string key)
+    {
+        await using var context = CreateArrangementContext(tenantId);
+        await context.Database.OpenConnectionAsync();
+        var tenant = CreateTenant(tenantId);
+        context.Tenants.Add(tenant);
+        context.TenantSettingOverrides.Add(new TenantSetting
+        {
+            TenantId = tenantId,
+            Tenant = tenant,
+            SettingKey = key,
+            Value = "{}"
+        });
+        await context.SaveChangesAsync();
+        var entity = context.Model.FindEntityType(typeof(TenantSetting))!;
+        return (entity.GetSchema()!, entity.GetTableName()!);
+    }
+
+    private ExploreDbContext CreateArrangementContext(Guid tenantId)
+    {
+        var options = TestDbContextOptions.Create<ExploreDbContext>();
+        PrimaryDatabaseProviderComposition.ConfigureApplication(
+            options, fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator));
+        options.AddInterceptors(PostgresTenantSessionInterceptor.Instance);
+        return new ExploreDbContext(options.Options) { TenantContext = new MutableTenantContext(tenantId) };
     }
 
     private static Tenant CreateTenant(Guid id) => new()

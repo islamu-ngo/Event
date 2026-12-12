@@ -14,9 +14,9 @@ internal sealed class AtprotoSetupAssertion(
     internal void RequireCurrent(HttpContext request, TrustedSetupSettingsSource source, DateTimeOffset now)
     {
         if (!ReferenceEquals(request, original) || !ReferenceEquals(request.Features.Get<AtprotoSetupAssertion>(), this)
-            || !source.IsOriginalBridgePrincipal(request.User)
+            || !source.IsOriginalEnrollmentPrincipal(request.User)
             || request.User.Identities.ToArray() is not [var authenticated] || !ReferenceEquals(authenticated, identity)
-            || !identity.IsAuthenticated || tenantId == Guid.Empty || source.VerifiedAtprotoTenantId != tenantId
+            || !identity.IsAuthenticated || tenantId == Guid.Empty || source.EnrollmentTenantId != tenantId
             || account.ProviderKind != AuthenticationProviderKind.Atproto || account != source.ConfiguredAccount
             || account != source.Account || source.Local is not null || !isCurrent(now))
             throw new UnauthorizedAccessException("The original AT Protocol setup assertion is no longer current.");

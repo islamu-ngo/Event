@@ -118,6 +118,7 @@ public class UserController : EventControllerBase
         var command = new SyncUserCommand
         {
             AccountKey = providerIdentity.AccountKey,
+            EnrollmentPrincipal = User,
             AuthorityEvidence = providerIdentity.AuthorityEvidence,
             UserDto = userDto
         };

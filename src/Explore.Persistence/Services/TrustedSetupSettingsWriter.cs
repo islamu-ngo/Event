@@ -5,6 +5,7 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.InstanceOnboarding.Services;
 using Explore.Domain;
 using Explore.Domain.Constants;
+using Explore.Domain.Settings;
 using Explore.Application.Settings;
 using Explore.Persistence.Schema;
 using Explore.Persistence.Security;
@@ -22,6 +23,90 @@ public sealed partial class TrustedSetupSettingsWriter(
     ISettingMutationLock mutationLock, IUnitOfWork unitOfWork,
     PostgresNativeQueueEnrollment? nativeEnrollment = null) : ITrustedSetupSettingsWriter
 {
+    private sealed class PendingSetting(SystemSetting row, TrustedSetupSettingEffect effect, EntityState state, Action requireOwner)
+    {
+        private readonly Guid id = row.Id;
+        private (Guid Id, long Revision)? projection;
+        private bool projected;
+        internal SystemSetting Row => row;
+        internal TrustedSetupSettingEffect Effect => effect;
+
+        internal void RequireOwner()
+        {
+            requireOwner();
+            RequireImage(row);
+        }
+
+        private void RequireImage(SystemSetting? actual)
+        {
+            if (actual is null || actual.Id != id || actual.SettingKey != effect.Key || actual.Value != effect.Value
+                || actual.IsLocked != effect.IsLocked || actual.ValueType != effect.ValueType
+                || actual.AllowedValues != effect.AllowedValues || actual.Description != effect.Description
+                || actual.Category != effect.Category || actual.DisplayOrder != effect.DisplayOrder)
+                throw new UnauthorizedAccessException("The authorized setup setting changed.");
+        }
+
+        internal void Observe(ManagedTenantProvisioningPolicySetting original)
+        {
+            if (projection.HasValue || original.SettingKey != effect.Key)
+                throw new UnauthorizedAccessException("Setup must retain its original policy row.");
+            projection = (original.Id, original.Revision);
+        }
+
+        internal void Record(ManagedTenantProvisioningPolicySetting original, SystemSetting? source, long? revision)
+        {
+            if (state == EntityState.Unchanged || projected || projection != (original.Id, original.Revision)
+                || original.Revision != revision || original.SettingKey != effect.Key
+                || source is null || source.SettingKey != effect.Key || source.IsLocked != effect.IsLocked
+                || source.Value != effect.Value)
+                throw new UnauthorizedAccessException("Setup must project exactly its original setting once.");
+            projected = true;
+        }
+
+        internal async Task VerifyAsync(ExploreDbContext owner, CancellationToken token)
+        {
+            RequireImage(await owner.SystemSettings.AsNoTracking().SingleOrDefaultAsync(
+                item => item.Id == id && item.SettingKey == effect.Key, token));
+            if (!ManagedTenantProvisioningPolicyInventory.Keys.Contains(effect.Key, StringComparer.Ordinal)) return;
+            if (projection is not { } expected || projected != (state != EntityState.Unchanged))
+                throw new UnauthorizedAccessException("Setup lost its policy receipt.");
+            var actual = await owner.Set<ManagedTenantProvisioningPolicySetting>().AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == expected.Id && item.SettingKey == effect.Key, token);
+            var value = ManagedTenantProvisioningPolicyInventory.ValueKeys.Contains(effect.Key, StringComparer.Ordinal)
+                ? effect.Value : null;
+            long expectedRevision = projected ? checked(expected.Revision + 1) : expected.Revision;
+            if (actual is null || actual.Revision != expectedRevision || !actual.IsPresent
+                || actual.IsLocked != effect.IsLocked || actual.Value != value)
+                throw new UnauthorizedAccessException("The setup projection changed before commit.");
+        }
+    }
+
+    private PendingSetting? pending;
+
+    internal void RequireProjectionOwner(ExploreDbContext original, string key)
+    {
+        if (!ReferenceEquals(context, original) || pending is not { } current
+            || context.IsTenantFilterBypassed || context.IsConfigurationInstanceImportOwner
+            || current.Effect.Key != key)
+            throw new UnauthorizedAccessException("Only the active setup setting can update its policy projection.");
+        current.RequireOwner();
+    }
+
+    internal void ObserveProjection(ManagedTenantProvisioningPolicySetting original) =>
+        (pending ?? throw new UnauthorizedAccessException("Missing setup write.")).Observe(original);
+
+    internal void RecordProjection(ManagedTenantProvisioningPolicySetting original, SystemSetting? source, long? revision) =>
+        (pending ?? throw new UnauthorizedAccessException("Missing setup write.")).Record(original, source, revision);
+
+    internal void RequirePendingEffect(ExploreDbContext original)
+    {
+        if (pending is not { } current || original.ChangeTracker.Entries()
+            .Any(entry => entry.State is not (EntityState.Unchanged or EntityState.Detached)
+                && (!ReferenceEquals(entry.Entity, current.Row) || entry.State == EntityState.Deleted)))
+            throw new UnauthorizedAccessException("Setup cannot save unrelated pending effects.");
+        RequireProjectionOwner(original, current.Effect.Key);
+    }
+
     internal static ImmutableArray<string> Keys { get; } =
     [
         GovernanceSettingKeys.Deployment.Mode,
@@ -102,6 +187,7 @@ public sealed partial class TrustedSetupSettingsWriter(
         apply.RequireActive();
         if (context.ChangeTracker.HasChanges())
             throw new UnauthorizedAccessException("Setup cannot flush unrelated pending changes.");
+        List<PendingSetting> receipts = [];
         foreach (var effect in apply.Effects)
         {
             await mutationLock.ExecuteAsync(effect.Key, async token =>
@@ -137,7 +223,38 @@ public sealed partial class TrustedSetupSettingsWriter(
                 existing.Category = effect.Category;
                 existing.DisplayOrder = effect.DisplayOrder;
                 existing.UpdatedAt = effect.UpdatedAt;
-                await context.SaveChangesAsync(token);
+                if (context.TenantFilterTenantId is { } tenant)
+                {
+                    if (!context.Database.IsSqlite() || tenant == Guid.Empty || apply.Source.EnrollmentTenantId != tenant
+                        || apply.Source.Local is not null
+                        || apply.Source.ConfiguredAccount is null || apply.Source.Account != apply.Source.ConfiguredAccount)
+                        throw new UnauthorizedAccessException("Tenant setup requires its verified configured account.");
+                    var state = context.Entry(existing).State;
+                    var setting = new PendingSetting(existing, effect, state, () =>
+                    {
+                        RequireOwner();
+                        apply.RequireActive();
+                        lease.RequireCurrentTime();
+                    });
+                    if (Interlocked.CompareExchange(ref pending, setting, null) is not null)
+                        throw new UnauthorizedAccessException("Setup cannot overlap another setting write.");
+                    try
+                    {
+                        // An identical setting still needs a receipt, without advancing its revision.
+                        if (state == EntityState.Unchanged
+                            && ManagedTenantProvisioningPolicyInventory.Keys.Contains(effect.Key, StringComparer.Ordinal))
+                            await ManagedTenantProvisioningPolicyProjection.RequireOriginalSourceAsync(
+                                context, effect.Key, existing, token, this);
+                        await context.SaveTrustedSetupSettingAsync(this, token);
+                        receipts.Add(setting);
+                    }
+                    finally
+                    {
+                        pending = null;
+                    }
+                }
+                else
+                    await context.SaveChangesAsync(token);
                 RequireOwner();
                 await RequireStorageCurrentAsync(token);
                 RequireOwner();
@@ -177,6 +294,8 @@ public sealed partial class TrustedSetupSettingsWriter(
             await apply.RequireTerminalAsync(token);
             await lease.RequireCurrentAsync(token);
             await completion.RequireCompletedAsync(token);
+            foreach (var receipt in receipts)
+                await receipt.VerifyAsync(context, token);
             await RequireStorageCurrentAsync(token);
             RequireOwner();
         }

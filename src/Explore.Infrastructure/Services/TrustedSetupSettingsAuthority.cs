@@ -59,8 +59,9 @@ public sealed class TrustedSetupSettingsAuthority(
                     ?? throw new UnauthorizedAccessException("The original AT Protocol assertion is required.");
                 bridge.RequireCurrent(request, source, clock.GetUtcNow());
             }
-            else if (source.VerifiedAtprotoTenantId.HasValue)
-                throw new UnauthorizedAccessException("The original AT Protocol bridge request is required.");
+            else if (source.EnrollmentTenantId.HasValue && (source.Account?.ProviderKind != AuthenticationProviderKind.Keycloak
+                || !source.IsOriginalEnrollmentPrincipal(principal)))
+                throw new UnauthorizedAccessException("The original configured enrollment principal is required.");
             else if (source.Local is null && (source.Account is not null || !setupAuthentication))
             {
                 var observer = lifetimes.SingleOrDefault()

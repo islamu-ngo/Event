@@ -26,6 +26,7 @@ using Microsoft.Extensions.Time.Testing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -222,6 +223,10 @@ public sealed class AtprotoVisitorAdmissionTests
     [Arguments(AuthenticationProviderKind.Local, "unchanged")]
     [Arguments(AuthenticationProviderKind.Atproto, "unchanged")]
     [Arguments(AuthenticationProviderKind.Local, "expired")]
+    [Arguments(AuthenticationProviderKind.Local, "expired-during-write")]
+    [Arguments(AuthenticationProviderKind.Local, "changed-metadata")]
+    [Arguments(AuthenticationProviderKind.Local, "changed-revision")]
+    [Arguments(AuthenticationProviderKind.Local, "replaced-projection")]
     [Arguments(AuthenticationProviderKind.Local, "replaced-assertion")]
     [Arguments(AuthenticationProviderKind.Local, "changed-selector")]
     [Arguments(AuthenticationProviderKind.Local, "replaced-before-capture")]
@@ -231,8 +236,11 @@ public sealed class AtprotoVisitorAdmissionTests
     {
         var started = TestContext.Current!.Execution.TestStart ?? throw new InvalidOperationException("Missing test start.");
         var clock = new FakeTimeProvider(started);
+        var fault = change is "expired-during-write" or "changed-metadata" or "changed-revision" or "replaced-projection"
+            ? new SetupWriteFault(clock, change) : null;
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
-            primaryProvider: primary, enableAtproto: true, exceptionObserver: _failure, timeProvider: clock);
+            primaryProvider: primary, enableAtproto: true, exceptionObserver: _failure, timeProvider: clock,
+            persistenceInterceptor: fault);
         var configuredProvider = new TestConfiguredAdministratorBootstrapProvider();
         AtprotoDid administratorDid = NewDid();
         configuredProvider.Configure(administratorDid);
@@ -286,6 +294,21 @@ public sealed class AtprotoVisitorAdmissionTests
                 case "replaced-principal": context.User = context.User.Clone(); break;
             }
         };
+        await using var before = await factory.CreateGlobalContextAsync();
+        var readPolicy = (ExploreDbContext db) => db.Set<ManagedTenantProvisioningPolicySetting>().AsNoTracking()
+            .OrderBy(row => row.SettingKey)
+            .Select(row => new { row.Id, row.SettingKey, row.Revision, row.IsPresent, row.IsLocked, row.Value })
+            .ToArrayAsync();
+        var readSettings = (ExploreDbContext db) => db.SystemSettings.AsNoTracking().OrderBy(row => row.SettingKey)
+            .Select(row => new
+            {
+                row.Id, row.SettingKey, row.Value, row.IsLocked, row.SettingValueTypeId, row.AllowedValues,
+                row.Description, row.Category, row.DisplayOrder, row.CreatedAt, row.UpdatedAt
+            }).ToArrayAsync();
+        var policy = await readPolicy(before);
+        var settings = await readSettings(before);
+        await Assert.That(policy.Length).IsGreaterThan(0);
+        if (fault is not null) fault.Armed = true;
         using HttpResponseMessage administrator = await BootstrapAsync(factory, client, administratorDid);
         if (change != "unchanged")
         {
@@ -295,6 +318,10 @@ public sealed class AtprotoVisitorAdmissionTests
             await using var denied = await factory.CreateGlobalContextAsync();
             await Assert.That((await denied.InstanceBootstrapStates.SingleAsync()).Status)
                 .IsEqualTo(InstanceBootstrapStatus.Pending);
+            if (fault is not null)
+                await Assert.That(fault.Triggered).IsTrue();
+            await Assert.That((await readPolicy(denied)).SequenceEqual(policy)).IsTrue();
+            await Assert.That((await readSettings(denied)).SequenceEqual(settings)).IsTrue();
             return;
         }
         await Assert.That(administrator.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
@@ -333,6 +360,57 @@ public sealed class AtprotoVisitorAdmissionTests
         await Assert.That(completed.Status).IsEqualTo(InstanceBootstrapStatus.Completed);
         await Assert.That(completed.CompletedByUserId).IsEqualTo(administratorSession.UserId);
         await Assert.That(completed.CompletedIdentityFingerprint).IsEqualTo(configuredProvider.IdentityFingerprint);
+    }
+
+    private sealed class SetupWriteFault(FakeTimeProvider clock, string change) : SaveChangesInterceptor
+    {
+        internal bool Armed { get; set; }
+        internal bool Triggered { get; private set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!Armed || Triggered || eventData.Context is not ExploreDbContext context) return result;
+            var setting = context.ChangeTracker.Entries<SystemSetting>()
+                .SingleOrDefault(entry => entry.State is EntityState.Added or EntityState.Modified);
+            if (change == "changed-metadata" && setting?.Entity.SettingKey == GovernanceSettingKeys.Deployment.Mode)
+            {
+                Triggered = true;
+                setting.Entity.Category = "tampered";
+            }
+            if (change == "replaced-projection" && setting?.Entity.SettingKey == GovernanceSettingKeys.Deployment.Mode)
+            {
+                Guid replacement = Guid.CreateVersion7();
+                var changed = await context.Set<ManagedTenantProvisioningPolicySetting>()
+                    .Where(row => row.SettingKey == GovernanceSettingKeys.Deployment.Mode)
+                    .ExecuteUpdateAsync(update => update.SetProperty(row => row.Id, replacement), cancellationToken);
+                Triggered = changed == 1;
+            }
+            if (change == "changed-revision" && setting?.Entity.SettingKey == GovernanceSettingKeys.Branding.DisplayName)
+            {
+                var changed = await context.Set<ManagedTenantProvisioningPolicySetting>()
+                    .Where(row => row.SettingKey == GovernanceSettingKeys.Deployment.Mode)
+                    .ExecuteUpdateAsync(update => update.SetProperty(row => row.Revision, row => row.Revision + 1),
+                        cancellationToken);
+                Triggered = changed == 1;
+            }
+            return result;
+        }
+
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (change == "expired-during-write" && Armed && !Triggered && result > 0
+                && eventData.Context is ExploreDbContext context
+                && context.ChangeTracker.Entries<SystemSetting>().Any(entry =>
+                    entry.Entity.SettingKey == GovernanceSettingKeys.Deployment.Mode
+                    && entry.State is EntityState.Added or EntityState.Modified))
+            {
+                Triggered = true;
+                clock.Advance(TimeSpan.FromMinutes(1));
+            }
+            return ValueTask.FromResult(result);
+        }
     }
 
     private static async Task AssertNoVisitorAsync(LocalAdmissionWebApplicationFactory factory)

@@ -43,6 +43,10 @@ cannot become trusted strings through claim projection. Both current
 `JsonWebToken` and legacy `JwtSecurityToken` are accepted representations;
 every other token representation fails closed.
 
+`exp` must occur once as an integer Unix timestamp in seconds and match the
+validated token's expiry. This comparison rejects out-of-range values even
+when the JWT handler clamps the timestamp to its maximum date.
+
 `aud` must appear once, as the exact resource string or a nonempty array of
 distinct nonblank strings containing that resource. Payload `typ` must appear
 once as the case-sensitive string `Bearer`. The JOSE header must be `JWT`,
@@ -291,6 +295,18 @@ retained-authority transaction. `RelationalSettingMutationLock` rejects acquirin
 ordered groups after a caller-owned transaction has started. Keep the setting
 leases outside both the identity fence and convergence; do not bypass the fence
 or move the signup-capability recheck outside the convergence snapshot.
+
+For configured Keycloak and AT Protocol administrators on SQLite, the trusted
+settings writer keeps the original tenant, connection and Serializable enrollment
+transaction. The authenticated principal must be the same object the controller
+received. Keycloak uses its original signed lifetime. AT Protocol also requires
+the single-use bridge assertion and independent DID verification.
+Each authorized setting carries its key, source image and, for
+provisioning policy keys, the original projection ID and revision. A changed
+row advances the revision once. An unchanged row retains its revision. Before
+commit the writer checks the stored images and the original credential's
+deadline again. A mismatch rolls back the claim and enrollment together.
+Ordinary tenant writes cannot use this setup path.
 
 ## Editable Profile Ownership
 

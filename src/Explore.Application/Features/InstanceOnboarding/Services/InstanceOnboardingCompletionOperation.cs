@@ -297,8 +297,8 @@ public sealed class InstanceOnboardingCompletionOperation(
         AddAdministrationAccess(writes, admission.Settings!, singleTenant);
         var source = new TrustedSetupSettingsSource(input.AccountKey, admission.Binding, input.LocalCredential, input.LocalReceiptLease)
         {
-            VerifiedAtprotoTenantId = input.WithinEnrollment ? input.ConfiguredCommand?.VerifiedAtprotoTenantId : null,
-            VerifiedBridgePrincipal = input.WithinEnrollment ? input.ConfiguredCommand?.VerifiedBridgePrincipal : null
+            EnrollmentTenantId = input.WithinEnrollment ? input.ConfiguredCommand?.EnrollmentTenantId : null,
+            EnrollmentPrincipal = input.WithinEnrollment ? input.ConfiguredCommand?.EnrollmentPrincipal : null
         };
         Guid expectedBootstrapId = bootstrap?.Id ?? input.BootstrapId;
         long expectedGeneration = bootstrap?.Generation ?? 1;

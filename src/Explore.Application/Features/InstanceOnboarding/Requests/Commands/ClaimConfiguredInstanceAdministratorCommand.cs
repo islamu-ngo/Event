@@ -17,7 +17,7 @@ public sealed record ClaimConfiguredInstanceAdministratorCommand : ICommand<Base
     public IdentityAuthorityEvidence? AuthorityEvidence { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    internal Guid? VerifiedAtprotoTenantId { get; init; }
+    internal Guid? EnrollmentTenantId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    internal System.Security.Claims.ClaimsPrincipal? VerifiedBridgePrincipal { get; init; }
+    internal System.Security.Claims.ClaimsPrincipal? EnrollmentPrincipal { get; init; }
 }

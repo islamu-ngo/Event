@@ -211,6 +211,11 @@ The first setup request must finish while the signed one-minute bridge
 assertion is valid. If it expires, start sign-in again to obtain a fresh
 assertion. Replaying a previous request cannot complete setup.
 
+On SQLite, configured Keycloak and AT Protocol sign-ins commit the administrator
+assignment, setup settings and tenant enrollment together. If the credential
+expires or a setting changes during setup, the request rolls back and the
+instance remains pending.
+
 ---
 
 ## Authentication In Native API Documentation
@@ -273,6 +278,8 @@ Supply these settings to the API or Standalone process and restart it;
 changing a BFF login client or refreshing issuer metadata does not change
 resource/client admission. See the exact
 [environment keys](../configuration-and-operations/environment-variables.md#keycloak-resource-and-client-context).
+Keycloak access tokens must contain one numeric `exp` value in whole Unix
+seconds. The API rejects duplicate, quoted or out-of-range expiry values.
 Normal Keycloak access tokens retain a five-minute clock-skew tolerance.
 Purpose-specific Local replacement and AT Protocol credentials retain
 their independent audience and lifetime rules.

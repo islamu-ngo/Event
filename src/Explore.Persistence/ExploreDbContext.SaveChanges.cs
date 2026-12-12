@@ -21,9 +21,17 @@ public partial class ExploreDbContext
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
         SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
 
-    public override async Task<int> SaveChangesAsync(
+    public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SaveCoreAsync(acceptAllChangesOnSuccess, setup: null, cancellationToken);
+
+    internal Task<int> SaveTrustedSetupSettingAsync(Services.TrustedSetupSettingsWriter setup,
+        CancellationToken cancellationToken) =>
+        SaveCoreAsync(acceptAllChangesOnSuccess: true, setup, cancellationToken);
+
+    private async Task<int> SaveCoreAsync(bool acceptAllChangesOnSuccess,
+        Services.TrustedSetupSettingsWriter? setup, CancellationToken cancellationToken)
     {
         ValidateModerationReadGrantSettlement();
         var saved = await SaveWithStorageReferencesAsync(async acceptChanges =>
@@ -31,7 +39,7 @@ public partial class ExploreDbContext
             PrepareTrackedEntities();
             await PrepareModerationRecoveryAsync(bulkMutation: false, cancellationToken);
             ValidateModerationReadGrantSettlement();
-            return await SaveWithProvisioningPolicyAsync(acceptChanges, cancellationToken);
+            return await SaveWithProvisioningPolicyAsync(acceptChanges, setup, cancellationToken);
         }, acceptAllChangesOnSuccess, cancellationToken);
         ValidateModerationReadGrantSettlement();
         return saved;

@@ -223,6 +223,8 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
                     new ClaimConfiguredInstanceAdministratorCommand
                     {
                         AuthenticatedAccount = accountKey,
+                        EnrollmentTenantId = providerKind == AuthenticationProviderKind.Keycloak ? _tenantContext.TenantId : null,
+                        EnrollmentPrincipal = request.EnrollmentPrincipal,
                         AuthorityEvidence = request.AuthorityEvidence,
                         UserId = claimUserId,
                         Email = email,

@@ -125,8 +125,8 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
                 new ClaimConfiguredInstanceAdministratorCommand
                 {
                     AuthenticatedAccount = accountKey,
-                    VerifiedAtprotoTenantId = tenantId,
-                    VerifiedBridgePrincipal = request.BridgePrincipal,
+                    EnrollmentTenantId = tenantId,
+                    EnrollmentPrincipal = request.BridgePrincipal,
                     UserId = IsExactLinkedLogin(login, accountKey)
                         ? login!.UserId
                         : Guid.CreateVersion7(),

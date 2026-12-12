@@ -6,6 +6,7 @@ using Explore.Application.Constants;
 using Microsoft.AspNetCore.Authentication;
 using System.Text.Json;
 using Event.Api.IntegrationTests.Fixtures;
+using Event.Api.IntegrationTests.Seeds;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
@@ -44,6 +45,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
     {
         await using var factory = new ConfiguredClaimFactory(
             PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(ExpectedIssuer, ExpectedSubject));
+        factory.AdditionalConfiguration["EffectiveHostAuthority:CanonicalOrigin"] = "https://active.example.test";
         await SeedPendingAsync(factory, tenantStatus: TenantStatusEnum.Active);
         var deploymentMode = Substitute.For<IDeploymentModeProvider>();
         deploymentMode.IsSingleTenantAsync(Arg.Any<CancellationToken>()).Returns(false);
@@ -116,8 +118,9 @@ public sealed class ConfiguredAdministratorBootstrapTests
     [Arguments("https://accounts.google.com", "google", false)]
     public async Task SyncUser_OnlyExactNormalizedIssuerAndSubject_CompletesConfiguredClaim(string issuer, string providerHint, bool matches)
     {
+        // Normalize the configured selector. JwtBearer must still match the signed issuer to its metadata exactly.
         ProviderAccountKey expected = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
-            ExpectedIssuer,
+            ExpectedIssuer.Replace("https://", "HTTPS://", StringComparison.Ordinal) + "/",
             ExpectedSubject);
         await using var factory = new ConfiguredClaimFactory(expected);
         using var client = factory.CreateClient();
@@ -125,7 +128,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
 
         using var request = factory.CreateSyncRequest(
             ("sub", ExpectedSubject),
-            ("iss", issuer.Replace("https://", "HTTPS://", StringComparison.Ordinal) + "/"),
+            ("iss", issuer),
             ("idp", providerHint),
             ("email", "configured-admin@example.test"),
             ("given_name", "Configured"),
@@ -153,6 +156,30 @@ public sealed class ConfiguredAdministratorBootstrapTests
         await Assert.That(await db.PlatformUserRoles.CountAsync()).IsEqualTo(1);
         await Assert.That((await db.Tenants.SingleAsync()).TenantStatusId).IsEqualTo((int)TenantStatusEnum.Provisioning);
         await AssertPrivateSessionAsync(factory, client, issuer);
+    }
+
+    [Test]
+    public async Task SyncUser_ReplacingTheAuthenticatedPrincipalBeforeSetupCannotClaimTheSameAccount()
+    {
+        var expected = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(ExpectedIssuer, ExpectedSubject);
+        var provider = new ExactConfiguredProvider(expected);
+        await using var factory = new ConfiguredClaimFactory(expected, configuredProvider: provider);
+        using var client = factory.CreateClient();
+        await SeedPendingAsync(factory);
+        var accessor = factory.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>();
+        bool replaced = false;
+        provider.BeforeBinding = () =>
+        {
+            var request = accessor.HttpContext!;
+            request.User = new System.Security.Claims.ClaimsPrincipal(request.User.Identities);
+            replaced = true;
+            provider.BeforeBinding = null;
+        };
+        using var sync = factory.CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer));
+        using var rejected = await client.SendAsync(sync);
+        await Assert.That(replaced).IsTrue();
+        await Assert.That(rejected.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(await ReadCountsAsync(factory)).IsEqualTo(new DatabaseCounts(0, 0, 0, 0, 0, 0));
     }
 
     [Test]
@@ -280,7 +307,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
             if (state == "superseded")
                 bootstrap.Supersede(Guid.CreateVersion7(), expected.ProviderKind, DeploymentMode.MultiTenant,
                     8, new string('c', 64), Fingerprint, factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
-            if (state == "no-tenant") db.Tenants.Remove(tenant);
+            if (state == "no-tenant") await TenantScenarioSeed.RetireAsync(db, tenant);
             if (state == "wrong-tenant") db.Tenants.Add(new Event.Api.IntegrationTests.Builders.TenantBuilder()
                 .WithId(boundTenantId).WithStatus(TenantStatusEnum.Provisioning).Build());
             if (state == "suspended") tenant.TenantStatusId = (int)TenantStatusEnum.Suspended;
@@ -387,14 +414,17 @@ public sealed class ConfiguredAdministratorBootstrapTests
     }
 
     [Test]
-    public async Task GetStatus_ConfiguredPending_IsStableGetOnlyAndValueFree()
+    [Arguments(TenantStatusEnum.Provisioning, HttpStatusCode.NotFound)]
+    [Arguments(TenantStatusEnum.Active, HttpStatusCode.MethodNotAllowed)]
+    public async Task GetStatus_ConfiguredPending_IsStableGetOnlyAndValueFree(
+        TenantStatusEnum tenantStatus, HttpStatusCode rejectedWrite)
     {
         ProviderAccountKey expected = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
             ExpectedIssuer,
             ExpectedSubject);
         await using var factory = new ConfiguredClaimFactory(expected);
         using var client = factory.CreateClient();
-        await SeedPendingAsync(factory);
+        await SeedPendingAsync(factory, tenantStatus: tenantStatus);
 
         using HttpResponseMessage response = await client.GetAsync(StatusRoute);
         using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
@@ -422,7 +452,9 @@ public sealed class ConfiguredAdministratorBootstrapTests
             issuer = ExpectedIssuer,
             subject = ExpectedSubject
         });
-        await Assert.That(post.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
+        // An unmatched write stays concealed until the tenant is public.
+        await Assert.That(post.StatusCode).IsEqualTo(rejectedWrite);
+        await Assert.That(await ReadCountsAsync(factory)).IsEqualTo(new DatabaseCounts(0, 0, 0, 0, 0, 0));
         await Assert.That((await ReadCountsAsync(factory)).Users).IsEqualTo(0);
     }
 
@@ -617,11 +649,14 @@ public sealed class ConfiguredAdministratorBootstrapTests
     private sealed class ExactConfiguredProvider(ProviderAccountKey expectedAccount)
         : IConfiguredAdministratorBootstrapProvider
     {
+        public Action? BeforeBinding { get; set; }
+
         public Task<ConfiguredAdministratorBootstrapBinding?> GetVerifiedBindingAsync(
             ProviderAccountKey authenticatedAccount,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            BeforeBinding?.Invoke();
             ConfiguredAdministratorBootstrapBinding? binding = authenticatedAccount == expectedAccount
                 ? new ConfiguredAdministratorBootstrapBinding(
                     expectedAccount,

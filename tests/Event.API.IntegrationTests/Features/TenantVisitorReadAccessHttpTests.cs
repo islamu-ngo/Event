@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -142,9 +143,8 @@ public sealed class TenantVisitorReadAccessHttpTests
     {
         await using var factory = await CreateReadyAsync();
         var credentials = await factory.SeedLocalUserAsync(emailConfirmed: true);
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             var user = await database.Users.SingleAsync(row => row.Pii!.Email == credentials.Identifier, Token);
             Guid tenantId = authority == "wrong" ? Guid.CreateVersion7() : PlatformDefaults.DefaultTenantId;
             if (authority == "wrong")
@@ -177,7 +177,7 @@ public sealed class TenantVisitorReadAccessHttpTests
                     Role = null!,
                     RoleId = (int)RoleEnum.TenantAdmin,
                     RoleScopeId = (int)RoleScopeEnum.Tenant,
-                    GrantedAt = DateTime.UtcNow
+                    GrantedAt = TestDatabase.ClockStart.UtcDateTime
                 });
             await database.SaveChangesAsync(Token);
         }
@@ -190,9 +190,8 @@ public sealed class TenantVisitorReadAccessHttpTests
             client.DefaultRequestHeaders.Authorization =
                 new("Bearer", session.RootElement.GetProperty("token").GetString());
         }
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             var tenant = await database.Tenants.SingleAsync(row => row.Id == PlatformDefaults.DefaultTenantId, Token);
             tenant.TenantStatusId = (int)TenantStatusEnum.Provisioning;
             await database.SaveChangesAsync(Token);
@@ -265,8 +264,7 @@ public sealed class TenantVisitorReadAccessHttpTests
     private static async Task<LocalAdmissionWebApplicationFactory> CreateReadyAsync()
     {
         var factory = await LocalAdmissionWebApplicationFactory.CreateAsync();
-        await using var database = factory.CreateDatabase();
-        database.BindTenantLease();
+        await using var database = await factory.CreateGlobalContextAsync();
         database.Add(TenantDirectoryOperatorIdentityDocumentDefaults.Create(PlatformDefaults.DefaultTenantId,
             new TenantDirectoryOperatorIdentitySettings
             {
@@ -285,8 +283,7 @@ public sealed class TenantVisitorReadAccessHttpTests
 
     private static async Task SetModeAsync(LocalAdmissionWebApplicationFactory factory, string mode)
     {
-        await using var database = factory.CreateDatabase();
-        database.BindTenantLease();
+        await using var database = await factory.CreateGlobalContextAsync();
         string key = GovernanceSettingKeys.PublicExperience.VisitorAccessMode;
         var setting = await database.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == key, Token);
         if (setting is null)
@@ -297,7 +294,7 @@ public sealed class TenantVisitorReadAccessHttpTests
                 SettingKey = key,
                 Value = JsonSerializer.Serialize(mode),
                 Category = "VisitorTest",
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
         }
         else

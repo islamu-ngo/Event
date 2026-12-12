@@ -1,60 +1,33 @@
-using Explore.Application;
-using Explore.Application.Contracts.Infrastructure;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.Users.Handlers.Queries;
 using Explore.Application.Features.Users.Requests.Queries;
-using Explore.Persistence;
-using Explore.Persistence.Database;
-using Explore.Persistence.Repositories;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using TUnit.Core.Interfaces;
 
 namespace Event.Api.IntegrationTests.Helpers;
 
-/// <summary>A real protected identity query and repository for directly constructed controller tests.</summary>
-internal sealed class IdentityQueryTestScope : IDisposable
+/// <summary>Runs the protected identity query against the clone's production repository.</summary>
+public sealed class IdentityQueryTestScope : IAsyncInitializer, IAsyncDisposable
 {
-    private readonly ServiceProvider _provider;
-    private readonly IServiceScope _scope;
+    private TestDatabase? _database;
+    private AsyncServiceScope _scope;
 
-    public IdentityQueryTestScope()
+    internal IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?> Query { get; private set; } = null!;
+
+    public async Task InitializeAsync()
     {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseInMemoryDatabase(nameof(IdentityQueryTestScope), new InMemoryDatabaseRoot()).Options;
-        services.AddSingleton<IGlobalExploreDbContextFactory>(new IdentityQueryInMemoryContextFactory(options));
-        services.AddScoped<IExternalLoginAuthenticationRepository>(provider => new ExternalLoginAuthenticationRepository(
-            provider.GetRequiredService<IGlobalExploreDbContextFactory>(), null));
-        services.AddSingleton<IAuthorizationProvider, UnexpectedPolicy>();
-        services.AddScoped<IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?>, ResolveCurrentUserIdByIdentityRequestHandler>();
-        _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-        _scope = _provider.CreateScope();
+        _database = await PersistenceTestDatabases.CloneAsync();
+        _scope = _database.Services.CreateAsyncScope();
+        Query = new ResolveCurrentUserIdByIdentityRequestHandler(
+            _scope.ServiceProvider.GetRequiredService<IExternalLoginAuthenticationRepository>());
     }
 
-    public IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?> Query =>
-        _scope.ServiceProvider.GetRequiredService<IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?>>();
-
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _scope.Dispose();
-        _provider.Dispose();
+        if (_database is null) return;
+        try { await _scope.DisposeAsync(); }
+        finally { await _database.DisposeAsync(); }
     }
-
-    private sealed class UnexpectedPolicy : IAuthorizationProvider
-    {
-        public Task<AuthorizationDecision> AuthorizeAsync(AuthorizationRequest request, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Identity resolution does not own a PDP capability.");
-        public Task<IReadOnlyList<AuthorizationDecision>> AuthorizeBatchAsync(IReadOnlyList<AuthorizationRequest> requests, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Identity resolution does not own a PDP capability.");
-    }
-}
-
-/// <summary>Owns real independent EF contexts for controller-only tests; PostgreSQL authority tests use the production factory.</summary>
-internal sealed class IdentityQueryInMemoryContextFactory(DbContextOptions<ExploreDbContext> options)
-    : PooledDbContextFactory<ExploreDbContext>(options, poolSize: 1), IGlobalExploreDbContextFactory
-{
 }

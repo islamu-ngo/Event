@@ -39,7 +39,7 @@ public sealed class GroupCreationMutationTests
             await context.SaveChangesAsync();
         }
         await using var session = GroupMemberMutationBoundaryTests.CreateBoundary(context,
-            database.Privacy.Authority(context, TimeProvider.System), database.SubjectId);
+            database.Privacy.Authority(context, database.Clock), database.SubjectId);
         await session.InitializeAsync();
         using var services = Services();
         var result = await Handler(database, context, session.Boundary, services).ExecuteAsync(Command(), default);
@@ -76,7 +76,7 @@ public sealed class GroupCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var context = database.Context();
-        var privacy = database.Privacy.Authority(context, TimeProvider.System);
+        var privacy = database.Privacy.Authority(context, database.Clock);
         if (denial == "erased") await privacy.AppendAsync(PrivacyErasureRequest.Create(Guid.CreateVersion7(),
             PrivacyErasureSubjectKind.User, database.SubjectId, PrivacyErasureReasonCode.SubjectErasureRequest, 1));
         await using var session = GroupMemberMutationBoundaryTests.CreateBoundary(context, privacy, database.SubjectId, denial != "provider");
@@ -100,13 +100,10 @@ public sealed class GroupCreationMutationTests
         await using var database = await SourceDatabase.CreateAsync();
         await using var baseline = database.Context();
         var checkpoint = new ChangeCreatorOnEpochSave(database.ReviewerId);
-        await using var context = new ExploreDbContext(TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(baseline.Database.GetDbConnection()).UseSnakeCaseNamingConvention()
-            .AddInterceptors(checkpoint).Options)
-        { TenantContext = database };
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = database.Context(checkpoint);
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = GroupMemberMutationBoundaryTests.CreateBoundary(context,
-            (shared ?? database.Privacy).Authority(context, TimeProvider.System), database.SubjectId);
+            (shared ?? database.Privacy).Authority(context, database.Clock), database.SubjectId);
         await session.InitializeAsync();
         checkpoint.Http = session.Http;
         checkpoint.Armed = true;
@@ -135,20 +132,26 @@ public sealed class GroupCreationMutationTests
         await using var database = await SourceDatabase.CreateAsync();
         await using var baseline = database.Context();
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, rollback) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = database };
-        await using var session = GroupMemberMutationBoundaryTests.CreateBoundary(context,
-            database.Privacy.Authority(context, TimeProvider.System), database.SubjectId);
-        await session.InitializeAsync();
-        using var services = Services();
-        var handler = Handler(database, context, session.Boundary, services);
-        fault.Armed = true;
-        if (rollback && !retry)
-            await Assert.That(async () => await handler.ExecuteAsync(Command(), default))
-                .Throws<TenantUserRoleGrantMutationBoundaryTests.LostRoleCommitException>();
-        else await Assert.That((await handler.ExecuteAsync(Command(), default)).IsSuccess).IsTrue();
+        await using var context = retry
+            ? database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : database.Context(fault);
+        async Task<bool> CreateAsync(ExploreDbContext attempt)
+        {
+            await using var session = GroupMemberMutationBoundaryTests.CreateBoundary(attempt,
+                database.Privacy.Authority(attempt, database.Clock), database.SubjectId);
+            await session.InitializeAsync();
+            using var services = Services();
+            var handler = Handler(database, attempt, session.Boundary, services);
+            fault.Armed = true;
+            return (await handler.ExecuteAsync(Command(), default)).IsSuccess;
+        }
+        if (rollback)
+        {
+            await Assert.ThrowsAsync<TenantUserRoleGrantMutationBoundaryTests.LostRoleCommitException>(() => CreateAsync(context));
+            await Assert.That(await baseline.Groups.AnyAsync()).IsFalse();
+            await Assert.That(await baseline.ModerationQualificationEpochs.Select(row => row.Revision).SingleAsync()).IsEqualTo(1L);
+        }
+        if (!rollback || retry) await Assert.That(await CreateAsync(rollback ? baseline : context)).IsTrue();
         await Assert.That(fault.Injected).IsTrue();
         await using var inspect = database.Context();
         var count = rollback && !retry ? 0 : 1;
@@ -164,6 +167,10 @@ public sealed class GroupCreationMutationTests
     {
         await using var database = await SourceDatabase.CreateAsync();
         await using var context = database.Context();
+        await using var security = new Explore.Persistence.Security.HumanSecuritySourceGate(context);
+        await using var heldSecurity = await security.AcquireAsync();
+        await using var discovery = new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(context);
+        await using var heldDiscovery = await discovery.AcquireAsync(CancellationToken.None);
         await using (var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable))
         {
             await new GroupRepository(context).ExecuteWithHierarchyMutationLock(database.TenantId, async token =>
@@ -187,13 +194,10 @@ public sealed class GroupCreationMutationTests
         await using var database = await SourceDatabase.CreateAsync();
         await using var baseline = database.Context();
         var checkpoint = new HierarchyBeforeTenant(database.TenantId);
-        await using var context = new ExploreDbContext(TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(baseline.Database.GetDbConnection()).UseSnakeCaseNamingConvention()
-            .AddInterceptors(checkpoint).Options)
-        { TenantContext = database };
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = database.Context(checkpoint);
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = GroupMemberMutationBoundaryTests.CreateBoundary(context,
-            (shared ?? database.Privacy).Authority(context, TimeProvider.System), database.SubjectId);
+            (shared ?? database.Privacy).Authority(context, database.Clock), database.SubjectId);
         await session.InitializeAsync();
         checkpoint.Armed = true;
         using var services = Services();

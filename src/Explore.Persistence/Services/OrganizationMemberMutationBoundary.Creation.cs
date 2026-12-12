@@ -1,5 +1,3 @@
-using System.Data.Common;
-using System.IO;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
@@ -9,6 +7,7 @@ using Explore.Application.Responses;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence.Database;
+using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.QueryFilters;
 using Explore.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +31,7 @@ public sealed partial class OrganizationMemberMutationBoundary
         var admission = new NativeHumanMutationAdmission(context, finalizer);
         try
         {
-            return await EfCoreUnitOfWork.ExecuteBootstrapConflictRetryAsync(() =>
+            return await EfCoreUnitOfWork.ExecuteNativeMutationAsync(context, () =>
                 context.Database.CreateExecutionStrategy().ExecuteAsync<object?, BaseCommandResponse<Guid>>(null,
                 async (_, _, token) =>
                 {
@@ -66,7 +65,8 @@ public sealed partial class OrganizationMemberMutationBoundary
                                 .ProviderTenantMatchesAsync(tenantId, inner)) DenyCreation();
                         if (epochId is { } id && !await context.ModerationQualificationEpochs.AsNoTracking()
                             .AnyAsync(row => row.Id == id && row.TenantId == tenantId && row.Revision == expectedRevision, inner)) DenyCreation();
-                        if (approved is { } original && await admin.IsTenantAdminAsync(tenantId, inner) != original) DenyCreation();
+                        if (approved is { } original && await AdministrativeAuthorityQuery.IsTenantAdminAsync(
+                            context, tenantId, creator.Value, inner) != original) DenyCreation();
                         if (result is null) return;
                         var graph = await ReadGraphAsync(inner);
                         if (!result.IsSuccess)
@@ -80,7 +80,7 @@ public sealed partial class OrganizationMemberMutationBoundary
                         attempted ??= new(creator.Value, result, graph, epochId, expectedRevision,
                             epochId is null ? 0 : expectedRevision - 1);
                     }
-                    return await privacy.ExecuteEnrollmentSerializedAsync(async privacyToken =>
+                    return await context.ExecuteWithDisclosureGatesAsync(gateToken => privacy.ExecuteEnrollmentSerializedAsync(async privacyToken =>
                         await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(async inner =>
                         {
                             admission.RegisterOwning(RecheckAsync);
@@ -95,7 +95,7 @@ public sealed partial class OrganizationMemberMutationBoundary
                             epochId = epoch?.Id;
                             expectedRevision = epoch?.Revision ?? 0;
                             await RecheckAsync(inner);
-                            approved = await admin.IsTenantAdminAsync(tenantId, inner);
+                            approved = await AdministrativeAuthorityQuery.IsTenantAdminAsync(context, tenantId, creator.Value, inner);
                             if ((await ReadGraphAsync(inner)).Any(row => row is not null)) throw UncertainCreation();
                             result = await operation(creator.Value, approved.Value, inner);
                             if (result.IsSuccess && epoch is not null)
@@ -104,11 +104,11 @@ public sealed partial class OrganizationMemberMutationBoundary
                                 await context.SaveChangesAsync(inner);
                             }
                             return result;
-                        }, RecheckAsync, privacyToken), RecheckAsync, token);
+                        }, RecheckAsync, privacyToken), RecheckAsync, gateToken), token);
                 }, async (_, _, token) => new ExecutionResult<BaseCommandResponse<Guid>>(
                     await VerifyAsync(token), attempted is null ? default! : attempted.Result), cancellationToken), cancellationToken);
         }
-        catch (Exception exception) when (attempted is not null && CreationTransportFailure(exception))
+        catch (Exception exception) when (attempted is not null && NativeHumanMutationAdmission.IsTransportFailure(exception))
         {
             if (await VerifyAsync(cancellationToken)) return attempted!.Result;
             throw;
@@ -211,8 +211,6 @@ public sealed partial class OrganizationMemberMutationBoundary
         && left.Zip(right).All(pair => pair.First is null ? pair.Second is null : pair.Second is not null
             && pair.First.Properties.All(property => property.GetValueComparer() is { } comparer
                 ? comparer.Equals(pair.First[property], pair.Second[property]) : Equals(pair.First[property], pair.Second[property])));
-    private static bool CreationTransportFailure(Exception exception) => exception is DbException or TimeoutException or IOException
-        || exception.InnerException is { } inner && CreationTransportFailure(inner);
     [System.Diagnostics.CodeAnalysis.DoesNotReturn]
     private static void DenyCreation() => throw new AuthorizationException(ResourceKinds.Organization, AuthorizationActions.Create);
     private static ConcurrencyConflictException UncertainCreation() => new(ConcurrencyConflictException.ConcurrentUpdate,

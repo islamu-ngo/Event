@@ -1,5 +1,3 @@
-using System.Data.Common;
-using System.IO;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Services;
@@ -32,7 +30,7 @@ public sealed partial class GroupMemberMutationBoundary
         var admission = new NativeHumanMutationAdmission(context, finalizer);
         try
         {
-            return await EfCoreUnitOfWork.ExecuteBootstrapConflictRetryAsync(() =>
+            return await EfCoreUnitOfWork.ExecuteNativeMutationAsync(context, () =>
                 context.Database.CreateExecutionStrategy().ExecuteAsync<object?, BaseCommandResponse<Guid>>(null,
                 async (_, _, token) =>
                 {
@@ -78,7 +76,7 @@ public sealed partial class GroupMemberMutationBoundary
                         attempted ??= new(actor.Value, result, graph, epochId, expectedRevision,
                             epochId is null ? 0 : expectedRevision - 1);
                     }
-                    return await privacy.ExecuteEnrollmentSerializedAsync(async privacyToken =>
+                    return await context.ExecuteWithDisclosureGatesAsync(gateToken => privacy.ExecuteEnrollmentSerializedAsync(async privacyToken =>
                         await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(async inner =>
                         {
                             admission.RegisterOwning(RecheckAsync);
@@ -106,11 +104,11 @@ public sealed partial class GroupMemberMutationBoundary
                                 await context.SaveChangesAsync(inner);
                             }
                             return result;
-                        }, RecheckAsync, privacyToken), RecheckAsync, token);
+                        }, RecheckAsync, privacyToken), RecheckAsync, gateToken), token);
                 }, async (_, _, token) => new ExecutionResult<BaseCommandResponse<Guid>>(
                     await VerifyAsync(token), attempted is null ? default! : attempted.Result), cancellationToken), cancellationToken);
         }
-        catch (Exception exception) when (attempted is not null && TransportFailure(exception))
+        catch (Exception exception) when (attempted is not null && NativeHumanMutationAdmission.IsTransportFailure(exception))
         {
             if (await VerifyAsync(cancellationToken)) return attempted!.Result;
             throw;
@@ -209,8 +207,6 @@ public sealed partial class GroupMemberMutationBoundary
         && left.Zip(right).All(pair => pair.First is null ? pair.Second is null : pair.Second is not null
             && pair.First.Properties.All(property => property.GetValueComparer() is { } comparer
                 ? comparer.Equals(pair.First[property], pair.Second[property]) : Equals(pair.First[property], pair.Second[property])));
-    private static bool TransportFailure(Exception exception) => exception is DbException or TimeoutException or IOException
-        || exception.InnerException is { } inner && TransportFailure(inner);
     [System.Diagnostics.CodeAnalysis.DoesNotReturn]
     private static void DenyCreation() => throw new AuthorizationException(ResourceKinds.Group, AuthorizationActions.Create);
     private static ConcurrencyConflictException UncertainCreation() => new(ConcurrencyConflictException.ConcurrentUpdate,

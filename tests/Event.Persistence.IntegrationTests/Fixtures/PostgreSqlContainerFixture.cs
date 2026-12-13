@@ -18,6 +18,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 using Testcontainers.PostgreSql;
 using TUnit.Core;
 using TUnit.Core.Interfaces;
@@ -74,6 +75,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
             PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport,
             PrimaryDatabaseRole.LocalIdentityWriter, PrimaryDatabaseRole.TenantRetirement,
+            PrimaryDatabaseRole.EventTagMutation,
             PrimaryDatabaseRole.ConfiguredSetup
         }.ToList();
         if (distinctMigrator) purposes.Add(PrimaryDatabaseRole.Migrator);
@@ -89,6 +91,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             _nativeQueueLogins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username,
             _nativeQueueLogins[PrimaryDatabaseRole.TenantRetirement].Username)
         {
+            EventTagMutationLogin = _nativeQueueLogins[PrimaryDatabaseRole.EventTagMutation].Username,
             ConfiguredSetupLogin = _nativeQueueLogins[PrimaryDatabaseRole.ConfiguredSetup].Username
         };
         _constructorReturnedAtUtc = DateTime.UtcNow;
@@ -505,6 +508,9 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
         PrimaryDatabaseConnectionResult database = PrimaryDatabaseProviderComposition.ConfigureApplication(
             optionsBuilder,
             CreateDatabaseOptions(role, schema));
+        // Match migration seeding. Each guarded statement gets its own batch in the same SaveChanges transaction.
+        if (role == PrimaryDatabaseRole.Migrator)
+            new NpgsqlDbContextOptionsBuilder(optionsBuilder).MaxBatchSize(1);
         optionsBuilder.ConfigureWarnings(warnings =>
         {
             warnings.Ignore(RelationalEventId.PendingModelChangesWarning);

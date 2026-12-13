@@ -178,6 +178,7 @@ public sealed partial class PublicEventDetailNativeContractTests
             ["Database:EmailPolicyInstanceMutation:Username"] = fixture.NativeQueueEnrollment.EmailInstanceMutationLogin,
             ["Database:EmailPolicyTenantMutation:Username"] = fixture.NativeQueueEnrollment.EmailTenantMutationLogin,
             ["Database:ConfiguredSetup:Username"] = fixture.NativeQueueEnrollment.ConfiguredSetupLogin,
+            ["Database:EventTagMutation:Username"] = fixture.NativeQueueEnrollment.EventTagMutationLogin,
             ["Database:TenantRetirement:Username"] = fixture.NativeQueueEnrollment.TenantRetirementLogin
         }).Build()).BuildServiceProvider();
 

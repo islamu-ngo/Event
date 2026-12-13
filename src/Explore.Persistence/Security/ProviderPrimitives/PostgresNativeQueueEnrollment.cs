@@ -17,6 +17,7 @@ public sealed record PostgresNativeQueueEnrollment(
     string TenantRetirementLogin)
 {
     public string? ConfiguredSetupLogin { get; init; }
+    public string? EventTagMutationLogin { get; init; }
 
     internal IEnumerable<string> OtherServingLogins
     {
@@ -27,6 +28,7 @@ public sealed record PostgresNativeQueueEnrollment(
             yield return EmailTenantMutationLogin;
             yield return TenantRetirementLogin;
             if (ConfiguredSetupLogin is { } setup) yield return setup;
+            if (EventTagMutationLogin is { } tags) yield return tags;
         }
     }
 
@@ -35,6 +37,7 @@ public sealed record PostgresNativeQueueEnrollment(
     public static PostgresNativeQueueEnrollment Bind(IConfiguration configuration)
     {
         PrimaryDatabaseConfiguration.TryBindUsername(configuration, PrimaryDatabaseRole.ConfiguredSetup, out var setup);
+        PrimaryDatabaseConfiguration.TryBindUsername(configuration, PrimaryDatabaseRole.EventTagMutation, out var tags);
         var enrollment = new PostgresNativeQueueEnrollment(
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Migrator),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Global),
@@ -43,14 +46,16 @@ public sealed record PostgresNativeQueueEnrollment(
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.EmailPolicyTenantMutation),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.TenantRetirement))
         {
+            EventTagMutationLogin = tags,
             ConfiguredSetupLogin = setup
         };
         enrollment.Validate();
-        if (setup is not null)
+        if (setup is not null || tags is not null)
         {
             foreach (var role in new[] { PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
                 PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport, PrimaryDatabaseRole.LocalIdentityWriter })
-                if (PrimaryDatabaseConfiguration.TryBindUsername(configuration, role, out var other) && setup == other)
+                if (PrimaryDatabaseConfiguration.TryBindUsername(configuration, role, out var other)
+                    && (setup == other || tags == other))
                     throw new InvalidOperationException("native_queue_login_enrollment_invalid");
         }
         return enrollment;

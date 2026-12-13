@@ -14,4 +14,5 @@ public enum PrimaryDatabaseRole
     LocalIdentityWriter = 10,
     TenantRetirement = 11,
     ConfiguredSetup = 12,
+    EventTagMutation = 13,
 }

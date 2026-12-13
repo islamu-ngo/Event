@@ -80,6 +80,7 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.LocalIdentityWriter => nameof(PrimaryDatabaseRole.LocalIdentityWriter),
             PrimaryDatabaseRole.TenantRetirement => nameof(PrimaryDatabaseRole.TenantRetirement),
             PrimaryDatabaseRole.ConfiguredSetup => nameof(PrimaryDatabaseRole.ConfiguredSetup),
+            PrimaryDatabaseRole.EventTagMutation => nameof(PrimaryDatabaseRole.EventTagMutation),
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, null)
         });
         var providerValue = ReadRequired(configuration, root, roleSection, "Provider", role);
@@ -532,6 +533,7 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.LocalIdentityWriter => "LOCAL_IDENTITY_WRITER",
             PrimaryDatabaseRole.TenantRetirement => "TENANT_RETIREMENT",
             PrimaryDatabaseRole.ConfiguredSetup => "CONFIGURED_SETUP",
+            PrimaryDatabaseRole.EventTagMutation => "EVENT_TAG_MUTATION",
             _ => databaseRole.ToString().ToUpperInvariant()
         };
         return role[key] ?? configuration[$"DATABASE_{environmentRole}_{key.ToUpperInvariant()}"];

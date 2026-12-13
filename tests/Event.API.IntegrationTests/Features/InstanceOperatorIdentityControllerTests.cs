@@ -32,7 +32,7 @@ public partial class InstanceOperatorIdentityControllerTests
         dbContext.Users.Add(new User
         {
             Id = userId,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime,
             CreatedBy = userId,
             Pii = new UserPii
             {
@@ -54,7 +54,7 @@ public partial class InstanceOperatorIdentityControllerTests
                 OnboardingWebApplicationFactory.Issuer,
                 userId.ToString("D")).Value,
             ProviderDisplayName = "keycloak",
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime,
             CreatedBy = userId
         });
 
@@ -80,7 +80,7 @@ public partial class InstanceOperatorIdentityControllerTests
             User = null!,
             RoleId = platformRole.Id,
             Role = platformRole,
-            GrantedAt = DateTime.UtcNow,
+            GrantedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime,
             GrantedBy = userId
         });
 
@@ -229,7 +229,7 @@ public partial class InstanceOperatorIdentityControllerTests
     [Test]
     public async Task Put_CompletedBootstrap_AcceptsIncompleteDraftButDeniesCapabilities()
     {
-        using var factory = new OnboardingWebApplicationFactory();
+        using var factory = new SignedOnboardingFactory();
         using var client = factory.CreateClient();
         var userId = await SeedPlatformAdminAsync(factory);
 
@@ -262,14 +262,14 @@ public partial class InstanceOperatorIdentityControllerTests
                 SettingKey = "instance.operator_identity",
                 Value = JsonSerializer.Serialize(initialSettings),
                 ValueType = SettingValueType.Json,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime
             });
 
             var completedState = InstanceBootstrapState.CreateInteractivePending(
                 Guid.CreateVersion7(),
                 DeploymentMode.SingleTenant,
-                DateTime.UtcNow);
-            completedState.CompleteInteractive(userId, DateTime.UtcNow);
+                factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
+            completedState.CompleteInteractive(userId, factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
             await dbContext.InstanceBootstrapStates.AddAsync(completedState);
 
             await dbContext.SaveChangesAsync();
@@ -283,10 +283,7 @@ public partial class InstanceOperatorIdentityControllerTests
         };
 
         using var request = new HttpRequestMessage(HttpMethod.Put, BaseUrl);
-        request.Headers.Add(TestAuthHandler.AuthHeaderName,
-            TestAuthHandler.CreateAuthHeaderValue(userId, "Instance Admin",
-                ("iss", OnboardingWebApplicationFactory.Issuer),
-                ("idp", "keycloak")));
+        factory.Authenticate(request, userId);
         request.Content = JsonContent.Create(incompleteDraft);
 
         var response = await client.SendAsync(request);
@@ -312,8 +309,8 @@ public partial class InstanceOperatorIdentityControllerTests
             var completedState = InstanceBootstrapState.CreateInteractivePending(
                 Guid.CreateVersion7(),
                 DeploymentMode.SingleTenant,
-                DateTime.UtcNow);
-            completedState.CompleteInteractive(userId, DateTime.UtcNow);
+                factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
+            completedState.CompleteInteractive(userId, factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
             await dbContext.InstanceBootstrapStates.AddAsync(completedState);
             await dbContext.SaveChangesAsync();
         }

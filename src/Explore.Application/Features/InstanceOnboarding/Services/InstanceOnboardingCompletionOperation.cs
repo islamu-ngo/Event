@@ -50,6 +50,7 @@ public sealed class InstanceOnboardingCompletionOperation(
     IInstanceOnboardingGenerationReader generationReader,
     IConfiguration configuration,
     Explore.Application.Services.PrivacyIdentityFenceOperation identityFence,
+    IHumanSecuritySourceGate sourceGate,
     IEventDiscoveryEnrollmentGate enrollmentGate,
     ILocalBootstrapReceiptSource receiptSource,
     IOptions<InstanceOperatorIdentityOptions>? operatorIdentityOptions = null,
@@ -107,6 +108,9 @@ public sealed class InstanceOnboardingCompletionOperation(
         await using ILocalBootstrapReceiptLease? receipt = input.LocalCredential is { } local
             ? await receiptSource.AcquireAsync(local, cancellationToken) : null;
         input = input with { LocalReceiptLease = receipt };
+        // Local credential receipts already retain the original security source.
+        await using var human = receipt is null ? await sourceGate.AcquireAsync(cancellationToken) : null;
+        sourceGate.RequireCurrent();
         await using var enrollment = await enrollmentGate.AcquireAsync(cancellationToken);
         return await CompleteWithinEnrollmentAsync(input, cancellationToken)
             ?? throw new InvalidOperationException("Standalone onboarding must produce a claim outcome.");

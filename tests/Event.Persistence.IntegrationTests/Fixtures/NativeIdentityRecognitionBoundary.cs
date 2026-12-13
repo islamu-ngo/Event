@@ -43,11 +43,14 @@ internal static class NativeIdentityRecognitionBoundary
     }
 
     // Ordinary Local lifecycle/bootstrap paths never enter settled-human enrollment; cache no scoped execution lease.
-    internal static PrivacyIdentityFenceOperation For(ExploreDbContext context, TimeProvider clock) =>
+    internal static PrivacyIdentityFenceOperation For(ExploreDbContext context, TimeProvider clock,
+        Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor? commitObserver = null) =>
         Boundaries.GetValue(context, primary =>
         {
-            var factory = new AuthorityFactory(TestDbContextOptions.Create<EmbeddedPrivacyErasureAuthorityDbContext>()
-                .UseSqlite(primary.Database.GetConnectionString()!).UseSnakeCaseNamingConvention().Options);
+            var options = TestDbContextOptions.Create<EmbeddedPrivacyErasureAuthorityDbContext>()
+                .UseSqlite(primary.Database.GetConnectionString()!).UseSnakeCaseNamingConvention();
+            if (commitObserver is not null) options.AddInterceptors(commitObserver);
+            var factory = new AuthorityFactory(options.Options);
             var authority = new EmbeddedPrivacyErasureAuthorityRepository(factory, clock,
                 Options.Create(new PrivacyErasureOptions()), applicationContext: primary);
             return Create(primary, authority, clock, RejectHumanSettlement);

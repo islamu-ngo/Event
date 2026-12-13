@@ -42,7 +42,7 @@ public class SetupSecretFlowTests
         using var factory = CreateFactoryWithSetupSecret();
         using var client = factory.CreateClient();
 
-        var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = SetupSecret });
+        using var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = SetupSecret });
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
@@ -57,7 +57,7 @@ public class SetupSecretFlowTests
         using var factory = CreateFactoryWithSetupSecret();
         using var client = factory.CreateClient();
 
-        var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = "wrong-secret" });
+        using var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = "wrong-secret" });
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
@@ -73,7 +73,7 @@ public class SetupSecretFlowTests
         using var factory = CreateFactoryWithSetupSecret(auditLogger);
         using var client = factory.CreateClient();
 
-        var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = "wrong-secret" });
+        using var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = "wrong-secret" });
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(auditLogger.Events.Any(auditEvent =>
@@ -92,7 +92,7 @@ public class SetupSecretFlowTests
         using var factory = CreateFactoryWithSetupSecret();
         using var client = factory.CreateClient();
 
-        var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = SetupSecret });
+        using var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = SetupSecret });
 
         // Should NOT return 404 (tenant not found) — path is exempt
         await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.NotFound);
@@ -112,15 +112,15 @@ public class SetupSecretFlowTests
         await SaveReadyOperatorIdentityAsync(client);
         var completePayload = CreateValidSettings() with
         {
-            ExpectedJourneyGeneration = await ReadGenerationAsync(client, userId)
+            ExpectedJourneyGeneration = await ReadGenerationAsync(factory, client, userId)
         };
-        using var completeRequest = CreateInstanceAdminRequest(
+        using var completeRequest = CreateInstanceAdminRequest(factory,
             HttpMethod.Post, $"{BaseUrl}/complete", userId, completePayload, includeSetupSecret: true);
-        var completeResponse = await client.SendAsync(completeRequest);
+        using var completeResponse = await client.SendAsync(completeRequest);
         await Assert.That(completeResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
         // Now validate-secret should return 410 Gone
-        var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = SetupSecret });
+        using var response = await client.PostAsJsonAsync($"{BaseUrl}/validate-secret", new { secret = SetupSecret });
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Gone);
     }
 
@@ -131,7 +131,7 @@ public class SetupSecretFlowTests
         using var factory = CreateFactoryWithSetupSecret();
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync($"{BaseUrl}/status");
+        using var response = await client.GetAsync($"{BaseUrl}/status");
 
         await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.NotFound);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
@@ -149,11 +149,11 @@ public class SetupSecretFlowTests
 
         var completePayload = CreateValidSettings() with
         {
-            ExpectedJourneyGeneration = await ReadGenerationAsync(client, userId)
+            ExpectedJourneyGeneration = await ReadGenerationAsync(factory, client, userId)
         };
-        using var completeRequest = CreateInstanceAdminRequest(
+        using var completeRequest = CreateInstanceAdminRequest(factory,
             HttpMethod.Post, $"{BaseUrl}/complete", userId, completePayload, includeSetupSecret: true);
-        var completeResponse = await client.SendAsync(completeRequest);
+        using var completeResponse = await client.SendAsync(completeRequest);
 
         await Assert.That(completeResponse.StatusCode).IsEqualTo(HttpStatusCode.OK)
             .Because(await completeResponse.Content.ReadAsStringAsync());
@@ -173,12 +173,12 @@ public class SetupSecretFlowTests
         await EnsureUserExistsAsync(factory, userId);
 
         var completePayload = CreateValidSettings();
-        var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/complete");
-        request.Headers.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateInstanceAdminHeaderValue(userId));
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/complete");
+        factory.Authenticate(request, userId);
         request.Headers.Add("X-Setup-Secret", "wrong-secret");
         request.Content = JsonContent.Create(completePayload);
 
-        var response = await client.SendAsync(request);
+        using var response = await client.SendAsync(request);
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
     }
@@ -193,7 +193,7 @@ public class SetupSecretFlowTests
         request.Headers.Add("X-Setup-Secret", SetupSecret);
         request.Content = JsonContent.Create(CreateValidSettings());
 
-        var response = await client.SendAsync(request);
+        using var response = await client.SendAsync(request);
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
     }
@@ -207,10 +207,10 @@ public class SetupSecretFlowTests
         var userId = Guid.CreateVersion7();
         await EnsureUserExistsAsync(factory, userId);
 
-        using var request = CreateInstanceAdminRequest(
+        using var request = CreateInstanceAdminRequest(factory,
             HttpMethod.Post, $"{BaseUrl}/complete", userId, CreateValidSettings(), includeSetupSecret: false);
 
-        var response = await client.SendAsync(request);
+        using var response = await client.SendAsync(request);
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
     }
@@ -225,17 +225,17 @@ public class SetupSecretFlowTests
         await EnsureUserExistsAsync(factory, userId);
         await SaveReadyOperatorIdentityAsync(client);
 
-        using var completeRequest = CreateInstanceAdminRequest(
+        using var completeRequest = CreateInstanceAdminRequest(factory,
             HttpMethod.Post, $"{BaseUrl}/complete", userId,
-            CreateValidSettings() with { ExpectedJourneyGeneration = await ReadGenerationAsync(client, userId) },
+            CreateValidSettings() with { ExpectedJourneyGeneration = await ReadGenerationAsync(factory, client, userId) },
             includeSetupSecret: true);
-        var completeResponse = await client.SendAsync(completeRequest);
+        using var completeResponse = await client.SendAsync(completeRequest);
         await Assert.That(completeResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
         using var internalRequest = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/auth-provider-configuration/internal");
         internalRequest.Headers.Add("X-Setup-Secret", SetupSecret);
 
-        var response = await client.SendAsync(internalRequest);
+        using var response = await client.SendAsync(internalRequest);
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
     }
@@ -266,9 +266,9 @@ public class SetupSecretFlowTests
         await Assert.That(saved.Id.PaidCommerce.IsReady).IsTrue();
     }
 
-    private static AuthenticatedWebApplicationFactory CreateFactoryWithSetupSecret()
+    private static SignedOnboardingFactory CreateFactoryWithSetupSecret()
     {
-        return new OnboardingWebApplicationFactory();
+        return new SignedOnboardingFactory();
     }
 
     private static AuthenticatedWebApplicationFactory CreateFactoryWithSetupSecret(
@@ -315,14 +315,11 @@ public class SetupSecretFlowTests
         await dbContext.SaveChangesAsync();
     }
 
-    private static HttpRequestMessage CreateInstanceAdminRequest(
+    private static HttpRequestMessage CreateInstanceAdminRequest(SignedOnboardingFactory factory,
         HttpMethod method, string url, Guid userId, object? body, bool includeSetupSecret)
     {
         var request = new HttpRequestMessage(method, url);
-        request.Headers.Add(TestAuthHandler.AuthHeaderName,
-            TestAuthHandler.CreateAuthHeaderValue(userId, "Instance Admin",
-                ("iss", OnboardingWebApplicationFactory.Issuer),
-                ("idp", "keycloak")));
+        factory.Authenticate(request, userId);
 
         if (includeSetupSecret)
             request.Headers.Add("X-Setup-Secret", SetupSecret);
@@ -333,9 +330,9 @@ public class SetupSecretFlowTests
         return request;
     }
 
-    private static async Task<string> ReadGenerationAsync(HttpClient client, Guid userId)
+    private static async Task<string> ReadGenerationAsync(SignedOnboardingFactory factory, HttpClient client, Guid userId)
     {
-        using var request = CreateInstanceAdminRequest(
+        using var request = CreateInstanceAdminRequest(factory,
             HttpMethod.Get, $"{BaseUrl}/journey", userId, null, includeSetupSecret: true);
         using var response = await client.SendAsync(request);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
@@ -375,6 +372,7 @@ public class SetupSecretFlowTests
         public bool Valid { get; set; }
     }
 
+
     private sealed class BootstrapAuditFactory(IInstanceBootstrapAuditLogger auditLogger)
         : OnboardingWebApplicationFactory
     {
@@ -409,6 +407,7 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
     protected override bool UsesPostgreSqlContainer => false;
 
     internal const string Issuer = "https://auth.example.com";
+    protected virtual TestOidcAuthority? HumanAuthority => null;
     internal static string SetupSecret { get; } = RequireSecret("SETUP_SECRET");
     private readonly TestPrivacyIdentityFenceKeyProvider _identityFenceKeys = new();
 
@@ -424,7 +423,6 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
         AdditionalConfiguration["Authorization:Provider"] = "local";
         AdditionalConfiguration["PrivacyErasure:Authority:Topology"] = "EmbeddedSqlite";
         AdditionalConfiguration["PrivacyErasureAuthorityEmbedded:Path"] = _identityFenceKeys.AuthorityPath;
-        ClientOptions.BaseAddress = new Uri("https://localhost");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -436,6 +434,12 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
         {
             services.RemoveAll<IPrivacyIdentityFenceKeyProvider>();
             services.AddSingleton<IPrivacyIdentityFenceKeyProvider>(_identityFenceKeys);
+
+            if (HumanAuthority is { } authority)
+            {
+                authority.RegisterWithProductionSchemes(services);
+                return;
+            }
 
             // Preserve production setup-secret routing while retaining TestScheme for test users.
             services.PostConfigure<PolicySchemeOptions>(ApiAuthenticationSchemeNames.MultiAuth, options =>
@@ -474,6 +478,7 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
         base.Dispose(disposing);
         if (disposing)
         {
+            HumanAuthority?.Dispose();
             _identityFenceKeys.Dispose();
         }
     }
@@ -481,6 +486,24 @@ internal class OnboardingWebApplicationFactory : AuthenticatedWebApplicationFact
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
+        HumanAuthority?.Dispose();
         _identityFenceKeys.Dispose();
     }
+}
+
+internal sealed class SignedOnboardingFactory : OnboardingWebApplicationFactory
+{
+    private readonly TestOidcAuthority _authority = new(Issuer);
+    protected override TestOidcAuthority HumanAuthority => _authority;
+
+    internal SignedOnboardingFactory()
+    {
+        AdditionalConfiguration["Authentication:CredentialAuthority"] = "keycloak";
+        AdditionalConfiguration["Keycloak:ClientId"] = "integration-browser-client";
+    }
+
+    internal void Authenticate(HttpRequestMessage request, Guid userId) =>
+        request.Headers.Authorization = new("Bearer", _authority.Issue(
+            Services.GetRequiredService<TimeProvider>(),
+            [new("sub", userId.ToString("D")), new("typ", "Bearer"), new("idp", "keycloak")], Issuer));
 }

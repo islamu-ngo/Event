@@ -332,7 +332,7 @@ internal sealed class OnboardingCompletionScenario
             NullLogger<InstanceOnboardingCompletionOperation>.Instance, unitOfWork, GenerationReader, HostConfiguration,
             new Explore.Application.Services.PrivacyIdentityFenceOperation(new Services.FenceTestAuthority(),
                 new Services.EmptyRecognitionInventory(), TimeProvider.System, logins,
-                () => throw new InvalidOperationException("Instance onboarding does not settle human enrollment.")), unitOfWork,
+                () => throw new InvalidOperationException("Instance onboarding does not settle human enrollment.")), unitOfWork, unitOfWork,
             new UnexpectedLocalReceiptSource());
     }
 
@@ -415,7 +415,7 @@ internal sealed class OnboardingCompletionScenario
                 : null);
     }
 
-    private sealed class ReadOnlyUnitOfWork : IUnitOfWork, IEventDiscoveryEnrollmentGate, IPrivacyIdentityEnrollmentTransaction
+    private sealed class ReadOnlyUnitOfWork : IUnitOfWork, IHumanSecuritySourceGate, IEventDiscoveryEnrollmentGate, IPrivacyIdentityEnrollmentTransaction
     {
         public Task<T> ExecuteRecognitionEnrollmentAsync<T>(Func<CancellationToken, Task<T>> operation,
             Func<CancellationToken, Task> beforeCommit, CancellationToken ct = default) =>
@@ -427,12 +427,41 @@ internal sealed class OnboardingCompletionScenario
             }, ct);
 
         public bool InTransaction { get; private set; }
+        private bool humanHeld;
         private bool enrollmentHeld;
+
+        Task<IAsyncDisposable> IHumanSecuritySourceGate.AcquireAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (humanHeld || enrollmentHeld || InTransaction)
+                throw new InvalidOperationException("Security custody must precede discovery and the transaction.");
+            humanHeld = true;
+            return Task.FromResult<IAsyncDisposable>(new HumanLease(this));
+        }
+
+        bool IHumanSecuritySourceGate.TryRequireCurrent() => humanHeld;
+
+        void IHumanSecuritySourceGate.RequireCurrent()
+        {
+            if (!humanHeld)
+                throw new InvalidOperationException("Security custody is absent.");
+        }
+
+        private sealed class HumanLease(ReadOnlyUnitOfWork owner) : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync()
+            {
+                if (owner.enrollmentHeld || owner.InTransaction)
+                    throw new InvalidOperationException("Security custody must outlive discovery and settlement.");
+                owner.humanHeld = false;
+                return ValueTask.CompletedTask;
+            }
+        }
 
         public Task<IAsyncDisposable> AcquireAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (InTransaction || enrollmentHeld)
+            if (!humanHeld || InTransaction || enrollmentHeld)
                 throw new InvalidOperationException("Enrollment must precede the original transaction and cannot reenter.");
             enrollmentHeld = true;
             return Task.FromResult<IAsyncDisposable>(new EnrollmentLease(this));

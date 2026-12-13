@@ -299,7 +299,7 @@ public sealed partial class LocalBootstrapConvergenceTests
             deployment, new RuntimeMetadataRefresh(), NullLogger<InstanceOnboardingCompletionOperation>.Instance,
             unitOfWork, fixture.GenerationReader(scope), fixture.Configuration,
             NativeIdentityRecognitionBoundary.For(context, TimeProvider.System),
-            enrollment, receipts,
+            new HumanSecuritySourceGate(context), enrollment, receipts,
             operatorOptions, custody);
         return new LocalAdministratorBootstrapOperation(bootstrap, provider, new BootstrapLocalScopes(fixture), fixture.Secrets,
             completion, setup, deployment, unitOfWork, TimeProvider.System, dispatcher, enrollment);

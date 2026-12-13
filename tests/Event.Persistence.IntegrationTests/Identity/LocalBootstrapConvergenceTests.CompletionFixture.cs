@@ -314,7 +314,8 @@ public sealed partial class LocalBootstrapConvergenceTests
                 new IdentityEmailSynchronizationOperation(emails),
                 [provider], setup, new ObservedAudit(events), deployment, metadata,
                 NullLogger<InstanceOnboardingCompletionOperation>.Instance, owner, Generation, Configuration,
-                fence, new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(Context), receipts, operatorOptions, writer);
+                fence, new Explore.Persistence.Security.HumanSecuritySourceGate(Context),
+                new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(Context), receipts, operatorOptions, writer);
             SaveProfile = new SaveInstanceOnboardingProfileCommandHandler(BootstrapRepository, Settings,
                 setup, new ObservedAudit(events), owner, Configuration,
                 new Explore.Persistence.Services.EventDiscoveryEnrollmentGate(Context), writer);
@@ -351,6 +352,7 @@ public sealed partial class LocalBootstrapConvergenceTests
                 .ExecuteAsync(new SyncUserCommand
                 {
                     AccountKey = Account,
+                    EnrollmentPrincipal = human.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!.User,
                     AuthorityEvidence = identityEvidence,
                     UserDto = new()
                     {

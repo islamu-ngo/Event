@@ -17,6 +17,80 @@ namespace Event.Persistence.IntegrationTests.Fixtures;
 public sealed class PostgreSqlPersistenceSeamTests(PostgreSqlContainerFixture fixture)
 {
     [Test]
+    [Arguments("unique")]
+    [Arguments("event")]
+    [Arguments("tag")]
+    public async Task TagWriterRejectsMissingAssignmentConstraints(string constraint)
+    {
+        await using var owner = fixture.CreateMigratorContext();
+        var names = owner.GetService<ISqlGenerationHelper>();
+        var enrollment = fixture.NativeQueueEnrollment;
+        var assignment = owner.Model.FindEntityType(typeof(EventTags))!;
+        var table = names.DelimitIdentifier(assignment.GetTableName()!, assignment.GetSchema());
+        var uniqueIndex = assignment.GetIndexes().Single(index => index.IsUnique && index.Properties.Count == 3);
+        var parentType = constraint == "tag" ? typeof(Tag) : typeof(global::Explore.Domain.Event);
+        var parentKey = assignment.GetForeignKeys().Single(key => key.PrincipalEntityType.ClrType == parentType);
+        string dropConstraint = constraint == "unique"
+            ? $"DROP INDEX {names.DelimitIdentifier(uniqueIndex.GetDatabaseName()!, assignment.GetSchema())}"
+            : $"ALTER TABLE {table} DROP CONSTRAINT {names.DelimitIdentifier(parentKey.GetConstraintName()!)}";
+        var cancellationToken = TestContext.Current!.Execution.CancellationToken;
+        await owner.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await owner.Database.BeginTransactionAsync(cancellationToken);
+            await PostgresEventTagPermissions.ApplyAsync(owner, enrollment, cancellationToken);
+            await owner.Database.ExecuteSqlRawAsync(dropConstraint, cancellationToken);
+            var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+                PostgresEventTagPermissions.ApplyAsync(owner, enrollment, cancellationToken));
+            await Assert.That(failure!.MessageText).IsEqualTo(constraint == "unique"
+                ? "event_tag_unique_index_drift" : "event_tag_tenant_foreign_key_drift");
+            await transaction.RollbackAsync(cancellationToken);
+        });
+    }
+
+    [Test]
+    [Arguments("sequence")]
+    [Arguments("maintain")]
+    [Arguments("column")]
+    [Arguments("runtime-membership")]
+    [Arguments("membership")]
+    [Arguments("unrelated-table")]
+    [Arguments("runtime-read")]
+    [Arguments("runtime-update")]
+    public async Task TagLoginRejectsExcessAuthorityWithoutRepair(string change)
+    {
+        await using var owner = fixture.CreateMigratorContext();
+        var names = owner.GetService<ISqlGenerationHelper>();
+        var enrollment = fixture.NativeQueueEnrollment;
+        var login = names.DelimitIdentifier(enrollment.EventTagMutationLogin!);
+        var entity = owner.Model.FindEntityType(typeof(EventTags))!;
+        var table = names.DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
+        var sequence = names.DelimitIdentifier("tag_login_drift", entity.GetSchema());
+        await owner.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await owner.Database.BeginTransactionAsync();
+            await PostgresEventTagPermissions.ApplyAsync(owner, enrollment, CancellationToken.None);
+            string sql = change switch
+            {
+                "sequence" => $"CREATE SEQUENCE {sequence}; GRANT USAGE ON SEQUENCE {sequence} TO {login}",
+                "maintain" => $"GRANT MAINTAIN ON {table} TO {login}",
+                "column" => $"GRANT UPDATE (created_by) ON {table} TO {login}",
+                "runtime-read" => $"GRANT SELECT (id) ON {table} TO {names.DelimitIdentifier(enrollment.RuntimeLogin)}",
+                "runtime-update" => $"GRANT UPDATE (tag_id) ON {table} TO {names.DelimitIdentifier(enrollment.RuntimeLogin)}",
+                "runtime-membership" => $"GRANT {login} TO {names.DelimitIdentifier(enrollment.RuntimeLogin)} WITH INHERIT FALSE, SET TRUE",
+                "membership" => $"GRANT {login} TO {names.DelimitIdentifier(enrollment.GlobalLogin)} WITH INHERIT FALSE, SET TRUE",
+                "unrelated-table" => $"CREATE SCHEMA tag_drift; CREATE TABLE tag_drift.unrelated(id uuid); GRANT SELECT ON tag_drift.unrelated TO {login}",
+                _ => throw new ArgumentOutOfRangeException(nameof(change))
+            };
+            await owner.Database.ExecuteSqlRawAsync(sql);
+            var failure = await Assert.ThrowsAsync<PostgresException>(() =>
+                PostgresEventTagPermissions.ApplyAsync(owner, enrollment, CancellationToken.None));
+            await Assert.That(failure!.MessageText).IsEqualTo(change is "runtime-read" or "runtime-update" or "runtime-membership"
+                ? "event_tag_runtime_source_privilege" : "event_tag_login_drift");
+            await transaction.RollbackAsync();
+        });
+    }
+
+    [Test]
     [Arguments("unforced")]
     [Arguments("permissive")]
     [Arguments("set-role")]

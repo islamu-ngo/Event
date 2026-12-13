@@ -163,6 +163,8 @@ public static class ExploreDatabaseMigrator
                 executionDatabase, queueEnrollment, cancellationToken);
             await PostgresPublicEventDetailContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresPrivateEventManagementContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
+            if (queueEnrollment.EventTagMutationLogin is not null)
+                await PostgresEventTagPermissions.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresRegistrationPrivateReadContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresPublicEventResponseClockContract.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);
             await PostgresLookupCatalogueReadPermissions.ApplyAsync(executionDatabase, queueEnrollment, cancellationToken);

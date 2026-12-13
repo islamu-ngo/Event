@@ -20,6 +20,7 @@ public partial class ExploreDbContext : DbContext
     internal PostgresTenantCreationPermissions.SourceProgram? TenantCreationSources { get; set; }
     internal bool IsConfigurationInstanceImportOwner { get; private set; }
     internal bool IsTenantRetirementOwner { get; private set; }
+    internal bool IsEventTagMutationOwner { get; init; }
     internal Database.ConfiguredSetupOwner? SetupOwner { get; set; }
 
     /// <summary>Retains only validated immutable metadata for this context's exact initialized model.</summary>

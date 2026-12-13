@@ -61,6 +61,30 @@ public sealed class PostgresPrivilegeGuardTests(RecipientDeliveryMigrationContai
     }
 
     [Test]
+    public async Task MissingDeclaredTableReadAndGrantOptionBothRejectAWarmedCaller()
+    {
+        await using var database = await GuardDatabase.CreateAsync(fixture, tableRead: true);
+        await Assert.That(await database.CallAsync()).IsEqualTo(7);
+        await database.ExecuteAsync($"REVOKE SELECT ON {database.Table} FROM {database.Owner}");
+        await database.RequireClosedAsync();
+        await database.ExecuteAsync($"GRANT SELECT ON {database.Table} TO {database.Owner} WITH GRANT OPTION");
+        await database.RequireClosedAsync();
+        await database.ExecuteAsync($"REVOKE GRANT OPTION FOR SELECT ON {database.Table} FROM {database.Owner}");
+        await Assert.That(await database.CallAsync()).IsEqualTo(7);
+    }
+
+    [Test]
+    public async Task AnInheritedReferenceOnAnUndeclaredColumnRejectsAWarmedCaller()
+    {
+        await using var database = await GuardDatabase.CreateAsync(fixture, inheritedRead: true);
+        await Assert.That(await database.CallAsync()).IsEqualTo(7);
+        await database.ExecuteAsync($"GRANT REFERENCES (private_value) ON {database.Table} TO {database.Outsider}");
+        await database.RequireClosedAsync();
+        await database.ExecuteAsync($"REVOKE REFERENCES (private_value) ON {database.Table} FROM {database.Outsider}");
+        await Assert.That(await database.CallAsync()).IsEqualTo(7);
+    }
+
+    [Test]
     public async Task DeclaredTableReadCoversItsColumnsWithoutAdmittingAnotherPrivilege()
     {
         await using var database = await GuardDatabase.CreateAsync(fixture, tableRead: true);

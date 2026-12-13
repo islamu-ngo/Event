@@ -11,6 +11,53 @@ public sealed class PostgresGuardEquivalenceControlTests(PostgreSqlContainerFixt
 
     public static IEnumerable<AuthorityChange> UnexpectedAuthority()
     {
+        foreach (var (family, source, refusal) in new[]
+        {
+            ("ordinary_settings", "user_preferences", "ordinary_settings_closed_authority_drift"),
+            ("provider_configuration", "event_participation_configurations", "provider_configuration_authority_drift"),
+            ("resource_provider", "event_resource_provider_activations", "resource_provider_closed_authority_drift"),
+            ("storage_configuration", "secret_bindings", "storage_configuration_authority_drift"),
+            ("storage_probe_source", "secret_bindings", "storage_probe_source_authority_drift"),
+            ("human_assignment_source", "event_role_assignments", "human_assignment_authority_drift"),
+            ("human_support_source", "support_access_sessions", "human_support_authority_drift"),
+            ("human_webhook_source", "webhook_consumers", "human_webhook_authority_drift")
+        })
+        {
+            string role = $"event_{family}_owner";
+            string statement = $"UPDATE islamu_event.{source} SET id = id WHERE false";
+            yield return new(statement, $"GRANT EXECUTE ON FUNCTION guard_control.unrelated() TO {role}", refusal);
+            yield return new(statement, $"ALTER FUNCTION guard_control.unrelated() OWNER TO {role}", refusal);
+            yield return new(statement, $"ALTER TYPE guard_control.unrelated_type OWNER TO {role}", refusal);
+        }
+
+        yield return new("UPDATE islamu_event.user_preferences SET id = id WHERE false",
+            "GRANT EXECUTE ON FUNCTION islamu_event.discovery_disclosure_dependencies(text,uuid[]) TO event_ordinary_settings_owner WITH GRANT OPTION",
+            "native_routine_acl_drift");
+
+        const string localWrite = "UPDATE islamu_event.actor_pii SET actor_id = actor_id WHERE false";
+        const string extraRoute = "CREATE FUNCTION islamu_event.guard_route_control() RETURNS integer LANGUAGE sql RETURN 1;";
+        yield return new(localWrite,
+            extraRoute + " GRANT EXECUTE ON FUNCTION islamu_event.guard_route_control() TO event_human_route_source_owner",
+            "human_route_extra_routine_authority");
+        yield return new(localWrite,
+            extraRoute + " ALTER FUNCTION islamu_event.guard_route_control() OWNER TO event_human_route_source_owner",
+            "human_route_extra_routine_authority");
+
+        foreach (var (routine, source, refusal) in new[]
+        {
+            ("ordinary_settings_changed", "user_preferences", "ordinary_settings_closed_authority_drift"),
+            ("provider_configuration_changed", "event_participation_configurations", "provider_configuration_authority_drift"),
+            ("storage_configuration_changed", "secret_bindings", "storage_configuration_authority_drift"),
+            ("storage_probe_source_changed", "secret_bindings", "storage_probe_source_anchor_drift"),
+            ("event_resource_provider_changed", "event_resource_provider_activations", "resource_provider_closed_authority_drift")
+        })
+        {
+            foreach (string target in new[] { "guard_control.outside", $"islamu_event.{source}" })
+                yield return new($"UPDATE islamu_event.{source} SET id = id WHERE false",
+                    $"CREATE TRIGGER unexpected_guard AFTER UPDATE ON {target} FOR EACH STATEMENT EXECUTE FUNCTION islamu_event.{routine}()",
+                    refusal);
+        }
+
         foreach (var (family, source, key, refusal) in new[]
         {
             ("mixed_settings", "module_definitions", "id", "mixed_settings_authority_drift"),
@@ -33,6 +80,23 @@ public sealed class PostgresGuardEquivalenceControlTests(PostgreSqlContainerFixt
             })
                 yield return new(statement, change, refusal);
         }
+    }
+
+    [Test]
+    [Arguments("GRANT DELETE ON islamu_event.system_settings TO ")]
+    [Arguments("REVOKE INSERT (id) ON islamu_event.system_settings FROM ")]
+    [Arguments("GRANT UPDATE (id) ON islamu_event.system_settings TO ")]
+    public async Task MixedSettingsRejectsAmbientWrites(string mutation)
+    {
+        var token = TestContext.Current!.Execution.CancellationToken;
+        await using var connection = await GuardProbe.OpenAsync(fixture, token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        using var builder = new NpgsqlCommandBuilder();
+        string login = builder.QuoteIdentifier(fixture.NativeQueueEnrollment.GlobalLogin);
+        var change = new AuthorityChange("UPDATE islamu_event.module_definitions SET id = id WHERE false",
+            mutation + login, "mixed_settings_ambient_scalar_authority");
+        await RejectChangeAsync(connection, transaction, change, token);
+        await transaction.RollbackAsync(token);
     }
 
     [Test]

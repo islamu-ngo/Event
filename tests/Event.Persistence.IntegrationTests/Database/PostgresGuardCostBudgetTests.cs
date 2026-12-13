@@ -17,20 +17,20 @@ public sealed class PostgresGuardCostBudgetTests(PostgreSqlContainerFixture fixt
     [
         new("UPDATE islamu_event.users SET id = id WHERE false", new(StringComparer.Ordinal)
         {
-            ["mixed_settings_changed"] = 1130,
-            ["local_administration_changed"] = 687,
-            ["human_principal_source_write"] = 237,
-            ["human_event_assignment_source_write"] = 112,
-            ["provider_configuration_changed"] = 298,
+            ["mixed_settings_changed"] = 120,
+            ["local_administration_changed"] = 105,
+            ["human_principal_source_write"] = 38,
+            ["human_event_assignment_source_write"] = 23,
+            ["provider_configuration_changed"] = 45,
             ["human_provisioning_changed"] = 1
         }),
         new("UPDATE islamu_event.support_access_audit_events SET id = id WHERE false", new(StringComparer.Ordinal)
         {
-            ["support_administration_changed"] = 1089
+            ["support_administration_changed"] = 173
         }),
         new("UPDATE islamu_event.user_preferences SET id = id WHERE false", new(StringComparer.Ordinal)
         {
-            ["ordinary_settings_changed"] = 770
+            ["ordinary_settings_changed"] = 90
         }),
         new("UPDATE islamu_event.system_settings SET id = id WHERE false", new(StringComparer.Ordinal)
         {

@@ -323,7 +323,7 @@ internal sealed class OnboardingCompletionScenario
         Journey = new GetInstanceOnboardingJourneyQueryHandler(status, Preflight,
             Substitute.For<IQueryHandler<GetInstanceOperatorIdentityQuery, InstanceOperatorIdentityDocumentDto>>(),
             authentication, authorization, GenerationReader, NullLogger<GetInstanceOnboardingJourneyQueryHandler>.Instance);
-        Operation = new InstanceOnboardingCompletionOperation(BootstrapRepository, platformRoles,
+        Operation = new InstanceOnboardingCompletionOperation(BootstrapRepository, BootstrapReader, platformRoles,
             Substitute.For<IRoleRepository>(), UserRepository, actors,
             logins, emails, privacy, new Explore.Application.Services.IdentityAccountResolver(UserRepository, logins,
                 emails, privacy, Microsoft.Extensions.Options.Options.Create(new Explore.Application.Configuration.IdentityCorrelationOptions())),

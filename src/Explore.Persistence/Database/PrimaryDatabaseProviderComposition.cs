@@ -168,7 +168,7 @@ public static class PrimaryDatabaseProviderComposition
                     providerOptions.MigrationsAssembly(migrationsAssembly);
                     providerOptions.MigrationsHistoryTable(migrationsHistory.Table, migrationsHistory.Schema);
                     if (target != PrimaryDatabaseMigrationTarget.CoLocatedPrivacyErasureAuthority
-                        && options.Role != PrimaryDatabaseRole.EventTagMutation)
+                        && options.Role is not (PrimaryDatabaseRole.EventTagMutation or PrimaryDatabaseRole.AtprotoSignIn))
                     {
                         providerOptions.EnableRetryOnFailure(
                             maxRetryCount: 3,

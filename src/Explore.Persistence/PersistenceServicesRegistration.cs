@@ -141,6 +141,13 @@ public static class PersistenceServicesRegistration
                 : null;
             if (queueEnrollment is not null)
                 services.AddSingleton(queueEnrollment);
+            if (queueEnrollment?.AtprotoSignInLogin is not null)
+            {
+                services.AddSingleton(_ => new LinkedAtprotoDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.AtprotoSignIn), queueEnrollment));
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.ILinkedAtprotoSignInFactory,
+                    LinkedAtprotoSignInFactory>();
+            }
             if (queueEnrollment?.EventTagMutationLogin is not null)
                 services.AddSingleton(_ => new EventTagMutationDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
                     PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.EventTagMutation), queueEnrollment));

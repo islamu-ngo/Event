@@ -42,7 +42,7 @@ public sealed class TrustedSetupSettingsAuthority(
             ?? throw new UnauthorizedAccessException("Setup requires its original authenticated request.");
         var principal = request?.User;
         HumanAuthenticationLifetime? lifetime = null;
-        AtprotoSetupAssertion? bridge = null;
+        AtprotoBridgeAssertion? bridge = null;
         string? secret = null;
         if (request is not null)
         {
@@ -55,7 +55,7 @@ public sealed class TrustedSetupSettingsAuthority(
             bool setupAuthentication = authenticated.Ticket?.AuthenticationScheme == ApiAuthenticationSchemeNames.SetupSecret;
             if (authenticated.Ticket?.AuthenticationScheme == ApiAuthenticationSchemeNames.AtprotoBootstrap)
             {
-                bridge = request.Features.Get<AtprotoSetupAssertion>()
+                bridge = request.Features.Get<AtprotoBridgeAssertion>()
                     ?? throw new UnauthorizedAccessException("The original AT Protocol assertion is required.");
                 bridge.RequireCurrent(request, source, clock.GetUtcNow());
             }
@@ -90,7 +90,7 @@ public sealed class TrustedSetupSettingsAuthority(
     private sealed class Lease(
         TrustedSetupSettingsAuthority owner, TrustedSetupSettingsSource source,
         HttpContext? request, System.Security.Claims.ClaimsPrincipal? principal,
-        HumanAuthenticationLifetime? lifetime, AtprotoSetupAssertion? bridge, string? secret) : ITrustedSetupSettingsAuthorityLease
+        HumanAuthenticationLifetime? lifetime, AtprotoBridgeAssertion? bridge, string? secret) : ITrustedSetupSettingsAuthorityLease
     {
         public async Task RequireCurrentAsync(CancellationToken cancellationToken)
         {

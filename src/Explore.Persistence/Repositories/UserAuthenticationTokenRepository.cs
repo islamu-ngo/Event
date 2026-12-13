@@ -31,6 +31,30 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
         CancellationToken cancellationToken = default)
     {
         var query = QueryAtprotoSession(tenantId, userId, provider, subjectDid);
+        if (_dbContext.LinkedSignIn is { } linked)
+        {
+            linked.RequireSession(tenantId, userId, provider, subjectDid);
+            // Renewal replaces the entire envelope. Load only its row key and concurrency witness.
+            var existing = await query.Select(row => new { row.Id, row.ConcurrencyStamp })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (existing is null) return null;
+            var replacement = new UserAuthenticationToken
+            {
+                Id = existing.Id,
+                ConcurrencyStamp = existing.ConcurrencyStamp,
+                TenantId = tenantId,
+                Tenant = null!,
+                UserId = userId,
+                User = null!,
+                Provider = provider,
+                SubjectDid = subjectDid,
+                SessionCiphertext = [],
+                EncryptionKeyId = string.Empty,
+                OAuthClientKeyId = string.Empty
+            };
+            _dbContext.Attach(replacement);
+            return replacement;
+        }
         if (_dbContext.SetupOwner is not { } owner)
             return await query.SingleOrDefaultAsync(cancellationToken);
 
@@ -55,6 +79,7 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
     {
         _dbContext.SetupOwner?.RequireFirstSession(
             _dbContext, session.TenantId, session.UserId, session.Provider, session.SubjectDid);
+        _dbContext.LinkedSignIn?.RequireSession(session.TenantId, session.UserId, session.Provider, session.SubjectDid);
         await _dbContext.UserAuthenticationTokens.AddAsync(session, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return session;
@@ -69,6 +94,11 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
             throw new InvalidOperationException("ATProto OAuth session update requires a tracked entity.");
         }
 
+        if (_dbContext.LinkedSignIn is { } linked)
+        {
+            linked.RequireSession(session.TenantId, session.UserId, session.Provider, session.SubjectDid);
+            _dbContext.Entry(session).Property(row => row.ExpiresAt).IsModified = true;
+        }
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 

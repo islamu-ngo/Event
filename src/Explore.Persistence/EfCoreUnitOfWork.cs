@@ -153,6 +153,8 @@ public sealed partial class EfCoreUnitOfWork : IUnitOfWork, IPrivacyIdentityEnro
         ArgumentNullException.ThrowIfNull(beforeCommit);
         if (_dbContext.SetupOwner is { } owner)
             return ExecuteConfiguredEnrollmentAsync(owner, operation, beforeCommit, ct);
+        if (_dbContext.LinkedSignIn is not null)
+            return JoinAtprotoSessionAsync(operation, beforeCommit, ct);
         return _dbContext.IdentityFenceOwnsTransaction
             ? ExecuteCoreAsync(operation, IsolationLevel.Serializable, ct, beforeCommit)
             : ExecuteBootstrapConflictRetryAsync(
@@ -330,6 +332,7 @@ public sealed partial class EfCoreUnitOfWork : IUnitOfWork, IPrivacyIdentityEnro
                             await beforeCommit(ct);
                         _dbContext.ValidateHumanCommitAdmissionTimes();
                         _dbContext.ValidateTrustedSetupSettingsTimes();
+                        _dbContext.LinkedSignIn?.RequireCurrent();
                         AdmissionTargetTransaction.RequireCurrentIfHeld(_dbContext);
                         commitAttempted = true;
                         await transaction.CommitAsync(ct);

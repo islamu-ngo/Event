@@ -223,6 +223,12 @@ public partial class ExploreDbContext
 
                 // Attaching a posted object also supplies EF's original values. Only
                 // the persisted row can establish the tenant of an existing key.
+                if (LinkedSignIn is { } signIn && entry.Entity is UserAuthenticationToken session)
+                {
+                    // This login can replace the encrypted envelope but cannot read it.
+                    await signIn.RequirePersistedKeyAsync(session, cancellationToken);
+                    continue;
+                }
                 var persisted = await entry.GetDatabaseValuesAsync(cancellationToken);
                 if (persisted is null
                     || !Equals(persisted[tenantProperty.Name], tenant.CurrentValue)

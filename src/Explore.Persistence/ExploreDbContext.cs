@@ -21,6 +21,7 @@ public partial class ExploreDbContext : DbContext
     internal bool IsConfigurationInstanceImportOwner { get; private set; }
     internal bool IsTenantRetirementOwner { get; private set; }
     internal bool IsEventTagMutationOwner { get; init; }
+    internal Database.LinkedAtprotoSignIn? LinkedSignIn { get; set; }
     internal Database.ConfiguredSetupOwner? SetupOwner { get; set; }
 
     /// <summary>Retains only validated immutable metadata for this context's exact initialized model.</summary>
@@ -141,6 +142,7 @@ public partial class ExploreDbContext : DbContext
         IsConfigurationInstanceImportOwner = false;
         IsTenantRetirementOwner = false;
         SetupOwner = null;
+        LinkedSignIn = null;
         _tenantLeaseBound = false;
         _tenantLeaseId = null;
         _tenantLeaseIdentity = null;

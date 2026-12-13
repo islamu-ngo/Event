@@ -306,7 +306,7 @@ public sealed partial class LocalBootstrapConvergenceTests
             var emails = new UserIdentityEmailRepository(Context);
             var privacyState = new PrivacyErasureStateRepository(Context);
             var tenants = new TenantRepository(Context);
-            operation = new InstanceOnboardingCompletionOperation(BootstrapRepository,
+            operation = new InstanceOnboardingCompletionOperation(BootstrapRepository, BootstrapReader,
                 new PlatformUserRoleRepository(Context),
                 new RoleRepository(Context), Users, new ActorRepository(Context),
                 logins, emails, privacyState,

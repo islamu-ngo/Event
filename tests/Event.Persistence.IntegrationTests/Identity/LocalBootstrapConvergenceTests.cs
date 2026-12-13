@@ -456,7 +456,7 @@ public sealed partial class LocalBootstrapConvergenceTests
                 application, trustedAuthority, mutationLock, unitOfWork);
             var identityEmails = new UserIdentityEmailRepository(application);
             var privacyState = new PrivacyErasureStateRepository(application);
-            var completion = new InstanceOnboardingCompletionOperation(bootstrap, platformRoles,
+            var completion = new InstanceOnboardingCompletionOperation(bootstrap, new TestInstanceBootstrapStateReader(bootstrap), platformRoles,
                 new RoleRepository(application), new UserRepository(application),
                 new ActorRepository(application), logins, identityEmails, privacyState,
                 new IdentityAccountResolver(new UserRepository(application), logins, identityEmails,

@@ -70,9 +70,9 @@ public sealed class AtprotoBootstrapAuthenticationHandler(
         if (AtprotoDid.TryParse(identity.Did, out var did))
         {
             var request = Request;
-            Context.Features.Set(new AtprotoSetupAssertion(Context, authenticated, identity.TenantId,
+            Context.Features.Set(new AtprotoBridgeAssertion(Context, authenticated, identity.TenantId,
                 PlatformIdentityPrincipalExtensions.CreateAtprotoAccountKey(did),
-                now => identity.IsCurrentForSetup(now) && tenantContext.TenantId == identity.TenantId
+                now => identity.IsCurrentForBridgeWrite(now) && tenantContext.TenantId == identity.TenantId
                     && HttpMethods.IsPost(request.Method)
                     && string.Equals(request.Path.Value, AtprotoJwtOptions.BridgePath, StringComparison.Ordinal)
                     && request.Headers[AtprotoJwtOptions.BootstrapHeaderName] == values));

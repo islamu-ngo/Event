@@ -342,6 +342,17 @@ public sealed class AtprotoVisitorAdmissionTests
         await Assert.That(exactRetry.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
         var retrySession = (await exactRetry.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>())!;
         await Assert.That(retrySession.UserId).IsEqualTo(administratorSession.UserId);
+        // Unlike a retired selector, a non-null binding that contradicts the receipt must fail closed.
+        configuredProvider.Generation++;
+        using var conflictingGeneration = await BootstrapAsync(factory, client, administratorDid);
+        await Assert.That(conflictingGeneration.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        configuredProvider.Generation--;
+        string completedFingerprint = configuredProvider.IdentityFingerprint;
+        configuredProvider.IdentityFingerprint = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        using var conflictingIdentity = await BootstrapAsync(factory, client, administratorDid);
+        await Assert.That(conflictingIdentity.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        configuredProvider.IdentityFingerprint = completedFingerprint;
+
         AtprotoDid visitorDid = NewDid();
         using HttpResponseMessage restrictedVisitor = await BootstrapAsync(factory, client, visitorDid);
         await Assert.That(restrictedVisitor.StatusCode).IsEqualTo(HttpStatusCode.Forbidden).Because(_failure.Metadata);
@@ -371,7 +382,8 @@ public sealed class AtprotoVisitorAdmissionTests
         InstanceBootstrapState completed = await stored.InstanceBootstrapStates.SingleAsync();
         await Assert.That(completed.Status).IsEqualTo(InstanceBootstrapStatus.Completed);
         await Assert.That(completed.CompletedByUserId).IsEqualTo(administratorSession.UserId);
-        await Assert.That(completed.CompletedIdentityFingerprint).IsEqualTo(configuredProvider.IdentityFingerprint);
+        await Assert.That(completed.Generation).IsEqualTo(configuredProvider.Generation);
+        await Assert.That(completed.CompletedIdentityFingerprint).IsEqualTo(completedFingerprint);
     }
 
     private sealed class SetupWriteFault(FakeTimeProvider clock, string change) : SaveChangesInterceptor

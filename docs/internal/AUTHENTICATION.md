@@ -956,9 +956,23 @@ enrollment through physical commit. A matching configured selector can finish
 pending setup or reconcile the original completed claim. A missing selector
 cannot complete setup. After completion the original administrator can still
 sign in through the same provider account and persisted login, subject to
-ordinary admission checks. AT Protocol checks the login ID and user ID again
+ordinary admission checks. When the AT Protocol subject or generation changes,
+the provider returns no matching binding. The linked owner follows ordinary
+admission without replaying setup. A binding that contradicts the completed
+receipt still fails closed. An exact retry reconciles the original claim.
+AT Protocol checks the login ID and user ID again
 inside the transaction so a replaced binding cannot inherit a session. A
 rejected write unwinds the owning transaction before the bridge maps the denial.
+
+On PostgreSQL an existing personal AT Protocol membership selects a separate
+sign-in login. A missing participation still goes through ordinary enrollment.
+The bridge assertion, tenant, verified DID, original external login, actor and
+membership must agree. The sign-in transaction checks for pending recognition
+evidence by subject and refuses to proceed if any exists. It reads only the
+old envelope's key and concurrency stamp, refreshes verified identity metadata
+and writes the replacement encrypted session through EF Core. A missing stamp
+change or expired proof aborts the transaction. The original signing key and
+the completed setup receipt remain unchanged.
 
 For an owned PostgreSQL Local mutation, `LocalIdentityMutationTransaction` retains
 the existing SMTP claim resource on the original application connector before

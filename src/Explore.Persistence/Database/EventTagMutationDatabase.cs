@@ -12,14 +12,7 @@ public sealed class EventTagMutationDatabase
     internal EventTagMutationDatabase(PrimaryDatabaseConnectionOptions runtime, PrimaryDatabaseConnectionOptions global,
         PrimaryDatabaseConnectionOptions selected, PostgresNativeQueueEnrollment enrollment)
     {
-        enrollment.Validate();
-        if (runtime.Provider != PrimaryDatabaseProvider.PostgreSql || runtime.Role != PrimaryDatabaseRole.Runtime
-            || runtime.Username != enrollment.RuntimeLogin || global.Username != enrollment.GlobalLogin
-            || selected.Role != PrimaryDatabaseRole.EventTagMutation || string.IsNullOrWhiteSpace(selected.Password)
-            || selected.Username != enrollment.EventTagMutationLogin || string.IsNullOrWhiteSpace(selected.Username)
-            || selected.Password == runtime.Password || selected.Password == global.Password
-            || (selected with { Role = runtime.Role, Username = runtime.Username, Password = runtime.Password }) != runtime)
-            throw new InvalidOperationException("event_tag_database_mismatch");
+        enrollment.RequireDedicatedDatabase(runtime, global, selected, PrimaryDatabaseRole.EventTagMutation);
         Enrollment = enrollment;
         var builder = new DbContextOptionsBuilder<ExploreDbContext>();
         PrimaryDatabaseProviderComposition.ConfigureApplication(builder, selected);

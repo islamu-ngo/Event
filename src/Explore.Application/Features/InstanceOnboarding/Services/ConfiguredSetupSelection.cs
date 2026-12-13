@@ -47,11 +47,30 @@ public interface IConfiguredSetupScopeFactory
         InstanceBootstrapState pending, CancellationToken cancellationToken);
 }
 
-public interface IConfiguredSetupScope : IAsyncDisposable
+public interface IAtprotoSessionScope : IAsyncDisposable
 {
     BootstrapAtprotoSessionCommandHandler Atproto { get; }
-    SyncUserCommandHandler Keycloak { get; }
-    AtprotoPlatformAccount RequireEnrolledAccount(UserExternalLogin login);
     Task<AtprotoSessionBootstrapResult> ExecuteAtprotoAsync(
         Func<CancellationToken, Task<AtprotoSessionBootstrapResult>> enrollment, CancellationToken cancellationToken);
+}
+
+public interface IConfiguredSetupScope : IAtprotoSessionScope
+{
+    SyncUserCommandHandler Keycloak { get; }
+    AtprotoPlatformAccount RequireEnrolledAccount(UserExternalLogin login);
+}
+
+public delegate Action CaptureAtprotoBridge(ClaimsPrincipal principal, Guid tenantId, ProviderAccountKey account);
+
+public interface ILinkedAtprotoSignInFactory
+{
+    Task<ILinkedAtprotoSignIn> OpenAsync(ProviderAccountKey account, TenantUser membership, UserExternalLogin login,
+        ClaimsPrincipal principal, CancellationToken cancellationToken);
+}
+
+public interface ILinkedAtprotoSignIn : IAtprotoSessionScope
+{
+    void RequireOriginalLogin(UserExternalLogin? login);
+    Task<(Guid ActorId, Guid ParticipationId)> RefreshAsync(AtprotoVerifiedOAuthSession session,
+        DateTime indexedAt, CancellationToken cancellationToken);
 }

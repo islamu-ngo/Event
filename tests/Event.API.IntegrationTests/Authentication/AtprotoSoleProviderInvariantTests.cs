@@ -600,11 +600,11 @@ internal sealed class TestConfiguredAdministratorBootstrapProvider
     private readonly string _profileEmail = $"{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}@example.test";
     public Action? BeforeBindingRead { get; set; }
 
-    public long Generation { get; } = 9;
+    public long Generation { get; set; } = 9;
     public string ConfigurationFingerprint { get; } =
         Convert.ToHexString(RandomNumberGenerator.GetBytes(32))
             .ToLowerInvariant();
-    public string IdentityFingerprint { get; } =
+    public string IdentityFingerprint { get; set; } =
         Convert.ToHexString(RandomNumberGenerator.GetBytes(32))
             .ToLowerInvariant();
 

@@ -17,6 +17,7 @@ public sealed class PostgresNativeEnrollmentTests
     [Test]
     [Arguments(PrimaryDatabaseRole.ConfiguredSetup)]
     [Arguments(PrimaryDatabaseRole.EventTagMutation)]
+    [Arguments(PrimaryDatabaseRole.AtprotoSignIn)]
     public async Task DedicatedWritersRequireTheirOwnCredentialsOnTheOriginalDatabase(PrimaryDatabaseRole role)
     {
         var enrollment = Create(Logins());
@@ -40,13 +41,20 @@ public sealed class PostgresNativeEnrollmentTests
         var dedicatedConnection = runtime with
         {
             Role = role,
-            Username = role == PrimaryDatabaseRole.ConfiguredSetup ? enrollment.ConfiguredSetupLogin : enrollment.EventTagMutationLogin,
+            Username = role switch
+            {
+                PrimaryDatabaseRole.ConfiguredSetup => enrollment.ConfiguredSetupLogin,
+                PrimaryDatabaseRole.AtprotoSignIn => enrollment.AtprotoSignInLogin,
+                _ => enrollment.EventTagMutationLogin
+            },
             Password = RandomNumberGenerator.GetHexString(64)
         };
         void Bind(PrimaryDatabaseConnectionOptions selected)
         {
             if (role == PrimaryDatabaseRole.ConfiguredSetup)
                 _ = new ConfiguredSetupDatabase(runtime, global, selected, enrollment);
+            else if (role == PrimaryDatabaseRole.AtprotoSignIn)
+                _ = new LinkedAtprotoDatabase(runtime, global, selected, enrollment);
             else
                 _ = new EventTagMutationDatabase(runtime, global, selected, enrollment);
         }
@@ -71,40 +79,17 @@ public sealed class PostgresNativeEnrollmentTests
                 Bind(invalid);
                 return Task.CompletedTask;
             });
-            await Assert.That(failure!.Message).IsEqualTo(role == PrimaryDatabaseRole.ConfiguredSetup
-                ? "configured_setup_database_mismatch" : "event_tag_database_mismatch");
+            await Assert.That(failure!.Message).IsEqualTo(role switch
+            {
+                PrimaryDatabaseRole.ConfiguredSetup => "configured_setup_database_mismatch",
+                PrimaryDatabaseRole.AtprotoSignIn => "atproto_sign_in_database_mismatch",
+                _ => "event_tag_database_mismatch"
+            });
         }
     }
 
     [Test]
-    [Arguments(0, 1)]
-    [Arguments(0, 2)]
-    [Arguments(0, 3)]
-    [Arguments(0, 4)]
-    [Arguments(1, 2)]
-    [Arguments(1, 3)]
-    [Arguments(1, 4)]
-    [Arguments(2, 3)]
-    [Arguments(2, 4)]
-    [Arguments(3, 4)]
-    [Arguments(0, 5)]
-    [Arguments(1, 5)]
-    [Arguments(2, 5)]
-    [Arguments(3, 5)]
-    [Arguments(4, 5)]
-    [Arguments(0, 6)]
-    [Arguments(1, 6)]
-    [Arguments(2, 6)]
-    [Arguments(3, 6)]
-    [Arguments(4, 6)]
-    [Arguments(5, 6)]
-    [Arguments(0, 7)]
-    [Arguments(1, 7)]
-    [Arguments(2, 7)]
-    [Arguments(3, 7)]
-    [Arguments(4, 7)]
-    [Arguments(5, 7)]
-    [Arguments(6, 7)]
+    [MethodDataSource(nameof(LoginPairs))]
     public async Task NoTwoEnrolledAuthoritiesCanShareAnIdentity(int first, int second)
     {
         string[] logins = Logins();
@@ -118,6 +103,7 @@ public sealed class PostgresNativeEnrollmentTests
     [Arguments(5)]
     [Arguments(6)]
     [Arguments(7)]
+    [Arguments(8)]
     public async Task DedicatedAuthoritiesUseTheSamePostgresIdentifierBoundary(int index)
     {
         foreach (string invalid in new[] { "", " login", "login ", "login\n", new string('a', 64), new string('\u00e9', 32) })
@@ -143,13 +129,22 @@ public sealed class PostgresNativeEnrollmentTests
         await Assert.That(error!.Message).IsEqualTo("native_queue_login_enrollment_invalid");
     }
 
+    public static IEnumerable<(int First, int Second)> LoginPairs()
+    {
+        int count = Logins().Length;
+        for (int first = 0; first < count; first++)
+            for (int second = first + 1; second < count; second++)
+                yield return (first, second);
+    }
+
     private static string[] Logins() =>
-        ["migrator", "global", "runtime", "email_instance", "email_tenant", "tenant_retirement", "configured_setup", "event_tag_mutation"];
+        ["migrator", "global", "runtime", "email_instance", "email_tenant", "tenant_retirement", "configured_setup", "event_tag_mutation", "atproto_sign_in"];
 
     private static PostgresNativeQueueEnrollment Create(string[] logins) =>
         new(logins[0], logins[1], logins[2], logins[3], logins[4], logins[5])
         {
             ConfiguredSetupLogin = logins[6],
-            EventTagMutationLogin = logins[7]
+            EventTagMutationLogin = logins[7],
+            AtprotoSignInLogin = logins[8]
         };
 }

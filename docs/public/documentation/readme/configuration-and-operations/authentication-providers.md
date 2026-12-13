@@ -95,7 +95,12 @@ authority separate. During setup, the server requires the accepted setup-secret
 session and the same pending setup state throughout the operation. An
 administrator cannot use the setup path as a substitute for sign-in.
 
-After setup, the server checks the original administrator's current credentials,
+After setup, rotating the AT Protocol administrator selector does not transfer
+the administrator role or revoke the original account's linked sign-in.
+The original owner can still sign in with the same verified DID under the
+ordinary access rules.
+
+When changing configuration, the server checks the original administrator's current credentials,
 grants and any forwarded support-session deadline through database settlement.
 A revoked grant, expired credential or changed setup state rejects the whole
 configuration group, including its locks. Notifications and configuration cache

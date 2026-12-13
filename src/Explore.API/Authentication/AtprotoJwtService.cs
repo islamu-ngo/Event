@@ -351,7 +351,7 @@ public sealed record AtprotoBootstrapIdentity(
     internal DateTimeOffset IssuedAt { get; init; }
 
     // Setup cannot extend the signed lifetime or reuse authentication's clock skew as extra write time.
-    internal bool IsCurrentForSetup(DateTimeOffset now) =>
+    internal bool IsCurrentForBridgeWrite(DateTimeOffset now) =>
         now >= NotBefore && now >= IssuedAt && now < ExpiresAt && now - IssuedAt < TimeSpan.FromMinutes(1);
 }
 

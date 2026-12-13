@@ -17,6 +17,95 @@ namespace Event.Persistence.IntegrationTests.Fixtures;
 public sealed class PostgreSqlPersistenceSeamTests(PostgreSqlContainerFixture fixture)
 {
     [Test]
+    [Arguments(PrimaryDatabaseRole.Runtime)]
+    [Arguments(PrimaryDatabaseRole.AtprotoSignIn)]
+    public async Task LinkedSignInKeepsSetupAndPrivateMaterialInaccessible(PrimaryDatabaseRole role)
+    {
+        await using var owner = fixture.CreateMigratorContext();
+        var names = owner.GetService<ISqlGenerationHelper>();
+        string Table<T>()
+        {
+            var entity = owner.Model.FindEntityType(typeof(T))!;
+            return names.DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
+        }
+
+        var options = fixture.GetNativeQueueOptions(role);
+        await using var connection = new NpgsqlConnection(
+            PrimaryDatabaseConfiguration.BuildConnectionString(options).ConnectionString);
+        await connection.OpenAsync();
+        string pending = Table<ModerationRecognitionPending>();
+        string tokens = Table<UserAuthenticationToken>();
+        string identities = Table<AtprotoIdentity>();
+        string bootstrap = Table<InstanceBootstrapState>();
+        string[] denied =
+        [
+            $"SELECT session_ciphertext FROM {tokens} WHERE false",
+            $"SELECT * FROM {pending} WHERE false",
+            $"UPDATE {identities} SET signing_key = NULL WHERE false",
+            $"UPDATE {identities} SET is_suspended = false WHERE false",
+            $"UPDATE {bootstrap} SET selector_fingerprint = NULL WHERE false",
+            $"UPDATE {tokens} SET user_id = NULL WHERE false",
+            $"DELETE FROM {tokens} WHERE false"
+        ];
+        if (role == PrimaryDatabaseRole.Runtime)
+            denied = [.. denied, $"SELECT subject_id FROM {pending} WHERE false",
+                $"UPDATE {tokens} SET session_ciphertext = NULL WHERE false",
+                $"UPDATE {identities} SET handle = NULL WHERE false"];
+        foreach (string statement in denied)
+        {
+            await using var command = new NpgsqlCommand(statement, connection);
+            var failure = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+            await Assert.That(failure!.SqlState).IsEqualTo(PostgresErrorCodes.InsufficientPrivilege).Because(statement);
+        }
+    }
+
+    [Test]
+    [Arguments("ciphertext")]
+    [Arguments("runtime")]
+    [Arguments("identity")]
+    [Arguments("session-key")]
+    [Arguments("session-parent")]
+    public async Task LinkedSignInRejectsUnexpectedPrivileges(string change)
+    {
+        await using var owner = fixture.CreateMigratorContext();
+        var names = owner.GetService<ISqlGenerationHelper>();
+        var enrollment = fixture.NativeQueueEnrollment;
+        var login = enrollment.AtprotoSignInLogin!;
+        var tokens = owner.Model.FindEntityType(typeof(UserAuthenticationToken))!;
+        var identities = owner.Model.FindEntityType(typeof(AtprotoIdentity))!;
+        await owner.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await owner.Database.BeginTransactionAsync();
+            var permissions = PostgresAtprotoSignInPermissions.Permissions;
+            await permissions.ApplyAsync(owner, enrollment, login, CancellationToken.None);
+            string tokenTable = names.DelimitIdentifier(tokens.GetTableName()!, tokens.GetSchema());
+            string identityTable = names.DelimitIdentifier(identities.GetTableName()!, identities.GetSchema());
+            string runtime = names.DelimitIdentifier(enrollment.RuntimeLogin);
+            var sessionKey = tokens.GetIndexes().Single(index => index.IsUnique && index.Properties.Count == 3);
+            var parent = tokens.GetForeignKeys().Single(key => key.PrincipalEntityType.ClrType == typeof(Tenant));
+            string grant = change switch
+            {
+                "session-key" => $"DROP INDEX {names.DelimitIdentifier(sessionKey.GetDatabaseName()!, tokens.GetSchema())}",
+                "session-parent" => $"ALTER TABLE {tokenTable} DROP CONSTRAINT {names.DelimitIdentifier(parent.GetConstraintName()!)}",
+                "ciphertext" => $"GRANT SELECT (session_ciphertext) ON {tokenTable} TO {names.DelimitIdentifier(login)}",
+                "runtime" => $"GRANT UPDATE (session_ciphertext) ON {tokenTable} TO {runtime}",
+                "identity" => $"GRANT UPDATE (handle) ON {identityTable} TO {runtime}",
+                _ => throw new ArgumentOutOfRangeException(nameof(change))
+            };
+            await owner.Database.ExecuteSqlRawAsync(grant);
+            var rejected = await Assert.ThrowsAsync<PostgresException>(() =>
+                permissions.ApplyAsync(owner, enrollment, login, CancellationToken.None));
+            await Assert.That(rejected!.MessageText).IsEqualTo(change switch
+            {
+                "ciphertext" => "atproto_sign_in_login_drift",
+                "session-key" or "session-parent" => "atproto_sign_in_session_drift",
+                _ => "atproto_sign_in_runtime_source_privilege"
+            });
+            await transaction.RollbackAsync();
+        });
+    }
+
+    [Test]
     [Arguments("unique")]
     [Arguments("event")]
     [Arguments("tag")]

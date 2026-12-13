@@ -305,7 +305,7 @@ public sealed partial class ModerationRecognitionErasureRepository : IModeration
 
     private async Task RequireSettledSubjectAsync(Guid subjectId, CancellationToken token)
     {
-        if (context.SetupOwner is not null)
+        if (context.SetupOwner is not null || context.LinkedSignIn is not null)
         {
             if (await Rows<ModerationRecognitionPending>().AnyAsync(row => row.SubjectId == subjectId, token))
                 throw new ContinuityUnavailable(ModerationRecognitionContinuityFailure.SettlementRequired);

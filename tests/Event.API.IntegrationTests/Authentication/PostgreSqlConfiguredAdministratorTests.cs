@@ -13,9 +13,11 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Domain.ValueObjects;
+using Explore.Infrastructure.Services;
 using Explore.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -44,11 +46,26 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         await postgres.ResetAsync();
         using var keys = new TestPrivacyIdentityFenceKeyProvider();
         var failure = new RequestFailureMetadata();
-        var provider = new TestConfiguredAdministratorBootstrapProvider();
         var did = AtprotoVisitorAdmissionTests.NewDid();
-        provider.Configure(did);
+        using var configuration = new ConfigurationManager
+        {
+            ["Deployment:Mode"] = "MultiTenant",
+            ["Authentication:CredentialAuthority"] = "none",
+            ["Authentication:Atproto:Enabled"] = "true",
+            ["INSTANCE_BOOTSTRAP_MODE"] = "ConfiguredAdministrator",
+            ["INSTANCE_BOOTSTRAP_ADMIN_PROVIDER"] = "atproto",
+            ["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = did.Value,
+            ["INSTANCE_BOOTSTRAP_BINDING_GENERATION"] = "1",
+            ["INSTANCE_BOOTSTRAP_ADMIN_EMAIL"] = "administrator@example.test",
+            ["INSTANCE_BOOTSTRAP_ADMIN_FIRST_NAME"] = "Configured",
+            ["INSTANCE_BOOTSTRAP_ADMIN_LAST_NAME"] = "Administrator"
+        };
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
             enableAtproto: true, exceptionObserver: failure, postgres: postgres);
+        ConfiguredAdministratorBootstrapProvider CreateProvider(IServiceProvider services) =>
+            ActivatorUtilities.CreateInstance<ConfiguredAdministratorBootstrapProvider>(services, configuration);
+        await using var setup = factory.Services.CreateAsyncScope();
+        var selector = CreateProvider(setup.ServiceProvider).ReadConfiguration();
         int skipped = 0;
         if (scenario == "session-missing")
             factory.SkipSessionPersistence = () => skipped++;
@@ -58,7 +75,7 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
             .WithSlug("local-admission").WithStatus(TenantStatusEnum.Active).Build());
         seed.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateConfiguredAdministratorPending(
             Guid.CreateVersion7(), AuthenticationProviderKind.Atproto, DeploymentMode.MultiTenant,
-            provider.Generation, provider.ConfigurationFingerprint, provider.IdentityFingerprint,
+            selector.Generation, selector.ConfigurationFingerprint!, selector.SelectorFingerprint!,
             factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime));
         await seed.SaveChangesAsync();
         seed.ChangeTracker.Clear();
@@ -74,7 +91,7 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IConfiguredAdministratorBootstrapProvider>();
-            services.AddSingleton<IConfiguredAdministratorBootstrapProvider>(provider);
+            services.AddScoped<IConfiguredAdministratorBootstrapProvider>(CreateProvider);
             services.RemoveAll<IPrivacyIdentityFenceKeyProvider>();
             services.AddSingleton<IPrivacyIdentityFenceKeyProvider>(keys);
             if (scenario == "issuance-failed")
@@ -133,6 +150,56 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         await Assert.That(stored.SessionCiphertext.Length).IsGreaterThan(28);
         await Assert.That((await tenant.TenantUsers.SingleAsync()).Id).IsEqualTo(session.ParticipationId);
         await Assert.That((await policy.ToArrayAsync()).SequenceEqual(originalPolicy)).IsFalse();
+
+        var completedPolicy = await policy.ToArrayAsync();
+        var completedSettings = await settings.ToArrayAsync();
+        string originalSigningKey = Guid.NewGuid().ToString("N");
+        await seed.AtprotoIdentities.Where(identity => identity.Did == did.Value)
+            .ExecuteUpdateAsync(update => update.SetProperty(identity => identity.SigningKey, originalSigningKey));
+        var originalIdentityStamp = await seed.AtprotoIdentities.Select(identity => identity.ConcurrencyStamp).SingleAsync();
+        factory.SkipSessionPersistence = () => skipped++;
+        using var rejectedRenewal = await AtprotoVisitorAdmissionTests.BootstrapAsync(factory, client, did);
+        await Assert.That(skipped).IsEqualTo(1).Because(failure.Metadata);
+        await Assert.That(rejectedRenewal.IsSuccessStatusCode).IsFalse();
+        await Assert.That(rejectedRenewal.StatusCode).IsNotEqualTo(HttpStatusCode.GatewayTimeout);
+        await Assert.That(await seed.AtprotoIdentities.Select(identity => identity.ConcurrencyStamp).SingleAsync())
+            .IsEqualTo(originalIdentityStamp);
+        await Assert.That(await tenant.UserAuthenticationTokens.Select(token => token.ConcurrencyStamp).SingleAsync())
+            .IsEqualTo(stored.ConcurrencyStamp);
+        factory.SkipSessionPersistence = null;
+
+        await AssertLinkedOwnerSignInAsync();
+        configuration["INSTANCE_BOOTSTRAP_BINDING_GENERATION"] = "2";
+        await AssertLinkedOwnerSignInAsync();
+        configuration["INSTANCE_BOOTSTRAP_BINDING_GENERATION"] = "1";
+        configuration["INSTANCE_BOOTSTRAP_ADMIN_SUBJECT"] = AtprotoVisitorAdmissionTests.NewDid().Value;
+        await AssertLinkedOwnerSignInAsync();
+
+        var receipt = await seed.InstanceBootstrapStates.AsNoTracking().SingleAsync();
+        var renewed = await tenant.UserAuthenticationTokens.AsNoTracking().SingleAsync();
+        await Assert.That(renewed.Id).IsEqualTo(stored.Id);
+        await Assert.That(renewed.ConcurrencyStamp).IsNotEqualTo(stored.ConcurrencyStamp);
+        await Assert.That(renewed.SessionCiphertext.SequenceEqual(stored.SessionCiphertext)).IsFalse();
+        var identity = await seed.AtprotoIdentities.AsNoTracking().SingleAsync();
+        await Assert.That(identity.SigningKey).IsEqualTo(originalSigningKey);
+        await Assert.That(identity.ConcurrencyStamp).IsNotEqualTo(originalIdentityStamp);
+        await Assert.That(receipt.Id).IsEqualTo(state.Id);
+        await Assert.That(receipt.Generation).IsEqualTo(state.Generation);
+        await Assert.That(receipt.CompletedIdentityFingerprint).IsEqualTo(state.CompletedIdentityFingerprint);
+        await Assert.That(receipt.CompletedByUserId).IsEqualTo(session.UserId);
+        await Assert.That((await seed.PlatformUserRoles.AsNoTracking().SingleAsync()).UserId).IsEqualTo(session.UserId);
+        await Assert.That((await policy.ToArrayAsync()).SequenceEqual(completedPolicy)).IsTrue();
+        await Assert.That((await settings.ToArrayAsync()).SequenceEqual(completedSettings)).IsTrue();
+
+        async Task AssertLinkedOwnerSignInAsync()
+        {
+            using var retry = await AtprotoVisitorAdmissionTests.BootstrapAsync(factory, client, did);
+            await Assert.That(retry.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(failure.Metadata);
+            var linked = await retry.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>();
+            await Assert.That(linked!.UserId).IsEqualTo(session.UserId);
+            await Assert.That(linked.ActorId).IsEqualTo(session.ActorId);
+            await Assert.That(linked.ParticipationId).IsEqualTo(session.ParticipationId);
+        }
     }
 
     private sealed class RejectSession : IAtprotoSessionTokenIssuer

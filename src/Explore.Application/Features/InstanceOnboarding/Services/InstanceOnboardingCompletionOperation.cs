@@ -31,6 +31,7 @@ public delegate Task<BaseCommandResponse<Guid>?> ClaimConfiguredWithinEnrollment
 
 public sealed class InstanceOnboardingCompletionOperation(
     IInstanceBootstrapStateRepository bootstrapRepository,
+    IInstanceBootstrapStateReader bootstrapReader,
     IPlatformUserRoleRepository platformRoleRepository,
     IRoleRepository roleRepository,
     IUserRepository userRepository,
@@ -192,9 +193,16 @@ public sealed class InstanceOnboardingCompletionOperation(
             recognitionLogin?.Id ?? input.LocalCredential?.Receipt.ExternalLoginId ?? input.ExternalLoginId, null,
             replacementProvisioning: recognitionLogin?.UserId != input.UserId, cancellationToken);
 
-        InstanceBootstrapState? bootstrap = input.IsConfigured
-            ? await bootstrapRepository.GetCurrentForUpdate(cancellationToken)
-            : await AdmitInteractiveGenerationAsync(input.Settings!, cancellationToken);
+        InstanceBootstrapState? bootstrap;
+        if (!input.IsConfigured)
+            bootstrap = await AdmitInteractiveGenerationAsync(input.Settings!, cancellationToken);
+        else
+        {
+            // Completed claims are final. A returning sign-in never acquires setup write authority.
+            bootstrap = input.WithinEnrollment ? await bootstrapReader.GetCurrent(cancellationToken) : null;
+            if (bootstrap?.Status != InstanceBootstrapStatus.Completed)
+                bootstrap = await bootstrapRepository.GetCurrentForUpdate(cancellationToken);
+        }
         Admission admission = !input.IsConfigured
             ? AdmitInteractive(input, bootstrap)
             : await AdmitConfiguredAsync(input, bootstrap, enrollmentBinding, cancellationToken);

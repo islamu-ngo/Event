@@ -164,7 +164,7 @@ internal sealed class ConfiguredSetupScopeFactory(
         public Task<AtprotoSessionBootstrapResult> ExecuteAtprotoAsync(
             Func<CancellationToken, Task<AtprotoSessionBootstrapResult>> enrollment, CancellationToken cancellationToken) =>
             ((EfCoreUnitOfWork)scope.ServiceProvider.GetRequiredService<IUnitOfWork>())
-                .ExecuteConfiguredAtprotoAsync(enrollment, cancellationToken);
+                .ExecuteAtprotoSessionAsync(enrollment, cancellationToken);
 
         public ValueTask DisposeAsync() => scope.DisposeAsync();
     }
@@ -177,12 +177,7 @@ internal sealed class ConfiguredSetupDatabase
     internal ConfiguredSetupDatabase(PrimaryDatabaseConnectionOptions runtime, PrimaryDatabaseConnectionOptions global,
         PrimaryDatabaseConnectionOptions selected, PostgresNativeQueueEnrollment enrollment)
     {
-        enrollment.Validate();
-        if (runtime.Provider != PrimaryDatabaseProvider.PostgreSql || selected.Role != PrimaryDatabaseRole.ConfiguredSetup
-            || selected.Username != enrollment.ConfiguredSetupLogin || selected.Password == runtime.Password
-            || selected.Password == global.Password
-            || (selected with { Role = runtime.Role, Username = runtime.Username, Password = runtime.Password }) != runtime)
-            throw new InvalidOperationException("configured_setup_database_mismatch");
+        enrollment.RequireDedicatedDatabase(runtime, global, selected, PrimaryDatabaseRole.ConfiguredSetup);
         var builder = new DbContextOptionsBuilder<ExploreDbContext>();
         PrimaryDatabaseProviderComposition.ConfigureApplication(builder, selected);
         builder.AddInterceptors(PostgresTenantSessionInterceptor.ForConfiguredSetup(enrollment));

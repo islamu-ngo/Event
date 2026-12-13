@@ -289,6 +289,7 @@ public sealed partial class LocalBootstrapConvergenceTests
         var emails = new UserIdentityEmailRepository(context);
         var privacy = new PrivacyErasureStateRepository(context);
         var completion = new InstanceOnboardingCompletionOperation(bootstrap,
+            new Event.Persistence.IntegrationTests.Fixtures.TestInstanceBootstrapStateReader(bootstrap),
             new PlatformUserRoleRepository(context),
             new RoleRepository(context), users,
             new ActorRepository(context), logins, emails, privacy,

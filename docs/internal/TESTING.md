@@ -737,9 +737,9 @@ the next 5 minutes.
 | `analyzed-build` Governance Gates | 69 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) + 1 lane-inventory rule | 6 s | 5 min |
 | `analyzed-build` Architecture Tests | 795 | CI 783 + the same 4 + the same 7 + the same 1 | 100 and 104 s | 5 min |
 | `setup-live-tests` SetupLive authority security gate | 41 | CI | 15.1 and 10.1 min | 23 min |
-| Security workflow, API Security excluding SetupLive | 252 | local discovery | split runtime pending | 30 min cooperative |
+| Security workflow, API Security excluding SetupLive | 252 | [CI](https://github.com/islamu-ngo/Event/actions/runs/49055779295/job/150895773428) | 21 min 14 s | 30 min cooperative |
 | Security workflow, Cerbos policy contracts | 151 | CI | 45 s | 10 min cooperative |
-| Security workflow, SetupLive Security | 41 | local discovery | split runtime pending | 23 min |
+| Security workflow, SetupLive Security | 41 | [CI](https://github.com/islamu-ngo/Event/actions/runs/49055779295/job/150895773428) | timed out without a passing report | 23 min |
 | `unit-tests` Application | 5551 | CI | 52 and 67 s | 5 min |
 | `unit-tests` Domain | 4317 | CI | 14 and 18 s | 5 min |
 | `unit-tests` Distributed Ownership Harness | 255 | CI | 11 and 14 s | 5 min |

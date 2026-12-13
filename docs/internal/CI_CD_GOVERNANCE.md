@@ -188,6 +188,14 @@ same 23-minute cap as the required build gate. Discovery on the split found
 293 original names with their multiplicities and no overlap. The policy
 contract selection discovered 151 cases. Each count is a separate minimum.
 
+On `1de2f8c2db`, [API Security and Policy Contracts](https://github.com/islamu-ngo/Event/actions/runs/49055779295/job/150895773428)
+passed 252 general cases and 151 policy cases before the SetupLive step
+timed out. The [build gate](https://github.com/islamu-ngo/Event/actions/runs/49055779492/job/150895570506)
+passed all 41 SetupLive cases in 20 min 42 s. The security job prints the
+fixture's test name, phase and elapsed milliseconds in its evidence step so a
+timeout can be located even if the platform never emits a TRX file. These
+checkpoints cannot satisfy the release evidence requirement.
+
 ## Complete PR file metadata
 
 The release-impact job checks out only its trusted base and fetches the immutable

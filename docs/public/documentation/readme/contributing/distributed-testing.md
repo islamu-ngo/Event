@@ -10,6 +10,11 @@ They request the runtime document over HTTP, including the variants with
 different authentication settings. The SetupLive authority checks and
 PostgreSQL provider tests still require a Docker-compatible runtime.
 
+If SetupLive times out in the security workflow, open the **Write Security
+Test Evidence Summary** step. The last `[setup-security]` line shows the
+latest fixture phase and elapsed time. Check the TRX report for completed
+test results. A fixture checkpoint alone does not confirm a test passed.
+
 ```bash
 dotnet test --project tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj -c Release -- --treenode-filter '/*/*/AppHostOwnershipTests/*' --minimum-expected-tests 30
 dotnet test --project tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj -c Release -- --treenode-filter '/*/*/AppHostRuntimeTests/*' --minimum-expected-tests 7 --maximum-parallel-tests 1

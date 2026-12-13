@@ -246,6 +246,11 @@ jobs:
           SETUP_OUTCOME: ${{ steps.setup_live_security.outcome }}
         shell: bash
         run: |
+          # A killed test process can leave no TRX. Print only fixture checkpoint metadata.
+          progress="$GITHUB_WORKSPACE/artifacts/test-progress/setup-security.log"
+          if [[ -f "$progress" ]]; then
+            awk '/^\[setup-security\] test=[A-Za-z0-9_]+ phase=[a-z-]+ elapsed_ms=[0-9]+$/ { print }' "$progress"
+          fi
           {
             echo "## Security Test Evidence: API"
             echo

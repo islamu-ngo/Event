@@ -12,9 +12,9 @@ public sealed class AtprotoIdentityRepository(ExploreDbContext dbContext)
         AtprotoDid did,
         CancellationToken cancellationToken = default)
     {
-        if (dbContext.SetupOwner is not null)
+        if (dbContext.IsFirstExternalAccount)
         {
-            // A setup claim may create its personal identity, never adopt or reassign another actor.
+            // A new account may create its personal identity, never adopt or reassign another actor.
             if (await dbContext.AtprotoIdentities.AnyAsync(identity => identity.Did == did.Value, cancellationToken))
                 throw new UnauthorizedAccessException("The selected DID already has an actor.");
             return null;

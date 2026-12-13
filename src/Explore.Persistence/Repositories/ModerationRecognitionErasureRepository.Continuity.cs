@@ -65,6 +65,23 @@ public sealed partial class ModerationRecognitionErasureRepository : IModeration
                 throw new ContinuityUnavailable(ModerationRecognitionContinuityFailure.SourceUnavailable);
             return new();
         }
+        if (context.AtprotoEnrollment is not null)
+        {
+            var coordinates = await context.ModerationHostBindings
+                .Select(binding => new { binding.TrustDomainId, binding.SolutionId, binding.InstanceId })
+                .SingleOrDefaultAsync(token);
+            if (coordinates is not null)
+                await ReadEnrollmentJurisdictionAsync(coordinates.TrustDomainId, coordinates.SolutionId,
+                    coordinates.InstanceId, request.EnrollmentTenantId, token);
+            // This login can prove absence, but cannot read or resolve retained moderation evidence.
+            if (await Rows<ModerationRecognitionCaptureItem>().AnyAsync(token)
+                || request.VerifiedBindingId is { } bindingId
+                    && await Rows<ModerationRecognitionActionRecovery>().AnyAsync(recovery =>
+                        recovery.FreshSubjectId == request.FreshSubjectId && recovery.VerifiedBindingId == bindingId
+                        && recovery.ResolvedAt == null, token))
+                throw new ContinuityUnavailable(ModerationRecognitionContinuityFailure.SourceUnavailable);
+            return new();
+        }
         var host = await context.ModerationHostBindings.AsNoTracking().SingleOrDefaultAsync(token);
         if (host is null)
         {
@@ -305,7 +322,7 @@ public sealed partial class ModerationRecognitionErasureRepository : IModeration
 
     private async Task RequireSettledSubjectAsync(Guid subjectId, CancellationToken token)
     {
-        if (context.SetupOwner is not null || context.LinkedSignIn is not null)
+        if (context.IsFirstExternalAccount || context.LinkedSignIn is not null)
         {
             if (await Rows<ModerationRecognitionPending>().AnyAsync(row => row.SubjectId == subjectId, token))
                 throw new ContinuityUnavailable(ModerationRecognitionContinuityFailure.SettlementRequired);

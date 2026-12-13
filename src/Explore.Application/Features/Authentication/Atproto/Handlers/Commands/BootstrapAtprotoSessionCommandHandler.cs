@@ -38,7 +38,8 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
     IAtprotoParticipationMutationFactory participationMutations,
     ITenantUserRepository tenantUsers,
     ConfiguredSetupSelection? setupSelection = null,
-    ILinkedAtprotoSignInFactory? linkedSignIn = null)
+    ILinkedAtprotoSignInFactory? linkedSignIn = null,
+    IAtprotoEnrollmentFactory? enrollmentFactory = null)
     : ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>
 {
     public async Task<AtprotoSessionBootstrapResult> ExecuteAsync(
@@ -73,10 +74,26 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         ProviderAccountKey accountKey =
             PlatformIdentityPrincipalExtensions.CreateAtprotoAccountKey(
                 verified.Did);
-        await using var selected = await SelectSessionAsync(request, accountKey, tenantId, cancellationToken);
-        var owner = selected?.Atproto ?? this;
-        return await owner.EnrollVerifiedAsync(request, verified, accountKey, tenantId, selected,
-            instanceSettings, cancellationToken);
+        async Task<AtprotoSessionBootstrapResult> CompleteAsync(IAtprotoSessionScope? scope)
+        {
+            await using var selected = scope;
+            var owner = selected?.Atproto ?? this;
+            return await owner.EnrollVerifiedAsync(request, verified, accountKey, tenantId, selected,
+                instanceSettings, visitorAccessCapabilityResolver, cancellationToken);
+        }
+
+        try
+        {
+            return await CompleteAsync(await SelectSessionAsync(request, accountKey, tenantId, cancellationToken));
+        }
+        catch (AccountLinkedBeforeEnrollmentException)
+        {
+            // The losing request made no writes. Only the exact committed membership may renew its session.
+            await using var winner = await SelectLinkedAsync(request, accountKey, tenantId, cancellationToken);
+            return winner is null ? AtprotoSessionBootstrapResult.Failed("account_not_linked")
+                : await winner.Atproto.EnrollVerifiedAsync(request, verified, accountKey, tenantId, winner,
+                    instanceSettings, visitorAccessCapabilityResolver, cancellationToken);
+        }
     }
 
     private async Task<IAtprotoSessionScope?> SelectSessionAsync(BootstrapAtprotoSessionCommand request,
@@ -84,28 +101,52 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
     {
         var setup = setupSelection is null ? null
             : await setupSelection.SelectAsync(account, tenantId, request.BridgePrincipal, token);
-        if (setup is not null || linkedSignIn is null || request.BridgePrincipal is null
+        if (setup is not null || request.BridgePrincipal is null
             || request.Classification != AtprotoSubjectClassification.Person
             || request.TargetActorId.HasValue || request.ExpectedTargetActorConcurrencyStamp.HasValue)
             return setup;
 
+        if (linkedSignIn is null && enrollmentFactory is null) return null;
         var login = await externalLoginRepository.GetByProviderAndKey(account);
+        if (login is not null) return await SelectLinkedAsync(request, account, tenantId, token, login);
+        if (enrollmentFactory is null || request.RequiredPendingSetupId.HasValue
+            || !await SignupAllowedAsync(visitorAccessCapabilityResolver, tenantId, token))
+            return null;
+        return await enrollmentFactory.OpenAsync(account, tenantId, request.BridgePrincipal, token);
+    }
+
+    private async Task<ILinkedAtprotoSignIn?> SelectLinkedAsync(BootstrapAtprotoSessionCommand request,
+        ProviderAccountKey account, Guid tenantId, CancellationToken token, UserExternalLogin? login = null)
+    {
+        if (linkedSignIn is null || request.BridgePrincipal is null || request.RequiredPendingSetupId.HasValue) return null;
+        login ??= await externalLoginRepository.GetByProviderAndKey(account);
         if (!IsExactLinkedLogin(login, account)) return null;
         var membership = await tenantUsers.GetForEnrollmentAsync(tenantId, login!.UserId, token);
         if (membership?.ActorId is null) return null;
         return await linkedSignIn.OpenAsync(account, membership, login, request.BridgePrincipal, token);
     }
 
+    private static async Task<bool> SignupAllowedAsync(IVisitorAccessCapabilityResolver resolver,
+        Guid tenantId, CancellationToken token)
+    {
+        var capability = await resolver.ResolveAsync(tenantId, token);
+        return capability.Mode == VisitorAccessMode.FullRegistrationAndAuth
+            && capability.SignupDestinations.Any(destination => destination.Provider == AuthenticationProviderKind.Atproto);
+    }
+
+    private sealed class AccountLinkedBeforeEnrollmentException : Exception;
+
     private async Task<AtprotoSessionBootstrapResult> EnrollVerifiedAsync(BootstrapAtprotoSessionCommand request,
         AtprotoVerifiedOAuthSession verified, ProviderAccountKey accountKey, Guid tenantId,
-        IAtprotoSessionScope? selected, IInstanceTenantSettingsReader requestSettings, CancellationToken cancellationToken)
+        IAtprotoSessionScope? selected, IInstanceTenantSettingsReader requestSettings,
+        IVisitorAccessCapabilityResolver requestAdmission, CancellationToken cancellationToken)
     {
         if (tenantContext.TenantId != tenantId)
             throw new UnauthorizedAccessException("The selected enrollment tenant changed.");
         if (selected is not null && (request.Classification != AtprotoSubjectClassification.Person
             || request.TargetActorId.HasValue || request.ExpectedTargetActorConcurrencyStamp.HasValue))
             return AtprotoSessionBootstrapResult.Failed("classification_conflict");
-        var attempt = new ParticipationAttempt(selected);
+        var attempt = new ParticipationAttempt(selected, requestAdmission);
         async Task<AtprotoSessionBootstrapResult> EnrollAsync(CancellationToken token)
         {
             // The original request retains ordinary read authority. Sample activation while
@@ -148,8 +189,12 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         var login = await externalLoginRepository
             .GetByProviderAndKey(accountKey).ConfigureAwait(false);
         attempt.Linked?.RequireOriginalLogin(login);
+        if (attempt.Enrollment is not null && login is not null)
+            throw new AccountLinkedBeforeEnrollmentException();
         InstanceBootstrapState? bootstrap = await bootstrapReader
             .GetCurrent(cancellationToken).ConfigureAwait(false);
+        if (attempt.Enrollment is not null && bootstrap is { Status: not InstanceBootstrapStatus.Completed })
+            throw new OnboardingRollbackException("account_not_linked");
         if (request.RequiredPendingSetupId is { } pendingId
             && (bootstrap?.Id != pendingId || bootstrap.Status != InstanceBootstrapStatus.Pending
                 || bootstrap.Mode != InstanceBootstrapMode.ConfiguredAdministrator
@@ -203,6 +248,10 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
             }
         }
 
+        if (enrollmentFactory is not null && attempt.Enrollment is null && attempt.Setup is null
+            && request.Classification == AtprotoSubjectClassification.Person && !IsExactLinkedLogin(login, accountKey))
+            throw new OnboardingRollbackException("account_not_linked");
+
         Guid? linkedLoginId = login?.Id;
         var indexedAt = timeProvider.GetUtcNow().UtcDateTime;
         var jitIds = new AtprotoJitAccountIds(
@@ -221,17 +270,12 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
             if (linkedLoginId.HasValue && (!IsExactLinkedLogin(currentLogin, accountKey)
                 || currentLogin!.Id != linkedLoginId || currentLogin.UserId != jitIds.UserId))
                 throw new OnboardingRollbackException("configured_claim_incomplete");
-            if (!IsExactLinkedLogin(currentLogin, accountKey))
-            {
-                var capability = await visitorAccessCapabilityResolver
-                    .ResolveAsync(tenantId, transactionToken).ConfigureAwait(false);
-                if (capability.Mode != VisitorAccessMode.FullRegistrationAndAuth
-                    || !capability.SignupDestinations.Any(destination =>
-                        destination.Provider == AuthenticationProviderKind.Atproto))
-                {
-                    return BootstrapPersistenceOutcome.Failed("account_not_linked");
-                }
-            }
+            if (attempt.Enrollment is not null && currentLogin is not null)
+                throw new AccountLinkedBeforeEnrollmentException();
+            if (!IsExactLinkedLogin(currentLogin, accountKey)
+                && !await SignupAllowedAsync(attempt.Admission, tenantId, transactionToken))
+                return BootstrapPersistenceOutcome.Failed("account_not_linked");
+            attempt.Enrollment?.BindNewAccount(jitIds);
 
             if (attempt.Linked is null && !configuredAccount && IsExactLinkedLogin(currentLogin, accountKey)
                 && await tenantUsers.GetByTenantAndUserAsync(tenantId, currentLogin!.UserId, transactionToken).ConfigureAwait(false) is null
@@ -297,6 +341,8 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
                 async token =>
                 {
                     await identityFence.EnsureCurrentAsync(token).ConfigureAwait(false);
+                    if (attempt.Enrollment is not null && !await SignupAllowedAsync(attempt.Admission, tenantId, token))
+                        throw new OnboardingRollbackException("registration_closed");
                     if (attempt.Current is { } participant) await participant.EnsureCurrentAsync(token).ConfigureAwait(false);
                 }, cancellationToken).ConfigureAwait(false);
         if (!persistence.Success)
@@ -332,8 +378,10 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         && login.AuthenticationProviderId == (int)AuthenticationProviderKind.Atproto
         && string.Equals(login.ProviderKey, accountKey.Value, StringComparison.Ordinal);
 
-    private sealed class ParticipationAttempt(IAtprotoSessionScope? selected)
+    private sealed class ParticipationAttempt(IAtprotoSessionScope? selected, IVisitorAccessCapabilityResolver admission)
     {
+        public IVisitorAccessCapabilityResolver Admission { get; } = admission;
+        public IAtprotoEnrollment? Enrollment { get; } = selected as IAtprotoEnrollment;
         public IConfiguredSetupScope? Setup { get; } = selected as IConfiguredSetupScope;
         public ILinkedAtprotoSignIn? Linked { get; } = selected as ILinkedAtprotoSignIn;
         public IAtprotoParticipationMutation? Current { get; set; }

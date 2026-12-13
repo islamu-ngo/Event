@@ -19,8 +19,8 @@ public sealed partial class EfCoreUnitOfWork
         Func<CancellationToken, Task<AtprotoSessionBootstrapResult>> operation, CancellationToken token)
     {
         var setup = _dbContext.SetupOwner;
-        var signIn = _dbContext.LinkedSignIn;
-        if ((setup is null) == (signIn is null) || setup is { Provider: not AuthenticationProviderKind.Atproto })
+        var sessionOwner = _dbContext.AtprotoOwner;
+        if ((setup is null) == (sessionOwner is null) || setup is { Provider: not AuthenticationProviderKind.Atproto })
             throw new UnauthorizedAccessException("Expected exactly one AT Protocol transaction owner.");
         BeginConfiguredAttempt();
         try
@@ -29,13 +29,13 @@ public sealed partial class EfCoreUnitOfWork
             {
                 _atprotoTransaction = _dbContext.Database.CurrentTransaction!.GetDbTransaction();
                 if (setup is not null) await setup.RequireCurrentAsync(_dbContext, ct);
-                else await signIn!.RequireReadyAsync(ct);
+                else await sessionOwner!.RequireReadyAsync(ct);
                 var result = await operation(ct);
                 if (!result.Success || (setup is not null ? _atprotoCommitGuards.Count != 2 : _atprotoCommitGuards.Count is < 1 or > 2))
                     throw new UnauthorizedAccessException("AT Protocol enrollment did not complete its required checks.");
                 _atprotoCommitGuards.Add(token => setup is not null
                     ? setup.RequirePersistedSessionAsync(_dbContext, result, token)
-                    : signIn!.RequirePersistedSessionAsync(result, token));
+                    : sessionOwner!.RequirePersistedSessionAsync(result, token));
                 return result;
             }, IsolationLevel.Serializable, token, async ct =>
             {
@@ -71,7 +71,7 @@ public sealed partial class EfCoreUnitOfWork
     {
         RequireAtprotoTransaction();
         if (_dbContext.SetupOwner is { } owner) await owner.RequireCurrentAsync(_dbContext, token);
-        else _dbContext.LinkedSignIn!.RequireCurrent();
+        else _dbContext.AtprotoOwner!.RequireCurrent();
         var result = await operation(token);
         RequireAtprotoTransaction();
         await _dbContext.SaveChangesAsync(token);

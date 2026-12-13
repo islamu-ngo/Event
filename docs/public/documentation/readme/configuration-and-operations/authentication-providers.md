@@ -90,6 +90,14 @@ trusted daemon administrators.
 
 ## Configuration authority
 
+On PostgreSQL, first-time personal AT Protocol signup uses a separate
+[enrollment login](environment-variables.md). The tenant must be active and
+offer registration through AT Protocol. The server verifies the DID and saves
+the account, membership and first session together. The signup login cannot
+grant administrator access. If the moderation system holds recognition
+captures, this path stops new registrations because it cannot evaluate
+those records. Returning users use a separate sign-in login.
+
 Authentication and authorization configuration keep setup and administrator
 authority separate. During setup, the server requires the accepted setup-secret
 session and the same pending setup state throughout the operation. An

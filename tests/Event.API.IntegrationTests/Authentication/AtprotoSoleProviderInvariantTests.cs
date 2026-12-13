@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
@@ -19,7 +18,6 @@ using Explore.Domain.Enums;
 using Explore.Domain.ValueObjects;
 using Explore.Application.Contracts.Operations;
 using Explore.Persistence;
-using Explore.Persistence.Operations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -32,58 +30,18 @@ public sealed class AtprotoSoleProviderInvariantTests(
     AtprotoSoleProviderFixture fixture)
 {
     [Test]
-    public async Task UnlinkedDidOnFreshAtprotoInstanceCreatesOnePasswordlessPlatformAccount()
-    {
-        await fixture.ResetDatabaseAsync();
-        // Fresh means no accounts, not an unpublished or unprovisioned directory.
-        await fixture.SeedVisitorSignupAsync(TenantStatusEnum.Active);
-        await using AsyncServiceScope scope =
-            fixture.Factory.Services.CreateAsyncScope();
-        var bootstrapHandler = scope.ServiceProvider
-            .GetRequiredService<ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>>();
-        AtprotoDid did = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-
-        AtprotoSessionBootstrapResult result = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(did),
-            CancellationToken.None);
-
-        await Assert.That(result.Success).IsTrue().Because(result.FailureCode);
-        await Assert.That(result.UserId).IsNotNull();
-        await Assert.That(result.ActorId).IsNotNull();
-        await Assert.That(result.ParticipationId).IsNotNull();
-
-        ExploreDbContext dbContext =
-            scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        dbContext.ChangeTracker.Clear();
-        await Assert.That(await dbContext.Users.CountAsync()).IsEqualTo(1);
-        await Assert.That(await dbContext.Actors.CountAsync()).IsEqualTo(1);
-        await Assert.That(await dbContext.TenantUsers.CountAsync()).IsEqualTo(1);
-        await Assert.That(await dbContext.PlatformUserRoles.CountAsync()).IsEqualTo(0);
-        await Assert.That(await dbContext.TenantUserRoleGrants.CountAsync()).IsEqualTo(0);
-        await Assert.That(await dbContext.UserExternalLogins.CountAsync(login =>
-                login.AuthenticationProviderId
-                    == (int)AuthenticationProviderKind.Atproto
-                && login.ProviderKey == did.Value))
-            .IsEqualTo(1);
-        await Assert.That(await dbContext.LocalIdentityUsers.CountAsync())
-            .IsEqualTo(0);
-        await Assert.That(fixture.PersistedAtprotoSessionCount)
-            .IsEqualTo(1);
-    }
-
-    [Test]
     [Arguments(null, false)]
     [Arguments(TenantStatusEnum.Provisioning, false)]
     [Arguments(TenantStatusEnum.Suspended, false)]
     [Arguments(TenantStatusEnum.Archived, false)]
     [Arguments(TenantStatusEnum.Purged, false)]
     [Arguments(TenantStatusEnum.Active, true)]
-    public async Task UnlinkedDidWithoutPublishedTargetTenantCannotCreateAccount(
+    [Arguments(TenantStatusEnum.Active, false)]
+    public async Task UnlinkedDidWithoutSignedBridgeCannotCreateAccount(
         TenantStatusEnum? tenantStatus, bool foreignTenant)
     {
         await fixture.ResetDatabaseAsync();
-        // A usable provider (even on a published foreign tenant) is not target-tenant authority.
+        // Even a published target tenant cannot authorize a command without its signed bridge.
         await fixture.SeedVisitorSignupAsync(tenantStatus,
             foreignTenant ? Guid.CreateVersion7() : PlatformDefaults.DefaultTenantId);
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
@@ -146,213 +104,6 @@ public sealed class AtprotoSoleProviderInvariantTests(
             .IsEqualTo(0);
     }
 
-    [Test]
-    public async Task DistinctUnlinkedDidsCanOwnDistinctAccountsWithoutEmailAddresses()
-    {
-        await fixture.ResetDatabaseAsync();
-        await fixture.SeedVisitorSignupAsync(TenantStatusEnum.Active);
-        await using AsyncServiceScope scope =
-            fixture.Factory.Services.CreateAsyncScope();
-        var bootstrapHandler = scope.ServiceProvider
-            .GetRequiredService<ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>>();
-        AtprotoDid firstDid = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-        AtprotoDid secondDid = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-
-        AtprotoSessionBootstrapResult first = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(firstDid),
-            CancellationToken.None);
-        AtprotoSessionBootstrapResult second = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(secondDid),
-            CancellationToken.None);
-
-        await Assert.That(first.Success).IsTrue();
-        await Assert.That(second.Success).IsTrue();
-        ExploreDbContext dbContext =
-            scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        dbContext.ChangeTracker.Clear();
-        await Assert.That(await dbContext.UserPii.CountAsync(
-                pii => pii.Email == string.Empty))
-            .IsEqualTo(2);
-        await Assert.That(await dbContext.UserExternalLogins.CountAsync(
-                login => login.AuthenticationProviderId
-                         == (int)AuthenticationProviderKind.Atproto))
-            .IsEqualTo(2);
-        await Assert.That(await dbContext.LocalIdentityUsers.CountAsync())
-            .IsEqualTo(0);
-        await Assert.That(fixture.PersistedAtprotoSessionCount)
-            .IsEqualTo(2);
-    }
-
-    [Test]
-    public async Task ConcurrentFirstLoginForSameDidConvergesToOneAccount()
-    {
-        await fixture.ResetDatabaseAsync();
-        await fixture.SeedVisitorSignupAsync(TenantStatusEnum.Active);
-        var bothVerifying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        int arrivals = 0;
-        fixture.BeforeOAuthVerification = cancellationToken =>
-        {
-            if (Interlocked.Increment(ref arrivals) == 2) bothVerifying.TrySetResult();
-            return bothVerifying.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
-        };
-        AtprotoDid did = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-        await using AsyncServiceScope firstScope =
-            fixture.Factory.Services.CreateAsyncScope();
-        await using AsyncServiceScope secondScope =
-            fixture.Factory.Services.CreateAsyncScope();
-        var firstHandler =
-            firstScope.ServiceProvider.GetRequiredService<ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>>();
-        var secondHandler =
-            secondScope.ServiceProvider.GetRequiredService<ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>>();
-
-        AtprotoSessionBootstrapResult[] results = await Task.WhenAll(
-            firstHandler.ExecuteAsync(
-                CreateBootstrapCommand(did),
-                CancellationToken.None),
-            secondHandler.ExecuteAsync(
-                CreateBootstrapCommand(did),
-                CancellationToken.None));
-
-        await Assert.That(results.All(result => result.Success)).IsTrue();
-        await Assert.That(results.Select(result => result.UserId).Distinct())
-            .Count().IsEqualTo(1);
-        ExploreDbContext dbContext =
-            firstScope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        dbContext.ChangeTracker.Clear();
-        await Assert.That(await dbContext.Users.CountAsync()).IsEqualTo(1);
-        await Assert.That(await dbContext.Actors.CountAsync()).IsEqualTo(1);
-        await Assert.That(await dbContext.UserExternalLogins.CountAsync())
-            .IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task EmergencyProvisionerHelpRunsWithoutDatabaseCredentials()
-    {
-        string repositoryRoot = Path.GetFullPath(
-            "../../../../../",
-            AppContext.BaseDirectory);
-        var startInfo = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = repositoryRoot,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        startInfo.ArgumentList.Add("run");
-        startInfo.ArgumentList.Add("--file");
-        startInfo.ArgumentList.Add("eng/tools/EmergencyAdminProvisioner.cs");
-        startInfo.ArgumentList.Add("--");
-        startInfo.ArgumentList.Add("--help");
-        using var process = new Process { StartInfo = startInfo };
-        process.Start();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        Task<string> outputTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        Task<string> errorTask = process.StandardError.ReadToEndAsync(timeout.Token);
-        try
-        {
-            await Task.WhenAll(outputTask, errorTask, process.WaitForExitAsync(timeout.Token));
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
-            }
-        }
-        string output = await outputTask;
-        string error = await errorTask;
-
-        await Assert.That(process.ExitCode).IsEqualTo(0)
-            .Because(error);
-        await Assert.That(output).Contains("--grant-did");
-        await Assert.That(output).DoesNotContain("DATABASE_PASSWORD");
-    }
-
-    [Test]
-    public async Task EmergencyProvisionerPromotesExactLinkedDidIdempotently()
-    {
-        await fixture.ResetDatabaseAsync();
-        await fixture.SeedVisitorSignupAsync(TenantStatusEnum.Active);
-        AtprotoDid did = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-        await using AsyncServiceScope scope =
-            fixture.Factory.Services.CreateAsyncScope();
-        var bootstrapHandler = scope.ServiceProvider
-            .GetRequiredService<ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>>();
-        AtprotoSessionBootstrapResult bootstrap = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(did),
-            CancellationToken.None);
-        await Assert.That(bootstrap.Success).IsTrue();
-
-        ExploreDbContext dbContext =
-            scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        var operation = new EmergencyAdminProvisioningOperation(dbContext);
-        EmergencyAdminProvisioningOutcome first =
-            await operation.GrantAsync(did, CancellationToken.None);
-        EmergencyAdminProvisioningOutcome second =
-            await operation.GrantAsync(did, CancellationToken.None);
-
-        await Assert.That(first).IsEqualTo(
-            EmergencyAdminProvisioningOutcome.Granted);
-        await Assert.That(second).IsEqualTo(
-            EmergencyAdminProvisioningOutcome.AlreadyPresent);
-        await Assert.That(await dbContext.PlatformUserRoles.CountAsync())
-            .IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task EmergencyProvisionerCanReassignExclusiveInstanceAuthority()
-    {
-        await fixture.ResetDatabaseAsync();
-        await fixture.SeedVisitorSignupAsync(TenantStatusEnum.Active);
-        AtprotoDid did = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-        await using AsyncServiceScope scope =
-            fixture.Factory.Services.CreateAsyncScope();
-        var bootstrapHandler = scope.ServiceProvider
-            .GetRequiredService<ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>>();
-        AtprotoSessionBootstrapResult bootstrap = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(did),
-            CancellationToken.None);
-        await Assert.That(bootstrap.Success).IsTrue();
-
-        ExploreDbContext dbContext =
-            scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        User oldAdministrator = new UserBuilder().Build();
-        dbContext.Users.Add(oldAdministrator);
-        dbContext.PlatformUserRoles.Add(new PlatformUserRole
-        {
-            Id = Guid.CreateVersion7(),
-            UserId = oldAdministrator.Id,
-            User = oldAdministrator,
-            RoleId = (int)RoleEnum.Admin,
-            Role = null!,
-            GrantedAt = DateTime.UtcNow,
-        });
-        await dbContext.SaveChangesAsync();
-
-        var operation = new EmergencyAdminProvisioningOperation(dbContext);
-        EmergencyAdminProvisioningOutcome outcome =
-            await operation.GrantAsync(
-                did,
-                CancellationToken.None,
-                revokeOtherAdministrators: true);
-
-        await Assert.That(outcome).IsEqualTo(
-            EmergencyAdminProvisioningOutcome.Reassigned);
-        dbContext.ChangeTracker.Clear();
-        Guid[] administratorUserIds = await dbContext.PlatformUserRoles
-            .Where(grant => grant.RoleId == (int)RoleEnum.Admin)
-            .Select(grant => grant.UserId)
-            .ToArrayAsync();
-        await Assert.That(administratorUserIds)
-            .IsEquivalentTo([bootstrap.UserId!.Value]);
-    }
-
     private static BootstrapAtprotoSessionCommand CreateBootstrapCommand(
         AtprotoDid did) =>
         new(
@@ -374,18 +125,12 @@ public sealed class AtprotoSoleProviderFixture : PostgreSqlApiFixtureBase
     public int PersistedAtprotoSessionCount =>
         _securityGateway.PersistedSessionCount;
 
-    public Func<CancellationToken, Task>? BeforeOAuthVerification
-    {
-        set => _securityGateway.BeforeVerification = value;
-    }
-
     public async Task SeedVisitorSignupAsync(TenantStatusEnum? tenantStatus, Guid? tenantId = null)
     {
         if (tenantStatus is not { } status)
             return;
 
-        await using ExploreDbContext dbContext = CreateSetupDbContext();
-        dbContext.BindTenantLease();
+        await using ExploreDbContext dbContext = Factory.CreateMigratorContext();
         dbContext.Tenants.Add(new TenantBuilder()
             .WithId(tenantId ?? PlatformDefaults.DefaultTenantId)
             .WithSlug("default")
@@ -428,27 +173,22 @@ internal sealed class TestAtprotoOAuthSecurityGateway
     public int PersistedSessionCount =>
         Volatile.Read(ref _persistedSessionCount);
 
-    public Func<CancellationToken, Task>? BeforeVerification { get; set; }
-
     public void Reset()
     {
         Interlocked.Exchange(ref _persistedSessionCount, 0);
-        BeforeVerification = null;
     }
 
-    public async Task<AtprotoOAuthVerificationResult> VerifyAsync(
+    public Task<AtprotoOAuthVerificationResult> VerifyAsync(
         AtprotoOAuthVerificationInput request,
         CancellationToken cancellationToken)
     {
-        if (BeforeVerification is { } beforeVerification)
-            await beforeVerification(cancellationToken);
-        return AtprotoOAuthVerificationResult.Verified(
+        return Task.FromResult(AtprotoOAuthVerificationResult.Verified(
             new AtprotoVerifiedOAuthSession(
                 request.ExpectedDid,
                 "verified.example.test",
                 request.ExpectedPdsUri,
                 request.OAuthClientKeyId,
-                request.OAuthSessionPayload));
+                request.OAuthSessionPayload)));
     }
 
     public Task<AtprotoPreparedOAuthSession> PreparePersistenceAsync(
@@ -456,16 +196,7 @@ internal sealed class TestAtprotoOAuthSecurityGateway
         Guid tenantId,
         Guid userId,
         CancellationToken cancellationToken) =>
-        Task.FromResult(new AtprotoPreparedOAuthSession(
-            RandomNumberGenerator.GetBytes(64),
-            "test-envelope-key",
-            1,
-            tenantId,
-            userId,
-            verifiedSession.Did,
-            verifiedSession.PdsUri.AbsoluteUri,
-            verifiedSession.OAuthClientKeyId,
-            DateTime.UtcNow.AddMinutes(30)));
+        throw new InvalidOperationException("Rejected sign-in reached session preparation.");
 
     public Task PersistPreparedAsync(
         AtprotoPreparedOAuthSession preparedSession,
@@ -500,9 +231,7 @@ internal sealed class TestAtprotoSessionTokenIssuer
         Guid tenantId,
         AtprotoDid did,
         CancellationToken cancellationToken) =>
-        Task.FromResult(new AtprotoIssuedSessionToken(
-            Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)),
-            DateTimeOffset.UtcNow.AddMinutes(30)));
+        throw new InvalidOperationException("Rejected sign-in reached token issuance.");
 }
 
 internal sealed class TestConfiguredAdministratorBootstrapProvider

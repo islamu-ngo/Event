@@ -62,6 +62,17 @@ public interface IConfiguredSetupScope : IAtprotoSessionScope
 
 public delegate Action CaptureAtprotoBridge(ClaimsPrincipal principal, Guid tenantId, ProviderAccountKey account);
 
+public interface IAtprotoEnrollmentFactory
+{
+    Task<IAtprotoEnrollment> OpenAsync(ProviderAccountKey account, Guid tenantId, ClaimsPrincipal principal,
+        CancellationToken cancellationToken);
+}
+
+public interface IAtprotoEnrollment : IAtprotoSessionScope
+{
+    void BindNewAccount(AtprotoJitAccountIds ids);
+}
+
 public interface ILinkedAtprotoSignInFactory
 {
     Task<ILinkedAtprotoSignIn> OpenAsync(ProviderAccountKey account, TenantUser membership, UserExternalLogin login,

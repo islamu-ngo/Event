@@ -141,6 +141,15 @@ public static class PersistenceServicesRegistration
                 : null;
             if (queueEnrollment is not null)
                 services.AddSingleton(queueEnrollment);
+            if (queueEnrollment?.AtprotoSignInLogin is not null || queueEnrollment?.AtprotoEnrollmentLogin is not null)
+                services.AddScoped<AtprotoSessionFactory>();
+            if (queueEnrollment?.AtprotoEnrollmentLogin is not null)
+            {
+                services.AddSingleton(_ => new AtprotoEnrollmentDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.AtprotoEnrollment), queueEnrollment));
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.IAtprotoEnrollmentFactory,
+                    AtprotoEnrollmentFactory>();
+            }
             if (queueEnrollment?.AtprotoSignInLogin is not null)
             {
                 services.AddSingleton(_ => new LinkedAtprotoDatabase(runtimeDatabaseOptions, globalDatabaseOptions,

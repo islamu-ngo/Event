@@ -55,6 +55,13 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
             _dbContext.Attach(replacement);
             return replacement;
         }
+        if (_dbContext.AtprotoEnrollment is { } enrollment)
+        {
+            enrollment.RequireSession(tenantId, userId, provider, subjectDid);
+            if (await query.AnyAsync(cancellationToken))
+                throw new UnauthorizedAccessException("A new enrollment cannot replace an existing session.");
+            return null;
+        }
         if (_dbContext.SetupOwner is not { } owner)
             return await query.SingleOrDefaultAsync(cancellationToken);
 
@@ -79,7 +86,7 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
     {
         _dbContext.SetupOwner?.RequireFirstSession(
             _dbContext, session.TenantId, session.UserId, session.Provider, session.SubjectDid);
-        _dbContext.LinkedSignIn?.RequireSession(session.TenantId, session.UserId, session.Provider, session.SubjectDid);
+        _dbContext.AtprotoOwner?.RequireSession(session.TenantId, session.UserId, session.Provider, session.SubjectDid);
         await _dbContext.UserAuthenticationTokens.AddAsync(session, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return session;

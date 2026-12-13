@@ -66,11 +66,11 @@ public sealed class EventDiscoveryDisclosureRepository(ExploreDbContext context)
         if (ordered.Length > Services.EventDiscoveryDisclosureMutationScope.MaximumAffectedTenants
             || ordered.Contains(Guid.Empty))
             throw new InvalidOperationException("discovery_disclosure_fanout_exceeded");
-        if (context.IsEventTagMutationOwner)
+        if (context.AdvancesExistingTenantRevision)
         {
             if (ordered.Length != 1 || identityRevisions.Count != 0 || context.TenantFilterTenantId != ordered[0]
                 || context.IsTenantFilterBypassed || context.Database.CurrentTransaction is null)
-                throw new UnauthorizedAccessException("event_tag_disclosure_tenant_mismatch");
+                throw new UnauthorizedAccessException("scoped_disclosure_tenant_mismatch");
 
             var tenantId = ordered[0];
             context.DisclosureMutations.Seal();

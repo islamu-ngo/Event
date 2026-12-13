@@ -23,7 +23,7 @@ public class TenantUserRepository : GenericRepository<TenantUser, Guid>, ITenant
 
     public async Task<TenantUser?> GetByTenantAndUserAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken = default)
     {
-        if (_dbContext.SetupOwner is not null)
+        if (_dbContext.IsFirstExternalAccount)
             return await GetForEnrollmentAsync(tenantId, userId, cancellationToken);
         return await _dbContext.TenantUsers
             .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate)
@@ -55,14 +55,14 @@ public class TenantUserRepository : GenericRepository<TenantUser, Guid>, ITenant
     {
         membership.Tenant = await _dbContext.Tenants.AsTracking()
             .SingleAsync(tenant => tenant.Id == membership.TenantId, cancellationToken);
-        if (_dbContext.SetupOwner is not null)
+        if (_dbContext.IsFirstExternalAccount)
         {
             if (membership.TenantId != _dbContext.TenantFilterTenantId
                 || membership.User.Id != membership.UserId || membership.Actor?.Id != membership.ActorId
                 || membership.Actor?.UserId != membership.UserId
                 || _dbContext.Entry(membership.User).State != EntityState.Unchanged
                 || _dbContext.Entry(membership.Actor).State != EntityState.Unchanged)
-                throw new UnauthorizedAccessException("Setup membership requires the original enrolled account.");
+                throw new UnauthorizedAccessException("Initial membership requires the original enrolled account.");
             return await Create(membership);
         }
         membership.User = await _dbContext.Users.AsTracking()

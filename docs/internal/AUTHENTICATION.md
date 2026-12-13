@@ -976,6 +976,21 @@ AT Protocol checks the login ID and user ID again
 inside the transaction so a replaced binding cannot inherit a session. A
 rejected write unwinds the owning transaction before the bridge maps the denial.
 
+For a new personal AT Protocol account on PostgreSQL, the handler selects
+`AtprotoEnrollment` only after the signed request and provider agree on the DID
+and the active tenant offers signup. The original request retains the settings
+read while the enrollment transaction holds the visitor policy locks. EF Core
+writes the user, actor, external login, identity, membership and encrypted
+session together. A missing session or changed proof aborts the transaction.
+If another request links the DID before the first write, the losing request
+can renew only the winner's exact linked membership.
+
+An installed moderation host requires the same tenant jurisdiction check.
+The enrollment login can check for pending recognition, captures and unresolved
+recovery without reading the underlying evidence. Any capture in the inventory
+blocks new accounts through this path, even for an unrelated DID. Evaluating
+retained evidence requires a separate moderation authority.
+
 On PostgreSQL an existing personal AT Protocol membership selects a separate
 sign-in login. A missing participation still goes through ordinary enrollment.
 The bridge assertion, tenant, verified DID, original external login, actor and

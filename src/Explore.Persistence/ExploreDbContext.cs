@@ -21,7 +21,11 @@ public partial class ExploreDbContext : DbContext
     internal bool IsConfigurationInstanceImportOwner { get; private set; }
     internal bool IsTenantRetirementOwner { get; private set; }
     internal bool IsEventTagMutationOwner { get; init; }
-    internal Database.LinkedAtprotoSignIn? LinkedSignIn { get; set; }
+    internal Database.AtprotoSessionOwner? AtprotoOwner { get; set; }
+    internal Database.LinkedAtprotoSignIn? LinkedSignIn => AtprotoOwner as Database.LinkedAtprotoSignIn;
+    internal Database.AtprotoEnrollment? AtprotoEnrollment => AtprotoOwner as Database.AtprotoEnrollment;
+    internal bool IsFirstExternalAccount => SetupOwner is not null || AtprotoEnrollment is not null;
+    internal bool AdvancesExistingTenantRevision => IsEventTagMutationOwner || AtprotoEnrollment is not null;
     internal Database.ConfiguredSetupOwner? SetupOwner { get; set; }
 
     /// <summary>Retains only validated immutable metadata for this context's exact initialized model.</summary>
@@ -142,7 +146,7 @@ public partial class ExploreDbContext : DbContext
         IsConfigurationInstanceImportOwner = false;
         IsTenantRetirementOwner = false;
         SetupOwner = null;
-        LinkedSignIn = null;
+        AtprotoOwner = null;
         _tenantLeaseBound = false;
         _tenantLeaseId = null;
         _tenantLeaseIdentity = null;

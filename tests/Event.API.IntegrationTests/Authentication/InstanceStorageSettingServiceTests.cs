@@ -18,20 +18,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
-            seed.SystemSettings.Add(new SystemSetting
-            {
-                SettingKey = GovernanceSettingKeys.Storage.BucketName,
-                Value = "\"omitted-bucket\"",
-                IsLocked = true
-            });
+            await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Storage.BucketName, "\"omitted-bucket\"", locked: true);
             await seed.SaveChangesAsync();
         }
         await using var request = await Request.CreateAsync(fixture);
         await using var selected = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
             .CreateAsync(PolicyMutationScope.Instance, CancellationToken.None);
-        await using var baseline = fixture.Native.CreateDatabase();
+        await using var baseline = await fixture.CreateGlobalContextAsync();
         var before = await baseline.SystemSettings.AsNoTracking().ToDictionaryAsync(
             row => row.SettingKey, row => new { row.Value, row.IsLocked, row.CreatedBy, row.UpdatedBy });
 
@@ -52,7 +47,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 }
             });
 
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var after = await observer.SystemSettings.AsNoTracking().ToListAsync();
         var written = after.Where(row => !before.TryGetValue(row.SettingKey, out var prior)
             || !prior.Equals(new { row.Value, row.IsLocked, row.CreatedBy, row.UpdatedBy })).ToList();
@@ -75,7 +70,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .IsEqualTo("100");
         await Assert.That(written.Single(row => row.SettingKey == GovernanceSettingKeys.TenantDelegation.LockStorage).Value)
             .IsEqualTo("true");
-        await Assert.That(written.All(row => !row.IsLocked && row.CreatedBy == fixture.Binding.LocalSubjectId
+        await Assert.That(written.All(row => !row.IsLocked
+            && row.CreatedBy == (before.TryGetValue(row.SettingKey, out var previous) ? previous.CreatedBy : fixture.Binding.LocalSubjectId)
             && row.UpdatedBy == fixture.Binding.LocalSubjectId)).IsTrue();
         var omitted = await observer.SystemSettings.AsNoTracking()
             .SingleAsync(row => row.SettingKey == GovernanceSettingKeys.Storage.BucketName);
@@ -89,20 +85,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
-            seed.SystemSettings.Add(new SystemSetting
-            {
-                SettingKey = GovernanceSettingKeys.Storage.DefaultMaxUploadBytes,
-                Value = "10",
-                IsLocked = true
-            });
+            await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Storage.DefaultMaxUploadBytes, "10", locked: true);
             await seed.SaveChangesAsync();
         }
         await using var request = await Request.CreateAsync(fixture);
         await using var selected = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
             .CreateAsync(PolicyMutationScope.Instance, CancellationToken.None);
-        await using var baseline = fixture.Native.CreateDatabase();
+        await using var baseline = await fixture.CreateGlobalContextAsync();
         var before = await baseline.SystemSettings.AsNoTracking().ToDictionaryAsync(
             row => row.SettingKey, row => new { row.Value, row.IsLocked, row.CreatedBy, row.UpdatedBy });
 
@@ -124,7 +115,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 }
             });
 
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var after = await observer.SystemSettings.AsNoTracking().ToListAsync();
         var written = after.Where(row => !before.TryGetValue(row.SettingKey, out var prior)
             || !prior.Equals(new { row.Value, row.IsLocked, row.CreatedBy, row.UpdatedBy })).ToList();
@@ -149,7 +140,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .IsEqualTo("true");
         await Assert.That(written.Single(row => row.SettingKey == GovernanceSettingKeys.Storage.UploadUrlExpirationMinutes).Value)
             .IsEqualTo("60");
-        await Assert.That(written.All(row => !row.IsLocked && row.CreatedBy == fixture.Binding.LocalSubjectId
+        await Assert.That(written.All(row => !row.IsLocked
+            && row.CreatedBy == (before.TryGetValue(row.SettingKey, out var previous) ? previous.CreatedBy : fixture.Binding.LocalSubjectId)
             && row.UpdatedBy == fixture.Binding.LocalSubjectId)).IsTrue();
         var omitted = await observer.SystemSettings.AsNoTracking()
             .SingleAsync(row => row.SettingKey == GovernanceSettingKeys.Storage.DefaultMaxUploadBytes);

@@ -155,9 +155,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(acquired).IsTrue();
         await Assert.That(attemptingOriginal).IsTrue();
         await Assert.That(returnedCompletion).IsEqualTo(!substituteFactory);
-        await using var observer = fixture.CreateIndependentContext();
-        observer.TenantContext = new ObservedTenant(fixture.TenantId);
-        observer.BindTenantLease();
+        await using var observer = await fixture.Services.GetRequiredService<Explore.Persistence.Database.ITenantExploreDbContextFactory>()
+            .CreateDbContextAsync(fixture.TenantId, TestContext.Current!.Execution.CancellationToken);
         var value = await observer.Set<TenantSetting>().AsNoTracking()
             .Where(row => row.TenantId == fixture.TenantId && row.SettingKey == key)
             .Select(row => row.Value).SingleOrDefaultAsync();
@@ -221,11 +220,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
             configureServices: services => ConfigureTypedObservation(services, observation));
         await SeedPlatformAdministratorAsync(fixture);
         string key = GovernanceSettingKeys.Events.CardClickOpensDetailPage;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Events.RequireApproval, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.EventReporting.IntakeEnabled, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Events.UserSubmissionEnabled, "true");
+            await seed.SaveChangesAsync();
             if (absent)
             {
                 await seed.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
@@ -235,6 +235,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             else
             {
                 await SeedSpecializedSettingAsync(seed, key, "false");
+                await seed.SaveChangesAsync();
                 await seed.SystemSettings.Where(row => row.SettingKey == key)
                     .ExecuteUpdateAsync(update => update.SetProperty(row => row.Description, "original retained metadata"));
             }
@@ -284,7 +285,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             else
                 await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
         }
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateGlobalContextAsync();
         var stored = await independent.SystemSettings.AsNoTracking().SingleOrDefaultAsync(row => row.SettingKey == key);
         await Assert.That(stored?.Value).IsEqualTo(outcome == "commit" ? "true" : absent ? null : "false");
         await Assert.That(stored?.IsLocked ?? false).IsEqualTo(outcome == "commit");
@@ -310,7 +311,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             configureServices: services => services.AddHumanMixedSettingsSources(IdentityDatabaseTopology.Colocated));
         await SeedPlatformAdministratorAsync(fixture);
         string key = GovernanceSettingKeys.Events.CardClickOpensDetailPage;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
             await seed.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
         await using var request = await Request.CreateAsync(fixture);
         await using var selected = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
@@ -323,7 +324,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             Patch = new() { LockTenantEventCardClickBehavior = OptionalUpdate<bool>.Set(true) }
         }, CancellationToken.None);
         await Assert.That(result.IsSuccess).IsTrue();
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateGlobalContextAsync();
         var stored = await independent.SystemSettings.AsNoTracking().SingleAsync(row => row.SettingKey == key);
         await Assert.That(stored.Value).IsEqualTo("true");
         await Assert.That(stored.IsLocked).IsTrue();
@@ -348,18 +349,18 @@ public sealed partial class HumanSettingsMutationPreparationTests
             Guid.CreateVersion7(), true, new(Guid.CreateVersion7(), new("Previous announcement", "", "")));
         var originalAnnouncement = new AnnouncementSourceSnapshot(AnnouncementOwner.ForTenant(tenant), originalGroup, false);
         string originalValue = AnnouncementSettingValueCodec.SerializeGroup(originalGroup);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateTenantContextAsync(tenant))
         {
-            seed.TenantContext = new ObservedTenant(tenant);
-            seed.BindTenantLease();
             await seed.Set<TenantOnboardingState>().Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
             await seed.Set<TenantSettingsDocument>().Where(row => row.TenantId == tenant
                 && (row.DocumentKey == SettingsDocumentKeys.Tenant.DirectoryOperatorIdentity
                     || row.DocumentKey == SettingsDocumentKeys.Tenant.Branding)).ExecuteDeleteAsync();
-            await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Events.RequireApproval, "true");
-            await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.EventReporting.IntakeEnabled, "true");
-            await SeedSpecializedSettingAsync(seed, cleanupKey, "\"instance.example.test\"");
-            await seed.SystemSettings.Where(row => row.SettingKey == cleanupKey
+            await using var global = await fixture.CreateGlobalContextAsync();
+            await SeedSpecializedSettingAsync(global, GovernanceSettingKeys.Events.RequireApproval, "true");
+            await SeedSpecializedSettingAsync(global, GovernanceSettingKeys.EventReporting.IntakeEnabled, "true");
+            await SeedSpecializedSettingAsync(global, cleanupKey, "\"instance.example.test\"");
+            await global.SaveChangesAsync();
+            await global.SystemSettings.Where(row => row.SettingKey == cleanupKey
                     || row.SettingKey == GovernanceSettingKeys.Events.RequireApproval)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.IsLocked, true));
             await seed.TenantSettingOverrides.Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
@@ -424,9 +425,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
         await Assert.That(sawWholeTransaction).IsTrue();
-        await using var independent = fixture.Native.CreateDatabase();
-        independent.TenantContext = new ObservedTenant(tenant);
-        independent.BindTenantLease();
+        await using var independent = await fixture.CreateTenantContextAsync(tenant);
         var values = await independent.TenantSettingOverrides.AsNoTracking().Where(row => row.TenantId == tenant)
             .ToDictionaryAsync(row => row.SettingKey, row => row.Value);
         if (committed)

@@ -57,13 +57,17 @@ public sealed partial class HumanSettingsMutationPreparationTests
         string stored = family == "visitor" ? "\"FullRegistrationAndAuth\"" : supplied;
         Guid? locationId = null;
         int policyVersion = 0;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (string publication in PublicationPolicySettingKeys.All)
                 await SeedSpecializedSettingAsync(seed, publication, "true");
             foreach (var definition in EventResourceSettingDefinitions.All)
                 await SeedSpecializedSettingAsync(seed, definition.Key, definition.DefaultValue);
             await SeedSpecializedSettingAsync(seed, key, initial);
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             if (family == "location")
             {
                 var actor = await seed.Actors.SingleAsync(row => row.UserId == fixture.Binding.LocalSubjectId);
@@ -150,11 +154,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(observation.EffectCallbacks).IsEqualTo(1);
         await Assert.That(owner.Database.CurrentTransaction).IsNull();
         await Assert.That(sink.Published.Count).IsEqualTo(expire ? 0 : 1);
-        await using var observer = fixture.Native.CreateDatabase();
-        await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == key)
+        await using var global = await fixture.CreateGlobalContextAsync();
+        await Assert.That(await global.SystemSettings.Where(row => row.SettingKey == key)
             .Select(row => row.Value).SingleAsync()).IsEqualTo(expire ? initial : stored);
         if (locationId is { } id)
         {
+            await using var observer = await fixture.CreateTenantContextAsync();
             var location = await observer.EventLocations.AsNoTracking().SingleAsync(row => row.Id == id);
             await Assert.That(location.PolicyVersion).IsEqualTo(policyVersion + (expire ? 0 : 1));
             await Assert.That(location.NeedsPrivacyReview).IsEqualTo(!expire);

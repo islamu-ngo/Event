@@ -51,7 +51,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedResolverAsync(fixture);
         if (change == "unchanged-value")
         {
-            await using var seed = fixture.Native.CreateDatabase();
+            await using var seed = await fixture.CreateGlobalContextAsync();
             await seed.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Routing.PathPrefix)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Value, "\"/communities\""));
         }
@@ -79,7 +79,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 request.Context.Request.Headers[SupportAccessHeaderNames.SessionId] = Guid.CreateVersion7().ToString("D");
             if (change == "credential-replaced")
                 request.Context.Request.Headers.Authorization = "Bearer " + replacement;
-            await using var independent = fixture.Native.CreateDatabase();
+            await using var independent = await fixture.CreateGlobalContextAsync();
             if (change == "binding-revoked")
                 await independent.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
                     .ExecuteDeleteAsync(token);
@@ -122,7 +122,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That((await operation).IsSuccess).IsTrue();
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var stored = await observer.SystemSettings.AsNoTracking().SingleAsync(
             row => row.SettingKey == GovernanceSettingKeys.Routing.PathPrefix);
         await Assert.That(stored.Value).IsEqualTo(change is "unchanged" or "unchanged-value" ? "\"/communities\""
@@ -182,7 +182,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         };
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             services.GetRequiredService<IResolverConfigService>().ApplyConfigurationAsync(ResolverCommand(fixture)));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Routing.PathPrefix)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("\"/original\"");
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Routing.ResolverPathEnabled)
@@ -235,7 +235,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 services.GetRequiredService<IResolverConfigService>().ApplyConfigurationAsync(command));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Routing.PathPrefix)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("\"/original\"");
     }
@@ -313,7 +313,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 return true;
             }));
         await Assert.That(provisionallyWritten).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var stored = await observer.SystemSettings.AsNoTracking().SingleAsync(
             row => row.SettingKey == GovernanceSettingKeys.Routing.PathPrefix);
         await Assert.That(ResolverConfigurationSettingSnapshot.From(stored)).IsEqualTo(before[stored.SettingKey]);
@@ -348,7 +348,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         });
         await Assert.That(result.IsSuccess).IsTrue();
         await Assert.That((await service.GetConfigurationAsync()).PathPrefix).IsEqualTo("/tenants");
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var stored = await observer.SystemSettings.AsNoTracking().SingleAsync(
             row => row.SettingKey == GovernanceSettingKeys.Routing.PathPrefix);
         await Assert.That(stored.Value).IsEqualTo("\"/tenants\"");
@@ -366,7 +366,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         Guid grant = await SeedPlatformAdministratorAsync(fixture);
         await SeedResolverAsync(fixture);
         ImmutableDictionary<string, ResolverConfigurationSettingSnapshot?> baseline;
-        await using (var observer = fixture.Native.CreateDatabase())
+        await using (var observer = await fixture.CreateGlobalContextAsync())
         {
             var rows = await observer.SystemSettings.AsNoTracking().ToListAsync();
             baseline = ResolverConfigurationMutation.Keys.ToImmutableDictionary(key => key, key =>
@@ -407,7 +407,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
         else
             await Assert.That((await operation).IsSuccess).IsTrue();
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateGlobalContextAsync();
         var stored = await final.SystemSettings.AsNoTracking().ToListAsync();
         foreach (string key in ResolverConfigurationMutation.Keys)
         {
@@ -456,7 +456,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var response = await ActivatorUtilities.CreateInstance<UpdateResolverConfigurationCommandHandler>(request.Services)
             .ExecuteAsync(command, CancellationToken.None);
         await Assert.That(response.IsSuccess).IsFalse();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Routing.PathPrefix)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("\"/original\"");
     }
@@ -477,7 +477,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         request.Headers.Authorization = new("Bearer", await fixture.SignInAsync());
         using var response = await client.SendAsync(request);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var row = await observer.SystemSettings.AsNoTracking().SingleAsync(
             item => item.SettingKey == GovernanceSettingKeys.Routing.PathPrefix);
         await Assert.That(row.Value).IsEqualTo("\"/communities\"");
@@ -505,7 +505,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
     private static async Task SeedResolverAsync(LocalIdentityLifecycleHttpFixture fixture, bool pathEnabled = true)
     {
-        await using var seed = fixture.Native.CreateDatabase();
+        await using var seed = await fixture.CreateGlobalContextAsync();
         foreach (var pair in new[]
         {
             (GovernanceSettingKeys.Routing.PathPrefix, "\"/original\"", SettingValueType.String),

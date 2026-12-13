@@ -82,7 +82,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     selected.GetRequiredService<ExploreDbContext>()));
             });
         Guid grant = await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             seed.SystemSettings.Add(new SystemSetting
             {
@@ -97,16 +97,21 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     SettingKey = GovernanceSettingKeys.Deployment.Mode,
                     Value = "\"SingleTenant\""
                 });
-                seed.Set<TenantSetting>().Add(new TenantSetting
-                {
-                    TenantId = PlatformDefaults.DefaultTenantId,
-                    Tenant = null!,
-                    SettingKey = key,
-                    Value = "\"tenant-before\"",
-                    IsLocked = true
-                });
             }
             await seed.SaveChangesAsync();
+        }
+        if (tenant)
+        {
+            await using var target = await fixture.CreateTenantContextAsync();
+            target.Set<TenantSetting>().Add(new TenantSetting
+            {
+                TenantId = PlatformDefaults.DefaultTenantId,
+                Tenant = null!,
+                SettingKey = key,
+                Value = "\"tenant-before\"",
+                IsLocked = true
+            });
+            await target.SaveChangesAsync();
         }
         await using var request = await Request.CreateAsync(fixture);
         await using var selected = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
@@ -117,7 +122,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         before.Owner = context;
         before.BeforeStart = async token =>
         {
-            await using var independent = fixture.Native.CreateDatabase();
+            await using var independent = await fixture.CreateGlobalContextAsync();
             if (change == "binding-revoked")
                 await independent.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
                     .ExecuteDeleteAsync(token);
@@ -162,7 +167,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
         await Assert.That(change == "terminal-expiry" ? terminal.Observed : before.Observed).IsTrue();
         await Assert.That(cache?.Activated ?? false).IsEqualTo(committed);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = tenant ? await fixture.CreateTenantContextAsync() : await fixture.CreateGlobalContextAsync();
         if (tenant)
         {
             var row = await observer.Set<TenantSetting>().AsNoTracking().SingleAsync(item =>
@@ -206,9 +211,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
             : ApplyStorageConfigurationAsync(request.Services.GetRequiredService<IInstanceStorageSettingService>(),
                 StorageInstanceCommand(Guid.CreateVersion7()));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row => row.Value == "\"storage-custody\"")).IsFalse();
-        await Assert.That(await observer.Set<TenantSetting>().AnyAsync(row => row.Value == "\"actor-substitution\"")).IsFalse();
+        await using var target = await fixture.CreateTenantContextAsync();
+        await Assert.That(await target.Set<TenantSetting>().AnyAsync(row => row.Value == "\"actor-substitution\"")).IsFalse();
     }
 
     [Test]
@@ -227,9 +233,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
             : ApplyStorageConfigurationAsync(request.Services.GetRequiredService<IInstanceStorageSettingService>(),
                 StorageInstanceCommand(Guid.CreateVersion7()));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = native.CreateDatabase();
+        await using var observer = await native.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row => row.Value == "\"storage-custody\"")).IsFalse();
-        await Assert.That(await observer.Set<TenantSetting>().AnyAsync(row => row.Value == "\"setup-substitution\"")).IsFalse();
+        await using var target = await native.CreateTenantContextAsync(PlatformDefaults.DefaultTenantId);
+        await Assert.That(await target.Set<TenantSetting>().AnyAsync(row => row.Value == "\"setup-substitution\"")).IsFalse();
     }
 
     [Test]
@@ -249,9 +256,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
             : ApplyStorageConfigurationAsync(request.Services.GetRequiredService<IInstanceStorageSettingService>(),
                 StorageInstanceCommand(fixture.Binding.LocalSubjectId));
         await Assert.ThrowsAsync<NotSupportedException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row => row.Value == "\"storage-custody\"")).IsFalse();
-        await Assert.That(await observer.Set<TenantSetting>().AnyAsync(row => row.Value == "\"unsupported-local\"")).IsFalse();
+        await using var target = await fixture.CreateTenantContextAsync();
+        await Assert.That(await target.Set<TenantSetting>().AnyAsync(row => row.Value == "\"unsupported-local\"")).IsFalse();
     }
 
     [Test]
@@ -265,7 +273,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(interceptor: before,
             configureServices: services => ObserveStorageWriterOwner(services, owner => before.Owner = owner));
         Guid grantId;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateTenantContextAsync())
         {
             var member = new TenantUser
             {
@@ -292,6 +300,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
             };
             grantId = grant.Id;
             seed.TenantUserRoleGrants.Add(grant);
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateGlobalContextAsync())
+        {
             foreach (var (key, value) in new Dictionary<string, string>
             {
                 [GovernanceSettingKeys.Deployment.Mode] = "\"MultiTenant\"",
@@ -311,7 +323,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
         before.Owner = selected.Services.GetRequiredService<ExploreDbContext>();
         before.BeforeStart = async token =>
         {
-            await using var independent = fixture.Native.CreateDatabase();
+            await using var independent = change == "tenant-grant-revoked"
+                ? await fixture.CreateTenantContextAsync()
+                : await fixture.CreateGlobalContextAsync();
             if (change == "tenant-grant-revoked")
                 await independent.TenantUserRoleGrants.Where(row => row.Id == grantId).ExecuteDeleteAsync(token);
             if (change == "delegation-locked")
@@ -333,7 +347,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         if (change == "unchanged") await execution;
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
         await Assert.That(before.Observed).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         var rows = await observer.Set<TenantSetting>().AsNoTracking()
             .Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
                 && (row.SettingKey == GovernanceSettingKeys.Storage.DefaultMaxUploadBytes
@@ -368,7 +382,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 })
             }
         });
-        await using (var observer = fixture.Native.CreateDatabase())
+        await using (var observer = await fixture.CreateGlobalContextAsync())
         {
             await Assert.That(await observer.SystemSettings.Where(row =>
                     row.SettingKey == GovernanceSettingKeys.Storage.DefaultMaxUploadBytes)
@@ -407,7 +421,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         var expiry = fixture.Clock.GetUtcNow().AddMinutes(5);
         Guid sessionId;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (var (key, value) in new Dictionary<string, string>
             {
@@ -420,6 +434,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 if (row is null) seed.SystemSettings.Add(new() { SettingKey = key, Value = value });
                 else row.Value = value;
             }
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             var session = SupportAccessSession.Start(fixture.Binding.LocalSubjectId, PlatformDefaults.DefaultTenantId,
                 SupportAccessModeEnum.Write, "maintenance", "Storage administration", "storage-fixture",
                 fixture.Clock.GetUtcNow().AddMinutes(-1), expiry);
@@ -449,7 +467,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         if (expire) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
         else await execution;
         await Assert.That(terminal.Observed).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.Set<TenantSetting>().AnyAsync(row => row.Value == "\"support-storage\""))
             .IsEqualTo(!expire);
     }

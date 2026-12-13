@@ -50,6 +50,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await SeedPlatformAdministratorAsync(fixture);
+        await SeedMixedTenantAdministratorAsync(fixture);
         await using var host = CreateMigratedSettingsHost(fixture);
         await using var request = await CreateDataBoundaryRequestAsync(fixture, host);
 

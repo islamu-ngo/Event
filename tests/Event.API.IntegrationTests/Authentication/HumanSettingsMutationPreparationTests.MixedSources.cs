@@ -39,11 +39,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedMixedTenantAdministratorAsync(fixture);
         Guid sessionId;
         var horizon = fixture.Clock.GetUtcNow().AddMinutes(5);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.SupportAccess.Enabled, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.SupportAccess.AllowWriteMode, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.TenantDelegation.LockSmtp, "false");
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             var row = await seed.TenantSettingOverrides.SingleOrDefaultAsync(setting =>
                 setting.TenantId == PlatformDefaults.DefaultTenantId && setting.SettingKey == GovernanceSettingKeys.Email.SmtpPort);
             if (row is null)
@@ -75,7 +79,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         observation.AfterObservation = async (_, _, token) =>
         {
             if (change is not ("revoked" or "replaced")) return;
-            await using var competing = fixture.Native.CreateDatabase();
+            await using var competing = await fixture.CreateTenantContextAsync();
             if (change == "revoked")
                 await competing.SupportAccessSessions.Where(session => session.Id == sessionId)
                     .ExecuteUpdateAsync(update => update.SetProperty(session => session.StatusId,
@@ -117,7 +121,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => attempt);
         await Assert.That(sink.Published.Count).IsEqualTo(change == "active" ? 1 : 0);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides.Where(row =>
                 row.TenantId == PlatformDefaults.DefaultTenantId && row.SettingKey == GovernanceSettingKeys.Email.SmtpPort)
             .Select(row => row.Value).SingleAsync()).IsEqualTo(change == "active" ? "2526" : "2525");
@@ -160,7 +164,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(response.Results.Count).IsEqualTo(2);
         await Assert.That(response.Results.Any(result => result.Applied)).IsFalse();
         await Assert.That(selected.Services.GetRequiredService<ExploreDbContext>().Database.CurrentTransaction).IsNull();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides.AnyAsync(row => row.TenantId == PlatformDefaults.DefaultTenantId
             && (row.SettingKey == MixedEmailKey || row.SettingKey == MixedOtherKey))).IsFalse();
     }
@@ -179,7 +183,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedMixedSettingsAsync(fixture);
         if (family == "non-email-group")
         {
-            await using var seed = fixture.Native.CreateDatabase();
+            await using var seed = await fixture.CreateGlobalContextAsync();
             foreach (string key in PublicationPolicySettingKeys.All)
                 await SeedSpecializedSettingAsync(seed, key, "true");
             await SeedSpecializedSettingAsync(seed, EventSettingDefinitions.MaxSessionsPerEvent.Key, "100");
@@ -215,7 +219,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .ExecuteAsync(command, CancellationToken.None);
         await Assert.That(response.Success).IsTrue();
         await Assert.That(observation.Executions).IsEqualTo(family == "mixed" ? 1 : 0);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         string keyToRead = family == "non-email-group" ? EventSettingDefinitions.MaxSessionsPerEvent.Key
             : family == "email" ? MixedEmailKey : MixedOtherKey;
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == keyToRead)
@@ -246,7 +250,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(observation.Executions).IsEqualTo(1);
         await Assert.That(observation.EffectCallbacks).IsEqualTo(1);
         await Assert.That(sink.Published.Count).IsEqualTo(0);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == MixedEmailKey || row.SettingKey == MixedOtherKey)
             .CountAsync(row => row.Value == "false")).IsEqualTo(2);
         await Assert.That(await observer.EmailDispatchProcessorStates.Where(row => row.ProcessorCode == "smtp")
@@ -255,8 +259,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
     private static async Task SeedMixedTenantAdministratorAsync(LocalIdentityLifecycleHttpFixture fixture)
     {
-        await using var seed = fixture.Native.CreateDatabase();
-        seed.BindTenantLease();
+        await using var seed = await fixture.CreateTenantContextAsync();
         var member = await seed.TenantUsers.SingleOrDefaultAsync(row =>
             row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == fixture.Binding.LocalSubjectId);
         if (member is null)
@@ -265,6 +268,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             {
                 TenantId = PlatformDefaults.DefaultTenantId,
                 Tenant = null!,
+                Id = Guid.CreateVersion7(),
                 UserId = fixture.Binding.LocalSubjectId,
                 User = null!,
                 StatusId = (int)TenantUserStatusEnum.Active,
@@ -274,6 +278,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }
         seed.TenantUserRoleGrants.Add(new TenantUserRoleGrant
         {
+            Id = Guid.CreateVersion7(),
             TenantId = PlatformDefaults.DefaultTenantId,
             Tenant = null!,
             TenantUserId = member.Id,

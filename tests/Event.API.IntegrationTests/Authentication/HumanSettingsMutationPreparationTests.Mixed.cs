@@ -74,7 +74,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 await identity.Set<LocalIdentityUser>().Where(row => row.Id == fixture.Binding.LocalSubjectId)
                     .ExecuteUpdateAsync(update => update.SetProperty(row => row.SecurityStamp, Guid.CreateVersion7().ToString("N")), token);
             }
-            await using var competitor = fixture.Native.CreateDatabase();
+            await using var competitor = await fixture.CreateGlobalContextAsync();
             switch (transition)
             {
                 case "row-replaced":
@@ -150,7 +150,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(observation.Executions).IsEqualTo(1);
         await Assert.That(observation.EffectCallbacks).IsEqualTo(accepted || transition is "expired-after-effects" or "rejected-after-effects" ? 1 : 0);
         await Assert.That(sink.Published.Count).IsEqualTo(accepted ? 2 : 0);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == MixedEmailKey)
             .Select(row => row.Value).SingleAsync()).IsEqualTo(accepted ? "false" : "true");
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == MixedOtherKey)
@@ -196,7 +196,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(sawRealOtherEffect).IsTrue();
         await Assert.That(sink.Published.Count).IsEqualTo(0);
         await Assert.That(owner.Database.CurrentTransaction).IsNull();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == MixedEmailKey || row.SettingKey == MixedOtherKey)
             .CountAsync(row => row.Value == "true")).IsEqualTo(2);
         await Assert.That(await observer.EmailDispatchProcessorStates.Where(row => row.ProcessorCode == "smtp")
@@ -238,7 +238,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(response.Success).IsEqualTo(mode == BatchUpdateMode.BestEffort);
         await Assert.That(response.Results.Count(result => result.Applied)).IsEqualTo(mode == BatchUpdateMode.BestEffort ? 2 : 0);
         await Assert.That(response.Results.Single(result => result.Key == GovernanceSettingKeys.Email.SmtpPort).Applied).IsFalse();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == "unregistered.mixed.key")).IsFalse();
     }
 
@@ -303,7 +303,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             {
                 if (independentlyCommittedAfterAck) return;
                 await Assert.ThrowsAsync<UnauthorizedAccessException>(() => observation.Prepared!.Source.RequireSourcesAsync(token));
-                await using var observer = fixture.Native.CreateDatabase();
+                await using var observer = await fixture.CreateGlobalContextAsync();
                 await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == MixedEmailKey || row.SettingKey == MixedOtherKey)
                     .CountAsync(row => row.Value == "false", token)).IsEqualTo(2);
                 await observer.SystemSettings.Where(row => row.SettingKey == MixedOtherKey)
@@ -348,7 +348,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
     private static async Task SeedMixedSettingsAsync(LocalIdentityLifecycleHttpFixture fixture, bool absent = false)
     {
-        await using var seed = fixture.Native.CreateDatabase();
+        await using var seed = await fixture.CreateGlobalContextAsync();
         await SeedSpecializedSettingAsync(seed, MixedEmailKey, "true");
         if (absent)
             await seed.SystemSettings.Where(row => row.SettingKey == MixedOtherKey).ExecuteDeleteAsync();

@@ -38,12 +38,16 @@ public sealed partial class HumanSettingsMutationPreparationTests
         Guid supportId;
         var horizon = fixture.Clock.GetUtcNow().AddMinutes(5);
         string key = GovernanceSettingKeys.EventReporting.IntakeEnabled;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Events.RequireApproval, "true");
             await SeedSpecializedSettingAsync(seed, key, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.SupportAccess.Enabled, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.SupportAccess.AllowWriteMode, "true");
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync(tenant))
+        {
             await seed.TenantSettingOverrides.Where(row => row.TenantId == tenant && row.SettingKey == key).ExecuteDeleteAsync();
             var support = SupportAccessSession.Start(fixture.Binding.LocalSubjectId, tenant,
                 SupportAccessModeEnum.Write, "maintenance", "Typed reporting control", "typed-reporting-control",
@@ -83,7 +87,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
         await Assert.That(observedWrite).IsEqualTo(outcome is not ("actor-substitution" or "target-substitution"));
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateTenantContextAsync(tenant);
         await Assert.That(await independent.TenantSettingOverrides.AsNoTracking()
                 .Where(row => row.TenantId == tenant && row.SettingKey == key).Select(row => row.Value).SingleOrDefaultAsync())
             .IsEqualTo(outcome == "commit" ? "false" : null);
@@ -103,10 +107,14 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await SeedMixedTenantAdministratorAsync(fixture);
         else
             await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Events.RequireApproval, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.EventReporting.IntakeEnabled, "true");
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             await seed.TenantSettingOverrides.Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
                 && row.SettingKey == GovernanceSettingKeys.EventReporting.IntakeEnabled).ExecuteDeleteAsync();
         }
@@ -115,7 +123,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .CreateAsync(PolicyMutationScope.MixedSettingsTenant(PlatformDefaults.DefaultTenantId), CancellationToken.None);
         if (authority == "suspended")
         {
-            await using var seed = fixture.Native.CreateDatabase();
+            await using var seed = await fixture.CreateGlobalContextAsync();
             await seed.Tenants.Where(tenant => tenant.Id == PlatformDefaults.DefaultTenantId)
                 .ExecuteUpdateAsync(update => update.SetProperty(tenant => tenant.TenantStatusId, (int)TenantStatusEnum.Suspended));
         }
@@ -127,7 +135,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That((await handler.ExecuteAsync(command, CancellationToken.None)).IsSuccess).IsTrue();
         else
             await Assert.ThrowsAsync<AuthorizationException>(() => handler.ExecuteAsync(command, CancellationToken.None));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides.AsNoTracking().Where(row =>
                 row.TenantId == PlatformDefaults.DefaultTenantId
                 && row.SettingKey == GovernanceSettingKeys.EventReporting.IntakeEnabled)

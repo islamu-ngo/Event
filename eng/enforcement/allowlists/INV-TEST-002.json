@@ -21,15 +21,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/AnnouncementHttpLifecycleTests.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoSoleProviderInvariantTests.cs",
       "fingerprint": "test-manual-lease",
       "count": 2,
@@ -87,60 +78,6 @@
       "path": "tests/Event.API.IntegrationTests/Authentication/HumanOrderedSettingOwnerTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DiscoveryCoordination.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.MixedSources.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.PublicationFixture.cs",
-      "fingerprint": "test-factory-reimplementation",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.PublicationFixture.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.ResourceProviderCoordination.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 7,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.TypedOriginals.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 3,
       "kind": "current_issue",
       "owner": "platform-persistence",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -6591,5 +6528,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1161
+  "total": 1143
 }

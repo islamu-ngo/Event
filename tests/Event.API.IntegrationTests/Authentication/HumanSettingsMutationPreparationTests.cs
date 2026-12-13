@@ -144,12 +144,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = await Request.CreateAsync(fixture);
-        var preparation = CreatePreparation(request.Services, fixture);
-        var otherIssuer = CreatePreparation(request.Services, fixture);
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
+        var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
+        var otherIssuer = CreatePreparation(services, fixture);
         var command = new UpdateSettingCommand { Key = "event_list.page_size", Value = "12", Scope = SettingScope.User };
         var proof = await preparation.PrepareAsync(command, "12");
-        var subject = request.Services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
-        var context = request.Services.GetRequiredService<ExploreDbContext>();
+        var subject = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
+        var context = services.GetRequiredService<ExploreDbContext>();
         var effect = new HumanSettingsMutation(HumanSettingsOperation.UserSettings, SettingScope.User, context.TenantFilterTenantId,
             subject.PrincipalId, command.Key, HumanSettingsMutationKind.SetValue, "12");
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(proof, effect));
@@ -180,12 +183,26 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 return true;
             }, token);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(escaped!, effect, token));
+            await WriteAdmittedPreferenceAsync(services, effect);
             return true;
         });
-        await request.Services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
+        await services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(proof, effect, token));
             return true;
+        });
+    }
+
+    private static async Task WriteAdmittedPreferenceAsync(IServiceProvider services, HumanSettingsMutation effect)
+    {
+        await services.GetRequiredService<IUserPreferenceRepository>().Create(new Explore.Domain.UserPreference
+        {
+            TenantId = effect.TenantId!.Value,
+            Tenant = null!,
+            UserId = effect.UserId!.Value,
+            SettingKey = effect.Key,
+            Value = effect.Value!,
+            CreatedBy = effect.UserId.Value
         });
     }
 
@@ -204,8 +221,11 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = await Request.CreateAsync(fixture);
-        var preparation = request.Services.GetRequiredService<IHumanSettingsMutationPreparation>();
-        var otherIssuer = CreatePreparation(request.Services, fixture);
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
+        var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
+        var otherIssuer = CreatePreparation(services, fixture);
         var command = new UpdateSettingBatchCommand
         {
             Category = "EventList",
@@ -219,8 +239,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var proof = await preparation.PrepareAsync(command,
             ImmutableDictionary<string, string>.Empty.Add("event_list.page_size", "12")
                 .Add("event_list.browse_mode", "\"infinite-scroll\""));
-        var subject = request.Services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
-        var context = request.Services.GetRequiredService<ExploreDbContext>();
+        var subject = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
+        var context = services.GetRequiredService<ExploreDbContext>();
         var first = new HumanSettingsMutation(HumanSettingsOperation.UserSettings, SettingScope.User,
             context.TenantFilterTenantId, subject.PrincipalId, "event_list.page_size", HumanSettingsMutationKind.SetValue, "12");
         var second = first with { Key = "event_list.browse_mode", Value = "\"infinite-scroll\"" };
@@ -244,10 +264,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     throw new InvalidOperationException("The child business operation failed.");
                 }, token));
             await RequireAsync(second, token);
+            await WriteAdmittedPreferenceAsync(services, first);
+            await WriteAdmittedPreferenceAsync(services, second);
             return true;
         });
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RequireAsync(first));
-        await request.Services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
+        await services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RequireAsync(first, token));
             return true;

@@ -722,12 +722,26 @@ jobs:
           if [[ "$COLLECT_COVERAGE" == true ]]; then
             coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Event.Standalone.IntegrationTests.cobertura.xml" --coverage-output-format cobertura)
           fi
-          dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity normal --output Detailed -- --treenode-filter "/*/*/*/*[Category!=Quarantine]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 117 "${coverage_args[@]}"
+          dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity normal --output Detailed -- --treenode-filter "/*/*/*/*[(Category!=PostgreSql)&(Category!=Quarantine)]" --report-trx --report-trx-filename Event.Standalone.IntegrationTests.trx --minimum-expected-tests 110 "${coverage_args[@]}"
+
+      - name: Standalone PostgreSQL Host Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: test_standalone_postgresql
+        timeout-minutes: 14
+        run: |
+          coverage_args=()
+          if [[ "$COLLECT_COVERAGE" == true ]]; then
+            coverage_args=(--coverage --coverage-settings eng/coverage/product.config --coverage-output "$GITHUB_WORKSPACE/artifacts/coverage/fast-Event.Standalone.PostgreSql.cobertura.xml" --coverage-output-format cobertura)
+          fi
+          dotnet test --project tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj --configuration "$DOTNET_CONFIGURATION" --no-build --verbosity normal --output Detailed -- --treenode-filter "/*/*/*/*[(Category=PostgreSql)&(Category!=Quarantine)]" --report-trx --report-trx-filename Event.Standalone.PostgreSql.trx --minimum-expected-tests 9 "${coverage_args[@]}"
 
       - name: Validate coverage reports
         id: coverage_reports
-        if: ${{ !cancelled() && inputs.collect-coverage && contains(fromJSON('["success","failure"]'), steps.test_standalone.outcome) }}
-        run: dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
+        if: ${{ !cancelled() && inputs.collect-coverage && contains(fromJSON('["success","failure"]'), steps.test_standalone.outcome) && contains(fromJSON('["success","failure"]'), steps.test_standalone_postgresql.outcome) }}
+        run: |
+          test -s artifacts/coverage/fast-Event.Standalone.IntegrationTests.cobertura.xml
+          test -s artifacts/coverage/fast-Event.Standalone.PostgreSql.cobertura.xml
+          dotnet run eng/coverage/validate-reports.cs -- artifacts/coverage
 
       - name: Retain fast coverage
         if: ${{ !cancelled() && inputs.collect-coverage }}

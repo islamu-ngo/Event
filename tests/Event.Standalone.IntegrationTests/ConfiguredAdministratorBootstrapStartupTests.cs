@@ -31,6 +31,7 @@ using Quartz;
 namespace Event.Standalone.IntegrationTests;
 
 [NotInParallel]
+[Category("PostgreSql")]
 [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
 public sealed class ConfiguredAdministratorBootstrapStartupTests(PostgreSqlContainerFixture postgres)
 {

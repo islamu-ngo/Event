@@ -117,8 +117,13 @@
     },
     {
       "project": "tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj",
-      "filter": "/*/*/*/*[Category!=Quarantine]",
-      "floor": 117
+      "filter": "/*/*/*/*[(Category!=PostgreSql)&(Category!=Quarantine)]",
+      "floor": 110
+    },
+    {
+      "project": "tests/Event.Standalone.IntegrationTests/Event.Standalone.IntegrationTests.csproj",
+      "filter": "/*/*/*/*[(Category=PostgreSql)&(Category!=Quarantine)]",
+      "floor": 9
     },
     {
       "project": "tests/Event.Wire.Contracts.UnitTests/Event.Wire.Contracts.UnitTests.csproj",

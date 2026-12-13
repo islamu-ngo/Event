@@ -133,6 +133,7 @@ public sealed class StandaloneProviderCompositionTests
 
     [Test]
     [NotInParallel]
+    [Category("PostgreSql")]
     [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
     public async Task PostgreSqlReplicaCountGreaterThanOneStartsUnconstrained(PostgreSqlContainerFixture postgres)
     {

@@ -746,7 +746,8 @@ the next 5 minutes.
 | `unit-tests` Wire Contracts | 87 | local | 4 s | 5 min |
 | `unit-tests` Generated Contract Tooling | 57 | local | 13 and 18 s | 5 min |
 | `unit-tests` Diagnostic Commands | 68 | local | 12 and 15 s | 5 min |
-| `standalone-tests` Standalone Host | 117 | local | 8.9 and 7.0 min | 14 min |
+| `standalone-tests` Standalone Host (excluding PostgreSQL) | 110 | local with coverage | 4 min 25 s | 14 min |
+| `standalone-tests` Standalone PostgreSQL Host | 9 | local with coverage, bootstrap startup and live replica composition | 9 min 19 s | 14 min |
 | `analyzed-build` Release Engineering | 569 | local 534 + 35 decider and summary tests | 30 s | 5 min |
 | `integration-tests` Issuance HTTP | 38 | discovery (no skip mechanism) | not yet measured | job budget |
 | `integration-tests` Persistence | 12124 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses, plus 2 snapshot tests | not yet measured | job budget |
@@ -757,6 +758,15 @@ the next 5 minutes.
 Until 2026-12-09 every fast step ran in one serial job of about two hours, 60 % of it the SetupLive gate. The first
 green pull-request run of the parallel layout finished in 22 minutes of wall time. These measurements predate the
 Standalone fixture migration and do not establish timings for the reconciled delivery graph.
+
+The Standalone job runs two serial steps with separate TRX and coverage files.
+The eight startup scenarios and the replica composition case share a migrated
+PostgreSQL container. The complementary step runs every other non-quarantined
+case. The combined minimum rises from 117 to 119 and the job still has 25 minutes for
+restore, build, both test steps and evidence collection. The former combined
+test step took 8.9 and 7.0 minutes before the fixture migration and timed out
+after 14 minutes on the migrated graph. Separate results show which group
+failed even if the other group times out.
 
 | Job | Measured | Job timeout |
 |---|---:|---:|

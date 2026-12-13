@@ -1,5 +1,4 @@
 using System.Net;
-using System.Data.Common;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Authorization;
@@ -14,7 +13,6 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
@@ -25,7 +23,7 @@ public sealed partial class EventSeriesDisclosureHttpTests
     [Test]
     public async Task ConcurrentHttpPatches_KeepOneDurableWinnerForTheSameRevision()
     {
-        var barrier = new SeriesWriteBarrier();
+        var barrier = new ConcurrentReadBarrier<EventSeries>();
         await using var factory = new NativeEventSeriesFactory { DatabaseInterceptor = barrier };
         var data = await SeedAsync(factory);
         using var admin = Client(factory, data.AdminId);
@@ -104,24 +102,6 @@ public sealed partial class EventSeriesDisclosureHttpTests
         await Assert.That(after.ConcurrencyStamp).IsNotEqualTo(original.ConcurrencyStamp);
     }
 
-    private sealed class SeriesWriteBarrier : DbTransactionInterceptor
-    {
-        private readonly TaskCompletionSource _bothArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _arrivals;
-        public bool Enabled { get; set; }
-        public int Arrivals => Volatile.Read(ref _arrivals);
-
-        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
-            DbConnection connection, TransactionStartingEventData eventData,
-            InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
-        {
-            if (Enabled && eventData.Context!.ChangeTracker.Entries<EventSeries>().Any(entry => entry.State == EntityState.Modified))
-            {
-                if (Interlocked.Increment(ref _arrivals) == 2)
-                    _bothArrived.TrySetResult();
-                await _bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
-            }
-            return result;
-        }
-    }
+    // Both requests must read the same series before either can write. By transaction
+    // start the first writer already owns the enrollment gate required by its peer.
 }

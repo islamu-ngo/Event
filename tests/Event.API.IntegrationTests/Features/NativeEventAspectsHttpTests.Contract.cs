@@ -9,7 +9,9 @@ public sealed partial class NativeEventAspectsHttpTests
     [Test]
     public async Task OpenApi_PreservesAllTenOperationsAndAspectSchemas()
     {
-        await using var factory = new NativeEventAspectsFactory();
+        await using var factory = new SqliteContractWebApplicationFactory();
+        factory.AdditionalConfiguration["Keycloak:Authority"] = "";
+        factory.AdditionalConfiguration["Keycloak:AuthorizationUrl"] = "";
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/openapi/islamu-event.json");
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);

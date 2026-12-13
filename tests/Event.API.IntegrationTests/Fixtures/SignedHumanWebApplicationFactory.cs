@@ -1,9 +1,13 @@
 using System.Security.Claims;
 using Explore.Application.Authentication;
+using Explore.Application.Contracts.Services;
 using Explore.Domain;
+using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -46,11 +50,32 @@ internal abstract class SignedHumanWebApplicationFactory : AuthenticatedWebAppli
     }
 
     internal void Authenticate(HttpClient client, Guid userId, bool forgedAdmin = false)
+        => client.DefaultRequestHeaders.Authorization = new("Bearer", Issue(userId, forgedAdmin));
+
+    private string Issue(Guid userId, bool forgedAdmin)
     {
         List<Claim> claims = [new("sub", userId.ToString("D")), new("typ", "Bearer")];
         if (forgedAdmin) claims.Add(new("explore:admin:instance", "true"));
-        client.DefaultRequestHeaders.Authorization = new("Bearer",
-            _authority.Issue(Services.GetRequiredService<TimeProvider>(), claims, Issuer));
+        return _authority.Issue(Services.GetRequiredService<TimeProvider>(), claims, Issuer);
+    }
+
+    internal Task AuthenticateScopeAsync(IServiceScope scope, Guid userId, Guid? tenantId = null)
+    {
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<ITenantContextAccessor>().SetTenant(tenantId ?? PlatformDefaults.DefaultTenantId);
+        var request = new DefaultHttpContext { RequestServices = services };
+        request.Request.Headers.Authorization = "Bearer " + Issue(userId, forgedAdmin: false);
+        // Install the request in the caller's execution context before the first await.
+        services.GetRequiredService<IHttpContextAccessor>().HttpContext = request;
+        return AuthenticateRequestAsync(request);
+    }
+
+    private static async Task AuthenticateRequestAsync(HttpContext request)
+    {
+        var result = await request.AuthenticateAsync();
+        if (!result.Succeeded || result.Principal is null)
+            throw new InvalidOperationException("The signed fixture request could not be authenticated.");
+        request.User = result.Principal;
     }
 
     public override async ValueTask DisposeAsync()

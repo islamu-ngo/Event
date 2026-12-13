@@ -214,8 +214,6 @@ public sealed class PublicEventLocationProjectionTests
     {
         var eventRepository = Substitute.For<IEventRepository>();
         var sessionRepository = Substitute.For<IEventSessionRepository>();
-        var groupRepository = Substitute.For<IEventSessionGroupRepository>();
-        var agendaRepository = Substitute.For<IEventAgendaItemRepository>();
         var disclosureService = new RecordingDisclosureService();
         Guid tenantId = Guid.NewGuid();
         Guid eventId = Guid.NewGuid();
@@ -241,15 +239,10 @@ public sealed class PublicEventLocationProjectionTests
             .Returns(Task.FromException<Explore.Domain.Event?>(new UnauthorizedAccessException("managed_event_read_denied")));
         eventRepository.GetPublicEventWithDetailsByIdAsync(eventId, Arg.Any<CancellationToken>()).Returns(parentEvent);
         sessionRepository.GetPublicSessionsByEventAsync(eventId, Arg.Any<CancellationToken>()).Returns([session]);
-        groupRepository.GetPublicByEventAsync(eventId, Arg.Any<CancellationToken>())
-            .Returns(Task.FromException<List<EventSessionGroup>>(new UnauthorizedAccessException("raw_program_group_read_denied")));
-        agendaRepository.GetPublicByEventAsync(eventId, Arg.Any<CancellationToken>())
-            .Returns(Task.FromException<List<EventAgendaItem>>(new UnauthorizedAccessException("raw_program_agenda_read_denied")));
         var handler = new GetEventProgramSummaryRequestHandler(
             eventRepository,
             sessionRepository,
-            groupRepository,
-            agendaRepository,
+            () => throw new UnauthorizedAccessException("Public summaries cannot open the management reader."),
             disclosureService);
 
         var summary = await handler.QueryAsync(

@@ -91,6 +91,22 @@ field selection and effective governance before any response is built.
 relationship directions. The event list reuses the existing event detail
 projection. Runtime receives execution rights and no direct table grants.
 The read owner has no tag write privilege.
+
+The managed summary uses the existing authenticated program reader. It loads
+the selected parent, sessions, groups and agenda in the same authorized read.
+The portable repository uses LINQ. PostgreSQL reuses the private program
+projection and its existing grants. The summary handler orders those entities
+and computes readiness warnings in C#. The managed response omits public
+venue disclosure fields, even when it contains draft sessions.
+
+Standalone tag changes use a tenant-bound EF Core context. The command checks
+the persisted source and the destination separately. PostgreSQL supplies
+assignment timestamps with offsets, which the reader converts to UTC before
+evaluating access windows. A successful update consumes its concurrency stamp
+even if both relationships stay the same. The assignment and the tenant's
+disclosure revision commit together. See the [deployment manifest](CONFIGURATION_MANIFEST.md)
+for the dedicated login and rotation procedure.
+
 Recreate development databases with the current migrator before starting the
 updated API. Reinstalling on a database with an earlier routine inventory
 rejects the mismatch. Roll back the application and database together.

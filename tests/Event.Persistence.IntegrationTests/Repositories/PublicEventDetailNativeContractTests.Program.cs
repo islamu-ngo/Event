@@ -47,7 +47,7 @@ public sealed partial class PublicEventDetailNativeContractTests
                             EventLocationDisclosurePurpose.Public, EventLocationDisclosureState.ToBeAnnounced));
                 return Task.FromResult(results);
             });
-        var handler = ProgramHandler(context, events, sessions, disclosure);
+        var handler = ProgramHandler(events, sessions, disclosure);
         await using (var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable))
         {
             var detail = (await events.GetPublicEventWithDetailsByIdAsync(seeded.Event, default))!;
@@ -154,17 +154,17 @@ public sealed partial class PublicEventDetailNativeContractTests
         var events = new EventRepository(current, publicDiscoveryBindings: factory,
             nativeEnrollment: fixture.NativeQueueEnrollment);
         var sessions = new EventSessionRepository(current, new HttpContextAccessor(), factory, fixture.NativeQueueEnrollment);
-        await Assert.That(await ProgramHandler(current, events, sessions)
+        await Assert.That(await ProgramHandler(events, sessions)
             .QueryAsync(new GetEventProgramSummaryRequest(seeded.Event), default)).IsNull();
         await Assert.That((await sessions.GetPublicSessionsByEventAsync(seeded.Event, default)).Count).IsEqualTo(0);
         await Assert.That((await sessions.GetPublicSessionsByEventAsync(seeded.Hidden, default)).Count).IsEqualTo(0);
     }
 
     private static GetEventProgramSummaryRequestHandler ProgramHandler(
-        ExploreDbContext context, EventRepository events, EventSessionRepository sessions,
+        EventRepository events, EventSessionRepository sessions,
         IEventLocationDisclosureService? disclosure = null) =>
-        new(events, sessions, new EventSessionGroupRepository(context),
-            new EventAgendaItemRepository(context, new HttpContextAccessor()),
+        new(events, sessions,
+            () => throw new UnauthorizedAccessException("Public summaries cannot open the management reader."),
             disclosure ?? Substitute.For<IEventLocationDisclosureService>());
 
     private ServiceProvider ProgramReaderServices(ExploreDbContext context) => new ServiceCollection()

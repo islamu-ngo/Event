@@ -30,6 +30,7 @@ public sealed partial class NativeEventProgramHttpTests
             : base(postgres)
         {
             _creationGraphInterceptor = creationGraphInterceptor;
+            AdditionalConfiguration["Authorization:Provider"] = "local";
         }
 
         public Guid OwnerId { get; private set; }

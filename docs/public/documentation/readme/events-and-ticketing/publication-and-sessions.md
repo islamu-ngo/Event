@@ -60,6 +60,12 @@ server offers for that event.
 
 Public tag searches show only events currently eligible for public viewing. A draft can have tags while it is being prepared without appearing in those searches.
 
+To move a tag assignment, you need permission to edit both events. If someone
+else has changed the assignment, refresh the event before submitting your edit again.
+
+Organizers with management access can review draft sessions in the managed program.
+The attendee view applies the publication and location privacy settings separately.
+
 The program shows venue and room details only for published placements. A venue name can be visible while the street address, postcode and map coordinates remain hidden. A private home can appear as “Private venue” without identifying its owner or revealing the address. If an organizer withdraws the last published session, group or agenda item using a venue, its placement disappears from the public program.
 
 Discovery selects a session that matches the requested dates and area. If a program began in April but has a matching June session, its discovery card presents that June occurrence. The full program schedule remains available on the event.

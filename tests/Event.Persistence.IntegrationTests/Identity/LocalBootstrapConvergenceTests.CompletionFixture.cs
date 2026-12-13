@@ -349,19 +349,8 @@ public sealed partial class LocalBootstrapConvergenceTests
                 new Explore.Persistence.Security.HumanSecuritySourceGate(Context),
                 visitorAccess, mutationLock,
                 new Explore.Persistence.Identity.IdentityEmailMirrorWriter(Context, Users))
-                .ExecuteAsync(new SyncUserCommand
-                {
-                    AccountKey = Account,
-                    EnrollmentPrincipal = human.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!.User,
-                    AuthorityEvidence = identityEvidence,
-                    UserDto = new()
-                    {
-                        Email = "adapter@example.test",
-                        FirstName = "Adapter",
-                        LastName = "User",
-                        AuthProvider = "keycloak"
-                    }
-                }, database.Token);
+                .ExecuteAsync(SyncUserCommand.FromPrincipal(human.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!.User)
+                    ?? throw new InvalidOperationException("The signed OIDC request has no provider identity."), database.Token);
         }
 
         // HttpContextAccessor uses AsyncLocal: install in the caller before returning its task.

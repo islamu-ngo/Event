@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 [assembly: InternalsVisibleTo("Event.Application.UnitTests")]
 [assembly: InternalsVisibleTo("Event.Architecture.Tests")]
 [assembly: InternalsVisibleTo("Event.API.IntegrationTests")]
-[assembly: InternalsVisibleTo("Event.Persistence.IntegrationTests")]
 
 namespace Explore.Application;
 

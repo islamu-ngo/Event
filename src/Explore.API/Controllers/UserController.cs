@@ -90,38 +90,13 @@ public class UserController : EventControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<BaseCommandResponse<Guid>>> SyncUser(CancellationToken cancellationToken = default)
     {
-        var providerIdentity = User.GetProviderIdentity();
-        if (providerIdentity is null)
+        var command = SyncUserCommand.FromPrincipal(User);
+        if (command is null)
         {
             return this.ToAuthenticationRequiredProblem(
                 detail: "Could not resolve provider identity from authentication token.");
         }
 
-        var email = providerIdentity.Email;
-        var firstName = User.GetFirstName() ?? string.Empty;
-        var lastName = User.GetLastName() ?? string.Empty;
-        var provider = providerIdentity.Provider;
-        var providerId = providerIdentity.ProviderId;
-        var emailVerified = providerIdentity.EmailVerified;
-
-        var userDto = new UserDto
-        {
-            Id = Guid.Empty,
-            Email = email,
-            FirstName = string.IsNullOrWhiteSpace(firstName) ? "User" : firstName,
-            LastName = string.IsNullOrWhiteSpace(lastName) ? "" : lastName,
-            AuthProvider = provider,
-            AuthProviderId = providerId,
-            EmailVerified = emailVerified
-        };
-
-        var command = new SyncUserCommand
-        {
-            AccountKey = providerIdentity.AccountKey,
-            EnrollmentPrincipal = User,
-            AuthorityEvidence = providerIdentity.AuthorityEvidence,
-            UserDto = userDto
-        };
         var response = await _syncUserCommandHandler.ExecuteAsync(command, cancellationToken);
 
         if (!response.IsSuccess)

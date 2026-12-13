@@ -25,7 +25,7 @@ public sealed class ConfiguratorDefinitionArtifactTests
         JsonElement applicationVersions = native.RootElement.GetProperty("applicationVersions");
         await Assert.That(applicationVersions.GetArrayLength()).IsEqualTo(1);
         await Assert.That(applicationVersions[0].GetString()).IsEqualTo(EventDevelopmentVersion);
-        await Assert.That(native.RootElement.GetProperty("revision").GetInt64()).IsEqualTo(2);
+        await Assert.That(native.RootElement.GetProperty("revision").GetInt64()).IsEqualTo(3);
         await Assert.That(release.RootElement.GetProperty("receiptContractVersion").GetString()).IsEqualTo("0.0.1");
         await Assert.That(release.RootElement.GetProperty("trustBoundary").GetString())
             .IsEqualTo("unsigned-local-verification-only");
@@ -64,6 +64,7 @@ public sealed class ConfiguratorDefinitionArtifactTests
     [Test]
     [Arguments("TENANT_RETIREMENT")]
     [Arguments("CONFIGURED_SETUP")]
+    [Arguments("EVENT_TAG_MUTATION")]
     public async Task RestrictedCredentialsAreBoundOnlyToAuthorizedEnvironmentOutputs(string purpose)
     {
         using JsonDocument definition = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(

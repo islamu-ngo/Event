@@ -1320,6 +1320,39 @@ with no safe defaults. Split Compose projects them through the API-only
 `database-runtime-env` anchor, preserving the separate selected native mutation
 owners rather than borrowing Runtime, Global, or Migrator credentials.
 
+### Event tag database profile
+
+Configurator revision 3 adds `eventTagMutationUsername` and `eventTagMutationPassword`
+under `/database/postgresRoles`. The API and combined host bind them through
+`Database:EventTagMutation`. Compose gives migration only the username. An
+absent profile leaves private PostgreSQL tag operations unavailable. Public
+queries still use the published event projection.
+
+Provision a distinct PostgreSQL login before migration. The installer grants
+the columns needed for assignment reads and changes, event and tag identity,
+active tenant membership, and the tenant's existing disclosure revision. Row-level
+security limits the selected tenant. The login cannot change the event, tag,
+membership, tenant or identity revision. Runtime receives no assignment table grants.
+
+The C# handler authorizes the original and destination events. EF Core checks the
+assignment's concurrency stamp, saves changes and increments the disclosure
+revision in one serializable transaction. A missing revision causes rollback.
+The session rechecks the signed credential before commit. Initial tags stay
+inside event creation so they can refer to the uncommitted parent.
+
+Treat this login as a write credential. A holder can operate within its column
+grants outside the API and could select a different tenant session setting.
+Database constraints and row-level security cannot authenticate an application
+user or enforce cache invalidation. Keep the password out of Runtime clients,
+administrative tools, migration jobs and logs.
+
+Drain tag writers before changing the password on the existing login. Update
+the secret authority, restart every API and combined replica, then verify a
+fresh authenticated request and Runtime denial. If verification fails, keep
+writers drained and restore the previous password in both places, restart
+and recheck. A username change requires a reviewed enrollment change. Never
+grant Runtime the tag writer's permissions to recover service.
+
 ### Configured administrator database profile
 
 Configurator revision 2 adds `DATABASE_CONFIGURED_SETUP_USERNAME` and

@@ -248,6 +248,7 @@ public sealed class RuntimeSecretEnvironmentTests
             "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME", "DATABASE_PLATFORM_KEY_REPORT_USERNAME",
             "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME", "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME",
             "DATABASE_TENANT_RETIREMENT_USERNAME", "DATABASE_CONFIGURED_SETUP_USERNAME",
+            "DATABASE_EVENT_TAG_MUTATION_USERNAME",
             "DATABASE_LOCAL_IDENTITY_WRITER_USERNAME", "IDENTITY_DATABASE_RUNTIME_USERNAME",
             "IDENTITY_DATABASE_MIGRATOR_USERNAME", "IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_USERNAME"
         ];
@@ -258,6 +259,7 @@ public sealed class RuntimeSecretEnvironmentTests
         inputs["DATABASE_INSTANCE_KEY_ISSUANCE_PASSWORD"] = CreateSecret();
         inputs["DATABASE_TENANT_RETIREMENT_PASSWORD"] = CreateSecret();
         inputs["DATABASE_CONFIGURED_SETUP_PASSWORD"] = CreateSecret();
+        inputs["DATABASE_EVENT_TAG_MUTATION_PASSWORD"] = CreateSecret();
         var target = new Dictionary<string, object>();
 
         RuntimeSecretEnvironment.Apply(target, Configuration(inputs), inputs.Keys, consumer, provider, Entries);
@@ -272,6 +274,7 @@ public sealed class RuntimeSecretEnvironmentTests
             await Assert.That(Equals(target["DATABASE_INSTANCE_KEY_ISSUANCE_PASSWORD"], string.Empty)).IsTrue();
             await Assert.That(Equals(target["DATABASE_TENANT_RETIREMENT_PASSWORD"], string.Empty)).IsTrue();
             await Assert.That(Equals(target["DATABASE_CONFIGURED_SETUP_PASSWORD"], string.Empty)).IsTrue();
+            await Assert.That(Equals(target["DATABASE_EVENT_TAG_MUTATION_PASSWORD"], string.Empty)).IsTrue();
         }
 
         (string Canonical, string Alias, string Value)[] enrollment =
@@ -286,6 +289,8 @@ public sealed class RuntimeSecretEnvironmentTests
                 "reporter_" + Guid.CreateVersion7().ToString("N")),
             ("Database:TenantRetirement:Username", "DATABASE_TENANT_RETIREMENT_USERNAME",
                 "retirer_" + Guid.CreateVersion7().ToString("N")),
+            ("Database:EventTagMutation:Username", "DATABASE_EVENT_TAG_MUTATION_USERNAME",
+                "tags_" + Guid.CreateVersion7().ToString("N")),
             ("Database:ConfiguredSetup:Username", "DATABASE_CONFIGURED_SETUP_USERNAME",
                 "setup_" + Guid.CreateVersion7().ToString("N"))
         ];

@@ -256,9 +256,13 @@ public static class ConfigurationExtensions
             ["Database:TenantRetirement:Username"] = null,
             ["Database:TenantRetirement:Password"] = null,
             ["DATABASE_CONFIGURED_SETUP_USERNAME"] = null,
+            ["DATABASE_EVENT_TAG_MUTATION_USERNAME"] = null,
             ["DATABASE_CONFIGURED_SETUP_PASSWORD"] = null,
+            ["DATABASE_EVENT_TAG_MUTATION_PASSWORD"] = null,
             ["Database:ConfiguredSetup:Username"] = null,
+            ["Database:EventTagMutation:Username"] = null,
             ["Database:ConfiguredSetup:Password"] = null,
+            ["Database:EventTagMutation:Password"] = null,
             ["Database:Migrator:Username"] = null,
             ["Database:Migrator:Password"] = null,
             ["Database:TlsMode"] = null,
@@ -397,7 +401,9 @@ public static class ConfigurationExtensions
         mappedConfig["Database:TenantRetirement:Username"] = config["Database:TenantRetirement:Username"] ?? config["DATABASE_TENANT_RETIREMENT_USERNAME"];
         mappedConfig["Database:TenantRetirement:Password"] = config["Database:TenantRetirement:Password"] ?? config["DATABASE_TENANT_RETIREMENT_PASSWORD"];
         mappedConfig["Database:ConfiguredSetup:Username"] = config["Database:ConfiguredSetup:Username"] ?? config["DATABASE_CONFIGURED_SETUP_USERNAME"];
+        mappedConfig["Database:EventTagMutation:Username"] = config["Database:EventTagMutation:Username"] ?? config["DATABASE_EVENT_TAG_MUTATION_USERNAME"];
         mappedConfig["Database:ConfiguredSetup:Password"] = config["Database:ConfiguredSetup:Password"] ?? config["DATABASE_CONFIGURED_SETUP_PASSWORD"];
+        mappedConfig["Database:EventTagMutation:Password"] = config["Database:EventTagMutation:Password"] ?? config["DATABASE_EVENT_TAG_MUTATION_PASSWORD"];
         TrySet(mappedConfig, config, "Database:Migrator:Username", ReadFirst(config, "DATABASE_MIGRATOR_USERNAME", "Database:Migrator:Username"));
         TrySet(mappedConfig, config, "Database:Migrator:Password", ReadFirst(config, "DATABASE_MIGRATOR_PASSWORD", "Database:Migrator:Password"));
         TrySet(mappedConfig, config, "Database:TlsMode", ReadFirst(config, "DATABASE_TLS_MODE", "Database:TlsMode"));

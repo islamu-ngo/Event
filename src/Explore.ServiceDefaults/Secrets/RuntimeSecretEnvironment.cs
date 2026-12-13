@@ -62,6 +62,7 @@ public static class RuntimeSecretEnvironment
                 "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME", "DATABASE_PLATFORM_KEY_REPORT_USERNAME",
                 "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME", "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME",
                 "DATABASE_TENANT_RETIREMENT_USERNAME", "DATABASE_CONFIGURED_SETUP_USERNAME",
+                "DATABASE_EVENT_TAG_MUTATION_USERNAME",
                 "DATABASE_LOCAL_IDENTITY_WRITER_USERNAME", "IDENTITY_DATABASE_RUNTIME_USERNAME",
                 "IDENTITY_DATABASE_MIGRATOR_USERNAME", "IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_USERNAME"
             })
@@ -76,6 +77,7 @@ public static class RuntimeSecretEnvironment
                 ("Database:InstanceKeyIssuance:Username", "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME"),
                 ("Database:PlatformKeyReport:Username", "DATABASE_PLATFORM_KEY_REPORT_USERNAME"),
                 ("Database:TenantRetirement:Username", "DATABASE_TENANT_RETIREMENT_USERNAME"),
+                ("Database:EventTagMutation:Username", "DATABASE_EVENT_TAG_MUTATION_USERNAME"),
                 ("Database:ConfiguredSetup:Username", "DATABASE_CONFIGURED_SETUP_USERNAME")
             })
             {
@@ -189,6 +191,8 @@ public static class RuntimeSecretEnvironment
                 or "DATABASE_TENANT_RETIREMENT_PASSWORD" or "DATABASE_TENANTRETIREMENT_PASSWORD"
                 or "DATABASE_CONFIGURED_SETUP_PASSWORD" or "DATABASE_CONFIGUREDSETUP_PASSWORD"
                 or "CONFIGURED_SETUP_PASSWORD"
+                or "DATABASE_EVENT_TAG_MUTATION_PASSWORD" or "DATABASE_EVENTTAGMUTATION_PASSWORD"
+                or "EVENT_TAG_MUTATION_PASSWORD"
                 or "IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD" or "IDENTITYDATABASE_LOCALIDENTITYWRITER_PASSWORD")
             return true;
         if (normalized.StartsWith("INFISICAL_", StringComparison.Ordinal)

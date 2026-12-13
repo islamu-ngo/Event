@@ -60,6 +60,7 @@ public sealed class SecretKitDatabaseBootstrapTests
             ["EmailPolicyTenantMutation"] = "EMAIL_POLICY_TENANT_MUTATION",
             ["LocalIdentityWriter"] = "LOCAL_IDENTITY_WRITER",
             ["TenantRetirement"] = "TENANT_RETIREMENT",
+            ["EventTagMutation"] = "EVENT_TAG_MUTATION",
             ["ConfiguredSetup"] = "CONFIGURED_SETUP"
         };
         var usernames = roles.ToDictionary(pair => pair.Key, _ => Guid.NewGuid().ToString("N"));
@@ -71,6 +72,8 @@ public sealed class SecretKitDatabaseBootstrapTests
         foreach (var role in roles)
             values[flatAliases ? $"DATABASE_{role.Value}_USERNAME" : $"Database:{role.Key}:Username"]
                 = usernames[role.Key];
+        values[flatAliases ? "DATABASE_EVENT_TAG_MUTATION_PASSWORD" : "Database:EventTagMutation:Password"]
+            = Guid.NewGuid().ToString("N");
         values[flatAliases ? "DATABASE_CONFIGURED_SETUP_PASSWORD" : "Database:ConfiguredSetup:Password"]
             = Guid.NewGuid().ToString("N");
         IConfiguration selected = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -87,6 +90,7 @@ public sealed class SecretKitDatabaseBootstrapTests
 
         await Assert.That(acquisition.Configuration["Database:Provider"]).IsEqualTo("Sqlite");
         await Assert.That(acquisition.Configuration["Database:Migrator:Password"]).IsNull();
+        await Assert.That(acquisition.Configuration["Database:EventTagMutation:Password"]).IsNull();
         await Assert.That(acquisition.Configuration["Database:ConfiguredSetup:Password"]).IsNull();
         foreach (string role in roles.Keys)
             await Assert.That(PrimaryDatabaseConfiguration.BindUsername(
@@ -95,6 +99,7 @@ public sealed class SecretKitDatabaseBootstrapTests
         IConfiguration overlaid = acquisition.ApplyTo(
             new ConfigurationBuilder().AddConfiguration(bootstrap)).Build();
         await Assert.That(overlaid["Database:Migrator:Password"]).IsNull();
+        await Assert.That(overlaid["Database:EventTagMutation:Password"]).IsNull();
         await Assert.That(overlaid["Database:ConfiguredSetup:Password"]).IsNull();
     }
 

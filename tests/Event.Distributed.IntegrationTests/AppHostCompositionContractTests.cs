@@ -358,6 +358,7 @@ public sealed class AppHostCompositionContractTests
                                 PrimaryDatabaseRole.EmailPolicyInstanceMutation,
                                 PrimaryDatabaseRole.EmailPolicyTenantMutation,
                                 PrimaryDatabaseRole.TenantRetirement,
+                                PrimaryDatabaseRole.EventTagMutation,
                                 PrimaryDatabaseRole.ConfiguredSetup
                                 })
                                 {
@@ -388,6 +389,7 @@ public sealed class AppHostCompositionContractTests
                                         {
                                             PrimaryDatabaseRole.EmailPolicyInstanceMutation => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_",
                                             PrimaryDatabaseRole.EmailPolicyTenantMutation => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_",
+                                            PrimaryDatabaseRole.EventTagMutation => "DATABASE_EVENT_TAG_MUTATION_",
                                             PrimaryDatabaseRole.ConfiguredSetup => "DATABASE_CONFIGURED_SETUP_",
                                             _ => "DATABASE_TENANT_RETIREMENT_"
                                         };
@@ -430,12 +432,13 @@ public sealed class AppHostCompositionContractTests
                                 }
                             }
                             if (!ReferenceEquals(project, backend))
-                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement", "ConfiguredSetup" })
+                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement", "ConfiguredSetup", "EventTagMutation" })
                                     await Assert.That(!HasActiveEnvironmentEntry(environment, $"Database__{purpose}__Password")
                                         && !HasActiveEnvironmentEntry(environment, purpose switch
                                         {
                                             "EmailPolicyInstanceMutation" => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD",
                                             "EmailPolicyTenantMutation" => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD",
+                                            "EventTagMutation" => "DATABASE_EVENT_TAG_MUTATION_PASSWORD",
                                             "ConfiguredSetup" => "DATABASE_CONFIGURED_SETUP_PASSWORD",
                                             _ => "DATABASE_TENANT_RETIREMENT_PASSWORD"
                                         })).IsTrue()

@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
+using Event.Persistence.IntegrationTests.Fixtures;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
@@ -116,14 +117,72 @@ public sealed class ConfiguredAdministratorBootstrapTests
     [Arguments(ExpectedIssuer, "google", true)]
     [Arguments("https://accounts.google.com", "google", false)]
     public async Task SyncUser_OnlyExactNormalizedIssuerAndSubject_CompletesConfiguredClaim(string issuer, string providerHint, bool matches)
+        => await AssertConfiguredClaimAsync(issuer, providerHint, matches, postgres: null);
+
+    internal static async Task AssertPostgreSqlClaimAsync(PostgreSqlContainerFixture postgres, DeploymentMode mode)
+    {
+        await postgres.ResetAsync();
+        await AssertConfiguredClaimAsync(ExpectedIssuer, "keycloak", matches: true, postgres, mode);
+    }
+
+    internal static async Task AssertConcurrentPostgreSqlClaimsAsync(PostgreSqlContainerFixture postgres)
+    {
+        await postgres.ResetAsync();
+        var expected = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(ExpectedIssuer, ExpectedSubject);
+        var provider = new ConcurrentClaimProvider(expected);
+        await using var factory = new ConfiguredClaimFactory(expected, configuredProvider: provider, postgres: postgres);
+        using var client = factory.CreateClient();
+        await SeedPendingAsync(factory);
+        HttpRequestMessage Request() => factory.CreateSyncRequest(("sub", ExpectedSubject), ("iss", ExpectedIssuer),
+            ("email", "configured-admin@example.test"), ("given_name", "Configured"), ("family_name", "Administrator"));
+        using var first = Request();
+        using var second = Request();
+        var responses = await Task.WhenAll(client.SendAsync(first), client.SendAsync(second));
+        using var left = responses[0];
+        using var right = responses[1];
+        await Assert.That(responses.Any(response => response.StatusCode == HttpStatusCode.OK)).IsTrue();
+        foreach (var response in responses)
+            await Assert.That(response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict
+                or HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized).IsTrue()
+                .Because($"Unexpected concurrent claim status {(int)response.StatusCode}.");
+        await using var db = await factory.CreateSeedContextAsync();
+        var completed = await db.InstanceBootstrapStates.SingleAsync();
+        var login = await db.UserExternalLogins.SingleAsync();
+        await Assert.That(completed.Status).IsEqualTo(InstanceBootstrapStatus.Completed);
+        await Assert.That(completed.CompletedByUserId).IsEqualTo(login.UserId);
+        await Assert.That((await db.PlatformUserRoles.SingleAsync()).UserId).IsEqualTo(login.UserId);
+        await Assert.That(await db.Users.CountAsync()).IsEqualTo(1);
+        foreach (var response in responses.Where(response => response.IsSuccessStatusCode))
+            await Assert.That((await response.Content.ReadFromJsonAsync<BaseCommandResponse<Guid>>())!.Id)
+                .IsEqualTo(login.UserId);
+    }
+
+    private sealed class ConcurrentClaimProvider(ProviderAccountKey account) : IConfiguredAdministratorBootstrapProvider
+    {
+        private readonly ExactConfiguredProvider _provider = new(account);
+        private readonly TaskCompletionSource _both = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+
+        public async Task<ConfiguredAdministratorBootstrapBinding?> GetVerifiedBindingAsync(
+            ProviderAccountKey authenticatedAccount, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _arrivals) == 2) _both.TrySetResult();
+            await _both.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            return await _provider.GetVerifiedBindingAsync(authenticatedAccount, cancellationToken);
+        }
+    }
+
+    private static async Task AssertConfiguredClaimAsync(string issuer, string providerHint, bool matches,
+        PostgreSqlContainerFixture? postgres, DeploymentMode mode = DeploymentMode.MultiTenant)
     {
         // Normalize the configured selector. JwtBearer must still match the signed issuer to its metadata exactly.
         ProviderAccountKey expected = PlatformIdentityPrincipalExtensions.CreateOidcAccountKey(
             ExpectedIssuer.Replace("https://", "HTTPS://", StringComparison.Ordinal) + "/",
             ExpectedSubject);
-        await using var factory = new ConfiguredClaimFactory(expected);
+        await using var factory = new ConfiguredClaimFactory(expected, postgres: postgres,
+            configuredProvider: new ExactConfiguredProvider(expected, mode));
         using var client = factory.CreateClient();
-        await SeedPendingAsync(factory);
+        await SeedPendingAsync(factory, mode: mode);
 
         using var request = factory.CreateSyncRequest(
             ("sub", ExpectedSubject),
@@ -152,7 +211,19 @@ public sealed class ConfiguredAdministratorBootstrapTests
         await Assert.That(login.AuthenticationProviderId).IsEqualTo((int)expected.ProviderKind);
         await Assert.That(result!.Id).IsEqualTo(login.UserId);
         await Assert.That(state.CompletedByUserId).IsEqualTo(login.UserId);
+        await Assert.That(state.DeploymentMode).IsEqualTo(mode);
         await Assert.That(await db.PlatformUserRoles.CountAsync()).IsEqualTo(1);
+        if (mode == DeploymentMode.SingleTenant)
+        {
+            await using var observation = factory.Services.CreateAsyncScope();
+            observation.ServiceProvider.GetRequiredService<ITenantContextAccessor>()
+                .BindExecutionTenant(Explore.Domain.Constants.PlatformDefaults.DefaultTenantId);
+            await using var tenant = postgres!.CreateMigratorContext(
+                observation.ServiceProvider.GetRequiredService<ITenantContext>());
+            var membership = await tenant.TenantUsers.SingleAsync();
+            await Assert.That(membership.UserId).IsEqualTo(login.UserId);
+            await Assert.That((await tenant.TenantUserRoleGrants.SingleAsync()).TenantUserId).IsEqualTo(membership.Id);
+        }
         await Assert.That((await db.Tenants.SingleAsync()).TenantStatusId).IsEqualTo((int)TenantStatusEnum.Provisioning);
         await AssertPrivateSessionAsync(factory, client, issuer);
     }
@@ -520,13 +591,15 @@ public sealed class ConfiguredAdministratorBootstrapTests
 
     private static async Task SeedPendingAsync(ConfiguredClaimFactory factory,
         AuthenticationProviderKind provider = AuthenticationProviderKind.Keycloak,
-        TenantStatusEnum tenantStatus = TenantStatusEnum.Provisioning)
+        TenantStatusEnum tenantStatus = TenantStatusEnum.Provisioning,
+        DeploymentMode mode = DeploymentMode.MultiTenant)
     {
         await using var scope = factory.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<EmbeddedPrivacyErasureAuthorityStorage>().EnsureReadyAsync();
-        await using (var authority = await scope.ServiceProvider
-            .GetRequiredService<IDbContextFactory<EmbeddedPrivacyErasureAuthorityDbContext>>().CreateDbContextAsync())
+        if (!factory.NativePostgreSql)
         {
+            await scope.ServiceProvider.GetRequiredService<EmbeddedPrivacyErasureAuthorityStorage>().EnsureReadyAsync();
+            await using var authority = await scope.ServiceProvider
+                .GetRequiredService<IDbContextFactory<EmbeddedPrivacyErasureAuthorityDbContext>>().CreateDbContextAsync();
             await authority.Database.MigrateAsync();
         }
         await using var db = await factory.CreateSeedContextAsync();
@@ -538,7 +611,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
         db.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateConfiguredAdministratorPending(
             Guid.CreateVersion7(),
             provider,
-            DeploymentMode.MultiTenant,
+            mode,
             7,
             new string('b', 64),
             Fingerprint,
@@ -566,10 +639,12 @@ public sealed class ConfiguredAdministratorBootstrapTests
         ProviderAccountKey expectedAccount,
         IJwtAuthorityRefreshNotifier? notifier = null,
         IConfiguredAdministratorBootstrapProvider? configuredProvider = null,
-        Guid? boundTenantId = null)
-        : AuthenticatedWebApplicationFactory
+        Guid? boundTenantId = null,
+        PostgreSqlContainerFixture? postgres = null)
+        : AuthenticatedWebApplicationFactory(postgres)
     {
-        protected override bool UsesPostgreSqlContainer => false;
+        public bool NativePostgreSql { get; } = postgres is not null;
+        protected override bool UsesPostgreSqlContainer => NativePostgreSql;
         private readonly TestPrivacyIdentityFenceKeyProvider _identityFenceKeys = new();
         private readonly TestOidcAuthority _issuer = new(ExpectedIssuer);
 
@@ -592,8 +667,11 @@ public sealed class ConfiguredAdministratorBootstrapTests
             AdditionalConfiguration["Keycloak:Authority"] = ExpectedIssuer;
             AdditionalConfiguration["Keycloak:MetadataAddress"] = ExpectedIssuer + "/.well-known/openid-configuration";
             AdditionalConfiguration["Keycloak:ClientId"] = "bootstrap-browser-client";
-            AdditionalConfiguration["PrivacyErasure:Authority:Topology"] = "EmbeddedSqlite";
-            AdditionalConfiguration["PrivacyErasureAuthorityEmbedded:Path"] = _identityFenceKeys.AuthorityPath;
+            if (!NativePostgreSql)
+            {
+                AdditionalConfiguration["PrivacyErasure:Authority:Topology"] = "EmbeddedSqlite";
+                AdditionalConfiguration["PrivacyErasureAuthorityEmbedded:Path"] = _identityFenceKeys.AuthorityPath;
+            }
             if (boundTenantId.HasValue)
                 AdditionalConfiguration["Deployment:DefaultTenantId"] = boundTenantId.Value.ToString();
             base.ConfigureWebHost(builder);
@@ -638,7 +716,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
         }
     }
 
-    private sealed class ExactConfiguredProvider(ProviderAccountKey expectedAccount)
+    private sealed class ExactConfiguredProvider(ProviderAccountKey expectedAccount, DeploymentMode mode = DeploymentMode.MultiTenant)
         : IConfiguredAdministratorBootstrapProvider
     {
         public Action? BeforeBinding { get; set; }
@@ -656,7 +734,7 @@ public sealed class ConfiguredAdministratorBootstrapTests
                     Fingerprint,
                     new CompleteInstanceOnboardingRequest
                     {
-                        DeploymentMode = DeploymentMode.MultiTenant,
+                        DeploymentMode = mode,
                         SiteProfile = new SelfHostOnboardingProfileDto { SiteName = "Integration Instance" },
                         AdministrationAccessMode = CompleteInstanceOnboardingRequest.EmbeddedAdministrationAccess
                     },

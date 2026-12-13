@@ -1,10 +1,28 @@
 using System.Globalization;
+using Event.Persistence.IntegrationTests.Fixtures;
+using Explore.Persistence.Database;
 using Npgsql;
 
 namespace Event.Api.IntegrationTests.Fixtures;
 
 internal static class TestDatabaseConfiguration
 {
+    public static void AddPostgreSql(IDictionary<string, string?> configuration, PostgreSqlContainerFixture database)
+    {
+        var runtime = database.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime);
+        AddPostgreSql(configuration, PrimaryDatabaseConfiguration.BuildConnectionString(runtime).ConnectionString);
+        configuration["PrivacyErasure:Authority:Topology"] = "CoLocated";
+        foreach (var role in Enum.GetValues<PrimaryDatabaseRole>())
+        {
+            var account = database.GetNativeQueueOptions(role);
+            configuration[$"Database:{role}:Database"] = account.Database;
+            configuration[$"Database:{role}:Username"] = account.Username;
+            if (role == PrimaryDatabaseRole.Migrator) continue;
+            configuration[$"Database:{role}:Password"] = account.Password;
+            configuration[$"Database:{role}:TlsMode"] = account.TlsMode.ToString();
+        }
+    }
+
     public static void AddPostgreSql(IDictionary<string, string?> configuration, string connectionString)
     {
         ArgumentNullException.ThrowIfNull(configuration);

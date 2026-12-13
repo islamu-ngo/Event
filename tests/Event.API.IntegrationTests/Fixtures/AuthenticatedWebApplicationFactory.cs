@@ -16,7 +16,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Npgsql;
 
 namespace Event.Api.IntegrationTests.Fixtures;
 
@@ -92,25 +91,7 @@ public class AuthenticatedWebApplicationFactory : MigratedSqliteWebApplicationFa
             if (_ownsDatabase)
                 _database.InitializeAsync().GetAwaiter().GetResult();
             _database.PrepareLocalIdentityWriterAsync().GetAwaiter().GetResult();
-            var runtime = _database.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime);
-            TestDatabaseConfiguration.AddPostgreSql(nativeConfiguration, new NpgsqlConnectionStringBuilder
-            {
-                Host = runtime.Host,
-                Port = runtime.Port ?? 5432,
-                Database = runtime.Database,
-                Username = runtime.Username,
-                Password = runtime.Password,
-                SslMode = SslMode.Disable
-            }.ConnectionString);
-            nativeConfiguration["PrivacyErasure:Authority:Topology"] = "CoLocated";
-            foreach (var role in Enum.GetValues<PrimaryDatabaseRole>())
-            {
-                var account = _database.GetNativeQueueOptions(role);
-                nativeConfiguration[$"Database:{role}:Database"] = account.Database;
-                nativeConfiguration[$"Database:{role}:Username"] = account.Username;
-                nativeConfiguration[$"Database:{role}:Password"] = account.Password;
-                nativeConfiguration[$"Database:{role}:TlsMode"] = account.TlsMode.ToString();
-            }
+            TestDatabaseConfiguration.AddPostgreSql(nativeConfiguration, _database);
             foreach (var pair in nativeConfiguration)
             {
                 builder.UseSetting(pair.Key, pair.Value);

@@ -3,7 +3,12 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
+using CarpaNet.OAuth;
+using CarpaNet.OAuth.Crypto;
+using CarpaNet.OAuth.Storage;
+using Explore.Infrastructure.Services.Federation;
 using Event.Testing.DataProtection;
+using Event.Persistence.IntegrationTests.Fixtures;
 using Explore.API.Authentication;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
@@ -71,6 +76,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
     private bool _enableRateLimiting;
     private DeploymentMode _deploymentMode = DeploymentMode.SingleTenant;
     private string? _postgreSqlConnectionString;
+    private PostgreSqlContainerFixture? _postgres;
     private readonly PrimaryDatabaseConnectionOptions? _measurementDatabase;
     private readonly Dictionary<string, string?>? _measurementDatabaseSettings;
 
@@ -132,7 +138,8 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
         TimeProvider? timeProvider = null,
         bool poolContexts = false,
         IExceptionHandler? exceptionObserver = null,
-        DeploymentMode deploymentMode = DeploymentMode.SingleTenant)
+        DeploymentMode deploymentMode = DeploymentMode.SingleTenant,
+        PostgreSqlContainerFixture? postgres = null)
     {
         var factory = new LocalAdmissionWebApplicationFactory(primaryProvider, enableAtproto, timeProvider)
         {
@@ -144,10 +151,14 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             _incompleteSetup = incompleteSetup,
             _enableRateLimiting = enableRateLimiting,
             _postgreSqlConnectionString = postgreSqlConnectionString,
+            _postgres = postgres,
             _deploymentMode = deploymentMode
         };
         try
         {
+            if (postgres is not null && (factory._measurementDatabase is not null || postgreSqlConnectionString is not null
+                || identityTopology != IdentityDatabaseTopology.Colocated || persistenceInterceptor is not null || poolContexts))
+                throw new InvalidOperationException("The migrated PostgreSQL host must retain its production context owners.");
             if (factory._measurementDatabase is not null
                 && (postgreSqlConnectionString is not null || identityTopology != IdentityDatabaseTopology.Colocated
                     || incompleteSetup || primaryProvider != AuthenticationProviderKind.Local || enableAtproto))
@@ -161,7 +172,17 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                 Passwords = new[] { Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) }
             });
             await File.WriteAllBytesAsync(factory._passwordBlocklistPath, passwordPolicy);
-            if (factory._measurementDatabase is null && postgreSqlConnectionString is null)
+            if (postgres is not null)
+            {
+                await postgres.PrepareLocalIdentityWriterAsync();
+                var settings = new Dictionary<string, string?>();
+                TestDatabaseConfiguration.AddPostgreSql(settings, postgres);
+                foreach (var pair in settings)
+                    factory.SetEnvironment(pair.Key.Replace(":", "__", StringComparison.Ordinal), pair.Value);
+                factory.SetEnvironment("SECRET_PROVIDER", "Environment");
+                factory.SetEnvironment("SecretProvider__Provider", "Environment");
+            }
+            else if (factory._measurementDatabase is null && postgreSqlConnectionString is null)
             {
                 await factory.InitializeDatabaseAsync();
                 factory._databasePath = factory.Database.DatabasePath;
@@ -181,7 +202,8 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             }
             if (incompleteSetup)
                 factory.SetEnvironment("SETUP_SECRET", factory.SetupSecret);
-            await factory.SeedDatabaseAsync();
+            if (postgres is null)
+                await factory.SeedDatabaseAsync();
             if (identityTopology == IdentityDatabaseTopology.External)
             {
                 await using DbContext identity = factory.CreateIdentityDatabase();
@@ -251,7 +273,9 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                 settings["PublicBaseUrl"] = "https://localhost";
             }
 
-            if (_measurementDatabaseSettings is null && _postgreSqlConnectionString is null)
+            if (_postgres is not null)
+                TestDatabaseConfiguration.AddPostgreSql(settings, _postgres);
+            else if (_measurementDatabaseSettings is null && _postgreSqlConnectionString is null)
             {
                 foreach (var role in Enum.GetValues<PrimaryDatabaseRole>())
                 {
@@ -361,6 +385,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
 
     public string ExternalIssuer => _externalIssuer;
     public string AtprotoOAuthKeyId => _atprotoOAuthKeyId;
+    internal Action? SkipSessionPersistence { get; set; }
 
     public string CreateAtprotoBootstrapAssertion(AtprotoDid did, AtprotoSubjectClassification classification,
         Guid? tenantId = null, string? issuer = null)
@@ -401,7 +426,12 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             [SecretDefinitionRegistry.Keys.Atproto.OAuthClientPrivateJwks] =
                 CreatePrivateKeyRing(_atprotoOAuthKey!, _atprotoOAuthKeyId),
             [SecretDefinitionRegistry.Keys.Atproto.SessionJwtPrivateJwks] =
-                CreatePrivateKeyRing(_atprotoSessionKey!, _atprotoSessionKeyId)
+                CreatePrivateKeyRing(_atprotoSessionKey!, _atprotoSessionKeyId),
+            [SecretDefinitionRegistry.Keys.Atproto.SessionEncryptionKeyRing] = JsonSerializer.Serialize(new
+            {
+                keys = new[] { new { kid = Guid.CreateVersion7().ToString("N"), status = "active",
+                    k = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32)) } }
+            })
         };
         var secrets = Substitute.For<ISecretResolver>();
         secrets.ResolveAsync(Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
@@ -417,6 +447,15 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
                     : SecretResolutionResult.Unconfigured);
         services.RemoveAll<ISecretResolver>();
         services.AddSingleton(secrets);
+
+        services.RemoveAll<IAtprotoOAuthSecurityGateway>();
+        if (_postgres is not null)
+        {
+            services.AddScoped<AtprotoOAuthSecurityGateway>();
+            services.AddScoped<IAtprotoOAuthSecurityGateway>(provider =>
+                CreateVerifiedGateway(provider.GetRequiredService<AtprotoOAuthSecurityGateway>()));
+            return;
+        }
 
         var gateway = Substitute.For<IAtprotoOAuthSecurityGateway>();
         gateway.VerifyAsync(Arg.Any<AtprotoOAuthVerificationInput>(), Arg.Any<CancellationToken>())
@@ -448,8 +487,53 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
             });
         gateway.PersistPreparedAsync(Arg.Any<AtprotoPreparedOAuthSession>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
-        services.RemoveAll<IAtprotoOAuthSecurityGateway>();
         services.AddSingleton(gateway);
+    }
+
+    private IAtprotoOAuthSecurityGateway CreateVerifiedGateway(AtprotoOAuthSecurityGateway persistence)
+    {
+        var gateway = Substitute.For<IAtprotoOAuthSecurityGateway>();
+        gateway.VerifyAsync(Arg.Any<AtprotoOAuthVerificationInput>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var input = call.ArgAt<AtprotoOAuthVerificationInput>(0);
+            using var key = DPoPKeyPair.Generate();
+            const string scope = "atproto transition:generic";
+            var session = new OAuthSessionData
+            {
+                DPoPKey = key.ExportKeyPair(),
+                AuthMethod = "private_key_jwt",
+                ClientId = "https://localhost/oauth/client-metadata.json",
+                RedirectUri = "https://localhost/signin-atproto",
+                Scope = scope,
+                TokenSet = new TokenSet
+                {
+                    Issuer = input.ExpectedPdsUri.AbsoluteUri,
+                    Audience = input.ExpectedPdsUri.AbsoluteUri,
+                    Sub = input.ExpectedDid.Value,
+                    Scope = scope,
+                    AccessToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+                    RefreshToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+                    ExpiresAt = Clock.GetUtcNow().AddMinutes(15)
+                }
+            };
+            return AtprotoOAuthVerificationResult.Verified(new AtprotoVerifiedOAuthSession(
+                input.ExpectedDid, "verified.example.test", input.ExpectedPdsUri, input.OAuthClientKeyId,
+                JsonSerializer.SerializeToUtf8Bytes(session)));
+        });
+        gateway.PreparePersistenceAsync(Arg.Any<AtprotoVerifiedOAuthSession>(), Arg.Any<Guid>(), Arg.Any<Guid>(),
+            Arg.Any<CancellationToken>()).Returns(call => persistence.PreparePersistenceAsync(
+                call.ArgAt<AtprotoVerifiedOAuthSession>(0), call.ArgAt<Guid>(1), call.ArgAt<Guid>(2),
+                call.ArgAt<CancellationToken>(3)));
+        gateway.PersistPreparedAsync(Arg.Any<AtprotoPreparedOAuthSession>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                if (SkipSessionPersistence is not { } skip)
+                    return persistence.PersistPreparedAsync(
+                        call.ArgAt<AtprotoPreparedOAuthSession>(0), call.ArgAt<CancellationToken>(1));
+                skip();
+                return Task.CompletedTask;
+            });
+        return gateway;
     }
 
     private static string CreatePrivateKeyRing(ECDsa key, string keyId)
@@ -503,6 +587,8 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
 
     public ExploreDbContext CreateDatabase()
     {
+        if (_postgres is not null)
+            throw new InvalidOperationException("Use an explicit owner on the migrated PostgreSQL host.");
         var options = new DbContextOptionsBuilder<ExploreDbContext>();
         ConfigureDatabase(options);
         return new ExploreDbContext(options.Options);

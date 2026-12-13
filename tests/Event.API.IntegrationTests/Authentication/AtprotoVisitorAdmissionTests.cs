@@ -52,9 +52,8 @@ public sealed class AtprotoVisitorAdmissionTests
         var completion = services.GetRequiredService<InstanceOnboardingCompletionOperation>();
         var gate = services.GetRequiredService<IEventDiscoveryEnrollmentGate>();
         var cancellation = TestContext.Current!.Execution.CancellationToken;
-        await using var human = holdHumanGate
-            ? await services.GetRequiredService<IHumanSecuritySourceGate>().AcquireAsync(cancellation)
-            : null;
+        var humanGate = services.GetRequiredService<IHumanSecuritySourceGate>();
+        await using var human = holdHumanGate ? await humanGate.AcquireAsync(cancellation) : null;
         await using var unrelated = await gate.AcquireAsync(cancellation);
         var command = new ClaimConfiguredInstanceAdministratorCommand
         {
@@ -65,13 +64,16 @@ public sealed class AtprotoVisitorAdmissionTests
         var rejection = await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await completion.ClaimConfiguredAsync(command, cancellation));
 
-        await Assert.That(rejection!.Message).IsEqualTo("discovery_enrollment_gate_reentry");
+        await Assert.That(rejection!.Message).IsEqualTo(holdHumanGate
+            ? "human_security_source_gate_reentry"
+            : "discovery_enrollment_gate_reentry");
         var claim = services.GetRequiredService<ClaimConfiguredWithinEnrollment>();
         var missingCustody = await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await claim(command, cancellation));
         await Assert.That(missingCustody!.Message).IsEqualTo(holdHumanGate
             ? "Identity commit requires the enrollment gate."
             : "human_security_source_gate_missing");
+        if (holdHumanGate) humanGate.RequireCurrent();
         gate.RequireCurrent();
         await AssertNoVisitorAsync(factory);
     }
@@ -434,17 +436,17 @@ public sealed class AtprotoVisitorAdmissionTests
         await Assert.That(await stored.PlatformUserRoles.CountAsync()).IsEqualTo(0);
     }
 
-    private static HttpClient CreateClient(WebApplicationFactory<Program> factory) =>
+    internal static HttpClient CreateClient(WebApplicationFactory<Program> factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
             BaseAddress = new Uri("https://localhost")
         });
 
-    private static AtprotoDid NewDid() => AtprotoDid.Parse(
+    internal static AtprotoDid NewDid() => AtprotoDid.Parse(
         $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
 
-    private static async Task<HttpResponseMessage> BootstrapAsync(
+    internal static async Task<HttpResponseMessage> BootstrapAsync(
         LocalAdmissionWebApplicationFactory factory, HttpClient client, AtprotoDid did,
         string? assertion = null)
     {

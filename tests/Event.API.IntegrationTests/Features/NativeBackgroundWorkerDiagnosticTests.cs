@@ -174,7 +174,9 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
         {
             var factory = new WorkerFactory();
             factory.AdditionalConfiguration["Authorization:Provider"] = "local";
-            factory.AdditionalConfiguration["Cerbos:GrpcEndpoint"] = "";
+            // The SDK validates its target during construction, even for Local.
+            // Keep the transport unavailable without breaking dependency resolution.
+            factory.AdditionalConfiguration["Cerbos:GrpcEndpoint"] = "http://127.0.0.1:1";
             factory.AdditionalConfiguration["OutboxProcessor:Enabled"] = "false";
             factory.AdditionalConfiguration["OutboxProcessor:VerboseLogging"] = "true";
             factory.AdditionalConfiguration["EmailDispatchProcessor:Enabled"] = "false";
@@ -271,7 +273,13 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
             foreach (var entry in entries)
             {
                 await Assert.That(entry.Exception).IsNull();
-                await Assert.That(entry.Fields.Keys.Except(allowed, StringComparer.Ordinal).Any()).IsFalse();
+                if (entry.Fields.TryGetValue("SourceContext", out var source))
+                {
+                    var category = source is Serilog.Events.ScalarValue scalar ? scalar.Value : source;
+                    await Assert.That(category as string).IsEqualTo(worker.FullName);
+                }
+                await Assert.That(entry.Fields.Keys.Where(key => key != "SourceContext")
+                    .Except(allowed, StringComparer.Ordinal).Any()).IsFalse();
                 var exported = entry.Rendered + string.Join(" ", entry.Fields.Select(pair => $"{pair.Key}={pair.Value}"));
                 foreach (var value in privateValues)
                     await Assert.That(exported.Contains(value, StringComparison.Ordinal)).IsFalse();

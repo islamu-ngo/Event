@@ -24,8 +24,8 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `INV-READ-002` | platform-build | 663 | 1157 | current_issue ×663 | 2027-03-31 |
 | `INV-ROUTE-001` | platform-api | 61 | 61 | current_issue ×61 | 2027-03-31 |
 | `INV-TEST-001` | maintainers | 220 | 1424 | current_issue ×277 | 2027-03-31 |
-| `INV-TEST-002` | platform-persistence | 454 | 1141 | current_issue ×724 | 2027-03-31 |
-| `INV-TEST-003` | maintainers | 825 | 3089 | current_issue ×923 | 2027-03-31 |
+| `INV-TEST-002` | platform-persistence | 453 | 1140 | current_issue ×723 | 2027-03-31 |
+| `INV-TEST-003` | maintainers | 824 | 3086 | current_issue ×922 | 2027-03-31 |
 | `INV-TEST-004` | — | 0 | 0 | — | — |
 | `INV-WIRE-001` | platform-api | 116 | 402 | current_issue ×119 | 2027-03-31 |
 
@@ -1319,11 +1319,10 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs` — test-internal-port-substitute ×1
 - `tests/Explore.Infrastructure.Tests/SupportAccess/SupportAccessSessionServiceTests.cs` — test-internal-port-substitute ×1
 
-### `INV-TEST-002` (1141)
+### `INV-TEST-002` (1140)
 
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-manual-lease ×1
-- `tests/Event.API.IntegrationTests/Authentication/AtprotoSoleProviderInvariantTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/CompletedLocalAdministratorSynchronizationNativeTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/CompletedLocalAdministratorSynchronizationNativeTests.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/ConfigurationImportHumanCommitAuthorityTests.cs` — test-manual-lease ×1
@@ -2046,7 +2045,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Shared/ProviderContextOwners.cs` — test-factory-reimplementation ×1
 - `tests/Shared/ProviderContextOwners.cs` — test-manual-lease ×2
 
-### `INV-TEST-003` (3089)
+### `INV-TEST-003` (3086)
 
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoCombinedTransientTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-wall-clock ×13
@@ -2057,7 +2056,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalLoginFlowTests.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalPreflightTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoRelationalPreflightTests.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Authentication/AtprotoSoleProviderInvariantTests.cs` — test-wall-clock ×3
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoTransientProbeTests.cs` — test-fixed-sleep ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoTransientProbeTests.cs` — test-handrolled-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AuthorizationProviderConfigurationServiceTests.cs` — test-wall-clock ×1

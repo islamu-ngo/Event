@@ -84,15 +84,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoSoleProviderInvariantTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 3,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/AtprotoTransientProbeTests.cs",
       "fingerprint": "test-fixed-sleep",
       "count": 1,
@@ -8310,5 +8301,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 3089
+  "total": 3086
 }

@@ -1,6 +1,5 @@
 using Event.Persistence.IntegrationTests.Fixtures;
 using Explore.Persistence.Database;
-using System.Security.Claims;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Authorization;
@@ -20,6 +19,7 @@ using Explore.Persistence;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Operations.Decorators;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -37,7 +37,8 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
     {
         await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
-        using var scope = Scope(factory, data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         await Assert.That(await Send(scope, new DeleteEventTagsCommand { Id = data.AssignmentId })).IsTrue();
         await Assert.That(await Send(scope, new GetEventTagsDetailsRequest(data.AssignmentId))).IsNull();
         await Assert.That(async () => await Send(scope, new DeleteEventTagsCommand { Id = data.AssignmentId }))
@@ -53,7 +54,8 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
-        using var scope = Scope(factory, data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var original = await Send(scope, new GetEventTagsDetailsRequest(data.AssignmentId));
         await Assert.That(async () => await Send(scope, Create(data.OtherEventId, data.SecondTagId)))
             .Throws<AuthorizationException>();
@@ -74,10 +76,11 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         {
             db.EventRoleAssignments.Add(EventRoleAssignment.Create(PlatformDefaults.DefaultTenantId,
                 data.OtherEventId, data.OwnerId, (int)RoleEnum.EventManager,
-                EventRoleAssignmentStatus.Active, DateTime.UnixEpoch, null, data.OtherOwnerId));
+                EventRoleAssignmentStatus.Active, factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddMinutes(-1), null, data.OtherOwnerId));
             await db.SaveChangesAsync();
         }
-        using var scope = Scope(factory, data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var original = await Send(scope, new GetEventTagsDetailsRequest(data.AssignmentId));
         var cache = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>();
         var sourceKey = $"event:detail:{PlatformDefaults.DefaultTenantId:D}:{data.EventId:D}";
@@ -115,7 +118,8 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
         var foreignBefore = await ListAsync(factory, data.ForeignTenantId);
-        using var scope = Scope(factory, data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         foreach (var id in new[] { Guid.CreateVersion7(), data.ForeignAssignmentId, data.OtherAssignmentId })
         {
             await Assert.That(async () => await Send(scope, new DeleteEventTagsCommand { Id = id }))
@@ -129,8 +133,9 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
             })).Throws<AuthorizationException>();
         }
         await Assert.That(await Send(scope, new GetEventTagsDetailsRequest(data.ForeignAssignmentId))).IsNull();
-        using (var member = Scope(factory, data.MemberId))
+        using (var member = factory.Services.CreateScope())
         {
+            await factory.AuthenticateScopeAsync(member, data.MemberId);
             await Assert.That(async () => await Send(member, Create(data.EventId, data.SecondTagId)))
                 .Throws<AuthorizationException>();
         }
@@ -162,7 +167,8 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         var data = await SeedAsync(factory);
         destinationId = data.OtherEventId;
         var before = await ListAsync(factory);
-        using var scope = Scope(factory, data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var original = await Send(scope, new GetEventTagsDetailsRequest(data.AssignmentId));
         var cache = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>();
         var key = $"event:detail:{PlatformDefaults.DefaultTenantId:D}:{data.EventId:D}";
@@ -200,7 +206,8 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         await using var factory = await CreateFactoryAsync(databaseProvider, provider);
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
-        using var scope = Scope(factory, data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var original = await Send(scope, new GetEventTagsDetailsRequest(data.AssignmentId));
         Func<Task>[] writes =
         [
@@ -226,7 +233,8 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
     {
         await using var factory = await CreateFactoryAsync(databaseProvider);
         var data = await SeedAsync(factory);
-        using var scope = Scope(factory, data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var created = await Send(scope, Create(data.EventId, data.SecondTagId) with
         { EventTagsDto = new() { EventId = data.EventId, TagId = data.SecondTagId, TenantId = data.ForeignTenantId } });
         await Assert.That(created.IsSuccess).IsTrue();
@@ -265,21 +273,39 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
     [Test]
     public async Task Sqlite_EnforcesUniquenessAndBothTenantCompositeForeignKeys()
     {
-        await using var factory = new NativeEventTagsFactory();
+        await using var factory = await CreateFactoryAsync(PrimaryDatabaseProvider.Sqlite);
         var data = await SeedAsync(factory);
         var before = await ListAsync(factory);
-        (Guid EventId, Guid TagId)[] invalid =
+        var token = TestContext.Current!.Execution.CancellationToken;
+        const int uniqueConstraint = 2067;
+        const int foreignKeyConstraint = 787;
+        await using (var duplicate = await factory.CreateSeedContextAsync(PlatformDefaults.DefaultTenantId))
+        {
+            duplicate.EventTags.Add(Assignment(data.EventId, data.TagId, PlatformDefaults.DefaultTenantId));
+            var failure = await Assert.ThrowsAsync<DbUpdateException>(() => duplicate.SaveChangesAsync(token));
+            await Assert.That(failure!.GetBaseException() is SqliteException { SqliteExtendedErrorCode: uniqueConstraint }).IsTrue();
+        }
+
+        (Guid EventId, Guid TagId)[] foreign =
         [
-            (data.EventId, data.TagId),
             (data.EventId, data.ForeignTagId),
             (data.ForeignEventId, data.TagId)
         ];
-        foreach (var pair in invalid)
+        foreach (var pair in foreign)
         {
-            using var scope = Scope(factory);
-            var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            await using var db = await factory.CreateSeedContextAsync(PlatformDefaults.DefaultTenantId);
             db.EventTags.Add(Assignment(pair.EventId, pair.TagId, PlatformDefaults.DefaultTenantId));
-            await Assert.That(async () => await db.SaveChangesAsync()).Throws<DbUpdateException>();
+            var rejected = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(token));
+            await Assert.That(rejected!.Message).IsEqualTo("tracked_tenant_authority_mismatch");
+
+            // The tracked guard rejects this before SQL. Exercise the database constraint
+            // independently on the original tenant's persisted assignment.
+            await using var writer = await factory.CreateSeedContextAsync(PlatformDefaults.DefaultTenantId);
+            var failure = await Assert.ThrowsAsync<SqliteException>(() => writer.EventTags
+                .Where(row => row.Id == data.AssignmentId && row.TenantId == PlatformDefaults.DefaultTenantId)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.EventId, pair.EventId)
+                    .SetProperty(row => row.TagId, pair.TagId), token));
+            await Assert.That(failure!.SqliteExtendedErrorCode).IsEqualTo(foreignKeyConstraint);
         }
         await Assert.That(await ListAsync(factory)).IsEquivalentTo(before);
     }
@@ -345,20 +371,18 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         EventTagsDto = new() { Event = new() { EventId = eventId }, Tag = new() { TagId = tagId } }
     };
 
-    private static IServiceScope Scope(NativeEventTagsFactory factory, Guid? userId = null, Guid? tenantId = null)
+    private static IServiceScope Scope(SignedHumanWebApplicationFactory factory, Guid? tenantId = null)
     {
         var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(tenantId ?? PlatformDefaults.DefaultTenantId);
         scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
         {
-            User = userId is { } id
-                ? new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", id.ToString())], "Test"))
-                : new ClaimsPrincipal(new ClaimsIdentity())
+            RequestServices = scope.ServiceProvider
         };
         return scope;
     }
 
-    private static async Task<List<EventTagsListDto>> ListAsync(NativeEventTagsFactory factory, Guid? tenantId = null)
+    private static async Task<List<EventTagsListDto>> ListAsync(SignedHumanWebApplicationFactory factory, Guid? tenantId = null)
     {
         using var scope = Scope(factory, tenantId: tenantId);
         return await Send(scope, new GetEventTagsListRequest());
@@ -376,20 +400,25 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         Tenant = null!
     };
 
-    private async Task<NativeEventTagsFactory> CreateFactoryAsync(
+    private async Task<SignedHumanWebApplicationFactory> CreateFactoryAsync(
         PrimaryDatabaseProvider provider, IAuthorizationProvider? authorization = null)
     {
         if (provider is not (PrimaryDatabaseProvider.PostgreSql or PrimaryDatabaseProvider.Sqlite))
             throw new ArgumentOutOfRangeException(nameof(provider));
         if (provider == PrimaryDatabaseProvider.PostgreSql)
             await postgres.ResetAsync();
-        return new NativeEventTagsFactory(provider == PrimaryDatabaseProvider.PostgreSql ? postgres : null)
+        return new SignedHumanWebApplicationFactory(provider == PrimaryDatabaseProvider.PostgreSql ? postgres : null)
         {
+            AdditionalConfiguration =
+            {
+                ["Authorization:Provider"] = "local",
+                ["Testing:DisableDeploymentModeCache"] = "true"
+            },
             AuthorizationProviderOverride = authorization
         };
     }
 
-    private static async Task<SeedData> SeedAsync(NativeEventTagsFactory factory)
+    private static async Task<SeedData> SeedAsync(SignedHumanWebApplicationFactory factory)
     {
         await using var db = await factory.CreateSeedContextAsync();
         var tenant = new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).WithSlug("event-tags").Build();
@@ -411,6 +440,7 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         var tag = new Tag { Id = Guid.CreateVersion7(), FullName = "Community", MasterCode = "COMMUNITY", TenantId = tenant.Id, Tenant = tenant };
         var secondTag = new Tag { Id = Guid.CreateVersion7(), FullName = "Workshop", MasterCode = "WORKSHOP", TenantId = tenant.Id, Tenant = tenant };
         var foreignTag = new Tag { Id = Guid.CreateVersion7(), FullName = "Foreign", MasterCode = "FOREIGN", TenantId = foreignTenant.Id, Tenant = foreignTenant };
+        factory.BindAccounts(db, owner.Id, member.Id, otherOwner.Id);
         db.AddRange(tenant, foreignTenant, owner, member, otherOwner, ownerActor, otherActor,
             local, other, foreign, tag, secondTag, foreignTag);
         var assignment = Assignment(local.Id, tag.Id, tenant.Id);
@@ -418,7 +448,7 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         var foreignAssignment = Assignment(foreign.Id, foreignTag.Id, foreignTenant.Id);
         db.EventTags.AddRange(assignment, otherAssignment, foreignAssignment);
         db.EventRoleAssignments.Add(EventRoleAssignment.Create(tenant.Id, local.Id, owner.Id,
-            (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, DateTime.UnixEpoch, null, owner.Id));
+            (int)RoleEnum.EventOwner, EventRoleAssignmentStatus.Active, factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddMinutes(-1), null, owner.Id));
         await db.SaveChangesAsync();
         return new(owner.Id, member.Id, otherOwner.Id, local.Id, other.Id, foreign.Id, foreignTenant.Id,
             tag.Id, secondTag.Id, foreignTag.Id, assignment.Id, otherAssignment.Id, foreignAssignment.Id);

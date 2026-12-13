@@ -8,7 +8,8 @@ public sealed class PostgresNativeEnrollmentTests
     public void DistinctEnrolledIdentitiesRemainValid()
     {
         new PostgresNativeQueueEnrollment("migrator", "global", "runtime", "email_instance", "email_tenant",
-            "tenant_retirement") { ConfiguredSetupLogin = "configured_setup" }.Validate();
+            "tenant_retirement")
+        { ConfiguredSetupLogin = "configured_setup" }.Validate();
     }
 
     [Test]

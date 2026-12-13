@@ -23,6 +23,12 @@ invariant_ids: [INV-LAYER-001, INV-PERSIST-002, INV-PERSIST-003, INV-TENANT-001]
 - `src/Explore.Persistence/**/*.cs` (excluding Migrations)
 
 ## Path-Specific Constraints
+
+Before adding handwritten SQL, follow [Choosing a persistence path](../../docs/internal/adr/ADR-application-owned-persistence.md#choosing-a-persistence-path)
+under `INV-PERSIST-002`. For PostgreSQL `42501`, inspect the connection purpose, effective grants and
+tenant scope first. Consider narrow grants or a restricted mapped view before adding a function.
+Keep LINQ filters, EF change tracking, concurrency checks and transaction ownership in the application.
+An existing stored routine alone does not justify another one.
 - **Application Authority**: C# Domain/Application own business rules, authorization, workflows, concurrency coordination and completion. The database supplies storage transactions, constraints and tenant isolation, not a competing business application. Follow [the accepted decision](../../docs/internal/adr/ADR-application-owned-persistence.md).
 - **EF-First Storage**: Use EF Core/LINQ, then supported provider APIs. Keep only small documented SQL storage primitives for demonstrated capability gaps; do not move use cases into stored procedures, privileged business routines or business triggers. Existing native contracts are transitional, not a requirement to preserve SQL-owned authority.
 - **Necessary Permissions**: Fixed rights for an approved application purpose are normal implementation. Keep useful least privilege and RLS, but do not repeatedly seek approval for an already accepted credential-compromise trade-off. Escalate genuinely new trust boundaries, secret exposure or destructive actions; do not silently bypass existing controls before a verified C# replacement.

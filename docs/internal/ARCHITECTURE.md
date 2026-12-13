@@ -201,7 +201,14 @@ purpose must have the fixed permissions necessary to perform its legitimate work
 See [the accepted decision](adr/ADR-application-owned-persistence.md) for the
 credential-compromise boundary and the current implementation transition.
 
-Persistence code follows one ordered capability ladder:
+When a provider denies access, check which database identity the operation
+selected and what that identity may read or write. Review purpose-specific
+grants, row-level security and restricted view mappings before selecting a
+different persistence API. Keep application operations in EF Core whenever
+those controls can supply the required access. See
+[Choosing a persistence path](adr/ADR-application-owned-persistence.md#choosing-a-persistence-path).
+
+Choose the first supported implementation in this order.
 
 1. **EF Core LINQ and set-based APIs** are the default for reads and mutations.
    Repositories stay provider-neutral and return Domain entities or

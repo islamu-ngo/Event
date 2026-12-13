@@ -15,9 +15,8 @@ namespace Event.Api.IntegrationTests.Features;
 
 public sealed partial class NativeEventAgendaItemHttpTests
 {
-    private sealed partial class AgendaFactory : AuthenticatedWebApplicationFactory
+    private sealed partial class AgendaFactory : SignedHumanWebApplicationFactory
     {
-        protected override bool UsesPostgreSqlContainer => false;
         public Guid OwnerId { get; private set; }
         public Guid OutsiderId { get; private set; }
         public Guid PublicId { get; private set; }
@@ -39,11 +38,14 @@ public sealed partial class NativeEventAgendaItemHttpTests
             var factory = new AgendaFactory();
             try
             {
-                await using var context = await factory.CreateSeedContextAsync();
+                await using var seed = await factory.CreateSeedContextAsync();
                 DateTime grantedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddDays(-1);
-                var owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
-                var outsider = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
-                var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
+                var owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(seed);
+                var outsider = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(seed);
+                var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(seed);
+                factory.BindAccounts(seed, owner.UserId, outsider.UserId);
+                await seed.SaveChangesAsync();
+                await using var context = await factory.Database.CreateTenantContextAsync(owner.TenantId);
                 factory.OwnerId = owner.UserId;
                 factory.OutsiderId = outsider.UserId;
                 var published = Parent(owner, EventStatusEnum.Published, VisibilityTypeEnum.Public);
@@ -93,11 +95,12 @@ public sealed partial class NativeEventAgendaItemHttpTests
                 await context.SaveChangesAsync();
                 deleted.IsDeleted = true;
                 await context.SaveChangesAsync();
+                await using var other = await factory.Database.CreateTenantContextAsync(foreign.TenantId);
                 var foreignEvent = Parent(foreign, EventStatusEnum.Published, VisibilityTypeEnum.Public);
-                context.Events.Add(foreignEvent);
+                other.Events.Add(foreignEvent);
                 var foreignItem = Item(foreignEvent, "Foreign agenda");
-                context.EventAgendaItems.Add(foreignItem);
-                await context.SaveChangesAsync();
+                other.EventAgendaItems.Add(foreignItem);
+                await other.SaveChangesAsync();
                 factory.PublicId = published.Id;
                 factory.PrivateId = privateEvent.Id;
                 factory.DraftId = draft.Id;
@@ -155,7 +158,7 @@ public sealed partial class NativeEventAgendaItemHttpTests
         public HttpClient Client(Guid userId)
         {
             var client = CreateClient();
-            client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(userId));
+            Authenticate(client, userId);
             return client;
         }
 

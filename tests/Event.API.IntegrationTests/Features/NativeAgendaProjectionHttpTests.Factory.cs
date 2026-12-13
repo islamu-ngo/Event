@@ -17,9 +17,8 @@ namespace Event.Api.IntegrationTests.Features;
 
 public sealed partial class NativeAgendaProjectionHttpTests
 {
-    private sealed class ProjectionFactory : AuthenticatedWebApplicationFactory
+    private sealed class ProjectionFactory : SignedHumanWebApplicationFactory
     {
-        protected override bool UsesPostgreSqlContainer => false;
         public Guid OwnerId { get; private set; }
         public Guid PublicId { get; private set; }
         public Guid PrivateId { get; private set; }
@@ -38,9 +37,12 @@ public sealed partial class NativeAgendaProjectionHttpTests
             var factory = new ProjectionFactory();
             try
             {
-                await using var context = await factory.CreateSeedContextAsync();
-                var owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
-                var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
+                await using var seed = await factory.CreateSeedContextAsync();
+                var owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(seed);
+                var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(seed);
+                factory.BindAccounts(seed, owner.UserId);
+                await seed.SaveChangesAsync();
+                await using var context = await factory.Database.CreateTenantContextAsync(owner.TenantId);
                 factory.OwnerId = owner.UserId;
                 var published = Parent(owner, EventStatusEnum.Published, VisibilityTypeEnum.Public);
                 var privateEvent = Parent(owner, EventStatusEnum.Published, VisibilityTypeEnum.Private);
@@ -132,10 +134,11 @@ public sealed partial class NativeAgendaProjectionHttpTests
                 await context.SaveChangesAsync();
                 deleted.IsDeleted = true;
                 await context.SaveChangesAsync();
+                await using var other = await factory.Database.CreateTenantContextAsync(foreign.TenantId);
                 var foreignEvent = Parent(foreign, EventStatusEnum.Published, VisibilityTypeEnum.Public);
-                context.Events.Add(foreignEvent);
-                context.EventAgendaItems.Add(Item(foreignEvent, "Foreign agenda canary", 21, 7, 0));
-                await context.SaveChangesAsync();
+                other.Events.Add(foreignEvent);
+                other.EventAgendaItems.Add(Item(foreignEvent, "Foreign agenda canary", 21, 7, 0));
+                await other.SaveChangesAsync();
                 factory.PublicId = published.Id;
                 factory.PrivateId = privateEvent.Id;
                 factory.DraftId = draft.Id;
@@ -213,7 +216,7 @@ public sealed partial class NativeAgendaProjectionHttpTests
         public HttpClient OwnerClient()
         {
             var client = CreateClient();
-            client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(OwnerId));
+            Authenticate(client, OwnerId);
             return client;
         }
 

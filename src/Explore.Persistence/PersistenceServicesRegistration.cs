@@ -540,6 +540,7 @@ public static class PersistenceServicesRegistration
         services.AddScoped<IOriginalOwnerSettlementBoundary>(provider =>
             (IOriginalOwnerSettlementBoundary)provider.GetRequiredService<IUnitOfWork>());
         services.AddScoped<ISerializableAttemptOwner, EfCoreUnitOfWork>();
+        services.AddScoped<IDisclosureMutationAttempt, Services.DisclosureMutationAttempt>();
         services.AddScoped<Explore.Application.Contracts.Services.Registration.IAnonymousRegistrationChallengeQuota,
             AnonymousRegistrationChallengeQuota>();
         services.AddScoped<ISettingMutationLock, RelationalSettingMutationLock>();

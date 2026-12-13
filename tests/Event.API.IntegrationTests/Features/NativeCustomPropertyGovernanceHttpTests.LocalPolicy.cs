@@ -26,6 +26,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             var instance = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
             instanceId = instance.UserId;
+            factory.BindAccounts(db, instanceId);
             var role = await db.Set<Role>().SingleAsync(row => row.MasterCode == "platform.admin");
             db.PlatformUserRoles.Add(new PlatformUserRole
             {
@@ -39,7 +40,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         }
 
         using var authorityScope = factory.Services.CreateScope();
-        SetPrincipal(authorityScope, instanceId);
+        await factory.AuthenticateScopeAsync(authorityScope, instanceId);
         var local = authorityScope.ServiceProvider.GetRequiredService<FallbackAuthorizationService>();
         if (safeMode)
             local.ActivateSafeMode();
@@ -64,7 +65,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         foreach (var userId in new[] { data.AdminId, data.MemberId, data.ForeignAdminId })
         {
             using var scope = factory.Services.CreateScope();
-            SetPrincipal(scope, userId);
+            await factory.AuthenticateScopeAsync(scope, userId);
             var local = scope.ServiceProvider.GetRequiredService<FallbackAuthorizationService>();
             if (safeMode)
                 local.ActivateSafeMode();

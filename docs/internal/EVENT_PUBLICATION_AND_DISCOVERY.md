@@ -26,6 +26,14 @@ rows. Mutation writers accumulate affected tenants across saves and advance thei
 sorted epochs only after source, audit and outbox writes, at transaction commit.
 Snapshot and pure view-count writes do not advance disclosure epochs.
 
+For agenda mutations, event day deletion, administrator rebuilds and drains,
+`DisclosureMutationAttempt` acquires or retains the human security gate and
+then the discovery enrollment gate before starting a Serializable transaction.
+It binds the original human subject before destination authorization can read
+the target event. Both event and session projection updaters check custody
+when joining the transaction. The owner holds the gates through commit or
+rollback and never replays a prepared administrator decision.
+
 Managed-storage reference saves share that Serializable boundary: disclosure
 source anchors are captured before storage-object fences, and storage commit
 stamps retain the existing uncertain-commit verification. Joined saves never

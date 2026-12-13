@@ -13,9 +13,8 @@ namespace Event.Api.IntegrationTests.Features;
 
 public sealed partial class NativeEventDayHttpTests
 {
-    private sealed partial class DayFactory : AuthenticatedWebApplicationFactory
+    private sealed partial class DayFactory : SignedHumanWebApplicationFactory
     {
-        protected override bool UsesPostgreSqlContainer => false;
         public Guid OwnerId { get; private set; }
         public Guid OutsiderId { get; private set; }
         public Guid PublicEventId { get; private set; }
@@ -39,6 +38,7 @@ public sealed partial class NativeEventDayHttpTests
                 var owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
                 var outsider = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
                 var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
+                factory.BindAccounts(context, owner.UserId, outsider.UserId);
                 factory.OwnerId = owner.UserId;
                 factory.OutsiderId = outsider.UserId;
                 factory.ForeignTenantId = foreign.TenantId;
@@ -107,7 +107,7 @@ public sealed partial class NativeEventDayHttpTests
         public HttpClient Client(Guid userId)
         {
             var client = CreateClient();
-            client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(userId));
+            Authenticate(client, userId);
             return client;
         }
 
@@ -117,7 +117,7 @@ public sealed partial class NativeEventDayHttpTests
             builder.ConfigureTestServices(services =>
             {
                 services.ConfigureDbContext<ExploreDbContext>(
-                    options => options.AddInterceptors(StorageReads, DayWrites), ServiceLifetime.Singleton);
+                    options => options.AddInterceptors(StorageReads, DayReads), ServiceLifetime.Singleton);
             });
         }
     }

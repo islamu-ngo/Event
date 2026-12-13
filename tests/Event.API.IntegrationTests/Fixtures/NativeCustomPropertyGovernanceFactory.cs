@@ -8,15 +8,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Fixtures;
 
-internal sealed class NativeCustomPropertyGovernanceFactory : AuthenticatedWebApplicationFactory
+internal sealed class NativeCustomPropertyGovernanceFactory : SignedHumanWebApplicationFactory
 {
-    protected override bool UsesPostgreSqlContainer => false;
-
     public ReportReadInterceptor Reads { get; } = new();
 
     public static async Task<NativeCustomPropertyGovernanceFactory> CreateAsync()
     {
         var factory = new NativeCustomPropertyGovernanceFactory();
+        factory.AdditionalConfiguration["Authorization:Provider"] = "local";
+        factory.AdditionalConfiguration["Testing:DisableDeploymentModeCache"] = "true";
         try
         {
             await factory.InitializeDatabaseAsync();

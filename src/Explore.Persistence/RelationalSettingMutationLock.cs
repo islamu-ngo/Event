@@ -141,6 +141,10 @@ public sealed class RelationalSettingMutationLock : ISettingMutationLock
                 "Ordered setting-lock groups must be acquired before the caller-owned transaction begins.");
         }
 
+        // The configured administrator proof is single-use. The outer settings and
+        // recognition locks must never replay it around the primary transaction.
+        if (_dbContext.SetupOwner is not null)
+            return EfCoreUnitOfWork.ExecuteSingleAttemptAsync(_dbContext, ExecuteOnceAsync, cancellationToken);
         return !allowReplay || _dbContext.HasOriginalCommitContextLease
             ? ExecuteOnceAsync()
             : _dbContext.Database.CreateExecutionStrategy().ExecuteAsync(ExecuteOnceAsync);

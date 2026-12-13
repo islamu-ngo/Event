@@ -243,7 +243,7 @@ storage grants outside C# workflow rules, so restrict delivery of
 `DATABASE_TENANT_RETIREMENT_PASSWORD` strictly to the API or combined host and
 never to the migration service or BFF.
 
-For a PostgreSQL configured first sign-in, reserve a separate login named by
+For configured Keycloak or AT Protocol first sign-in on PostgreSQL, reserve a separate login named by
 `DATABASE_CONFIGURED_SETUP_USERNAME`. Supply `DATABASE_CONFIGURED_SETUP_PASSWORD`
 only to the API or combined host through the selected secret provider. The
 migration worker receives the name alone. Keep both fields empty when the profile
@@ -257,7 +257,7 @@ combined replicas to clear existing pools. Verify a fresh connection before
 resuming first sign-ins. If verification fails, keep setup closed while restoring
 the previous password in both places and restarting those replicas.
 
-Configured administrator completion uses its existing Global enrollment owner
+Local administrator setup uses its existing Global enrollment owner
 to read only user existence and personal actor binding/state. It does not load
 private user or actor profiles. This fits the existing permission profile and
 does not require granting Global full user/actor table access. Receipt and

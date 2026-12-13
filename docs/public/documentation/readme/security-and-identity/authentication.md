@@ -211,6 +211,18 @@ The first setup request must finish while the signed one-minute bridge
 assertion is valid. If it expires, start sign-in again to obtain a fresh
 assertion. Replaying a previous request cannot complete setup.
 
+On PostgreSQL, first sign-in for a configured Keycloak or AT Protocol
+administrator uses the [dedicated setup login](../configuration-and-operations/environment-variables.md#independent-database-credentials).
+The server checks the pending administrator and tenant again under lock.
+Account creation, administrator access, settings and the AT Protocol session
+record commit together. If session issuance fails, setup stays pending. If the
+connection drops during commit, check setup status before starting a fresh
+sign-in. The server may already have completed setup.
+
+Use this flow for a new instance. If the server finds retained moderation
+records or an existing moderation authority, stop and have the operator
+review that state. Removing records to make setup proceed can erase evidence.
+
 On SQLite, configured Keycloak and AT Protocol sign-ins commit the administrator
 assignment, setup settings and tenant enrollment together. If the credential
 expires or a setting changes during setup, the request rolls back and the

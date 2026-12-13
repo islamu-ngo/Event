@@ -1512,6 +1512,15 @@ and three unexpected-MAINTAIN denial controls remain separate, pending verificat
 
 ### Testcontainers Benchmarks Versus Tests
 
+The PostgreSQL migration worker submits missing fixed system settings in
+parameterized groups of up to six. The settings and provisioning policy revisions share
+the original savepoint. `PostgreSqlSettingSeedTests` removes two defaults
+inside a transaction, edits a third value and runs reconciliation twice.
+It checks the restored IDs, one revision advance per missing source, preservation
+of the operator edit and rollback. Use the native benchmark's `SeedLookups`
+checkpoints to compare setup durations. A completed migration alone does not
+count as a completed benchmark.
+
 `Event.Benchmarks` has a PostgreSQL/Testcontainers API benchmark lane that intentionally borrows the integration-test infrastructure shape without becoming a test project:
 
 | Concern | API Integration Tests | PostgreSQL API Benchmarks |

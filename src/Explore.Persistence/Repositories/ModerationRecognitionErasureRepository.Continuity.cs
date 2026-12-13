@@ -56,6 +56,15 @@ public sealed partial class ModerationRecognitionErasureRepository : IModeration
             row.ProviderKey, request.Account.Value, StringComparison.Ordinal)))
             await RequireSettledSubjectAsync(binding.UserId, token);
 
+        if (context.SetupOwner is not null)
+        {
+            // The first-sign-in login may prove a fresh instance. It cannot
+            // evaluate an installed moderation authority or its retained evidence.
+            if (await context.ModerationHostBindings.AnyAsync(token)
+                || await Rows<ModerationRecognitionCaptureItem>().AnyAsync(token))
+                throw new ContinuityUnavailable(ModerationRecognitionContinuityFailure.SourceUnavailable);
+            return new();
+        }
         var host = await context.ModerationHostBindings.AsNoTracking().SingleOrDefaultAsync(token);
         if (host is null)
         {
@@ -296,6 +305,12 @@ public sealed partial class ModerationRecognitionErasureRepository : IModeration
 
     private async Task RequireSettledSubjectAsync(Guid subjectId, CancellationToken token)
     {
+        if (context.SetupOwner is not null)
+        {
+            if (await Rows<ModerationRecognitionPending>().AnyAsync(row => row.SubjectId == subjectId, token))
+                throw new ContinuityUnavailable(ModerationRecognitionContinuityFailure.SettlementRequired);
+            return;
+        }
         var pending = await Rows<ModerationRecognitionPending>().Include(row => row.Material)
             .SingleOrDefaultAsync(row => row.SubjectId == subjectId, token);
         if (pending is null) return;

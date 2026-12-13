@@ -23,14 +23,22 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
             .AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken);
 
-    public Task<UserAuthenticationToken?> GetAtprotoSessionForUpdateAsync(
+    public async Task<UserAuthenticationToken?> GetAtprotoSessionForUpdateAsync(
         Guid tenantId,
         Guid userId,
         string provider,
         string subjectDid,
-        CancellationToken cancellationToken = default) =>
-        QueryAtprotoSession(tenantId, userId, provider, subjectDid)
-            .SingleOrDefaultAsync(cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var query = QueryAtprotoSession(tenantId, userId, provider, subjectDid);
+        if (_dbContext.SetupOwner is not { } owner)
+            return await query.SingleOrDefaultAsync(cancellationToken);
+
+        owner.RequireFirstSession(_dbContext, tenantId, userId, provider, subjectDid);
+        if (await query.AnyAsync(cancellationToken))
+            throw new UnauthorizedAccessException("Configured first sign-in cannot replace an existing session.");
+        return null;
+    }
 
     public Task DeleteAtprotoSessionAsync(
         Guid tenantId,
@@ -45,6 +53,8 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
         UserAuthenticationToken session,
         CancellationToken cancellationToken = default)
     {
+        _dbContext.SetupOwner?.RequireFirstSession(
+            _dbContext, session.TenantId, session.UserId, session.Provider, session.SubjectDid);
         await _dbContext.UserAuthenticationTokens.AddAsync(session, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return session;

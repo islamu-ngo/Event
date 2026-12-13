@@ -140,7 +140,7 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
                                                     AND (acl.grantee=0 OR (acl.grantee=r.oid
                                                         AND acl.grantor<>{Role(enrollment.MigratorLogin)})))))))))
                 AND ({required})
-                AND ({string.Join(" AND ", sources.Select(source => SourcePredicate(context, source, enrollment, complete)))})),false)
+                AND ({string.Join(" AND ", sources.Select(source => SourcePredicate(context, source, enrollment.MigratorLogin, enrollment.RuntimeLogin, complete)))})),false)
             """;
     }
 

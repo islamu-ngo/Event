@@ -95,7 +95,7 @@ public sealed class InstanceOnboardingCompletionOperation(
         CancellationToken cancellationToken) =>
         CompleteAsync(new CompletionInput(null, null, settings,
             InstanceOnboardingProfileSettingHelpers.Normalize(settings.SiteProfile, settings.InstanceName),
-            settings.DeploymentMode, DateTime.UtcNow, snapshot.Receipt.OperationId, snapshot.Receipt.ExternalLoginId,
+            settings.DeploymentMode, CompletionInstant(), snapshot.Receipt.OperationId, snapshot.Receipt.ExternalLoginId,
             snapshot, binding), cancellationToken);
 
     private async Task<BaseCommandResponse<Guid>> CompleteAsync(
@@ -306,12 +306,18 @@ public sealed class InstanceOnboardingCompletionOperation(
         };
         Guid expectedBootstrapId = bootstrap?.Id ?? input.BootstrapId;
         long expectedGeneration = bootstrap?.Generation ?? 1;
+        string? configurationFingerprint = bootstrap?.ConfigurationFingerprint;
+        string? selectorFingerprint = bootstrap?.SelectorFingerprint;
         using var apply = new TrustedSetupSettingsApply<PersistenceOutcome>(unitOfWork, source, writes,
                 (effects, token) => PersistAdmittedAsync(input, admission, bootstrap, user, effects, token),
                 async token =>
                 {
-                    InstanceBootstrapState? completed = await bootstrapRepository.GetCurrentForUpdate(token);
+                    // The enrollment transaction still holds the admission lock. Read the stored
+                    // receipt without EF identity resolution returning our tracked assignment.
+                    InstanceBootstrapState? completed = await bootstrapRepository.GetCurrent(token);
                     if (completed?.Id != expectedBootstrapId
+                        || completed.ConfigurationFingerprint != configurationFingerprint
+                        || completed.SelectorFingerprint != selectorFingerprint
                         || completed.Status != InstanceBootstrapStatus.Completed
                         || completed.CompletedByUserId != input.UserId
                         || completed.CompletedAt != input.CompletedAt
@@ -882,6 +888,13 @@ public sealed class InstanceOnboardingCompletionOperation(
             .ToLowerInvariant();
     }
 
+    // Both providers must round-trip the exact time in the persisted completion receipt.
+    private static DateTime CompletionInstant()
+    {
+        var now = DateTime.UtcNow;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+    }
+
     private sealed record CompletionInput(
         CompleteInstanceOnboardingCommand? InteractiveCommand,
         ClaimConfiguredInstanceAdministratorCommand? ConfiguredCommand,
@@ -920,12 +933,12 @@ public sealed class InstanceOnboardingCompletionOperation(
             CompleteInstanceOnboardingCommand command,
             DeploymentMode mode,
             SelfHostOnboardingProfileDto profile) =>
-            new(command, null, command.Settings, profile, mode, DateTime.UtcNow,
+            new(command, null, command.Settings, profile, mode, CompletionInstant(),
                 Guid.CreateVersion7(), Guid.CreateVersion7());
 
         public static CompletionInput Configured(
             ClaimConfiguredInstanceAdministratorCommand command) =>
-            new(null, command, null, null, default, DateTime.UtcNow,
+            new(null, command, null, null, default, CompletionInstant(),
                 Guid.CreateVersion7(), Guid.CreateVersion7());
     }
 

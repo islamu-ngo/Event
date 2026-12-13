@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Explore.Persistence.Database;
 using Explore.Persistence.Security;
 
 namespace Event.Persistence.IntegrationTests.Database;
@@ -10,6 +12,57 @@ public sealed class PostgresNativeEnrollmentTests
         new PostgresNativeQueueEnrollment("migrator", "global", "runtime", "email_instance", "email_tenant",
             "tenant_retirement")
         { ConfiguredSetupLogin = "configured_setup" }.Validate();
+    }
+
+    [Test]
+    public async Task ConfiguredSetupRequiresItsOwnCredentialsOnTheOriginalDatabase()
+    {
+        var enrollment = Create(Logins());
+        var runtime = new PrimaryDatabaseConnectionOptions
+        {
+            Provider = PrimaryDatabaseProvider.PostgreSql,
+            Role = PrimaryDatabaseRole.Runtime,
+            Host = "database.example.test",
+            Port = 5432,
+            Database = "events",
+            TlsMode = PrimaryDatabaseTlsMode.Required,
+            Username = enrollment.RuntimeLogin,
+            Password = RandomNumberGenerator.GetHexString(64)
+        };
+        var global = runtime with
+        {
+            Role = PrimaryDatabaseRole.Global,
+            Username = enrollment.GlobalLogin,
+            Password = RandomNumberGenerator.GetHexString(64)
+        };
+        var setup = runtime with
+        {
+            Role = PrimaryDatabaseRole.ConfiguredSetup,
+            Username = enrollment.ConfiguredSetupLogin,
+            Password = RandomNumberGenerator.GetHexString(64)
+        };
+        _ = new ConfiguredSetupDatabase(runtime, global, setup, enrollment);
+        foreach (var invalid in new[]
+        {
+            setup with { Role = PrimaryDatabaseRole.Runtime },
+            setup with { Username = enrollment.GlobalLogin },
+            setup with { Password = runtime.Password },
+            setup with { Password = global.Password },
+            setup with { Host = "another.example.test" },
+            setup with { Port = 5433 },
+            setup with { Database = "another" },
+            setup with { Schema = "another" },
+            setup with { TlsMode = PrimaryDatabaseTlsMode.Disabled },
+            setup with { TrustServerCertificate = true }
+        })
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            {
+                _ = new ConfiguredSetupDatabase(runtime, global, invalid, enrollment);
+                return Task.CompletedTask;
+            });
+            await Assert.That(failure!.Message).IsEqualTo("configured_setup_database_mismatch");
+        }
     }
 
     [Test]

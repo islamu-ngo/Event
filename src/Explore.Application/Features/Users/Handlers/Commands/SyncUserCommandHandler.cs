@@ -40,6 +40,7 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
     private readonly IVisitorAccessCapabilityResolver _visitorAccess;
     private readonly ISettingMutationLock _settingMutationLock;
     private readonly IIdentityEmailMirrorWriter _emailMirrorWriter;
+    private readonly ConfiguredSetupSelection? _setupSelection;
 
     public SyncUserCommandHandler(
         IUserRepository userRepository,
@@ -60,7 +61,8 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
         IHumanSecuritySourceGate humanGate,
         IVisitorAccessCapabilityResolver visitorAccess,
         ISettingMutationLock settingMutationLock,
-        IIdentityEmailMirrorWriter emailMirrorWriter)
+        IIdentityEmailMirrorWriter emailMirrorWriter,
+        ConfiguredSetupSelection? setupSelection = null)
     {
         _userRepository = userRepository;
         _userExternalLoginRepository = userExternalLoginRepository;
@@ -81,9 +83,23 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
         _visitorAccess = visitorAccess;
         _settingMutationLock = settingMutationLock;
         _emailMirrorWriter = emailMirrorWriter;
+        _setupSelection = setupSelection;
     }
 
     public async Task<BaseCommandResponse<Guid>> ExecuteAsync(SyncUserCommand request, CancellationToken cancellationToken = default)
+    {
+        if (_setupSelection is null || request.AccountKey.ProviderKind != AuthenticationProviderKind.Keycloak)
+            return await SynchronizeAsync(request, cancellationToken);
+        var tenantId = _tenantContext.TenantId;
+        await using var selected = await _setupSelection.SelectAsync(request.AccountKey,
+            tenantId.GetValueOrDefault(), request.EnrollmentPrincipal, cancellationToken);
+        var owner = selected?.Keycloak ?? this;
+        if (owner._tenantContext.TenantId != tenantId)
+            throw new UnauthorizedAccessException("The selected synchronization tenant changed.");
+        return await owner.SynchronizeAsync(request, cancellationToken);
+    }
+
+    private async Task<BaseCommandResponse<Guid>> SynchronizeAsync(SyncUserCommand request, CancellationToken cancellationToken)
     {
         IAsyncDisposable? human = null;
         IAsyncDisposable? enrollment = null;

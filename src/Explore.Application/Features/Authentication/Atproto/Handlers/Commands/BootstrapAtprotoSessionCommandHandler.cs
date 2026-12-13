@@ -36,7 +36,8 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
     TimeProvider timeProvider,
     PrivacyIdentityFenceOperation identityFence,
     IAtprotoParticipationMutationFactory participationMutations,
-    ITenantUserRepository tenantUsers)
+    ITenantUserRepository tenantUsers,
+    ConfiguredSetupSelection? setupSelection = null)
     : ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>
 {
     public async Task<AtprotoSessionBootstrapResult> ExecuteAsync(
@@ -71,14 +72,44 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         ProviderAccountKey accountKey =
             PlatformIdentityPrincipalExtensions.CreateAtprotoAccountKey(
                 verified.Did);
-        var attempt = new ParticipationAttempt();
+        await using var selected = setupSelection is null ? null
+            : await setupSelection.SelectAsync(accountKey, tenantId, request.BridgePrincipal, cancellationToken);
+        var owner = selected?.Atproto ?? this;
+        return await owner.EnrollVerifiedAsync(request, verified, accountKey, tenantId, selected,
+            instanceSettings, cancellationToken);
+    }
+
+    private async Task<AtprotoSessionBootstrapResult> EnrollVerifiedAsync(BootstrapAtprotoSessionCommand request,
+        AtprotoVerifiedOAuthSession verified, ProviderAccountKey accountKey, Guid tenantId,
+        IConfiguredSetupScope? selected, IInstanceTenantSettingsReader requestSettings, CancellationToken cancellationToken)
+    {
+        if (tenantContext.TenantId != tenantId)
+            throw new UnauthorizedAccessException("The selected enrollment tenant changed.");
+        if (selected is not null && (request.Classification != AtprotoSubjectClassification.Person
+            || request.TargetActorId.HasValue || request.ExpectedTargetActorConcurrencyStamp.HasValue))
+            return AtprotoSessionBootstrapResult.Failed("classification_conflict");
+        var attempt = new ParticipationAttempt(selected);
+        async Task<AtprotoSessionBootstrapResult> EnrollAsync(CancellationToken token)
+        {
+            // The original request retains ordinary read authority. Sample activation while
+            // the selected enrollment holds the visitor policy locks through commit.
+            const string enabledKey = GovernanceSettingKeys.Authentication.AtprotoLoginEnabled;
+            var (instance, _) = await requestSettings.ReadAsync(null, [enabledKey], token).ConfigureAwait(false);
+            string? storedEnabled = instance.SingleOrDefault(setting => setting.SettingKey == enabledKey)?.Value;
+            if (!AuthProviderConfigurationService.ResolveAtprotoEnabled(configuration, storedEnabled))
+                throw new OnboardingRollbackException("provider_inactive");
+            var result = await CompleteVerifiedAsync(request, verified, accountKey, tenantId, attempt, token);
+            if (selected is not null && !result.Success)
+                throw new OnboardingRollbackException(result.FailureCode);
+            return result;
+        }
         try
         {
             return await participationMutations.ExecuteEnrollmentAsync(
                 gateToken => settingMutationLock.ExecuteOrderedGroupsAsync(
                     [VisitorAccessCapabilityResolver.AuthoritySettingKeys],
                     leaseToken => identityFence.ExecuteEnrollmentAsync(accountKey,
-                        token => CompleteVerifiedAsync(request, verified, accountKey, tenantId, attempt, token),
+                        token => selected is null ? EnrollAsync(token) : selected.ExecuteAtprotoAsync(EnrollAsync, token),
                         token => attempt.Current?.EnsureCurrentAsync(token) ?? Task.CompletedTask,
                         leaseToken),
                     gateToken), cancellationToken).ConfigureAwait(false);
@@ -97,16 +128,6 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         ParticipationAttempt attempt,
         CancellationToken cancellationToken)
     {
-        const string enabledKey = GovernanceSettingKeys.Authentication.AtprotoLoginEnabled;
-        var (instance, _) = await instanceSettings.ReadAsync(null, [enabledKey], cancellationToken)
-            .ConfigureAwait(false);
-        string? storedEnabled = instance.SingleOrDefault(setting => setting.SettingKey == enabledKey)?.Value;
-        if (!AuthProviderConfigurationService.ResolveAtprotoEnabled(configuration, storedEnabled))
-        {
-            return AtprotoSessionBootstrapResult.Failed(
-                "provider_inactive");
-        }
-
         var login = await externalLoginRepository
             .GetByProviderAndKey(accountKey).ConfigureAwait(false);
         InstanceBootstrapState? bootstrap = await bootstrapReader
@@ -204,8 +225,9 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
                 tenantId, replacementProvisioning: !IsExactLinkedLogin(currentLogin, accountKey),
                 transactionToken).ConfigureAwait(false);
 
-            AtprotoPlatformAccount? account =
-                await jitAccountProvisioning.EnsureAsync(
+            AtprotoPlatformAccount? account = attempt.Setup is { } setup
+                ? setup.RequireEnrolledAccount(currentLogin ?? throw new OnboardingRollbackException("configured_claim_incomplete"))
+                : await jitAccountProvisioning.EnsureAsync(
                     accountKey,
                     jitIds,
                     indexedAt,
@@ -230,6 +252,8 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
                 throw new OnboardingRollbackException(onboarding.FailureCode);
             }
 
+            if (attempt.Setup is not null && (onboarding.ParticipationId is null || onboarding.ParticipationId == Guid.Empty))
+                throw new OnboardingRollbackException("configured_claim_incomplete");
             if (onboarding.ParticipationId is not null)
             {
                 AtprotoPreparedOAuthSession preparedSession =
@@ -280,8 +304,9 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         && login.AuthenticationProviderId == (int)AuthenticationProviderKind.Atproto
         && string.Equals(login.ProviderKey, accountKey.Value, StringComparison.Ordinal);
 
-    private sealed class ParticipationAttempt
+    private sealed class ParticipationAttempt(IConfiguredSetupScope? setup)
     {
+        public IConfiguredSetupScope? Setup { get; } = setup;
         public IAtprotoParticipationMutation? Current { get; set; }
     }
 

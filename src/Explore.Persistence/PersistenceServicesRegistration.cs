@@ -141,6 +141,14 @@ public static class PersistenceServicesRegistration
                 : null;
             if (queueEnrollment is not null)
                 services.AddSingleton(queueEnrollment);
+            if (queueEnrollment?.ConfiguredSetupLogin is not null)
+            {
+                services.AddSingleton(_ => new ConfiguredSetupDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.ConfiguredSetup), queueEnrollment));
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.IConfiguredSetupScopeFactory,
+                    ConfiguredSetupScopeFactory>();
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.ConfiguredSetupSelection>();
+            }
             if (globalDatabaseOptions.Provider != PrimaryDatabaseProvider.Sqlite
                 && string.Equals(globalDatabaseOptions.Username, runtimeDatabaseOptions.Username, StringComparison.Ordinal))
             {

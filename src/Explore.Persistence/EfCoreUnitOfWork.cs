@@ -151,6 +151,8 @@ public sealed partial class EfCoreUnitOfWork : IUnitOfWork, IPrivacyIdentityEnro
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(beforeCommit);
+        if (_dbContext.SetupOwner is { } owner)
+            return ExecuteConfiguredEnrollmentAsync(owner, operation, beforeCommit, ct);
         return _dbContext.IdentityFenceOwnsTransaction
             ? ExecuteCoreAsync(operation, IsolationLevel.Serializable, ct, beforeCommit)
             : ExecuteBootstrapConflictRetryAsync(
@@ -178,6 +180,12 @@ public sealed partial class EfCoreUnitOfWork : IUnitOfWork, IPrivacyIdentityEnro
     {
         if (!context.HasHumanCommitContextLease)
             return ExecuteBootstrapConflictRetryAsync(operation, ct);
+        return ExecuteSingleAttemptAsync(context, operation, ct);
+    }
+
+    internal static Task<T> ExecuteSingleAttemptAsync<T>(
+        ExploreDbContext context, Func<Task<T>> operation, CancellationToken ct)
+    {
         if (ExecutionStrategy.Current?.RetriesOnFailure == true)
             throw new InvalidOperationException("Prepared authority cannot execute inside a replaying outer strategy.");
 

@@ -1,5 +1,6 @@
 using Explore.Domain;
 using Explore.Domain.Settings;
+using Explore.Persistence.Schema;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +9,8 @@ namespace Explore.Persistence;
 public partial class ExploreDbContext
 {
     private async Task<int> SaveWithProvisioningPolicyAsync(
-        bool acceptAllChangesOnSuccess, TrustedSetupSettingsWriter? setup, CancellationToken cancellationToken)
+        bool acceptAllChangesOnSuccess, TrustedSetupSettingsWriter? setup, IReadOnlyList<SystemSetting>? defaults,
+        CancellationToken cancellationToken)
     {
         setup?.RequirePendingEffect(this);
         if (ChangeTracker.Entries<ManagedTenantProvisioningPolicySetting>()
@@ -55,7 +57,13 @@ public partial class ExploreDbContext
                 revisions.Add(key, await ManagedTenantProvisioningPolicyProjection.RequireOriginalSourceAsync(
                     this, key, original, cancellationToken, setup));
             // Keep original states pending until both source and projection writes succeed.
-            int saved = await base.SaveChangesAsync(false, cancellationToken);
+            int saved;
+            if (defaults is not null)
+                saved = await PostgresSetupLiveStoragePermissions.InsertSettingDefaultsAsync(this, defaults, cancellationToken);
+            else if (setup is not null && SetupOwner is not null)
+                saved = await PostgresSetupLiveStoragePermissions.SaveConfiguredSettingsAsync(this, setup, cancellationToken);
+            else
+                saved = await base.SaveChangesAsync(false, cancellationToken);
             setup?.RequirePendingEffect(this);
             foreach (var (key, source) in effects.OrderBy(effect => effect.Key, StringComparer.Ordinal))
                 await ManagedTenantProvisioningPolicyProjection.RecordAsync(this, key, source, cancellationToken, revisions[key], setup);

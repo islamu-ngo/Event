@@ -297,6 +297,8 @@ public static class ApplicationServicesRegistration
         services.AddScoped<IInstanceSmtpSettingService, InstanceSmtpSettingService>();
         services.AddScoped<IInstanceBootstrapAuditLogger, InstanceBootstrapAuditLogger>();
         services.AddScoped<InstanceOnboardingCompletionOperation>();
+        services.AddScoped<Features.Authentication.Atproto.Handlers.Commands.BootstrapAtprotoSessionCommandHandler>();
+        services.AddScoped<Features.Users.Handlers.Commands.SyncUserCommandHandler>();
         services.AddScoped<ClaimConfiguredWithinEnrollment>(provider =>
         {
             var completion = provider.GetRequiredService<InstanceOnboardingCompletionOperation>();

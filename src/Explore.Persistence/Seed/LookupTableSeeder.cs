@@ -2106,8 +2106,7 @@ public static class LookupTableSeeder
             return;
         }
 
-        context.Set<SystemSetting>().AddRange(missingSettings);
-        await context.SaveChangesAsync(ct);
+        await context.SaveDefaultSettingsAsync(missingSettings, ct);
     }
 
     internal static async Task SeedAtprotoFederationSettingsAsync(ExploreDbContext context, CancellationToken ct)

@@ -308,6 +308,24 @@ commit the writer checks the stored images and the original credential's
 deadline again. A mismatch rolls back the claim and enrollment together.
 Ordinary tenant writes cannot use this setup path.
 
+Interactive completion takes the human security source gate before discovery
+enrollment and keeps both until the transaction settles. When a Local
+credential receipt holds the security gate, completion checks that custody on
+the selected database context and leaves release to the receipt. A configured
+claim inside an existing enrollment checks all three original leases, including
+the privacy identity fence.
+
+On PostgreSQL, `ConfiguredSetupSelection` checks the verified account against
+the pending selector before opening the dedicated, tenant-bound login.
+`ConfiguredSetupScopeFactory` binds a fresh context and rechecks the original
+request. The locked bootstrap row must still match the selected generation.
+The same Serializable transaction owns enrollment, administrator assignment,
+trusted settings, provisioning revisions and the AT Protocol session write.
+The writer batches settings under a savepoint and verifies their stored
+images. A failed session write or missing receipt aborts the transaction.
+The server does not replay a prepared claim after a connection failure.
+Inspect the bootstrap state before retrying an ambiguous commit.
+
 ## Editable Profile Ownership
 
 Provider names initialize `UserPii.FirstName`, `UserPii.LastName` and the personal

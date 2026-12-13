@@ -102,17 +102,17 @@ public partial class ExploreDbContext
                 RequireCustody();
                 await DisclosureMutations.CaptureAsync(cancellationToken);
                 RequireCustody();
-                var userCreations = DisclosureMutations.PrepareUserCreations();
+                var anchorCreations = DisclosureMutations.PrepareAnchorCreations();
                 int saved = await PersistStorageReferencesAsync(
                     carriers, () => persist(acceptAllChangesOnSuccess), cancellationToken);
                 RequireCustody();
                 CompleteDiscoveryEnrollmentSave(enrollment, saved);
-                DisclosureMutations.CompleteUserCreations(userCreations);
+                DisclosureMutations.CompleteAnchorCreations(anchorCreations);
                 return saved;
             }
             catch
             {
-                DisclosureMutations.InvalidateUserCreations();
+                DisclosureMutations.InvalidateAnchorCreations();
                 FailDiscoveryEnrollmentSave();
                 if (changesHumanSources)
                     PoisonStorageReferenceTransaction();
@@ -151,11 +151,11 @@ public partial class ExploreDbContext
                     RequireCustody();
                     await DisclosureMutations.CaptureAsync(token);
                     RequireCustody();
-                    var userCreations = DisclosureMutations.PrepareUserCreations();
+                    var anchorCreations = DisclosureMutations.PrepareAnchorCreations();
                     int saved = await PersistStorageReferencesAsync(carriers, () => persist(false), token);
                     RequireCustody();
                     CompleteDiscoveryEnrollmentSave(enrollment, saved);
-                    DisclosureMutations.CompleteUserCreations(userCreations);
+                    DisclosureMutations.CompleteAnchorCreations(anchorCreations);
                     await FlushDisclosureAsync(token);
                     RequireCustody();
                     commitStamps = CaptureStorageCommitStamps();

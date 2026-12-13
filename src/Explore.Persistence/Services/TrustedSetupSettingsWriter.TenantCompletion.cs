@@ -74,7 +74,10 @@ public sealed partial class TrustedSetupSettingsWriter
                 throw new UnauthorizedAccessException("Setup membership requires its persisted original subject binding.");
             Guid? actorId = await context.Actors.AsNoTracking().Where(actor => actor.UserId == subject)
                 .Select(actor => (Guid?)actor.Id).SingleOrDefaultAsync(cancellationToken);
-            var member = await context.TenantUsers
+            if (context.SetupOwner is not null && (context.TenantFilterTenantId != request.TenantId
+                || await context.TenantUsers.AnyAsync(row => row.UserId == subject, cancellationToken)))
+                throw new UnauthorizedAccessException("Configured first sign-in cannot take over an existing membership.");
+            var member = context.SetupOwner is not null ? null : await context.TenantUsers
                 .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate)
                 .SingleOrDefaultAsync(row => row.TenantId == request.TenantId && row.UserId == subject, cancellationToken);
             await RequireAsync(cancellationToken);

@@ -30,8 +30,17 @@ public partial class ExploreDbContext
         CancellationToken cancellationToken) =>
         SaveCoreAsync(acceptAllChangesOnSuccess: true, setup, cancellationToken);
 
+    internal Task<int> SaveDefaultSettingsAsync(IReadOnlyList<SystemSetting> defaults, CancellationToken cancellationToken)
+    {
+        SystemSettings.AddRange(defaults);
+        if (!Database.IsNpgsql() || TenantFilterBypassReason != TenantFilterBypassReasons.DatabaseSeeding)
+            return SaveChangesAsync(cancellationToken);
+        return SaveCoreAsync(acceptAllChangesOnSuccess: true, setup: null, cancellationToken, defaults);
+    }
+
     private async Task<int> SaveCoreAsync(bool acceptAllChangesOnSuccess,
-        Services.TrustedSetupSettingsWriter? setup, CancellationToken cancellationToken)
+        Services.TrustedSetupSettingsWriter? setup, CancellationToken cancellationToken,
+        IReadOnlyList<SystemSetting>? defaults = null)
     {
         ValidateModerationReadGrantSettlement();
         var saved = await SaveWithStorageReferencesAsync(async acceptChanges =>
@@ -39,7 +48,7 @@ public partial class ExploreDbContext
             PrepareTrackedEntities();
             await PrepareModerationRecoveryAsync(bulkMutation: false, cancellationToken);
             ValidateModerationReadGrantSettlement();
-            return await SaveWithProvisioningPolicyAsync(acceptChanges, setup, cancellationToken);
+            return await SaveWithProvisioningPolicyAsync(acceptChanges, setup, defaults, cancellationToken);
         }, acceptAllChangesOnSuccess, cancellationToken);
         ValidateModerationReadGrantSettlement();
         return saved;

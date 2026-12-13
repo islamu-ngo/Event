@@ -115,6 +115,7 @@ public static partial class PostgresSetupLiveStoragePermissions
                     if (await SettingsScalar(context, $"SELECT {GlobalSettingsCataloguePredicate(context, enrollment)}", cancellationToken) is not true)
                         throw new InvalidOperationException(SettingsDrift);
                 }
+                await InstallConfiguredSetupAsync(context, enrollment, RequireOriginal, cancellationToken);
                 RequireOriginal();
             }
             catch

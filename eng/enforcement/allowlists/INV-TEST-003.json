@@ -228,24 +228,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.OperatorIdentity.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.Providers.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 2,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/HumanTenantDeletionOwnershipTests.cs",
       "fingerprint": "test-handrolled-clock",
       "count": 1,
@@ -8328,5 +8310,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 3094
+  "total": 3090
 }

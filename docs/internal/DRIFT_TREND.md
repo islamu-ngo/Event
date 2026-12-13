@@ -84,6 +84,6 @@ whenever an allowlist shrinks; the delta compares with the previous snapshot of 
 | 2026-12-13 | `INV-ROUTE-001` | 61 | 61 | 0 |
 | 2026-12-13 | `INV-TEST-001` | 220 | 1427 | 0 |
 | 2026-12-13 | `INV-TEST-002` | 461 | 1161 | -1 |
-| 2026-12-13 | `INV-TEST-003` | 827 | 3094 | -9 |
+| 2026-12-13 | `INV-TEST-003` | 825 | 3090 | -13 |
 | 2026-12-13 | `INV-TEST-004` | 0 | 0 | 0 |
 | 2026-12-13 | `INV-WIRE-001` | 116 | 402 | 0 |

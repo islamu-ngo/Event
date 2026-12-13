@@ -96,7 +96,7 @@ public sealed class OperatorIdentityMetadataTests
             var persisted = await identity.GetCurrentAsync(CancellationToken.None);
             await Assert.That(persisted.Settings?.LegalName).IsEqualTo(sentinel);
         }
-        await using (var database = factory.Local.Native.CreateDatabase())
+        await using (var database = await factory.Local.CreateGlobalContextAsync())
         {
             database.PlatformUserRoles.Remove(await database.PlatformUserRoles.SingleAsync(row => row.Id == grant));
             await database.SaveChangesAsync();

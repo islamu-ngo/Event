@@ -10,7 +10,6 @@ using Explore.Application.Features.ConfigurationManifest.Application;
 using Explore.Application.Features.ConfigurationManifest.Requests.Commands;
 using Explore.Application.Services;
 using Explore.Domain;
-using Explore.Persistence;
 using ISLAMU.Wire.Contracts.ConfigurationPortability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,9 +41,8 @@ public partial class InstanceOperatorIdentityControllerTests
             await Assert.That(accepted.StatusCode).IsEqualTo(HttpStatusCode.OK);
         }
 
-        using (IServiceScope scope = factory.Services.CreateScope())
+        await using (var database = await factory.Local.CreateGlobalContextAsync())
         {
-            var database = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             database.PlatformUserRoles.RemoveRange(
                 await database.PlatformUserRoles.Where(role => role.UserId == actor).ToListAsync());
             await database.SaveChangesAsync();
@@ -80,8 +78,7 @@ public partial class InstanceOperatorIdentityControllerTests
         using JsonDocument problem = JsonDocument.Parse(await stale.Content.ReadAsStringAsync());
         await Assert.That(problem.RootElement.GetProperty("status").GetInt32()).IsEqualTo(409);
 
-        using IServiceScope scope = factory.Services.CreateScope();
-        ExploreDbContext database = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var database = await factory.Local.CreateGlobalContextAsync();
         OutboxMessage audit = await database.OutboxMessages.SingleAsync(
             message => message.EventType == OperatorIdentityImportAudit.EventType);
         await Assert.That(audit.Payload!.Contains("Independent", StringComparison.Ordinal)).IsFalse();
@@ -124,19 +121,17 @@ public partial class InstanceOperatorIdentityControllerTests
     [Test]
     public async Task Portability_AuditFailureAfterSavedIdentityRollsBackDatabaseTransaction()
     {
-        var fault = new InstanceOperatorIdentityPortabilityContractTests.ImportCommitFailure();
-        await using var factory = await OperatorIdentityHttpMigrationFixture.CreateAsync(interceptor: fault);
+        await using var factory = await OperatorIdentityHttpMigrationFixture.CreateAsync();
         using HttpClient client = factory.CreateClient();
         await SeedPortableIdentityAsync(factory);
         client.DefaultRequestHeaders.Authorization = new("Bearer", await factory.Local.SignInAsync());
         byte[] before = await client.GetByteArrayAsync(ManifestUrl);
         OperatorIdentityManifest manifest = OperatorIdentityManifestJson.Parse(before);
-        fault.Enabled = true;
+        using var fault = await InstanceOperatorIdentityPortabilityContractTests.ImportCommitFailure.ObserveAsync(factory);
         using HttpResponseMessage failed = await client.PostAsJsonAsync(ManifestUrl + "/import",
             new ImportInstanceOperatorIdentityCommand(manifest, manifest.RevisionHash));
         await Assert.That(failed.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
         await Assert.That(fault.SawIdentityAndAudit).IsTrue();
-        fault.Enabled = false;
         await Assert.That((await client.GetByteArrayAsync(ManifestUrl)).SequenceEqual(before)).IsTrue();
     }
 

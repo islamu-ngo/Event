@@ -138,15 +138,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.Sources.cs",
-      "fingerprint": "test-manual-lease",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.TypedOriginals.cs",
       "fingerprint": "test-manual-lease",
       "count": 3,
@@ -6600,5 +6591,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1162
+  "total": 1161
 }

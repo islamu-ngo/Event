@@ -24,8 +24,8 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `INV-READ-002` | platform-build | 663 | 1157 | current_issue ×663 | 2027-03-31 |
 | `INV-ROUTE-001` | platform-api | 61 | 61 | current_issue ×61 | 2027-03-31 |
 | `INV-TEST-001` | maintainers | 220 | 1427 | current_issue ×277 | 2027-03-31 |
-| `INV-TEST-002` | platform-persistence | 462 | 1162 | current_issue ×733 | 2027-03-31 |
-| `INV-TEST-003` | maintainers | 829 | 3103 | current_issue ×927 | 2027-03-31 |
+| `INV-TEST-002` | platform-persistence | 461 | 1161 | current_issue ×732 | 2027-03-31 |
+| `INV-TEST-003` | maintainers | 827 | 3094 | current_issue ×925 | 2027-03-31 |
 | `INV-TEST-004` | — | 0 | 0 | — | — |
 | `INV-WIRE-001` | platform-api | 116 | 402 | current_issue ×119 | 2027-03-31 |
 
@@ -1319,7 +1319,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs` — test-internal-port-substitute ×1
 - `tests/Explore.Infrastructure.Tests/SupportAccess/SupportAccessSessionServiceTests.cs` — test-internal-port-substitute ×1
 
-### `INV-TEST-002` (1162)
+### `INV-TEST-002` (1161)
 
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-manual-lease ×1
@@ -1336,7 +1336,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.PublicationFixture.cs` — test-factory-reimplementation ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.PublicationFixture.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.ResourceProviderCoordination.cs` — test-manual-lease ×7
-- `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.Sources.cs` — test-manual-lease ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.TypedOriginals.cs` — test-manual-lease ×3
 - `tests/Event.API.IntegrationTests/Authentication/IdentityEmailMirrorNativeTests.cs` — test-manual-lease ×6
 - `tests/Event.API.IntegrationTests/Authentication/LocationSettingsNativeFixture.cs` — test-handbuilt-context ×1
@@ -2055,7 +2054,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Shared/ProviderContextOwners.cs` — test-factory-reimplementation ×1
 - `tests/Shared/ProviderContextOwners.cs` — test-manual-lease ×2
 
-### `INV-TEST-003` (3103)
+### `INV-TEST-003` (3094)
 
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoCombinedTransientTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-wall-clock ×13
@@ -2081,7 +2080,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Authentication/EmailDisableCommitTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/EmailDisableHandlerScenario.cs` — test-wall-clock ×8
 - `tests/Event.API.IntegrationTests/Authentication/HumanAuthenticationLifetimeTests.cs` — test-wall-clock ×1
-- `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DataBoundary.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DiscoveryCoordination.cs` — test-fixed-sleep ×2
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.OperatorIdentity.cs` — test-wall-clock ×2
 - `tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.Providers.cs` — test-wall-clock ×2
@@ -2234,7 +2232,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.API.IntegrationTests/Features/IdempotencyMiddlewareTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/IncomingWebhookFrameworkTests.cs` — test-wall-clock ×25
 - `tests/Event.API.IntegrationTests/Features/InstanceOnboardingControllerTests.cs` — test-wall-clock ×9
-- `tests/Event.API.IntegrationTests/Features/InstanceOperatorIdentityControllerTests.cs` — test-wall-clock ×8
 - `tests/Event.API.IntegrationTests/Features/InstanceOperatorIdentityStartupTests.cs` — test-wall-clock ×7
 - `tests/Event.API.IntegrationTests/Features/InventoryHoldExpiryJobTests.cs` — test-wall-clock ×1
 - `tests/Event.API.IntegrationTests/Features/KeycloakOperationHttpTests.cs` — test-handrolled-clock ×1

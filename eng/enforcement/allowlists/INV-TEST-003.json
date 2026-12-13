@@ -219,15 +219,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DataBoundary.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.API.IntegrationTests/Authentication/HumanSettingsMutationPreparationTests.DiscoveryCoordination.cs",
       "fingerprint": "test-fixed-sleep",
       "count": 2,
@@ -1590,15 +1581,6 @@
       "path": "tests/Event.API.IntegrationTests/Features/InstanceOnboardingControllerTests.cs",
       "fingerprint": "test-wall-clock",
       "count": 9,
-      "kind": "current_issue",
-      "owner": "maintainers",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
-      "path": "tests/Event.API.IntegrationTests/Features/InstanceOperatorIdentityControllerTests.cs",
-      "fingerprint": "test-wall-clock",
-      "count": 8,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -8346,5 +8328,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 3103
+  "total": 3094
 }

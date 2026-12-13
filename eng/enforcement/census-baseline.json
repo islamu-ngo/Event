@@ -38,13 +38,13 @@
     },
     {
       "invariant": "INV-TEST-002",
-      "files": 462,
-      "occurrences": 1162
+      "files": 461,
+      "occurrences": 1161
     },
     {
       "invariant": "INV-TEST-003",
-      "files": 829,
-      "occurrences": 3103
+      "files": 827,
+      "occurrences": 3094
     },
     {
       "invariant": "INV-TEST-004",

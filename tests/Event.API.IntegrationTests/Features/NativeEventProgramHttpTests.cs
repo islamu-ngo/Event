@@ -33,7 +33,7 @@ public sealed partial class NativeEventProgramHttpTests
         using var anonymous = factory.CreateClient();
         using var owner = factory.Client(factory.OwnerId);
         using var outsider = factory.Client(factory.OutsiderId);
-        var summary = await SummaryAsync(anonymous, Public(factory.PublicId));
+        var summary = await factory.SummaryAsync(anonymous, Public(factory.PublicId));
         await Assert.That(Items(summary).Select(item => item.GetProperty("title").GetString())).IsEquivalentTo(new string?[]
             { "Public item 000", "Public item 001", "Unassigned public item", "Draft-group public item" });
         await Assert.That(summary.GetRawText()).DoesNotContain("Draft track");
@@ -69,10 +69,10 @@ public sealed partial class NativeEventProgramHttpTests
             await Assert.That(Groups(managed).Concat(Items(managed)).All(item =>
                 AbsentOrNull(item, "eventLocation") && AbsentOrNull(item, "locationName") && AbsentOrNull(item, "roomName"))).IsTrue();
         }
-        var managedPublic = await SummaryAsync(owner, Managed(factory.PublicId));
+        var managedPublic = await factory.SummaryAsync(owner, Managed(factory.PublicId));
         await Assert.That(managedPublic.GetRawText()).Contains("Draft track");
         await Assert.That(managedPublic.GetRawText()).DoesNotContain("Deleted item");
-        var again = await SummaryAsync(anonymous, Public(factory.PublicId));
+        var again = await factory.SummaryAsync(anonymous, Public(factory.PublicId));
         await Assert.That(JsonElement.DeepEquals(again, summary)).IsTrue();
     }
 
@@ -83,7 +83,7 @@ public sealed partial class NativeEventProgramHttpTests
         using var anonymous = factory.CreateClient();
         using var owner = factory.Client(factory.OwnerId);
         using var outsider = factory.Client(factory.OutsiderId);
-        var summary = await SummaryAsync(anonymous, Public(factory.PublicId));
+        var summary = await factory.SummaryAsync(anonymous, Public(factory.PublicId));
         await Assert.That(Items(summary).Count()).IsEqualTo(4);
         await Assert.That(Groups(summary).First().GetProperty("eventLocation").GetProperty("fields")
             .GetProperty("venueName").GetString()).IsEqualTo("Approved venue");
@@ -113,7 +113,7 @@ public sealed partial class NativeEventProgramHttpTests
         using var denied = await outsider.GetAsync(Managed(factory.PublicId));
         await ProblemAsync(denied, HttpStatusCode.Forbidden);
         await RequireVenuePrivacyReviewAsync(factory);
-        var suppressed = await SummaryAsync(anonymous, Public(factory.PublicId));
+        var suppressed = await factory.SummaryAsync(anonymous, Public(factory.PublicId));
         var suppressedLocation = Groups(suppressed).First().GetProperty("eventLocation");
         await Assert.That(suppressedLocation.GetProperty("state").GetString()).IsEqualTo("NeedsPrivacyReview");
         await Assert.That(AbsentOrNull(suppressedLocation, "fields")).IsTrue();
@@ -126,7 +126,7 @@ public sealed partial class NativeEventProgramHttpTests
     {
         await using var factory = await ProgramFactory.CreateAsync(postgres);
         using var anonymous = factory.CreateClient();
-        var summary = await SummaryAsync(anonymous, Public(factory.PublicId));
+        var summary = await factory.SummaryAsync(anonymous, Public(factory.PublicId));
         await Assert.That(summary.GetProperty("timeZoneId").GetString()).IsEqualTo("Europe/Brussels");
         await Assert.That(summary.GetProperty("sections").EnumerateArray().Select(section => section.GetProperty("sectionKey").GetString()))
             .IsEquivalentTo(new string?[] { factory.GroupId.ToString(), "unassigned" });
@@ -176,7 +176,7 @@ public sealed partial class NativeEventProgramHttpTests
     {
         await using var factory = await ProgramFactory.CreateAsync(postgres, publicItemCount: 101);
         using var client = factory.CreateClient();
-        await Assert.That(Items(await SummaryAsync(client, Public(factory.PublicId))).Count()).IsEqualTo(103);
+        await Assert.That(Items(await factory.SummaryAsync(client, Public(factory.PublicId))).Count()).IsEqualTo(103);
         using var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
         var tools = ActivatorUtilities.CreateInstance<EventManagementMcpTools>(scope.ServiceProvider);
@@ -196,12 +196,6 @@ public sealed partial class NativeEventProgramHttpTests
         Groups(summary).SelectMany(group => group.GetProperty("days").EnumerateArray()).SelectMany(day => day.GetProperty("items").EnumerateArray());
     private static string Public(Guid id) => $"/api/event/{id}/program-summary";
     private static string Managed(Guid id) => $"/api/event/{id}/management-program-summary";
-    private static async Task<JsonElement> SummaryAsync(HttpClient client, string route)
-    {
-        using var response = await client.GetAsync(route);
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        return await JsonAsync(response);
-    }
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

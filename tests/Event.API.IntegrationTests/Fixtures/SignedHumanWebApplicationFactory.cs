@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Event.Persistence.IntegrationTests.Fixtures;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Services;
 using Explore.Domain;
@@ -13,12 +14,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Fixtures;
 
-/// <summary>Exercise the production human credential and authority pipeline against the migrated SQLite host.</summary>
-internal abstract class SignedHumanWebApplicationFactory : AuthenticatedWebApplicationFactory
+/// <summary>Exercise production human authentication on the fixture's migrated database.</summary>
+internal class SignedHumanWebApplicationFactory(PostgreSqlContainerFixture? postgres = null)
+    : AuthenticatedWebApplicationFactory(postgres)
 {
     private const string Issuer = "https://auth.example.com";
     private readonly TestOidcAuthority _authority = new(Issuer);
-    protected override bool UsesPostgreSqlContainer => false;
+    protected override bool UsesPostgreSqlContainer { get; } = postgres is not null;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

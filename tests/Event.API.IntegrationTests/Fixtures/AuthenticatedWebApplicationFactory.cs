@@ -70,6 +70,18 @@ public class AuthenticatedWebApplicationFactory : MigratedSqliteWebApplicationFa
         return await Database.CreateGlobalContextAsync();
     }
 
+    internal async Task<ExploreDbContext> CreateSeedContextAsync(Guid tenantId)
+    {
+        if (tenantId == Guid.Empty) throw new ArgumentOutOfRangeException(nameof(tenantId));
+        _ = Services;
+        if (!UsesPostgreSqlContainer)
+            return await Database.CreateTenantContextAsync(tenantId);
+        var database = _database ?? throw new InvalidOperationException("The PostgreSQL fixture is unavailable.");
+        return database.CreateMigratorContext(new SeedTenant(tenantId));
+    }
+
+    private sealed record SeedTenant(Guid TenantId) : ITenantContext;
+
     /// <summary>Independent migration-owned arrangement and observation, never a request execution context.</summary>
     public ExploreDbContext CreateMigratorContext()
     {

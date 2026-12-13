@@ -37,7 +37,7 @@ public sealed partial class NativeEventProgramHttpTests
         await Assert.That(batch.CreatedAt.Kind).IsEqualTo(DateTimeKind.Utc);
         await Assert.That(batch.RevealFullDetailsFromUtc?.Kind).IsEqualTo(reveal?.Kind);
         using var anonymous = factory.CreateClient();
-        var summary = await SummaryAsync(anonymous, Public(factory.PublicId));
+        var summary = await factory.SummaryAsync(anonymous, Public(factory.PublicId));
         await Assert.That(Groups(summary).First().GetProperty("eventLocation").GetProperty("fields")
             .GetProperty("venueName").GetString()).IsEqualTo("Approved venue");
     }

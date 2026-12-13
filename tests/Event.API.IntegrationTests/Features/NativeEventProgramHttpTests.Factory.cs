@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using Event.Persistence.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
@@ -7,6 +9,8 @@ using Explore.Domain.Enums;
 using Explore.Domain.Services.Scheduling;
 using Explore.Domain.ValueObjects;
 using Explore.Persistence;
+using Explore.Persistence.Privacy.ErasureAuthority;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -17,15 +21,14 @@ namespace Event.Api.IntegrationTests.Features;
 
 public sealed partial class NativeEventProgramHttpTests
 {
-    private sealed class ProgramFactory : AuthenticatedWebApplicationFactory
+    private sealed class ProgramFactory : SignedHumanWebApplicationFactory
     {
         private readonly IInterceptor? _creationGraphInterceptor;
-        protected override bool UsesPostgreSqlContainer { get; }
+        private readonly RequestFailureMetadata _failure = new();
 
         private ProgramFactory(PostgreSqlContainerFixture? postgres, IInterceptor? creationGraphInterceptor)
             : base(postgres)
         {
-            UsesPostgreSqlContainer = postgres is not null;
             _creationGraphInterceptor = creationGraphInterceptor;
         }
 
@@ -51,21 +54,24 @@ public sealed partial class NativeEventProgramHttpTests
             {
                 if (postgres is not null)
                     await postgres.ResetAsync();
-                await using var context = await factory.CreateSeedContextAsync();
+                await using var seed = await factory.CreateSeedContextAsync();
                 DateTime grantedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddDays(-1);
                 TenantScenarioSeed.TenantScenarioResult owner;
                 if (organizerPublisher)
                 {
-                    var publisher = await TenantScenarioSeed.SeedActiveTenantWithOrganizationPublisherAsync(context);
+                    var publisher = await TenantScenarioSeed.SeedActiveTenantWithOrganizationPublisherAsync(seed);
                     factory.OrganizationId = publisher.OrganizationId;
                     owner = new(publisher.TenantId, publisher.UserId, publisher.ActorId);
                 }
                 else
                 {
-                    owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
+                    owner = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(seed);
                 }
-                var outsider = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(context);
-                var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(context);
+                var outsider = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(seed);
+                var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(seed);
+                factory.BindAccounts(seed, owner.UserId, outsider.UserId);
+                await seed.SaveChangesAsync();
+                await using var context = await factory.CreateSeedContextAsync(owner.TenantId);
                 factory.OwnerId = owner.UserId;
                 factory.OutsiderId = outsider.UserId;
                 var published = Parent(owner, EventStatusEnum.Published, VisibilityTypeEnum.Public);
@@ -141,9 +147,10 @@ public sealed partial class NativeEventProgramHttpTests
                 await context.SaveChangesAsync();
                 deleted.IsDeleted = true;
                 await context.SaveChangesAsync();
+                await using var other = await factory.CreateSeedContextAsync(foreign.TenantId);
                 var foreignEvent = Parent(foreign, EventStatusEnum.Published, VisibilityTypeEnum.Public);
-                context.Events.Add(foreignEvent);
-                context.EventSessions.Add(Session(foreignEvent, "Foreign item", EventSessionStatusEnum.Published));
+                other.Events.Add(foreignEvent);
+                other.EventSessions.Add(Session(foreignEvent, "Foreign item", EventSessionStatusEnum.Published));
                 var foreignLocation = new Location
                 {
                     Id = Guid.CreateVersion7(),
@@ -156,7 +163,7 @@ public sealed partial class NativeEventProgramHttpTests
                 };
                 foreignLocation.ClassifyAs(LocationKindEnum.CommercialVenue);
                 foreignLocation.SetManualAddress("Foreign street", "Foreign postcode");
-                context.Locations.Add(foreignLocation);
+                other.Locations.Add(foreignLocation);
                 var foreignRoom = new LocationRoom
                 {
                     Id = Guid.CreateVersion7(),
@@ -167,8 +174,8 @@ public sealed partial class NativeEventProgramHttpTests
                     Name = "Foreign tenant room",
                     Slug = $"foreign-room-{Guid.CreateVersion7():N}"
                 };
-                context.LocationRooms.Add(foreignRoom);
-                await context.SaveChangesAsync();
+                other.LocationRooms.Add(foreignRoom);
+                await other.SaveChangesAsync();
                 factory.PublicId = published.Id;
                 factory.PrivateId = privateEvent.Id;
                 factory.DraftId = draft.Id;
@@ -239,21 +246,32 @@ public sealed partial class NativeEventProgramHttpTests
             SortOrder = order
         };
 
+        internal async Task<JsonElement> SummaryAsync(HttpClient client, string route)
+        {
+            using var response = await client.GetAsync(route);
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(_failure.Metadata);
+            return await JsonAsync(response);
+        }
+
         public HttpClient Client(Guid userId)
         {
             var client = CreateClient();
-            client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName, TestAuthHandler.CreateAuthHeaderValue(userId));
+            Authenticate(client, userId);
             return client;
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
-            if (_creationGraphInterceptor is null) return;
             builder.ConfigureTestServices(services =>
             {
+                services.Insert(0, ServiceDescriptor.Singleton<IExceptionHandler>(_failure));
+                if (_creationGraphInterceptor is null) return;
                 services.ConfigureDbContext<ExploreDbContext>(
                     options => options.AddInterceptors(_creationGraphInterceptor), ServiceLifetime.Singleton);
+                if (_creationGraphInterceptor is CreationGraphCommitFailure commit)
+                    services.ConfigureDbContext<EmbeddedPrivacyErasureAuthorityDbContext>(
+                        options => options.AddInterceptors(commit), ServiceLifetime.Singleton);
             });
         }
     }

@@ -8,8 +8,10 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
+using Explore.Persistence.Privacy.ErasureAuthority;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Features;
@@ -65,7 +67,7 @@ public sealed partial class NativeEventProgramHttpTests
         await Assert.That(await scope.ServiceProvider.GetRequiredService<IEventSessionRepository>()
             .GetPublicSessionsByEventAsync(id, default)).IsEmpty();
 
-        var managed = await SummaryAsync(owner, Managed(id));
+        var managed = await factory.SummaryAsync(owner, Managed(id));
         var item = Items(managed).Single(item => item.GetProperty("sessionId").GetGuid() == prepared.Id);
         await Assert.That(item.GetProperty("title").GetString()).IsEqualTo("Prepared discussion");
         foreach (var field in new[] { "startsAtUtc", "endsAtUtc", "localDate", "localStartTime", "localEndTime" })
@@ -244,7 +246,7 @@ public sealed partial class NativeEventProgramHttpTests
             await Assert.That(stored.LocalEndTime).IsNull();
             await Assert.That(stored.LocalEndMinuteOfDay).IsNull();
         }
-        var managed = Items(await SummaryAsync(owner, Managed(id))).Single();
+        var managed = Items(await factory.SummaryAsync(owner, Managed(id))).Single();
         await Assert.That(managed.GetProperty("startsAtUtc").GetDateTimeOffset())
             .IsEqualTo(new DateTimeOffset(2040, 7, 21, 21, 30, 0, TimeSpan.Zero));
         await Assert.That(AbsentOrNull(managed, "endsAtUtc")).IsEqualTo(endTimeType == SessionEndTimeType.OpenEnded);
@@ -476,16 +478,28 @@ public sealed partial class NativeEventProgramHttpTests
 
     private sealed class CreationGraphCommitFailure(string rootTitle) : DbTransactionInterceptor
     {
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DbTransaction, ExploreDbContext> _enlisted = new();
         public int ChildrenWritten { get; private set; }
         public bool OwnerWritten { get; private set; }
         public bool OutboxWritten { get; private set; }
         public bool Injected { get; private set; }
 
+        public override ValueTask<DbTransaction> TransactionUsedAsync(DbConnection connection,
+            TransactionEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context is ExploreDbContext application)
+                _enlisted.Add(result, application);
+            return ValueTask.FromResult(result);
+        }
+
         public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
             DbTransaction transaction, TransactionEventData eventData, InterceptionResult result,
             CancellationToken cancellationToken = default)
         {
-            if (Injected || eventData.Context is not ExploreDbContext db)
+            // The embedded privacy owner commits both contexts after enrollment.
+            if (Injected || eventData.Context is not EmbeddedPrivacyErasureAuthorityDbContext
+                || !_enlisted.TryGetValue(transaction, out var db)
+                || !ReferenceEquals(db.Database.CurrentTransaction?.GetDbTransaction(), transaction))
                 return result;
             var rootId = await db.Events.Where(root => root.Title == rootTitle)
                 .Select(root => (Guid?)root.Id).SingleOrDefaultAsync(cancellationToken);

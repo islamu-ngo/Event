@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using Event.Api.IntegrationTests.Fixtures;
+using Explore.Persistence.Database;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Explore.Application.DTOs.Onboarding;
 using Explore.Application.Responses;
 using Explore.Domain;
@@ -22,9 +25,14 @@ internal sealed class OperatorIdentityHttpMigrationFixture : IAsyncDisposable
 
     private OperatorIdentityHttpMigrationFixture(LocalIdentityLifecycleHttpFixture local) => Local = local;
 
-    internal static async Task<OperatorIdentityHttpMigrationFixture> CreateAsync(bool administrator = true)
+    internal static async Task<OperatorIdentityHttpMigrationFixture> CreateAsync(bool administrator = true,
+        IInterceptor? commitObserver = null)
     {
-        var local = await LocalIdentityLifecycleHttpFixture.CreateAsync();
+        var local = await LocalIdentityLifecycleHttpFixture.CreateAsync(configureServices: services =>
+        {
+            if (commitObserver is not null)
+                services.AddKeyedSingleton<IInterceptor>(typeof(IGlobalExploreDbContextFactory), commitObserver);
+        });
         try
         {
             var fixture = new OperatorIdentityHttpMigrationFixture(local);

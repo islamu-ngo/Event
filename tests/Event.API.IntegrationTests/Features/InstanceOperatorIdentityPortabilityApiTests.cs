@@ -121,17 +121,19 @@ public partial class InstanceOperatorIdentityControllerTests
     [Test]
     public async Task Portability_AuditFailureAfterSavedIdentityRollsBackDatabaseTransaction()
     {
-        await using var factory = await OperatorIdentityHttpMigrationFixture.CreateAsync();
+        var fault = new InstanceOperatorIdentityPortabilityContractTests.ImportCommitFailure();
+        await using var factory = await OperatorIdentityHttpMigrationFixture.CreateAsync(commitObserver: fault);
         using HttpClient client = factory.CreateClient();
         await SeedPortableIdentityAsync(factory);
         client.DefaultRequestHeaders.Authorization = new("Bearer", await factory.Local.SignInAsync());
         byte[] before = await client.GetByteArrayAsync(ManifestUrl);
         OperatorIdentityManifest manifest = OperatorIdentityManifestJson.Parse(before);
-        using var fault = await InstanceOperatorIdentityPortabilityContractTests.ImportCommitFailure.ObserveAsync(factory);
+        fault.Enabled = true;
         using HttpResponseMessage failed = await client.PostAsJsonAsync(ManifestUrl + "/import",
             new ImportInstanceOperatorIdentityCommand(manifest, manifest.RevisionHash));
         await Assert.That(failed.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
         await Assert.That(fault.SawIdentityAndAudit).IsTrue();
+        fault.Enabled = false;
         await Assert.That((await client.GetByteArrayAsync(ManifestUrl)).SequenceEqual(before)).IsTrue();
     }
 

@@ -67,7 +67,8 @@ public static class PersistenceServicesRegistration
     public static IServiceCollection AddGlobalExploreDbContextFactory(
         this IServiceCollection services, PrimaryDatabaseConnectionOptions options)
     {
-        services.AddSingleton(new GlobalExploreDbContextFactory(options));
+        services.AddSingleton(provider => new GlobalExploreDbContextFactory(options,
+            interceptors: provider.GetKeyedServices<IInterceptor>(typeof(IGlobalExploreDbContextFactory)).ToArray()));
         services.AddSingleton<IGlobalExploreDbContextFactory>(provider =>
             provider.GetRequiredService<GlobalExploreDbContextFactory>());
         services.AddSingleton<IPdsSettlementDbContextFactory>(provider =>

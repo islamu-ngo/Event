@@ -38,12 +38,11 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         var before = new ConsumerBeforeOwnerTransaction();
         var terminal = new SpecializedBeforeSettlement(InstanceOperatorIdentitySettingKeys.OperatorIdentity);
-        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
-            interceptor: change == "terminal-expiry" ? terminal : before);
+        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         Guid grant = setup ? Guid.Empty : await SeedPlatformAdministratorAsync(fixture);
         if (setup)
         {
-            await using var pending = fixture.Native.CreateDatabase();
+            await using var pending = await fixture.CreateGlobalContextAsync();
             await pending.InstanceBootstrapStates.ExecuteDeleteAsync();
             pending.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateInteractivePending(
                 Guid.CreateVersion7(), DeploymentMode.SingleTenant, fixture.Clock.GetUtcNow().UtcDateTime));
@@ -57,6 +56,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             builder.ConfigureTestServices(services =>
             {
                 RegisterOperatorIdentityCustody(services);
+                ObserveOperatorOwner(services, change == "terminal-expiry" ? terminal : before);
                 // Exercise the controller's authenticated-human + accepted-secret alternative
                 // using the real signed Local handler, not a claimed scheme or fake lifetime.
                 if (setup)
@@ -75,10 +75,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
         {
             if (change == "principal-replaced")
                 request.Context.User = new System.Security.Claims.ClaimsPrincipal(request.Context.User);
-            await using var independent = fixture.Native.CreateDatabase();
+            await using var independent = await fixture.CreateGlobalContextAsync();
             if (change == "binding-revoked")
                 await independent.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
-                    .ExecuteDeleteAsync(token);
+                    .ExecuteUpdateAsync(update => update.SetProperty(row => row.ProviderKey, Guid.CreateVersion7().ToString("D")), token);
             if (change == "administrator-revoked")
                 await independent.PlatformUserRoles.Where(row => row.Id == grant).ExecuteDeleteAsync(token);
         };
@@ -100,7 +100,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That((await execution).IsSuccess).IsTrue();
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var row = await observer.SystemSettings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity);
         await Assert.That(row is not null).IsEqualTo(change == "unchanged");
@@ -123,17 +123,18 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var before = new ConsumerBeforeOwnerTransaction();
         var terminal = new SpecializedBeforeSettlement(InstanceOperatorIdentitySettingKeys.OperatorIdentity);
         await using var native = await LocalAdmissionWebApplicationFactory.CreateAsync(
-            incompleteSetup: true, persistenceInterceptor: change == "secret-locked" ? terminal : before);
-        await using (var seed = native.CreateDatabase())
+            incompleteSetup: true);
+        await using (var seed = await native.CreateGlobalContextAsync())
         {
             seed.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateInteractivePending(
-                Guid.CreateVersion7(), DeploymentMode.SingleTenant, DateTime.UtcNow));
+                Guid.CreateVersion7(), DeploymentMode.SingleTenant, native.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime));
             await seed.SaveChangesAsync();
         }
         await using var host = native.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
                 RegisterOperatorIdentityCustody(services);
+                ObserveOperatorOwner(services, change == "secret-locked" ? terminal : before);
                 services.AddScoped<OperatorIdentitySettingsWriter>();
                 services.AddScoped<IOperatorIdentitySettingsWriter, OperatorWriterProbe>();
             }));
@@ -151,9 +152,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 request.Context.User = new System.Security.Claims.ClaimsPrincipal(request.Context.User);
             if (change == "generation-replaced")
             {
-                await using var independent = native.CreateDatabase();
+                await using var independent = await native.CreateGlobalContextAsync();
                 var pending = await independent.InstanceBootstrapStates.SingleAsync(token);
-                pending.CompleteInteractive(await independent.Users.Select(user => user.Id).FirstAsync(token), DateTime.UtcNow);
+                pending.CompleteInteractive(await independent.Users.Select(user => user.Id).FirstAsync(token), native.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
                 await independent.SaveChangesAsync(token);
             }
         };
@@ -180,7 +181,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That((await execution).IsSuccess).IsTrue();
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = native.CreateDatabase();
+        await using var observer = await native.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(item =>
             item.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity)).IsEqualTo(change == "unchanged");
         await Assert.That(change == "secret-locked" ? terminal.Observed : before.Observed).IsTrue();
@@ -226,7 +227,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 ActivatorUtilities.CreateInstance<SaveInstanceOperatorIdentityCommandHandler>(services)
                     .ExecuteAsync(command, CancellationToken.None));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row =>
             row.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity)).IsFalse();
     }
@@ -246,7 +247,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         request.Headers.Authorization = new("Bearer", await fixture.SignInAsync());
         using var response = await client.SendAsync(request);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var row = await observer.SystemSettings.AsNoTracking().SingleAsync(item =>
             item.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity);
         await Assert.That(row.CreatedBy).IsEqualTo(fixture.Binding.LocalSubjectId);
@@ -261,6 +262,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
         PublicContactEmail = "operator@example.org",
         OfficialOrigin = "https://example.org"
     };
+
+    private static void ObserveOperatorOwner(IServiceCollection services, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor interceptor) =>
+        services.AddKeyedSingleton<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor>(
+            typeof(Explore.Persistence.Database.IGlobalExploreDbContextFactory), interceptor);
 
     private static void RegisterOperatorIdentityCustody(IServiceCollection services)
     {

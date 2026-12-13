@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -137,12 +137,14 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
     [Test]
     public async Task PersistenceFailureRollsBackWithoutAuditAndMissingTargetUsesExplicitRevision()
     {
-        await using var target = await Scenario.CreateAsync();
+        var fault = new ImportCommitFailure();
+        await using var target = await Scenario.CreateAsync(fault);
         var source = Manifest(Complete());
-        using var fault = await ImportCommitFailure.ObserveAsync(target.Fixture);
+        fault.Enabled = true;
         using var failed = await target.ImportAsync(source, OperatorIdentityManifestJson.RevisionHash(null));
         await Assert.That(failed.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
         await Assert.That(fault.SawIdentityAndAudit).IsTrue();
+        fault.Enabled = false;
         await Assert.That(await target.DocumentAsync()).IsNull();
         await Assert.That(await target.EventsAsync()).IsEmpty();
         using var succeeded = await target.ImportAsync(source, OperatorIdentityManifestJson.RevisionHash(null));
@@ -154,14 +156,16 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
     [Test]
     public async Task AuditPersistenceFailureAfterIdentityWriteRollsBackBothChanges()
     {
-        await using var target = await Scenario.CreateAsync();
+        var fault = new ImportCommitFailure();
+        await using var target = await Scenario.CreateAsync(fault);
         await target.SeedAsync();
         var before = await target.ExportAsync();
-        using var fault = await ImportCommitFailure.ObserveAsync(target.Fixture);
+        fault.Enabled = true;
         using var failed = await target.ImportAsync(
             Manifest((await target.DocumentAsync())! with { LegalName = "Must Roll Back" }), before.RevisionHash);
         await Assert.That(failed.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
         await Assert.That(fault.SawIdentityAndAudit).IsTrue();
+        fault.Enabled = false;
         await Assert.That((await target.ExportAsync()).ContentDigest).IsEqualTo(before.ContentDigest);
         await Assert.That(await target.EventsAsync()).IsEmpty();
     }
@@ -195,9 +199,9 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
     {
         internal OperatorIdentityHttpMigrationFixture Fixture => fixture;
         internal HttpClient Client => client;
-        internal static async Task<Scenario> CreateAsync()
+        internal static async Task<Scenario> CreateAsync(ImportCommitFailure? fault = null)
         {
-            var fixture = await OperatorIdentityHttpMigrationFixture.CreateAsync();
+            var fixture = await OperatorIdentityHttpMigrationFixture.CreateAsync(commitObserver: fault);
             HttpClient? client = null;
             try
             {
@@ -245,53 +249,21 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
         public async ValueTask DisposeAsync() { client.Dispose(); await fixture.DisposeAsync(); }
     }
 
-    // The global writer uses independent options. Observe only the selected SQLite clone,
-    // after the identity and audit have been saved and before the physical commit.
-    internal sealed class ImportCommitFailure : IObserver<DiagnosticListener>,
-        IObserver<KeyValuePair<string, object?>>, IDisposable
+    internal sealed class ImportCommitFailure : DbTransactionInterceptor
     {
-        private readonly string _database;
-        private readonly IDisposable _all;
-        private readonly List<IDisposable> _listeners = [];
-        private bool _disposed;
-        private int _injected;
-
-        private ImportCommitFailure(string database)
+        internal bool Enabled { get; set; }
+        internal bool SawIdentityAndAudit { get; private set; }
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction, TransactionEventData eventData, InterceptionResult result,
+            CancellationToken cancellationToken = default)
         {
-            _database = database;
-            _all = DiagnosticListener.AllListeners.Subscribe(this);
-        }
-
-        internal bool SawIdentityAndAudit => Volatile.Read(ref _injected) != 0;
-
-        internal static async Task<ImportCommitFailure> ObserveAsync(OperatorIdentityHttpMigrationFixture fixture)
-        {
-            await using var db = await fixture.Local.CreateGlobalContextAsync();
-            await db.Database.OpenConnectionAsync();
-            var path = db.Database.GetDbConnection().DataSource;
-            if (!Path.IsPathFullyQualified(path))
-                throw new InvalidOperationException("Import failure injection requires a private SQLite file.");
-            return new(path);
-        }
-
-        public void OnNext(DiagnosticListener listener)
-        {
-            if (listener.Name != DbLoggerCategory.Name) return;
-            lock (_listeners)
-                if (!_disposed) _listeners.Add(listener.Subscribe(this,
-                    name => name == RelationalEventId.TransactionCommitting.Name));
-        }
-
-        public void OnNext(KeyValuePair<string, object?> entry)
-        {
-            if (SawIdentityAndAudit || entry.Value is not TransactionEventData { Context: { } context } data
-                || data.Transaction.Connection is not { } connection || connection.DataSource != _database)
-                return;
+            if (!Enabled) return result;
+            var context = eventData.Context!;
+            await using var command = transaction.Connection!.CreateCommand();
+            command.Transaction = transaction;
             var setting = context.Model.FindEntityType(typeof(SystemSetting));
             var outbox = context.Model.FindEntityType(typeof(OutboxMessage));
-            if (setting is null || outbox is null) return;
-            using var command = connection.CreateCommand();
-            command.Transaction = data.Transaction;
+            if (setting is null || outbox is null) return result;
             command.CommandText = $"SELECT (SELECT COUNT(*) FROM \"{setting.GetTableName()}\" WHERE setting_key = @key)"
                 + $" + (SELECT COUNT(*) FROM \"{outbox.GetTableName()}\" WHERE event_type = @event)";
             var key = command.CreateParameter();
@@ -302,21 +274,9 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
             type.ParameterName = "@event";
             type.Value = OperatorIdentityImportAudit.EventType;
             command.Parameters.Add(type);
-            if (command.ExecuteScalar() is 2L && Interlocked.Exchange(ref _injected, 1) == 0)
-                throw new IOException("Reject durability after actual identity and import audit writes.");
-        }
-
-        public void OnCompleted() { }
-        public void OnError(Exception error) => throw new InvalidOperationException("Import observation failed.", error);
-
-        public void Dispose()
-        {
-            _all.Dispose();
-            lock (_listeners)
-            {
-                _disposed = true;
-                foreach (var listener in _listeners) listener.Dispose();
-            }
+            SawIdentityAndAudit = await command.ExecuteScalarAsync(cancellationToken) is 2L;
+            if (!SawIdentityAndAudit) return result;
+            throw new IOException("Reject durability after actual identity and import audit writes.");
         }
     }
 }

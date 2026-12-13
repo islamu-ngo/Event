@@ -53,7 +53,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(observation.Effects.Select(row => row.Key)).IsEquivalentTo(keys);
         Guid originalGrantId;
         string originalBindingKey;
-        await using (var initial = fixture.Native.CreateDatabase())
+        await using (var initial = await fixture.CreateGlobalContextAsync())
         {
             originalGrantId = await initial.PlatformUserRoles.Where(row => row.UserId == fixture.Binding.LocalSubjectId)
                 .Select(row => row.Id).SingleAsync();
@@ -90,9 +90,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That(database.Database.CurrentTransaction?.GetDbTransaction())
                 .IsSameReferenceAs(completedWriterTransaction);
         };
+        await using var independent = await fixture.CreateGlobalContextAsync();
         observer.ObserveCommitted = () =>
         {
-            using var independent = fixture.Native.CreateDatabase();
             return observer.Context!.Database.CurrentTransaction is null
                 && independent.SystemSettings.Count(row => keys.Contains(row.SettingKey)
                     && row.UpdatedBy == fixture.Binding.LocalSubjectId
@@ -107,7 +107,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(completedWriterTransaction).IsNotNull();
         await Assert.That(observer.Context!.Database.CurrentTransaction).IsNull();
         await Assert.That(observer.ActivatedAfterCommit).IsEqualTo(change == "unchanged" ? true : (bool?)null);
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateGlobalContextAsync();
         foreach (string key in keys)
         {
             var row = await final.SystemSettings.AsNoTracking().SingleOrDefaultAsync(row => row.SettingKey == key);

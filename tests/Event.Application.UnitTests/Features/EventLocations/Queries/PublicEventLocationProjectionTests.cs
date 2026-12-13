@@ -447,6 +447,10 @@ public sealed class PublicEventLocationProjectionTests
 
         public Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolveManyAsync(
             IReadOnlyCollection<EventLocationDisclosureRequest> requests,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolvePublicProgramAsync(
+            IReadOnlyCollection<EventLocationDisclosureRequest> requests,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -1,10 +1,17 @@
 using Explore.Domain;
+using Explore.Domain.ValueObjects;
 
 namespace Explore.Application.Contracts.Persistence;
 
 public interface IEventLocationRepository
 {
     const int MaximumBatchSize = 256;
+
+    Task<(IReadOnlyList<EventLocation> Placements, IReadOnlyList<LocationRoom> Rooms,
+        IReadOnlyDictionary<Guid, LocationDisclosureSourcePresence> Sources)> GetPublicProgramLocationsAsync(
+        Guid tenantId,
+        IReadOnlyCollection<(Guid EventId, Guid EventLocationId, Guid? RoomId)> placements,
+        CancellationToken cancellationToken);
 
     Task<EventLocation> AddAsync(EventLocation eventLocation, CancellationToken cancellationToken);
     Task<EventLocation?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken);

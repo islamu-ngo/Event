@@ -6,6 +6,10 @@ public interface IEventLocationDisclosureService
 {
     const int MaximumBatchSize = 256;
 
+    Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolvePublicProgramAsync(
+        IReadOnlyCollection<EventLocationDisclosureRequest> requests,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolveManyAsync(
         IReadOnlyCollection<EventLocationDisclosureRequest> requests,
         CancellationToken cancellationToken);

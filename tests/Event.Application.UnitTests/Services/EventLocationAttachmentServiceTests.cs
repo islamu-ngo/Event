@@ -9,6 +9,7 @@ using Explore.Application.Features.EventSessionGroups.Handlers.Commands;
 using Explore.Application.Features.EventSessions.Handlers.Commands;
 using Explore.Application.Services;
 using Explore.Domain;
+using Explore.Domain.ValueObjects;
 using Explore.Domain.Enums;
 using Microsoft.Extensions.Time.Testing;
 using TUnit.Core;
@@ -251,6 +252,12 @@ public sealed class EventLocationAttachmentServiceTests
             EventLocation? result = _placements.GetValueOrDefault(id);
             return Task.FromResult(result is { IsDeleted: false } && result.TenantId == tenantId ? result : null);
         }
+
+        public Task<(IReadOnlyList<EventLocation> Placements, IReadOnlyList<LocationRoom> Rooms,
+        IReadOnlyDictionary<Guid, LocationDisclosureSourcePresence> Sources)> GetPublicProgramLocationsAsync(
+            Guid tenantId,
+            IReadOnlyCollection<(Guid EventId, Guid EventLocationId, Guid? RoomId)> placements,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<EventLocation>> GetByIdsAsync(
             IReadOnlyCollection<Guid> ids,

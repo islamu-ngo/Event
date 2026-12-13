@@ -58,6 +58,10 @@ server offers for that event.
 
 ## What attendees see
 
+Public tag searches show only events currently eligible for public viewing. A draft can have tags while it is being prepared without appearing in those searches.
+
+The program shows venue and room details only for published placements. A venue name can be visible while the street address, postcode and map coordinates remain hidden. A private home can appear as “Private venue” without identifying its owner or revealing the address. If an organizer withdraws the last published session, group or agenda item using a venue, its placement disappears from the public program.
+
 Discovery selects a session that matches the requested dates and area. If a program began in April but has a matching June session, its discovery card presents that June occurrence. The full program schedule remains available on the event.
 
 Dates use the event timezone. A finite session ending exactly at midnight does not occupy the following day. An explicitly open-ended session remains ongoing until it is closed; an unspecified end is not automatically an indefinite session.

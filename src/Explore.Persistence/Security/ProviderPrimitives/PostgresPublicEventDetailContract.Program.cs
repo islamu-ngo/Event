@@ -11,74 +11,86 @@ public static partial class PostgresPublicEventDetailContract
     // not discovery's broader explicit open-ended occurrence rule.
     private static string ProgramSessions(SourceSql sql)
     {
-        string S(string property) => sql.Column<EventSession>("ps", property);
+        string SessionColumn(string property) => sql.Column<EventSession>("program_session", property);
         string aspect = $"""
-            (SELECT {sql.Projection<EventSessionIslamicAspect>("ia", "EventSessionId", "StartTimeType",
+            (SELECT {sql.Projection<EventSessionIslamicAspect>("islamic_aspect", "EventSessionId", "StartTimeType",
                 "ReferencePrayer", "OffsetMinutes", "EndReferencePrayer", "EndOffsetMinutes",
                 "RequiresWudu", "RitualRequirementsJson")}
-                FROM {sql.Table<EventSessionIslamicAspect>()} ia
-                WHERE {sql.Column<EventSessionIslamicAspect>("ia", "EventSessionId")} = {S("Id")})
+                FROM {sql.Table<EventSessionIslamicAspect>()} islamic_aspect
+                WHERE {sql.Column<EventSessionIslamicAspect>("islamic_aspect", "EventSessionId")} = {SessionColumn("Id")})
             """;
         string assignments = $"""
             COALESCE((SELECT pg_catalog.jsonb_agg(
-                {sql.Projection<EventSessionGroupSession>("pa", "Id", "TenantId", "EventId",
+                {sql.Projection<EventSessionGroupSession>("group_assignment", "Id", "TenantId", "EventId",
                     "EventSessionId", "EventSessionGroupId", "IsPrimary", "SortOrder")})
-                FROM {sql.Table<EventSessionGroupSession>()} pa
-                JOIN {sql.Table<EventSessionGroup>()} pg
-                    ON {sql.Column<EventSessionGroup>("pg", "Id")} = {sql.Column<EventSessionGroupSession>("pa", "EventSessionGroupId")}
-                WHERE {sql.Live<EventSessionGroupSession>("pa")} AND {sql.Live<EventSessionGroup>("pg")}
-                    AND {sql.Column<EventSessionGroupSession>("pa", "EventId")} = {S("EventId")}
-                    AND {sql.Column<EventSessionGroupSession>("pa", "EventSessionId")} = {S("Id")}
-                    AND {sql.Column<EventSessionGroup>("pg", "EventId")} = {S("EventId")}
-                    AND {sql.Column<EventSessionGroup>("pg", "IsPublished")}), '[]'::jsonb)
+                FROM {sql.Table<EventSessionGroupSession>()} group_assignment
+                JOIN {sql.Table<EventSessionGroup>()} session_group
+                    ON {sql.Column<EventSessionGroup>("session_group", "Id")} = {sql.Column<EventSessionGroupSession>("group_assignment", "EventSessionGroupId")}
+                WHERE {sql.Live<EventSessionGroupSession>("group_assignment")} AND {sql.Live<EventSessionGroup>("session_group")}
+                    AND {sql.Column<EventSessionGroupSession>("group_assignment", "EventId")} = {SessionColumn("EventId")}
+                    AND {sql.Column<EventSessionGroupSession>("group_assignment", "EventSessionId")} = {SessionColumn("Id")}
+                    AND {sql.Column<EventSessionGroup>("session_group", "EventId")} = {SessionColumn("EventId")}
+                    AND {sql.Column<EventSessionGroup>("session_group", "IsPublished")}), '[]'::jsonb)
             """;
         return $"""
             COALESCE((SELECT pg_catalog.jsonb_agg(
-                {sql.Projection<EventSession>("ps", "Id", "TenantId", "EventId", "EventDayId",
+                {sql.Projection<EventSession>("program_session", "Id", "TenantId", "EventId", "EventDayId",
                     "ConcurrencyStamp", "Title", "Description", "Slug", "StartTime", "EndTime", "EndTimeType",
                     "LocalStartDate", "LocalEndDate", "LocalStartTime", "LocalEndTime",
                     "LocalStartMinuteOfDay", "LocalEndMinuteOfDay", "SortOrder", "EventSessionKindId",
                     "EventSessionStatusId", "RegistrationModeId", "MaxAudienceAttendees", "CurrentAudienceAttendees",
                     "EventLocationId", "RoomId", "FeaturedImageId")}
                 || pg_catalog.jsonb_build_object(
-                    {Lookup<EventSessionKind>(sql, "EventSessionKind", S("EventSessionKindId"))},
-                    {Lookup<RegistrationMode>(sql, "RegistrationMode", S("RegistrationModeId"))},
+                    {Lookup<EventSessionKind>(sql, "EventSessionKind", SessionColumn("EventSessionKindId"))},
+                    {Lookup<RegistrationMode>(sql, "RegistrationMode", SessionColumn("RegistrationModeId"))},
                     'IslamicAspect',{aspect}, 'SessionGroups',{assignments})
-                ORDER BY {S("StartTime")}, {S("Id")})
-                FROM {sql.Table<EventSession>()} ps
-                WHERE {sql.Live<EventSession>("ps")} AND {S("EventId")} = {sql.Column<Event>("e", "Id")}
-                    AND {S("EventSessionStatusId")} = {(int)EventSessionStatusEnum.Published}
-                    AND {S("StartTime")} IS NOT NULL AND {S("EndTime")} IS NOT NULL
-                    AND {PublishedProgramDay(sql, S("EventDayId"), S("EventId"))}), '[]'::jsonb)
+                ORDER BY {SessionColumn("StartTime")}, {SessionColumn("Id")})
+                FROM {sql.Table<EventSession>()} program_session
+                WHERE {PublishedSession(sql)}), '[]'::jsonb)
             """;
     }
 
+    private static string PublishedSession(SourceSql sql) => $"""
+        {sql.Live<EventSession>("program_session")} AND {sql.Column<EventSession>("program_session", "EventId")} = {sql.Column<Event>("e", "Id")}
+        AND {sql.Column<EventSession>("program_session", "EventSessionStatusId")} = {(int)EventSessionStatusEnum.Published}
+        AND {sql.Column<EventSession>("program_session", "StartTime")} IS NOT NULL AND {sql.Column<EventSession>("program_session", "EndTime")} IS NOT NULL
+        AND {PublishedProgramDay(sql, sql.Column<EventSession>("program_session", "EventDayId"), sql.Column<EventSession>("program_session", "EventId"))}
+        """;
+
+    private static string PublishedGroup(SourceSql sql) => $"""
+        {sql.Live<EventSessionGroup>("session_group")}
+        AND {sql.Column<EventSessionGroup>("session_group", "EventId")} = {sql.Column<Event>("e", "Id")}
+        AND {sql.Column<EventSessionGroup>("session_group", "IsPublished")}
+        """;
+
+    private static string PublishedAgendaItem(SourceSql sql) => $"""
+        {sql.Live<EventAgendaItem>("agenda_item")}
+        AND {sql.Column<EventAgendaItem>("agenda_item", "EventId")} = {sql.Column<Event>("e", "Id")}
+        AND {PublishedProgramDay(sql, sql.Column<EventAgendaItem>("agenda_item", "EventDayId"), sql.Column<EventAgendaItem>("agenda_item", "EventId"))}
+        """;
+
     private static string PublishedProgramDay(SourceSql sql, string dayId, string eventId) => $"""
-        ({dayId} IS NULL OR EXISTS (SELECT 1 FROM {sql.Table<EventDay>()} pd
-            WHERE {sql.Live<EventDay>("pd")} AND {sql.Column<EventDay>("pd", "Id")} = {dayId}
-                AND {sql.Column<EventDay>("pd", "EventId")} = {eventId}
-                AND {sql.Column<EventDay>("pd", "IsPublished")}))
+        ({dayId} IS NULL OR EXISTS (SELECT 1 FROM {sql.Table<EventDay>()} program_day
+            WHERE {sql.Live<EventDay>("program_day")} AND {sql.Column<EventDay>("program_day", "Id")} = {dayId}
+                AND {sql.Column<EventDay>("program_day", "EventId")} = {eventId}
+                AND {sql.Column<EventDay>("program_day", "IsPublished")}))
         """;
 
     private static string ProgramGroups(SourceSql sql) => $"""
         COALESCE((SELECT pg_catalog.jsonb_agg(
-            {sql.Projection<EventSessionGroup>("pg", "Id", "TenantId", "EventId", "Name", "Slug", "Description",
+            {sql.Projection<EventSessionGroup>("session_group", "Id", "TenantId", "EventId", "Name", "Slug", "Description",
                 "Color", "SortOrder", "IsPublished", "EventLocationId", "RoomId")}
-            ORDER BY {sql.Column<EventSessionGroup>("pg", "SortOrder")}, {sql.Column<EventSessionGroup>("pg", "Name")})
-            FROM {sql.Table<EventSessionGroup>()} pg WHERE {sql.Live<EventSessionGroup>("pg")}
-                AND {sql.Column<EventSessionGroup>("pg", "EventId")} = {sql.Column<Event>("e", "Id")}
-                AND {sql.Column<EventSessionGroup>("pg", "IsPublished")}), '[]'::jsonb)
+            ORDER BY {sql.Column<EventSessionGroup>("session_group", "SortOrder")}, {sql.Column<EventSessionGroup>("session_group", "Name")})
+            FROM {sql.Table<EventSessionGroup>()} session_group WHERE {PublishedGroup(sql)}), '[]'::jsonb)
         """;
 
     private static string ProgramAgenda(SourceSql sql) => $"""
         COALESCE((SELECT pg_catalog.jsonb_agg(
-            {sql.Projection<EventAgendaItem>("pi", "Id", "TenantId", "EventId", "EventDayId", "Title", "Description",
+            {sql.Projection<EventAgendaItem>("agenda_item", "Id", "TenantId", "EventId", "EventDayId", "Title", "Description",
                 "StartTime", "EndTime", "LocalStartDate", "LocalEndDate", "LocalStartTime", "LocalEndTime",
                 "SortOrder", "EventLocationId", "RoomId", "KindId")}
-            ORDER BY {sql.Column<EventAgendaItem>("pi", "SortOrder")}, {sql.Column<EventAgendaItem>("pi", "StartTime")})
-            FROM {sql.Table<EventAgendaItem>()} pi WHERE {sql.Live<EventAgendaItem>("pi")}
-                AND {sql.Column<EventAgendaItem>("pi", "EventId")} = {sql.Column<Event>("e", "Id")}
-                AND {PublishedProgramDay(sql, sql.Column<EventAgendaItem>("pi", "EventDayId"), sql.Column<EventAgendaItem>("pi", "EventId"))}), '[]'::jsonb)
+            ORDER BY {sql.Column<EventAgendaItem>("agenda_item", "SortOrder")}, {sql.Column<EventAgendaItem>("agenda_item", "StartTime")})
+            FROM {sql.Table<EventAgendaItem>()} agenda_item WHERE {PublishedAgendaItem(sql)}), '[]'::jsonb)
         """;
 
     private static void MaterializeProgram(ExploreDbContext context, Event parent, JsonElement row)

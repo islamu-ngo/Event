@@ -72,6 +72,29 @@ remain required. Native installation attests source shape, policies, role graph,
 privileges and compiled body before execution. End-to-end programme acceptance
 of this newly installed path remains pending.
 
+The same PostgreSQL read owner exposes two read-only projections. Runtime
+cannot safely receive direct access to private event, location or address
+tables. These projections enforce that boundary before data crosses the
+connection. They return rows that EF Core can query with LINQ.
+`public_event_program_locations` takes up to 256 normalized placement
+selectors. It joins each placement to its eligible public event in the selected
+tenant and requires a published session, group, agenda item or session agenda
+item with a published parent. A supplied room must match the carrier and venue.
+The reader omits owner identifiers and private-home details. It returns presence
+facts for the C# lifecycle checks even when the original text is suppressed.
+`EventLocationDisclosureService` uses this path only for public programs.
+`EventLocationDisclosureEvaluator` applies the privacy review, reveal time,
+field selection and effective governance before any response is built.
+
+`public_event_tags` applies the same parent eligibility to tag assignments.
+`PublicEventTagQuery` uses LINQ to select assignment details and both
+relationship directions. The event list reuses the existing event detail
+projection. Runtime receives execution rights and no direct table grants.
+The read owner has no tag write privilege.
+Recreate development databases with the current migrator before starting the
+updated API. Reinstalling on a database with an earlier routine inventory
+rejects the mismatch. Roll back the application and database together.
+
 The native presentation also carries immutable public tag/category labels.
 It derives unmoderation eligibility from the latest moderation action, ordered
 by creation instant and ID, without returning reasons, moderator identities or

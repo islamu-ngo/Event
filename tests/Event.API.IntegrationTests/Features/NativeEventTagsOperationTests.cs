@@ -271,6 +271,35 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
     }
 
     [Test]
+    [Arguments(PrimaryDatabaseProvider.PostgreSql)]
+    [Arguments(PrimaryDatabaseProvider.Sqlite)]
+    public async Task PublicTagLookupsOmitAssignmentsOnUnpublishedParents(PrimaryDatabaseProvider provider)
+    {
+        await using var factory = await CreateFactoryAsync(provider);
+        var data = await SeedAsync(factory);
+        Guid draftId;
+        Guid assignmentId;
+        await using (var seed = await factory.CreateSeedContextAsync(PlatformDefaults.DefaultTenantId))
+        {
+            var parent = await seed.Events.SingleAsync(parentEvent => parentEvent.Id == data.EventId);
+            var draft = new EventBuilder().WithTitle("Unpublished tag parent").WithStatus(EventStatusEnum.Draft)
+                .WithTenantId(parent.TenantId).WithActorId(parent.ActorId).Build();
+            var assignment = Assignment(draft.Id, data.TagId, parent.TenantId);
+            seed.AddRange(draft, assignment);
+            await seed.SaveChangesAsync();
+            draftId = draft.Id;
+            assignmentId = assignment.Id;
+        }
+        using var scope = Scope(factory);
+        await Assert.That(await Send(scope, new GetEventTagsDetailsRequest(assignmentId))).IsNull();
+        await Assert.That((await ListAsync(factory)).Select(row => row.Id)).IsEquivalentTo(
+            new[] { data.AssignmentId, data.OtherAssignmentId });
+        await Assert.That(await Send(scope, new GetTagsByEventRequest(draftId))).IsEmpty();
+        await Assert.That((await Send(scope, new GetEventsByTagRequest(data.TagId))).Select(row => row.Id))
+            .IsEquivalentTo(new[] { data.EventId, data.OtherEventId });
+    }
+
+    [Test]
     public async Task Sqlite_EnforcesUniquenessAndBothTenantCompositeForeignKeys()
     {
         await using var factory = await CreateFactoryAsync(PrimaryDatabaseProvider.Sqlite);
@@ -428,19 +457,22 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         var otherOwner = new UserBuilder().WithEmail($"tag-other-{Guid.CreateVersion7():N}@example.test").Build();
         var ownerActor = new ActorBuilder().WithUserId(owner.Id).WithDisplayName("Owner").Build();
         var otherActor = new ActorBuilder().WithUserId(otherOwner.Id).WithDisplayName("Other owner").Build();
-        var local = new EventBuilder().WithTitle("Owned Event").WithTenantId(tenant.Id).WithActorId(ownerActor.Id).Build();
+        var local = new EventBuilder().WithStatus(EventStatusEnum.Published).WithTitle("Owned Event").WithTenantId(tenant.Id).WithActorId(ownerActor.Id).Build();
         local.Actor = ownerActor;
         local.Tenant = tenant;
-        var other = new EventBuilder().WithTitle("Other Event").WithTenantId(tenant.Id).WithActorId(otherActor.Id).Build();
+        var other = new EventBuilder().WithStatus(EventStatusEnum.Published).WithTitle("Other Event").WithTenantId(tenant.Id).WithActorId(otherActor.Id).Build();
         other.Actor = otherActor;
         other.Tenant = tenant;
-        var foreign = new EventBuilder().WithTitle("Foreign Event").WithTenantId(foreignTenant.Id).WithActorId(ownerActor.Id).Build();
+        var foreign = new EventBuilder().WithStatus(EventStatusEnum.Published).WithTitle("Foreign Event").WithTenantId(foreignTenant.Id).WithActorId(ownerActor.Id).Build();
         foreign.Actor = ownerActor;
         foreign.Tenant = foreignTenant;
         var tag = new Tag { Id = Guid.CreateVersion7(), FullName = "Community", MasterCode = "COMMUNITY", TenantId = tenant.Id, Tenant = tenant };
         var secondTag = new Tag { Id = Guid.CreateVersion7(), FullName = "Workshop", MasterCode = "WORKSHOP", TenantId = tenant.Id, Tenant = tenant };
         var foreignTag = new Tag { Id = Guid.CreateVersion7(), FullName = "Foreign", MasterCode = "FOREIGN", TenantId = foreignTenant.Id, Tenant = foreignTenant };
         factory.BindAccounts(db, owner.Id, member.Id, otherOwner.Id);
+        var memberActor = new ActorBuilder().WithUserId(member.Id).WithDisplayName("Member").Build();
+        db.AddRange(memberActor, Membership(tenant, owner, ownerActor), Membership(tenant, otherOwner, otherActor),
+            Membership(tenant, member, memberActor), Membership(foreignTenant, owner, ownerActor));
         db.AddRange(tenant, foreignTenant, owner, member, otherOwner, ownerActor, otherActor,
             local, other, foreign, tag, secondTag, foreignTag);
         var assignment = Assignment(local.Id, tag.Id, tenant.Id);
@@ -453,6 +485,18 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         return new(owner.Id, member.Id, otherOwner.Id, local.Id, other.Id, foreign.Id, foreignTenant.Id,
             tag.Id, secondTag.Id, foreignTag.Id, assignment.Id, otherAssignment.Id, foreignAssignment.Id);
     }
+
+    private static TenantUser Membership(Tenant tenant, User user, Actor actor) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenant.Id,
+        Tenant = tenant,
+        UserId = user.Id,
+        User = user,
+        ActorId = actor.Id,
+        Actor = actor,
+        StatusId = (int)TenantUserStatusEnum.Active
+    };
 
     private sealed record SeedData(Guid OwnerId, Guid MemberId, Guid OtherOwnerId, Guid EventId, Guid OtherEventId,
         Guid ForeignEventId, Guid ForeignTenantId, Guid TagId, Guid SecondTagId, Guid ForeignTagId,

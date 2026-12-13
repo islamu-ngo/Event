@@ -7,6 +7,7 @@ using Explore.Domain.Federation;
 using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -212,24 +213,32 @@ internal static partial class PublicEventDiscoveryProviderOperations
         }
     }
 
-    internal static T Materialize<T>(ExploreDbContext context, JsonElement row) where T : class
+    internal static T Materialize<T>(ExploreDbContext context, JsonElement row) where T : class =>
+        MaterializeFields<T>(context, property =>
+        {
+            if (!row.TryGetProperty(property.Name, out var json) || json.ValueKind == JsonValueKind.Null)
+                return null;
+
+            var converter = property.GetTypeMapping().Converter;
+            Type type = converter?.ProviderClrType ?? property.ClrType;
+            object? scalar = (Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTime)
+                ? json.GetDateTimeOffset().UtcDateTime : json.Deserialize(type);
+            return converter is null ? scalar : converter.ConvertFromProvider(scalar);
+        });
+
+    // A redacted public projection is never attached to a write context. Use the same EF
+    // materializer for both the original detail contract and the typed program projections.
+    internal static T MaterializeProjection<T>(ExploreDbContext context, Dictionary<string, object?> fields) where T : class =>
+        MaterializeFields<T>(context, property => fields.GetValueOrDefault(property.Name));
+
+    private static T MaterializeFields<T>(ExploreDbContext context, Func<IProperty, object?> readField) where T : class
     {
         var entity = context.Model.FindEntityType(typeof(T))!;
         var properties = entity.GetProperties().ToArray();
-        object?[] values = new object?[properties.Max(property => property.GetIndex()) + 1];
+        var values = new object?[properties.Max(property => property.GetIndex()) + 1];
         foreach (var property in properties)
-        {
-            object? value = property.ClrType.IsValueType ? Activator.CreateInstance(property.ClrType) : null;
-            if (row.TryGetProperty(property.Name, out var json) && json.ValueKind != JsonValueKind.Null)
-            {
-                var converter = property.GetTypeMapping().Converter;
-                Type type = converter?.ProviderClrType ?? property.ClrType;
-                object? scalar = (Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTime)
-                    ? json.GetDateTimeOffset().UtcDateTime : json.Deserialize(type);
-                value = converter is null ? scalar : converter.ConvertFromProvider(scalar);
-            }
-            values[property.GetIndex()] = value;
-        }
+            values[property.GetIndex()] = readField(property)
+                ?? (property.ClrType.IsValueType ? Activator.CreateInstance(property.ClrType) : null);
         var materializer = context.GetService<IStructuralTypeMaterializerSource>().GetMaterializer(entity);
         return (T)materializer(new MaterializationContext(new ValueBuffer(values), context));
     }

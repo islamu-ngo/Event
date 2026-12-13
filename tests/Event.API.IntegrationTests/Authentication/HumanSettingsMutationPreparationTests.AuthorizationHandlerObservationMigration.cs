@@ -59,7 +59,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             Patch = new() { Configuration = OptionalUpdate<AuthorizationProviderConfigurationWriteDto>.Set(patch) }
         };
         string originalCommand = JsonSerializer.Serialize(command);
-        await using var initial = fixture.Native.CreateDatabase();
+        await using var initial = await fixture.CreateGlobalContextAsync();
         var before = await initial.SystemSettings.AsNoTracking().OrderBy(row => row.SettingKey).ToArrayAsync(transport.Token);
         var result = scenario == "setup-inactive"
             ? await handler.ExecuteAsync(new UpdateAuthorizationProviderConfigurationDuringSetupCommand { Patch = command.Patch }, transport.Token)
@@ -67,8 +67,13 @@ public sealed partial class HumanSettingsMutationPreparationTests
         bool success = scenario is "local" or "cerbos-serving";
         await Assert.That(result.IsSuccess).IsEqualTo(success);
         await Assert.That(JsonSerializer.Serialize(command)).IsEqualTo(originalCommand);
-        if (scenario is "non-administrator" or "setup-inactive")
+        if (scenario == "non-administrator")
             await Assert.That(result.FailureCode).IsEqualTo(FailureCodes.AdminRequired);
+        if (scenario == "setup-inactive")
+        {
+            await Assert.That(result.FailureCode).IsNull();
+            await Assert.That(result.Errors!.Single()).IsEqualTo("Setup mode is no longer active.");
+        }
         if (scenario is "deployment-owned" or "invalid-configuration" or "admin-endpoint-rejected" or "cerbos-not-serving")
         {
             await Assert.That(result.FailureCode).IsNull();
@@ -87,7 +92,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             if (success)
                 await Assert.That(ReferenceEquals(observer.Mutation, observed)).IsTrue();
         }
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateGlobalContextAsync();
         if (!success)
         {
             var after = await final.SystemSettings.AsNoTracking().OrderBy(row => row.SettingKey).ToArrayAsync(transport.Token);
@@ -146,7 +151,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(ReferenceEquals(observer.Mutation, observed)).IsTrue();
         await Assert.That(observed.Source is IProviderConfigurationSetupSource).IsTrue();
         await Assert.That(observed.Actor).IsNull();
-        await using var final = native.CreateDatabase();
+        await using var final = await native.CreateGlobalContextAsync();
         foreach (var effect in observed.Effects)
         {
             var row = await final.SystemSettings.AsNoTracking().SingleAsync(item => item.SettingKey == effect.Key);

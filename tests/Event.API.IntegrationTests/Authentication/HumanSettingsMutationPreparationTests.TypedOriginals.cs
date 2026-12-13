@@ -244,7 +244,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .CreateAsync(PolicyMutationScope.MixedSettingsInstance, CancellationToken.None);
         var context = selected.Services.GetRequiredService<ExploreDbContext>();
         var published = new List<SettingChangedNotification>();
-        observation.BeforeComplete = async services =>
+        observation.BeforeComplete = async (services, _) =>
         {
             var owner = services.GetRequiredService<ExploreDbContext>();
             await Assert.That(ReferenceEquals(owner, context)).IsTrue();
@@ -376,7 +376,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .CreateAsync(PolicyMutationScope.MixedSettingsTenant(tenant), CancellationToken.None);
         var context = selected.Services.GetRequiredService<ExploreDbContext>();
         bool sawWholeTransaction = false;
-        observation.BeforeComplete = async services =>
+        observation.BeforeComplete = async (services, _) =>
         {
             var owner = services.GetRequiredService<ExploreDbContext>();
             sawWholeTransaction = await owner.Set<TenantOnboardingState>().AnyAsync(row => row.TenantId == tenant && row.IsCompleted)
@@ -536,7 +536,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     private sealed class TypedObservation
     {
         internal Action? AfterObservation { get; set; }
-        internal Func<IServiceProvider, Task>? BeforeComplete { get; set; }
+        internal Func<IServiceProvider, TypedSettingsOriginal, Task>? BeforeComplete { get; set; }
         internal Action? AfterTerminalRead { get; set; }
         internal bool Finalizing { get; set; }
         internal bool TerminalObserved { get; set; }
@@ -619,7 +619,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         public void InvalidateGovernanceAfterCommit(TypedSettingsOriginal original) => inner.InvalidateGovernanceAfterCommit(original);
         public async Task RequireCompleteAsync(TypedSettingsOriginal original, CancellationToken token)
         {
-            if (observation.BeforeComplete is { } before) await before(services);
+            if (observation.BeforeComplete is { } before) await before(services, original);
             observation.Finalizing = true;
             await inner.RequireCompleteAsync(original, token);
         }

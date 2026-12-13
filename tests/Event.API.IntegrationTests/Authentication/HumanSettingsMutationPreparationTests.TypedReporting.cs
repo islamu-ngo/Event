@@ -58,7 +58,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var selected = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
             .CreateAsync(PolicyMutationScope.MixedSettingsTenant(tenant), CancellationToken.None);
         bool observedWrite = false;
-        observation.BeforeComplete = async services =>
+        observation.BeforeComplete = async (services, _) =>
         {
             var owner = services.GetRequiredService<ExploreDbContext>();
             observedWrite = await owner.TenantSettingOverrides.AnyAsync(row => row.TenantId == tenant && row.SettingKey == key && row.Value == "false");

@@ -23,6 +23,16 @@ namespace Event.Api.IntegrationTests.Authentication;
 [NotInParallel]
 public sealed partial class HumanSettingsMutationPreparationTests
 {
+    private static async Task ReplaceLocalBindingAsync(LocalIdentityLifecycleHttpFixture fixture, CancellationToken token)
+    {
+        // Keep the Local credential's foreign key intact while revoking the signed account mapping.
+        await using var writer = await fixture.CreateGlobalContextAsync();
+        string replacement = Guid.CreateVersion7().ToString("D");
+        int changed = await writer.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ProviderKey, replacement), token);
+        await Assert.That(changed).IsEqualTo(1);
+    }
+
     [Test]
     [Arguments("unchanged")]
     [Arguments("revoked-before-acquisition")]

@@ -2352,15 +2352,6 @@
       "expires_on": "2027-03-31"
     },
     {
-      "path": "tests/Event.Persistence.IntegrationTests/HumanEventAssignmentNativeSourceFenceTests.cs",
-      "fingerprint": "test-handbuilt-context",
-      "count": 1,
-      "kind": "current_issue",
-      "owner": "platform-persistence",
-      "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
-      "expires_on": "2027-03-31"
-    },
-    {
       "path": "tests/Event.Persistence.IntegrationTests/HumanEventProviderNativeSourceFenceTests.cs",
       "fingerprint": "test-handbuilt-context",
       "count": 1,
@@ -6528,5 +6519,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1143
+  "total": 1142
 }

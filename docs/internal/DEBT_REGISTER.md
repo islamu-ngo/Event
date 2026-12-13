@@ -23,8 +23,8 @@ the allowlists at the merge base); temporaries fail CI once they expire.
 | `INV-READ-001` | platform-build | 154 | 401 | current_issue ×154 | 2027-03-31 |
 | `INV-READ-002` | platform-build | 663 | 1157 | current_issue ×663 | 2027-03-31 |
 | `INV-ROUTE-001` | platform-api | 61 | 61 | current_issue ×61 | 2027-03-31 |
-| `INV-TEST-001` | maintainers | 220 | 1427 | current_issue ×277 | 2027-03-31 |
-| `INV-TEST-002` | platform-persistence | 455 | 1143 | current_issue ×725 | 2027-03-31 |
+| `INV-TEST-001` | maintainers | 220 | 1424 | current_issue ×277 | 2027-03-31 |
+| `INV-TEST-002` | platform-persistence | 454 | 1142 | current_issue ×724 | 2027-03-31 |
 | `INV-TEST-003` | maintainers | 825 | 3090 | current_issue ×923 | 2027-03-31 |
 | `INV-TEST-004` | — | 0 | 0 | — | — |
 | `INV-WIRE-001` | platform-api | 116 | 402 | current_issue ×119 | 2027-03-31 |
@@ -1039,7 +1039,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `src/Explore.API/Controllers/UserController.cs` — route-controller-token ×1
 - `src/Explore.API/Controllers/VisibilityTypeController.cs` — route-controller-token ×1
 
-### `INV-TEST-001` (1427)
+### `INV-TEST-001` (1424)
 
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-internal-port-received ×3
 - `tests/Event.API.IntegrationTests/Authentication/AtprotoJwtServiceTests.cs` — test-internal-port-substitute ×3
@@ -1174,7 +1174,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Application.UnitTests/Features/EventAggregateViews/Queries/GetEventWithSessionsAggregateViewQueryHandlerTests.cs` — test-internal-port-substitute ×1
 - `tests/Event.Application.UnitTests/Features/EventCustomPropertyProjections/Queries/GetCustomPropertyProjectionStatusQueryHandlerTests.cs` — test-internal-port-substitute ×2
 - `tests/Event.Application.UnitTests/Features/EventLocations/Commands/EventLocationPolicyExactCacheInvalidationTests.cs` — test-internal-port-substitute ×4
-- `tests/Event.Application.UnitTests/Features/EventLocations/Queries/PublicEventLocationProjectionTests.cs` — test-internal-port-substitute ×13
+- `tests/Event.Application.UnitTests/Features/EventLocations/Queries/PublicEventLocationProjectionTests.cs` — test-internal-port-substitute ×11
 - `tests/Event.Application.UnitTests/Features/EventOrganizerClaims/Commands/SubmitEventOrganizerClaimCommandHandlerTests.cs` — test-internal-port-substitute ×9
 - `tests/Event.Application.UnitTests/Features/EventReporting/Queries/GetModerationReportDetailRequestHandlerTests.cs` — test-internal-port-substitute ×1
 - `tests/Event.Application.UnitTests/Features/EventRoleAssignments/EventTeamAuthorizationBoundaryTests.cs` — test-internal-port-received ×1
@@ -1216,7 +1216,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Application.UnitTests/Notifications/NotificationFanoutOccurrenceHandoffServiceTests.cs` — test-internal-port-received ×1
 - `tests/Event.Application.UnitTests/Notifications/NotificationFanoutOccurrenceHandoffServiceTests.cs` — test-internal-port-substitute ×12
 - `tests/Event.Application.UnitTests/Profiles/EventAspectMapperTests.cs` — test-internal-port-substitute ×6
-- `tests/Event.Application.UnitTests/Profiles/EventAssignmentMapperTests.cs` — test-internal-port-substitute ×5
+- `tests/Event.Application.UnitTests/Profiles/EventAssignmentMapperTests.cs` — test-internal-port-substitute ×4
 - `tests/Event.Application.UnitTests/Profiles/EventCatalogMapperTests.cs` — test-internal-port-substitute ×1
 - `tests/Event.Application.UnitTests/Profiles/EventClaimMapperTests.cs` — test-internal-port-substitute ×1
 - `tests/Event.Application.UnitTests/Profiles/EventDayMapperTests.cs` — test-internal-port-substitute ×5
@@ -1319,7 +1319,7 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Explore.Infrastructure.Tests/Settings/TypedSettingsDocumentResolverTests.cs` — test-internal-port-substitute ×1
 - `tests/Explore.Infrastructure.Tests/SupportAccess/SupportAccessSessionServiceTests.cs` — test-internal-port-substitute ×1
 
-### `INV-TEST-002` (1143)
+### `INV-TEST-002` (1142)
 
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-handbuilt-context ×1
 - `tests/Event.API.IntegrationTests/Authentication/AdministrativeAuthorityNativeReadTests.cs` — test-manual-lease ×1
@@ -1582,7 +1582,6 @@ No remaining occurrences; the ratchet holds this invariant at zero.
 - `tests/Event.Persistence.IntegrationTests/HumanAuthorizationRouteSourceTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/HumanAuthorizationRouteSourceTests.cs` — test-manual-lease ×1
 - `tests/Event.Persistence.IntegrationTests/HumanEmailNativeSourceProtocolTests.cs` — test-handbuilt-context ×1
-- `tests/Event.Persistence.IntegrationTests/HumanEventAssignmentNativeSourceFenceTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/HumanEventProviderNativeSourceFenceTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/HumanManagedProviderProvisioningNativeTests.cs` — test-handbuilt-context ×1
 - `tests/Event.Persistence.IntegrationTests/HumanManagedProviderProvisioningNativeTests.cs` — test-manual-lease ×1

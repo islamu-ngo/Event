@@ -34,12 +34,12 @@
     {
       "invariant": "INV-TEST-001",
       "files": 220,
-      "occurrences": 1427
+      "occurrences": 1424
     },
     {
       "invariant": "INV-TEST-002",
-      "files": 455,
-      "occurrences": 1143
+      "files": 454,
+      "occurrences": 1142
     },
     {
       "invariant": "INV-TEST-003",

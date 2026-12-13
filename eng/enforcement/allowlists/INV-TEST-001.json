@@ -1202,7 +1202,7 @@
     {
       "path": "tests/Event.Application.UnitTests/Features/EventLocations/Queries/PublicEventLocationProjectionTests.cs",
       "fingerprint": "test-internal-port-substitute",
-      "count": 13,
+      "count": 11,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -1580,7 +1580,7 @@
     {
       "path": "tests/Event.Application.UnitTests/Profiles/EventAssignmentMapperTests.cs",
       "fingerprint": "test-internal-port-substitute",
-      "count": 5,
+      "count": 4,
       "kind": "current_issue",
       "owner": "maintainers",
       "reason": "Grandfathered when the census was introduced; remove the occurrence and shrink this entry.",
@@ -2496,5 +2496,5 @@
       "expires_on": "2027-03-31"
     }
   ],
-  "total": 1427
+  "total": 1424
 }

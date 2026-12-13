@@ -94,7 +94,8 @@ internal static class BenchmarkDatabaseConfiguration
             "Instance:Bootstrap:AdminEmail", "Instance:Bootstrap:BindingGeneration",
             "Instance:Bootstrap:AdminFirstName", "Instance:Bootstrap:AdminLastName",
             "AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH", "AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_SHA256",
-            "Authentication:Local:PasswordBlocklistPath", "Authentication:Local:PasswordBlocklistSha256"
+            "Authentication:Local:JwtKey", "Authentication:Local:PasswordBlocklistPath",
+            "Authentication:Local:PasswordBlocklistSha256"
         };
         foreach (string name in Environment.GetEnvironmentVariables().Keys)
         {

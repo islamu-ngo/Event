@@ -61,6 +61,7 @@ internal sealed class PostgreSqlApiBenchmarkHostFactory : WebApplicationFactory<
             [AuthenticationDeploymentOptions.AtprotoEnabledKey] = "false",
             ["Authorization:Provider"] = "local",
             ["AUTHORIZATION_PROVIDER"] = "Local",
+            ["Authentication:Local:JwtKey"] = RequiredEnvironment("AUTHENTICATION_LOCAL_JWT_KEY"),
             ["Authentication:Local:PasswordBlocklistPath"] = blocklistPath,
             ["Authentication:Local:PasswordBlocklistSha256"] = Convert.ToHexString(SHA256.HashData(_blocklist)),
             ["AUTHENTICATION_LOCAL_PASSWORD_BLOCKLIST_PATH"] = blocklistPath,
@@ -110,7 +111,6 @@ internal sealed class PostgreSqlApiBenchmarkHostFactory : WebApplicationFactory<
         await File.WriteAllBytesAsync(Path.Combine(_root, "password-blocklist.json"), _blocklist, cancellationToken);
         _ = BootstrapPassword;
         _ = ReplacementPassword;
-        _ = RequiredEnvironment("AUTHENTICATION_LOCAL_JWT_KEY");
         await ExploreDatabaseMigrator.MigrateAndSeedAsync(new BenchmarkDatabaseEnvironment(), _configuration,
             _database.Migrator, new MigrationProgressLogger(), seedDevelopmentData: false, cancellationToken);
     }

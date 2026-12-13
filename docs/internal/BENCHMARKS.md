@@ -66,6 +66,16 @@ All setup and session refresh run outside the timed request. Each iteration obta
 
 ### PostgreSQL API Endpoint Benchmark Harness
 
+The benchmark host maps the child process's `AUTHENTICATION_LOCAL_JWT_KEY`
+to `Authentication:Local:JwtKey` before the API starts. The Local token
+issuer and validation handler need the same signing key for the replacement
+challenge and the subsequent login. A separately supplied nested setting
+is rejected. The workflow supplies only the environment variable name above.
+
+The setup client adds the tenant slug after the instance creates the tenant.
+It sends idempotency keys on authenticated tenant mutations, including event
+creation and publication. Instance setup has no tenant replay store.
+
 The replacement `ApiEndpointPostgreSqlBenchmarks` owns one labelled container per setup using the digest in `eng/ci/postgresql-test-image.txt`. It binds each native database purpose, including tenant retirement, from distinct credentials injected by the parent. It provisions the purpose roles and calls `ExploreDatabaseMigrator.MigrateAndSeedAsync` before hosting the API. `Testing` skips automatic administrator preparation, so the benchmark explicitly invokes the configured-administrator startup sequence. Native context owners, purpose interceptors and enrollment guards remain active. Execution admission remains pending until all six native Dry cases complete successfully.
 
 Functional calibration selects the whole class and its six Scenario values with the Dry command above. Installed BenchmarkDotNet 0.15.8 help confirms `--stopOnFirstError`; a flat/tree listing identifies the method and does not prove a single Scenario selection. No parameter-filter claim or separate selector is required. Stop at the first error and retain partial results as failures, not as six-case success. The existing four-minute GlobalSetup cancellation bound is unchanged. For this bounded calibration, the supervising parent allows at most 30 minutes, then sends SIGINT with a 60-second grace period before enforcing termination and exact owned cleanup. Setup timing, cancellation, secret-canary checks and cleanup outcomes must be retained; no automatic retry or deadline extension is implied.

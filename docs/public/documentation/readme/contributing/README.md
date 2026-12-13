@@ -59,6 +59,12 @@ Interested in how we leverage autonomous AI agents with deterministic rigor? Rea
 
 ## API Benchmark Measurements
 
+Use the benchmark workflow's generated `AUTHENTICATION_LOCAL_JWT_KEY` for
+Local sign-in. The benchmark host binds the key for both issuing and
+validating tokens. Supplying `Authentication__Local__JwtKey` separately
+stops setup before the database starts. Tenant creation runs first, then
+event creation and publication use the tenant slug and idempotency keys.
+
 The native PostgreSQL benchmark redesign retains six API read operations, including authenticated my-events and event-creation context. It uses canonical database bootstrap, separate database purpose accounts, genuine Local login with mandatory initial password replacement, and 24 published InformationOnly events created through the API. Startup, dataset creation and session refresh occur outside the measured request. ASP.NET Core TestServer, disabled output caching and disabled background workers define the comparison profile.
 
 The measured operation includes the GET, response materialization and a small bounded JSON body check. Empty or malformed HTTP 200 responses, wrong root shapes and missing route fields fail; full dataset and authorization semantics are checked during setup. Compare only runs with this same measured boundary. The scheduled/manual `Performance Smoke` workflow runs six native API and three database-free EF query-construction cases in one Dry/in-process run. Its benchmark entry point requires exactly nine successful workload reports. A validation or setup failure can leave diagnostic output, but does not pass the workflow. Dry smoke establishes no latency baseline.

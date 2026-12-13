@@ -1320,6 +1320,28 @@ with no safe defaults. Split Compose projects them through the API-only
 `database-runtime-env` anchor, preserving the separate selected native mutation
 owners rather than borrowing Runtime, Global, or Migrator credentials.
 
+### Linked AT Protocol sign-in
+
+Configurator revision 4 adds `atprotoSignInUsername` and `atprotoSignInPassword`
+under `/database/postgresRoles`. The API and combined host use
+`Database:AtprotoSignIn`. Migration receives the username alone.
+
+Provision a distinct PostgreSQL login without administrative rights, role
+memberships or row-security bypass before migration. Keep this credential
+separate from Runtime, Global and ConfiguredSetup. The migration grants
+column access for an existing personal identity and its tenant session.
+The login can check the presence of a pending moderation record by subject ID.
+It cannot retrieve recognition material, read session ciphertext, install a
+role, change the signing key or complete setup. The API refuses renewal if
+pending evidence exists. Treat the password as sensitive write authority.
+Possession allows direct use of its restricted grants outside the application.
+
+Drain sign-ins before rotation. Change the password on the existing login,
+update the selected secret authority and restart every API or combined host
+to discard pooled connections. Check a returning personal sign-in and direct
+Runtime denial. If either fails, restore the previous credential in PostgreSQL
+and the secret authority and restart the same hosts before resuming.
+
 ### Event tag database profile
 
 Configurator revision 3 adds `eventTagMutationUsername` and `eventTagMutationPassword`

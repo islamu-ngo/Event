@@ -18,6 +18,7 @@ public sealed record PostgresNativeQueueEnrollment(
 {
     public string? ConfiguredSetupLogin { get; init; }
     public string? EventTagMutationLogin { get; init; }
+    public string? AtprotoSignInLogin { get; init; }
 
     internal IEnumerable<string> OtherServingLogins
     {
@@ -29,6 +30,7 @@ public sealed record PostgresNativeQueueEnrollment(
             yield return TenantRetirementLogin;
             if (ConfiguredSetupLogin is { } setup) yield return setup;
             if (EventTagMutationLogin is { } tags) yield return tags;
+            if (AtprotoSignInLogin is { } signIn) yield return signIn;
         }
     }
 
@@ -38,6 +40,7 @@ public sealed record PostgresNativeQueueEnrollment(
     {
         PrimaryDatabaseConfiguration.TryBindUsername(configuration, PrimaryDatabaseRole.ConfiguredSetup, out var setup);
         PrimaryDatabaseConfiguration.TryBindUsername(configuration, PrimaryDatabaseRole.EventTagMutation, out var tags);
+        PrimaryDatabaseConfiguration.TryBindUsername(configuration, PrimaryDatabaseRole.AtprotoSignIn, out var signIn);
         var enrollment = new PostgresNativeQueueEnrollment(
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Migrator),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.Global),
@@ -47,18 +50,39 @@ public sealed record PostgresNativeQueueEnrollment(
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.TenantRetirement))
         {
             EventTagMutationLogin = tags,
+            AtprotoSignInLogin = signIn,
             ConfiguredSetupLogin = setup
         };
         enrollment.Validate();
-        if (setup is not null || tags is not null)
+        if (setup is not null || tags is not null || signIn is not null)
         {
             foreach (var role in new[] { PrimaryDatabaseRole.InstanceKeyRead, PrimaryDatabaseRole.InstanceKeyWrite,
                 PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport, PrimaryDatabaseRole.LocalIdentityWriter })
                 if (PrimaryDatabaseConfiguration.TryBindUsername(configuration, role, out var other)
-                    && (setup == other || tags == other))
+                    && (setup == other || tags == other || signIn == other))
                     throw new InvalidOperationException("native_queue_login_enrollment_invalid");
         }
         return enrollment;
+    }
+
+    internal void RequireDedicatedDatabase(PrimaryDatabaseConnectionOptions runtime,
+        PrimaryDatabaseConnectionOptions global, PrimaryDatabaseConnectionOptions selected, PrimaryDatabaseRole purpose)
+    {
+        Validate();
+        var (login, failure) = purpose switch
+        {
+            PrimaryDatabaseRole.ConfiguredSetup => (ConfiguredSetupLogin, "configured_setup_database_mismatch"),
+            PrimaryDatabaseRole.EventTagMutation => (EventTagMutationLogin, "event_tag_database_mismatch"),
+            PrimaryDatabaseRole.AtprotoSignIn => (AtprotoSignInLogin, "atproto_sign_in_database_mismatch"),
+            _ => throw new ArgumentOutOfRangeException(nameof(purpose))
+        };
+        if (runtime.Provider != PrimaryDatabaseProvider.PostgreSql || runtime.Role != PrimaryDatabaseRole.Runtime
+            || runtime.Username != RuntimeLogin || global.Role != PrimaryDatabaseRole.Global || global.Username != GlobalLogin
+            || selected.Role != purpose || string.IsNullOrWhiteSpace(selected.Password)
+            || selected.Username != login || string.IsNullOrWhiteSpace(login)
+            || selected.Password == runtime.Password || selected.Password == global.Password
+            || (selected with { Role = runtime.Role, Username = runtime.Username, Password = runtime.Password }) != runtime)
+            throw new InvalidOperationException(failure);
     }
 
     public void Validate()

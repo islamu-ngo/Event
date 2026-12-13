@@ -42,6 +42,7 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
         SecretAcquisitionEntry[] entries = mappings.Where(mapping => mapping.Destination is not
             ("Database:LocalIdentityWriter:Password" or "IdentityDatabase:LocalIdentityWriter:Password"
                 or "Database:EventTagMutation:Password"
+                or "Database:AtprotoSignIn:Password"
                 or "Database:TenantRetirement:Password" or "Database:ConfiguredSetup:Password"))
             .Select(mapping => mapping.Entry).ToArray();
         SecretAuthorityAcquisition owner = await SecretAuthorityBootstrap.OpenAsync(
@@ -158,6 +159,7 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
                             PrimaryDatabaseRole.LocalIdentityWriter => "LOCAL_IDENTITY_WRITER",
                             PrimaryDatabaseRole.TenantRetirement => "TENANT_RETIREMENT",
                             PrimaryDatabaseRole.EventTagMutation => "EVENT_TAG_MUTATION",
+                            PrimaryDatabaseRole.AtprotoSignIn => "ATPROTO_SIGN_IN",
                             PrimaryDatabaseRole.ConfiguredSetup => "CONFIGURED_SETUP",
                             _ => role.ToString().ToUpperInvariant()
                         };

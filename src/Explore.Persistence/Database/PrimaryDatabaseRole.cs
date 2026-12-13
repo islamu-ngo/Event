@@ -15,4 +15,5 @@ public enum PrimaryDatabaseRole
     TenantRetirement = 11,
     ConfiguredSetup = 12,
     EventTagMutation = 13,
+    AtprotoSignIn = 14,
 }

@@ -81,6 +81,7 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.TenantRetirement => nameof(PrimaryDatabaseRole.TenantRetirement),
             PrimaryDatabaseRole.ConfiguredSetup => nameof(PrimaryDatabaseRole.ConfiguredSetup),
             PrimaryDatabaseRole.EventTagMutation => nameof(PrimaryDatabaseRole.EventTagMutation),
+            PrimaryDatabaseRole.AtprotoSignIn => nameof(PrimaryDatabaseRole.AtprotoSignIn),
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, null)
         });
         var providerValue = ReadRequired(configuration, root, roleSection, "Provider", role);
@@ -534,6 +535,7 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.TenantRetirement => "TENANT_RETIREMENT",
             PrimaryDatabaseRole.ConfiguredSetup => "CONFIGURED_SETUP",
             PrimaryDatabaseRole.EventTagMutation => "EVENT_TAG_MUTATION",
+            PrimaryDatabaseRole.AtprotoSignIn => "ATPROTO_SIGN_IN",
             _ => databaseRole.ToString().ToUpperInvariant()
         };
         return role[key] ?? configuration[$"DATABASE_{environmentRole}_{key.ToUpperInvariant()}"];

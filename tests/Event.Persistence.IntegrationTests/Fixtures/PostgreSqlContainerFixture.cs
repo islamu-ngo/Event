@@ -76,6 +76,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             PrimaryDatabaseRole.InstanceKeyIssuance, PrimaryDatabaseRole.PlatformKeyReport,
             PrimaryDatabaseRole.LocalIdentityWriter, PrimaryDatabaseRole.TenantRetirement,
             PrimaryDatabaseRole.EventTagMutation,
+            PrimaryDatabaseRole.AtprotoSignIn,
             PrimaryDatabaseRole.ConfiguredSetup
         }.ToList();
         if (distinctMigrator) purposes.Add(PrimaryDatabaseRole.Migrator);
@@ -92,6 +93,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             _nativeQueueLogins[PrimaryDatabaseRole.TenantRetirement].Username)
         {
             EventTagMutationLogin = _nativeQueueLogins[PrimaryDatabaseRole.EventTagMutation].Username,
+            AtprotoSignInLogin = _nativeQueueLogins[PrimaryDatabaseRole.AtprotoSignIn].Username,
             ConfiguredSetupLogin = _nativeQueueLogins[PrimaryDatabaseRole.ConfiguredSetup].Username
         };
         _constructorReturnedAtUtc = DateTime.UtcNow;

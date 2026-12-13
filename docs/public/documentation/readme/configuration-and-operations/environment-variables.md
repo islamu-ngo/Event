@@ -243,6 +243,19 @@ storage grants outside C# workflow rules, so restrict delivery of
 `DATABASE_TENANT_RETIREMENT_PASSWORD` strictly to the API or combined host and
 never to the migration service or BFF.
 
+For returning AT Protocol users on PostgreSQL, configure a distinct
+`DATABASE_ATPROTO_SIGN_IN_USERNAME` before migration. Give the login no
+administrative rights, memberships or row-security bypass. Migration installs
+the grants for personal sign-in. Supply `DATABASE_ATPROTO_SIGN_IN_PASSWORD`
+only to the API or combined host. The password permits direct writes to
+session and identity metadata, so keep it separate from setup and Runtime.
+
+For rotation, pause sign-ins, change the existing login password and update
+the secret provider. Restart serving replicas to clear connection pools.
+Verify that an existing user can sign in and that Runtime cannot update the
+session. If either check fails, restore the previous password in both places
+and restart the replicas before reopening sign-in.
+
 For private event tag operations on PostgreSQL, provision a separate login
 with no administrative privileges, row-security bypass, table grants or
 memberships. Set `DATABASE_EVENT_TAG_MUTATION_USERNAME` before migration.
@@ -1449,6 +1462,8 @@ Defaults below are declared metadata, never values read from a deployment or sec
 | `DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_USERNAME` | database | public | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_PASSWORD` | database | sensitive | None | required | process |
+| `DATABASE_ATPROTO_SIGN_IN_USERNAME` | database | public | None | conditional | process |
+| `DATABASE_ATPROTO_SIGN_IN_PASSWORD` | database | sensitive | None | conditional | process |
 | `DATABASE_EVENT_TAG_MUTATION_USERNAME` | database | public | None | conditional | process |
 | `DATABASE_EVENT_TAG_MUTATION_PASSWORD` | database | sensitive | None | conditional | process |
 | `DATABASE_CONFIGURED_SETUP_USERNAME` | database | public | None | conditional | process |

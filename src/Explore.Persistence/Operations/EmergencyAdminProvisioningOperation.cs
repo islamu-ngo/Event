@@ -1,6 +1,7 @@
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Domain.ValueObjects;
+using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Explore.Persistence.Operations;
@@ -14,19 +15,23 @@ public enum EmergencyAdminProvisioningOutcome
     InvalidRoleAuthority,
 }
 
-public sealed class EmergencyAdminProvisioningOperation(
-    ExploreDbContext dbContext)
+public sealed class EmergencyAdminProvisioningOperation(ExploreDbContext dbContext, TimeProvider clock)
 {
-    public Task<EmergencyAdminProvisioningOutcome> GrantAsync(
+    public async Task<EmergencyAdminProvisioningOutcome> GrantAsync(
         AtprotoDid did,
         CancellationToken cancellationToken,
-        bool revokeOtherAdministrators = false) =>
-        new EfCoreUnitOfWork(dbContext).ExecuteBootstrapConvergenceAsync(
+        bool revokeOtherAdministrators = false)
+    {
+        // Serialize the original role inventory and its replacement through physical commit.
+        await using var securityGate = new HumanSecuritySourceGate(dbContext);
+        await using var custody = await securityGate.AcquireAsync(cancellationToken);
+        return await new EfCoreUnitOfWork(dbContext).ExecuteBootstrapConvergenceAsync(
             transactionToken => GrantInCurrentTransactionAsync(
                 did,
                 revokeOtherAdministrators,
                 transactionToken),
             cancellationToken);
+    }
 
     private async Task<EmergencyAdminProvisioningOutcome>
         GrantInCurrentTransactionAsync(
@@ -104,7 +109,7 @@ public sealed class EmergencyAdminProvisioningOperation(
                 User = null!,
                 RoleId = role.Id,
                 Role = null!,
-                GrantedAt = DateTime.UtcNow,
+                GrantedAt = clock.GetUtcNow().UtcDateTime,
                 GrantedBy = null,
             });
         }

@@ -248,6 +248,7 @@ public static class PostgresTenantApiKeyStoragePermissions
                                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
                                     CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
                                     WHERE a.attrelid=c.oid AND a.attnum<>0 AND NOT a.attisdropped
+                                        AND {PostgresPrivilegeGuard.ColumnAuthorityCandidateSql("r.oid", "c.oid", "a.attnum")}
                                         AND (pg_catalog.has_column_privilege(r.oid,c.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
                                             OR (pg_catalog.has_column_privilege(r.oid,c.oid,a.attnum,permission.privilege) AND NOT (
                                                 r.oid={runtime} AND a.attnum>0

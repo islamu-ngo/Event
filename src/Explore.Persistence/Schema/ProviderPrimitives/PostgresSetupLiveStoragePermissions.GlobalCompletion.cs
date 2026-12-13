@@ -187,6 +187,7 @@ public static partial class PostgresSetupLiveStoragePermissions
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN members r
                         CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
                         WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
+                            AND {PostgresPrivilegeGuard.ColumnAuthorityCandidateSql("r.oid", "t.oid", "a.attnum")}
                             AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
                                 OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege)
                                     AND NOT (a.attnum>0 AND r.rolname={global}

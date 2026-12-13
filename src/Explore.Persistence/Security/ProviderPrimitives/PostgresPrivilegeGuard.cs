@@ -73,6 +73,16 @@ public static class PostgresPrivilegeGuard
         ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"];
     private static readonly string[] ColumnPrivileges = ["SELECT", "INSERT", "UPDATE", "REFERENCES"];
 
+    // PostgreSQL returns true for any member of a comma-separated privilege list.
+    // Include grant options independently, even when no ordinary right was declared.
+    private static string PrivilegeList(IEnumerable<string> privileges) =>
+        Text(string.Join(",", privileges.SelectMany(privilege => new[] { privilege, privilege + " WITH GRANT OPTION" })));
+
+    // Exclude only attributes for which the role has none of the rights under
+    // review. Include system columns and retain unknowns for the exact check.
+    internal static string ColumnAuthorityCandidateSql(string role, string relation, string attribute) =>
+        $"pg_catalog.has_column_privilege({role},{relation},{attribute},{PrivilegeList(ColumnPrivileges)}) IS NOT FALSE";
+
     /// <summary>Checks the PostgreSQL17 table capability without passing its name to older engines.</summary>
     internal static string MaintainPrivilegeSql(string role, string relation, bool withGrantOption) => $"""
         CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 170000
@@ -214,6 +224,16 @@ public static class PostgresPrivilegeGuard
                     SELECT relation.oid, relation.relname FROM pg_catalog.pg_class relation
                     JOIN pg_catalog.pg_namespace namespace ON namespace.oid = relation.relnamespace
                     WHERE namespace.nspname = {Text(contract.Schema)} AND relation.relkind IN ('r','p','v','m','f')),
+                guard_table_candidates AS MATERIALIZED (
+                    SELECT role.oid, role.rolname, relation.oid AS relation_oid
+                    FROM guard_schema_relations relation
+                    CROSS JOIN guard_roles expected JOIN pg_catalog.pg_roles role ON role.rolname = expected.name
+                    WHERE pg_catalog.has_table_privilege(role.oid, relation.oid,
+                        CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 170000
+                            THEN {PrivilegeList(TablePrivileges)}
+                            ELSE {PrivilegeList(TablePrivileges.Where(privilege => privilege != "MAINTAIN"))} END) IS NOT FALSE
+                        OR EXISTS (SELECT 1 FROM guard_table_grants declared
+                            WHERE declared.name = relation.relname AND declared.role_name = role.rolname)),
                 guard_effective_roles(role_name, grantee) AS MATERIALIZED (
                     SELECT expected.name, inherited.oid FROM guard_roles expected
                     JOIN pg_catalog.pg_roles role ON role.rolname = expected.name
@@ -228,7 +248,7 @@ public static class PostgresPrivilegeGuard
                     JOIN pg_catalog.pg_attribute column_info ON column_info.attrelid = relation.oid
                     CROSS JOIN LATERAL pg_catalog.aclexplode(column_info.attacl) acl
                     JOIN guard_effective_roles effective ON effective.grantee = acl.grantee
-                    WHERE column_info.attnum > 0 AND NOT column_info.attisdropped
+                    WHERE column_info.attnum > 0 AND NOT column_info.attisdropped AND column_info.attacl IS NOT NULL
                     GROUP BY relation.relname, column_info.attname, effective.role_name, acl.privilege_type)
             SELECT ({graph})
                 AND pg_catalog.to_regnamespace({Text(contract.Schema)}) IS NOT NULL
@@ -264,13 +284,18 @@ public static class PostgresPrivilegeGuard
                             WHERE routine.oid = pg_catalog.to_regprocedure(expected.signature)))
                 AND NOT EXISTS (SELECT 1 FROM guard_relations expected
                     WHERE NOT EXISTS (SELECT 1 FROM guard_schema_relations relation WHERE relation.relname = expected.name))
-                AND NOT EXISTS (SELECT 1 FROM guard_columns expected
-                    WHERE NOT EXISTS (SELECT 1 FROM guard_schema_relations relation
-                        JOIN pg_catalog.pg_attribute column_info ON column_info.attrelid = relation.oid
-                        WHERE relation.relname = expected.name AND column_info.attname = expected.column_name
-                            AND column_info.attnum > 0 AND NOT column_info.attisdropped))
-                AND NOT EXISTS (SELECT 1 FROM guard_schema_relations relation
-                    CROSS JOIN guard_roles expected JOIN pg_catalog.pg_roles role ON role.rolname = expected.name
+                AND NOT EXISTS (
+                    SELECT expected.name COLLATE "C", expected.column_name COLLATE "C" FROM guard_columns expected
+                    EXCEPT
+                    SELECT relation.relname::text, column_info.attname::text
+                    FROM pg_catalog.pg_class relation
+                    JOIN pg_catalog.pg_namespace namespace ON namespace.oid = relation.relnamespace
+                    JOIN pg_catalog.pg_attribute column_info ON column_info.attrelid = relation.oid
+                    WHERE namespace.nspname = {Text(contract.Schema)} AND relation.relkind IN ('r','p','v','m','f')
+                        AND relation.relname IN (SELECT name FROM guard_columns)
+                        AND column_info.attnum > 0 AND NOT column_info.attisdropped)
+                AND NOT EXISTS (SELECT 1 FROM guard_table_candidates role
+                    JOIN guard_schema_relations relation ON relation.oid = role.relation_oid
                     CROSS JOIN (VALUES {string.Join(", ", TablePrivileges.Select(privilege => $"({Text(privilege)})"))}) permission(privilege)
                     LEFT JOIN guard_table_grants allowed ON allowed.name = relation.relname
                         AND allowed.role_name = role.rolname AND allowed.privilege = permission.privilege

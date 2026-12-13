@@ -329,6 +329,7 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
         ConfiguredAdministratorBootstrapBinding? binding = await provider.GetVerifiedBindingAsync(exact);
         await Assert.That(binding).IsNotNull();
         await Assert.That(binding!.AccountKey).IsEqualTo(exact);
+        await Assert.That(binding.PendingSetupId).IsEqualTo((await database.Repository.GetCurrent())!.Id);
         await Assert.That(binding.Generation).IsEqualTo(1);
         await Assert.That(binding.AdministratorProfile.Email).IsEqualTo(Email);
 
@@ -421,6 +422,10 @@ public sealed class ConfiguredAdministratorBootstrapProviderTests
         await database.Context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
         await database.Repository.Update(current);
         BootstrapEvidence completed = Evidence(current);
+
+        var verified = await provider.GetVerifiedBindingAsync(provider.ReadConfiguration().AccountKey!);
+        await Assert.That(verified).IsNotNull();
+        await Assert.That(verified!.PendingSetupId).IsNull();
 
         configuration["INSTANCE_BOOTSTRAP_BINDING_GENERATION"] = "99";
         configuration["INSTANCE_BOOTSTRAP_ADMIN_PROVIDER"] = "atproto";

@@ -124,6 +124,8 @@ public sealed class TrustedSetupSettingsAuthority(
                     || binding.AdministratorProfile != source.ConfiguredProfile
                     || JsonSerializer.Serialize(binding.Settings) != source.ConfiguredSettings)
                     throw new UnauthorizedAccessException("Configured setup sources changed during completion.");
+                if (bridge is not null)
+                    await bridge.RequireProvisioningAsync(binding.PendingSetupId, cancellationToken);
             }
             RequireCurrentTime();
         }

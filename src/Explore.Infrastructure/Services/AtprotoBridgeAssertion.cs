@@ -9,8 +9,11 @@ namespace Explore.Infrastructure.Services;
 /// <summary>Single-use bridge assertion bound to the original request, tenant and independently verified DID.</summary>
 internal sealed class AtprotoBridgeAssertion(
     HttpContext original, ClaimsIdentity identity, Guid tenantId, ProviderAccountKey account,
-    Func<DateTimeOffset, bool> isCurrent)
+    Func<DateTimeOffset, bool> isCurrent, Func<Guid?, CancellationToken, Task>? requirePending)
 {
+    internal Task RequireProvisioningAsync(Guid? verifiedPendingId, CancellationToken token) =>
+        requirePending?.Invoke(verifiedPendingId, token) ?? Task.CompletedTask;
+
     internal void RequireCurrent(HttpContext request, TrustedSetupSettingsSource source, DateTimeOffset now)
     {
         if (!source.IsOriginalEnrollmentPrincipal(request.User) || source.EnrollmentTenantId != tenantId

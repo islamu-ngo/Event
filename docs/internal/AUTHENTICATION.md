@@ -951,6 +951,18 @@ This path does not repeat the completed configured-administrator claim or lock
 bootstrap storage through `LocalIdentityWriter`; it grants no administrator
 role or additional database permission.
 
+While the default tenant is provisioning, its slug is absent from public
+routing. The private AT Protocol session POST can resolve that explicit slug
+only for a fresh, signed personal assertion matching the pending configured
+administrator. The routing check verifies the signed tenant, path, method and
+DID. Normal authentication still consumes the assertion once. The bridge
+suppresses generic idempotency storage so an optional key cannot save or
+replay a session token. The handler requires the original pending setup ID
+and verifies the DID with its provider.
+The settings owner rechecks the pending receipt and provisioning status
+through commit. Completing setup leaves the tenant unpublished and closes
+this routing exception. Other tenants and visitors receive no private route.
+
 For external sign-in, the human and discovery gates cover the original privacy
 enrollment through physical commit. A matching configured selector can finish
 pending setup or reconcile the original completed claim. A missing selector

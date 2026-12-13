@@ -43,7 +43,8 @@ public sealed class AtprotoBootstrapAuthenticationHandler(
             Request.Method,
             Request.Path.Value!,
             Context.RequestAborted).ConfigureAwait(false);
-        if (identity is null
+        var provisioning = Context.Features.Get<AtprotoProvisioningRoute>();
+        if (identity is null || provisioning is not null && !provisioning.Matches(identity)
             || !await replayStore.TryConsumeAsync(
                 identity.Jti,
                 identity.TenantId,
@@ -75,7 +76,9 @@ public sealed class AtprotoBootstrapAuthenticationHandler(
                 now => identity.IsCurrentForBridgeWrite(now) && tenantContext.TenantId == identity.TenantId
                     && HttpMethods.IsPost(request.Method)
                     && string.Equals(request.Path.Value, AtprotoJwtOptions.BridgePath, StringComparison.Ordinal)
-                    && request.Headers[AtprotoJwtOptions.BootstrapHeaderName] == values));
+                    && request.Headers[AtprotoJwtOptions.BootstrapHeaderName] == values
+                    && ReferenceEquals(provisioning, Context.Features.Get<AtprotoProvisioningRoute>()),
+                provisioning is null ? null : provisioning.RequirePendingAsync));
         }
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }

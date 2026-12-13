@@ -63,19 +63,23 @@ public sealed class ApiTenantResolutionMiddleware
             return;
         }
 
-        if (await deploymentModeProvider.IsSingleTenantAsync(context.RequestAborted))
-        {
-            var defaultTenantId = _deploymentSettings.DefaultTenantId != Guid.Empty
-                ? _deploymentSettings.DefaultTenantId
-                : FallbackDefaultTenantId;
+        var slugs = context.Request.Headers[TenantHeaderNames.TenantSlug];
+        string? requestedSlug = slugs.FirstOrDefault();
+        bool explicitBridge = slugs.Count > 0 && AtprotoProvisioningRoute.IsSessionPost(context);
+        bool singleTenant = await deploymentModeProvider.IsSingleTenantAsync(context.RequestAborted);
+        var defaultTenantId = _deploymentSettings.DefaultTenantId != Guid.Empty
+            ? _deploymentSettings.DefaultTenantId
+            : FallbackDefaultTenantId;
 
+        // Pending setup reports single-tenant mode. An explicit bridge target still needs exact routing.
+        if (singleTenant && !explicitBridge)
+        {
             tenantContextAccessor.SetTenant(defaultTenantId);
             await _next(context);
             return;
         }
 
         bool privateSessionRead = TenantLifecycleAccessMiddleware.IsPrivateAdministratorSessionRead(context.GetEndpoint());
-        string? requestedSlug = context.Request.Headers[TenantHeaderNames.TenantSlug].FirstOrDefault();
         bool explicitlySelectedSessionTenant = privateSessionRead && !string.IsNullOrWhiteSpace(requestedSlug);
         var hasApiKeyHeader = ApiKeyHeaderReader.HasNonEmptyApiKey(context.Request);
         Guid? resolvedTenantId;
@@ -83,7 +87,7 @@ public sealed class ApiTenantResolutionMiddleware
         {
             var tenantSlugCache = routingScope.ServiceProvider.GetRequiredService<ITenantSlugCache>();
             resolvedTenantId = await ResolveFromSlugHeaderAsync(context, tenantSlugCache);
-            if (!explicitlySelectedSessionTenant && resolvedTenantId is null
+            if (!explicitlySelectedSessionTenant && !explicitBridge && resolvedTenantId is null
                 && context.Items.TryGetValue(EffectiveHostAuthorityMiddleware.TenantItemKey, out var hostTenant)
                 && hostTenant is Guid verifiedTenant)
                 resolvedTenantId = verifiedTenant;
@@ -96,6 +100,12 @@ public sealed class ApiTenantResolutionMiddleware
                 var lifecycle = routingScope.ServiceProvider.GetRequiredService<ITenantLifecycleAccessService>();
                 resolvedTenantId = await lifecycle.ResolveConfiguredAdministratorTenantAsync(requestedSlug, context.RequestAborted);
             }
+            if (explicitBridge && resolvedTenantId is null && !hasApiKeyHeader
+                && slugs.Count == 1 && !string.IsNullOrWhiteSpace(requestedSlug))
+                resolvedTenantId = await AtprotoProvisioningRoute.ResolveAsync(
+                    context, requestedSlug, routingScope, scopeFactory);
+            if (explicitBridge && (slugs.Count != 1 || singleTenant && resolvedTenantId != defaultTenantId))
+                resolvedTenantId = null;
         }
 
         bool unresolvedExplicitSessionTenant = explicitlySelectedSessionTenant && resolvedTenantId is null;

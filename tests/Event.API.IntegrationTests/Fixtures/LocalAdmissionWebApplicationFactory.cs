@@ -386,6 +386,7 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
     public string ExternalIssuer => _externalIssuer;
     public string AtprotoOAuthKeyId => _atprotoOAuthKeyId;
     internal Action? SkipSessionPersistence { get; set; }
+    internal Func<CancellationToken, Task>? OnAtprotoVerification { get; set; }
 
     public string CreateAtprotoBootstrapAssertion(AtprotoDid did, AtprotoSubjectClassification classification,
         Guid? tenantId = null, string? issuer = null)
@@ -493,9 +494,11 @@ internal sealed class LocalAdmissionWebApplicationFactory : CustomWebApplication
     private IAtprotoOAuthSecurityGateway CreateVerifiedGateway(AtprotoOAuthSecurityGateway persistence)
     {
         var gateway = Substitute.For<IAtprotoOAuthSecurityGateway>();
-        gateway.VerifyAsync(Arg.Any<AtprotoOAuthVerificationInput>(), Arg.Any<CancellationToken>()).Returns(call =>
+        gateway.VerifyAsync(Arg.Any<AtprotoOAuthVerificationInput>(), Arg.Any<CancellationToken>()).Returns(async call =>
         {
             var input = call.ArgAt<AtprotoOAuthVerificationInput>(0);
+            if (OnAtprotoVerification is { } observe)
+                await observe(call.ArgAt<CancellationToken>(1));
             using var key = DPoPKeyPair.Generate();
             const string scope = "atproto transition:generic";
             var session = new OAuthSessionData

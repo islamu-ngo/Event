@@ -150,6 +150,12 @@ public sealed class BootstrapAtprotoSessionCommandHandler(
         attempt.Linked?.RequireOriginalLogin(login);
         InstanceBootstrapState? bootstrap = await bootstrapReader
             .GetCurrent(cancellationToken).ConfigureAwait(false);
+        if (request.RequiredPendingSetupId is { } pendingId
+            && (bootstrap?.Id != pendingId || bootstrap.Status != InstanceBootstrapStatus.Pending
+                || bootstrap.Mode != InstanceBootstrapMode.ConfiguredAdministrator
+                || bootstrap.ProviderKind != AuthenticationProviderKind.Atproto
+                || tenantId != PlatformDefaults.DefaultTenantId || attempt.Linked is not null))
+            throw new OnboardingRollbackException("account_not_linked");
         // Pending configured setup admits only its verified claimant. After completion,
         // replay that claim only for its exact linked owner, not unrelated visitors.
         bool configuredAccount = bootstrap?.Mode == InstanceBootstrapMode.ConfiguredAdministrator

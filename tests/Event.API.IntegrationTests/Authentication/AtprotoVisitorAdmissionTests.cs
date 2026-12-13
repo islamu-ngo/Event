@@ -460,7 +460,7 @@ public sealed class AtprotoVisitorAdmissionTests
 
     internal static async Task<HttpResponseMessage> BootstrapAsync(
         LocalAdmissionWebApplicationFactory factory, HttpClient client, AtprotoDid did,
-        string? assertion = null)
+        string? assertion = null, string[]? tenantSlugs = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, AtprotoJwtOptions.BridgePath)
         {
@@ -468,7 +468,7 @@ public sealed class AtprotoVisitorAdmissionTests
                 did.Value, "https://pds.example.test/", factory.AtprotoOAuthKeyId, "person",
                 JsonSerializer.SerializeToElement(new { subject = did.Value }), null, null))
         };
-        request.Headers.Add(TenantHeaderNames.TenantSlug, "local-admission");
+        request.Headers.Add(TenantHeaderNames.TenantSlug, tenantSlugs ?? ["local-admission"]);
         request.Headers.Add(AtprotoJwtOptions.BootstrapHeaderName, assertion
             ?? factory.CreateAtprotoBootstrapAssertion(did, AtprotoSubjectClassification.Person));
         return await client.SendAsync(request);

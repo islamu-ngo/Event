@@ -12,6 +12,9 @@ public interface ITenantLifecycleAccessService
     /// </summary>
     Task<bool> CanAttemptConfiguredAdministratorSyncAsync(Guid? tenantId, CancellationToken cancellationToken = default);
 
+    /// <summary>Checks only the current tenant status and slug. The caller must independently verify setup authority.</summary>
+    Task<bool> MatchesProvisioningDefaultAsync(string tenantSlug, CancellationToken cancellationToken = default);
+
     /// <summary>Resolves only the explicit default-tenant slug for eligible private configured-bootstrap session endpoints.</summary>
     Task<Guid?> ResolveConfiguredAdministratorTenantAsync(string tenantSlug, CancellationToken cancellationToken = default);
 }

@@ -95,6 +95,13 @@ authority separate. During setup, the server requires the accepted setup-secret
 session and the same pending setup state throughout the operation. An
 administrator cannot use the setup path as a substitute for sign-in.
 
+With AT Protocol as the only sign-in provider, the configured administrator
+can finish setup while the default tenant is still provisioning. The private
+bridge requires a signed request for that tenant and the exact configured DID.
+Setup creates no Local password and leaves visitor registration closed.
+The setup route closes on completion. Publish the tenant separately to make
+its regular sign-in route available.
+
 After setup, rotating the AT Protocol administrator selector does not transfer
 the administrator role or revoke the original account's linked sign-in.
 The original owner can still sign in with the same verified DID under the

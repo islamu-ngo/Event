@@ -229,57 +229,6 @@ public sealed class AtprotoSoleProviderInvariantTests(
     }
 
     [Test]
-    public async Task ConfiguredAtprotoAdministratorCompletesWithoutLocalPasswordRecords()
-    {
-        await fixture.ResetDatabaseAsync();
-        AtprotoDid did = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-        fixture.ConfigureAdministrator(did);
-
-        await fixture.SeedConfiguredAdministratorAsync();
-
-        await using AsyncServiceScope scope =
-            fixture.Factory.Services.CreateAsyncScope();
-        var bootstrapHandler = scope.ServiceProvider
-            .GetRequiredService<ICommandHandler<BootstrapAtprotoSessionCommand, AtprotoSessionBootstrapResult>>();
-        var capabilities = scope.ServiceProvider.GetRequiredService<IVisitorAccessCapabilityResolver>();
-        await Assert.That((await capabilities.ResolveAsync(PlatformDefaults.DefaultTenantId)).SignupDestinations).IsEmpty();
-        AtprotoDid unrelatedDid = AtprotoDid.Parse(
-            $"did:plc:{Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()}");
-        AtprotoSessionBootstrapResult pendingVisitor = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(unrelatedDid), CancellationToken.None);
-        await Assert.That(pendingVisitor.Success).IsFalse();
-        await Assert.That(pendingVisitor.FailureCode).IsEqualTo("account_not_linked");
-
-        AtprotoSessionBootstrapResult result = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(did),
-            CancellationToken.None);
-
-        await Assert.That(result.Success).IsTrue().Because(result.FailureCode);
-        // Completing configured setup must not publish the directory or admit unrelated visitors.
-        AtprotoSessionBootstrapResult completedVisitor = await bootstrapHandler.ExecuteAsync(
-            CreateBootstrapCommand(unrelatedDid), CancellationToken.None);
-        await Assert.That(completedVisitor.Success).IsFalse();
-        await Assert.That(completedVisitor.FailureCode).IsEqualTo("account_not_linked");
-        ExploreDbContext dbContext =
-            scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        dbContext.ChangeTracker.Clear();
-        await Assert.That(await dbContext.Users.CountAsync()).IsEqualTo(1);
-        await Assert.That((await dbContext.Tenants.SingleAsync()).TenantStatusId)
-            .IsEqualTo((int)TenantStatusEnum.Provisioning);
-        await Assert.That((await capabilities.ResolveAsync(PlatformDefaults.DefaultTenantId)).SignupDestinations).IsEmpty();
-        await Assert.That(await dbContext.PlatformUserRoles.CountAsync())
-            .IsEqualTo(1);
-        await Assert.That(await dbContext.InstanceBootstrapStates.CountAsync(
-                state => state.Status == InstanceBootstrapStatus.Completed))
-            .IsEqualTo(1);
-        await Assert.That(await dbContext.LocalIdentityUsers.CountAsync())
-            .IsEqualTo(0);
-        await Assert.That(fixture.PersistedAtprotoSessionCount)
-            .IsEqualTo(1);
-    }
-
-    [Test]
     public async Task EmergencyProvisionerHelpRunsWithoutDatabaseCredentials()
     {
         string repositoryRoot = Path.GetFullPath(
@@ -421,22 +370,9 @@ public sealed class AtprotoSoleProviderFixture : PostgreSqlApiFixtureBase
 {
     private readonly TestAtprotoOAuthSecurityGateway _securityGateway = new();
     private readonly TestAtprotoSessionTokenIssuer _tokenIssuer = new();
-    private readonly TestConfiguredAdministratorBootstrapProvider
-        _configuredAdministratorProvider = new();
 
-    public long AdministratorGeneration =>
-        _configuredAdministratorProvider.Generation;
     public int PersistedAtprotoSessionCount =>
         _securityGateway.PersistedSessionCount;
-
-    public string AdministratorConfigurationFingerprint =>
-        _configuredAdministratorProvider.ConfigurationFingerprint;
-
-    public string AdministratorIdentityFingerprint =>
-        _configuredAdministratorProvider.IdentityFingerprint;
-
-    public void ConfigureAdministrator(AtprotoDid did) =>
-        _configuredAdministratorProvider.Configure(did);
 
     public Func<CancellationToken, Task>? BeforeOAuthVerification
     {
@@ -455,27 +391,6 @@ public sealed class AtprotoSoleProviderFixture : PostgreSqlApiFixtureBase
             .WithSlug("default")
             .WithStatus(status)
             .Build());
-        await dbContext.SaveChangesAsync();
-    }
-
-    public async Task SeedConfiguredAdministratorAsync()
-    {
-        await using ExploreDbContext dbContext = CreateSetupDbContext();
-        dbContext.BindTenantLease();
-        dbContext.Tenants.Add(new TenantBuilder()
-            .WithId(PlatformDefaults.DefaultTenantId)
-            .WithSlug("default")
-            .WithStatus(TenantStatusEnum.Provisioning)
-            .Build());
-        dbContext.InstanceBootstrapStates.Add(
-            InstanceBootstrapState.CreateConfiguredAdministratorPending(
-                Guid.CreateVersion7(),
-                AuthenticationProviderKind.Atproto,
-                DeploymentMode.MultiTenant,
-                AdministratorGeneration,
-                AdministratorConfigurationFingerprint,
-                AdministratorIdentityFingerprint,
-                DateTime.UtcNow));
         await dbContext.SaveChangesAsync();
     }
 
@@ -500,11 +415,8 @@ public sealed class AtprotoSoleProviderFixture : PostgreSqlApiFixtureBase
     {
         services.RemoveAll<IAtprotoOAuthSecurityGateway>();
         services.RemoveAll<IAtprotoSessionTokenIssuer>();
-        services.RemoveAll<IConfiguredAdministratorBootstrapProvider>();
         services.AddSingleton<IAtprotoOAuthSecurityGateway>(_securityGateway);
         services.AddSingleton<IAtprotoSessionTokenIssuer>(_tokenIssuer);
-        services.AddSingleton<IConfiguredAdministratorBootstrapProvider>(
-            _configuredAdministratorProvider);
     }
 }
 

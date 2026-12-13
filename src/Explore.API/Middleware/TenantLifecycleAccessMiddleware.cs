@@ -1,4 +1,5 @@
 using Explore.API.Attributes;
+using Explore.API.Authentication;
 using Explore.API.Configuration;
 using Explore.API.Controllers;
 using Explore.Application.Contracts.Services;
@@ -68,7 +69,8 @@ public sealed class TenantLifecycleAccessMiddleware(RequestDelegate next)
                 || privateSessionRead
                     && context.User.Identity?.IsAuthenticated == true
                     && await lifecycle.CanManageAsync(tenantContext.TenantId, context.RequestAborted)
-                || IsUserSynchronization(context.GetEndpoint())
+                || (IsUserSynchronization(context.GetEndpoint())
+                    || AtprotoProvisioningRoute.IsAuthenticated(context, tenantContext.TenantId))
                     && context.User.Identity?.IsAuthenticated == true
                     && await lifecycle.CanAttemptConfiguredAdministratorSyncAsync(tenantContext.TenantId, context.RequestAborted);
         if (allowed)

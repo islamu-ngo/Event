@@ -35,6 +35,7 @@ public sealed class AtprotoSessionController(
     ITenantContext tenantContext) : ControllerBase
 {
     [HttpPost("session", Name = RouteNames.BootstrapAtprotoSession)]
+    [SuppressIdempotencyResponseStorage]
     [Authorize(AuthenticationSchemes = ApiAuthenticationSchemeNames.AtprotoBootstrap)]
     [EnableRateLimiting(RateLimitingExtensions.WritePolicy)]
     [RequestSizeLimit(160 * 1024)]
@@ -101,7 +102,10 @@ public sealed class AtprotoSessionController(
             sessionPayload,
             targetActorId,
             expectedTargetActorConcurrencyStamp)
-        { BridgePrincipal = User }, cancellationToken);
+        {
+            BridgePrincipal = User,
+            RequiredPendingSetupId = HttpContext.Features.Get<AtprotoProvisioningRoute>()?.PendingId
+        }, cancellationToken);
 
         if (result.Success
             && result.UserId is { } userId

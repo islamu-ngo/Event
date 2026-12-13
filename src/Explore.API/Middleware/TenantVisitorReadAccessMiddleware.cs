@@ -1,4 +1,5 @@
 using Explore.API.Attributes;
+using Explore.API.Authentication;
 using Explore.API.Configuration;
 using Explore.Application.Contracts.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,7 @@ public sealed class TenantVisitorReadAccessMiddleware(RequestDelegate next)
         var endpoint = context.GetEndpoint();
         bool tenantSurface = ApiTenantResolutionMiddleware.IsTenantSurface(context, mcpOptions.Value);
         if (!tenantSurface
+            || tenantContext.IsResolved && AtprotoProvisioningRoute.IsAuthenticated(context, tenantContext.TenantId)
             || endpoint?.Metadata.GetMetadata<TenantReadBootstrapAttribute>() is not null
             || endpoint?.Metadata.GetMetadata<TenantLifecycleManagementAttribute>() is not null
             || endpoint?.Metadata.GetMetadata<InstanceManagementAttribute>() is not null)

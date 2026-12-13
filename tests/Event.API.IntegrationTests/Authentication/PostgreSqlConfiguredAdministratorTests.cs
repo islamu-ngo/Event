@@ -41,15 +41,29 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
     [Arguments("success")]
     [Arguments("issuance-failed")]
     [Arguments("session-missing")]
-    public async Task AtprotoFirstSessionAndAdministratorShareOneCommit(string scenario)
+    public Task AtprotoFirstSessionAndAdministratorShareOneCommit(string scenario) =>
+        AssertAtprotoEnrollmentAsync(scenario);
+
+    [Test]
+    [Arguments(DeploymentMode.SingleTenant)]
+    [Arguments(DeploymentMode.MultiTenant)]
+    public Task ConfiguredAtprotoAdministratorCompletesWithoutLocalPasswordRecords(DeploymentMode mode) =>
+        AssertAtprotoEnrollmentAsync("sole-provider", mode);
+
+    [Test]
+    public Task SuspendingTheProvisioningTenantDuringVerificationDeniesAtprotoSetup() =>
+        AssertAtprotoEnrollmentAsync("suspended");
+
+    private async Task AssertAtprotoEnrollmentAsync(string scenario, DeploymentMode mode = DeploymentMode.MultiTenant)
     {
         await postgres.ResetAsync();
         using var keys = new TestPrivacyIdentityFenceKeyProvider();
         var failure = new RequestFailureMetadata();
+        bool soleProvider = scenario is "sole-provider" or "suspended";
         var did = AtprotoVisitorAdmissionTests.NewDid();
         using var configuration = new ConfigurationManager
         {
-            ["Deployment:Mode"] = "MultiTenant",
+            ["Deployment:Mode"] = mode.ToString(),
             ["Authentication:CredentialAuthority"] = "none",
             ["Authentication:Atproto:Enabled"] = "true",
             ["INSTANCE_BOOTSTRAP_MODE"] = "ConfiguredAdministrator",
@@ -61,6 +75,7 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
             ["INSTANCE_BOOTSTRAP_ADMIN_LAST_NAME"] = "Administrator"
         };
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
+            primaryProvider: soleProvider ? AuthenticationProviderKind.Atproto : AuthenticationProviderKind.Local,
             enableAtproto: true, exceptionObserver: failure, postgres: postgres);
         ConfiguredAdministratorBootstrapProvider CreateProvider(IServiceProvider services) =>
             ActivatorUtilities.CreateInstance<ConfiguredAdministratorBootstrapProvider>(services, configuration);
@@ -72,9 +87,9 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         await using var seed = postgres.CreateMigratorContext();
         seed.EnableTenantFilterBypass("Arrange the pending configured administrator and observe committed effects.");
         seed.Tenants.Add(new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId)
-            .WithSlug("local-admission").WithStatus(TenantStatusEnum.Active).Build());
+            .WithSlug("local-admission").WithStatus(soleProvider ? TenantStatusEnum.Provisioning : TenantStatusEnum.Active).Build());
         seed.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateConfiguredAdministratorPending(
-            Guid.CreateVersion7(), AuthenticationProviderKind.Atproto, DeploymentMode.MultiTenant,
+            Guid.CreateVersion7(), AuthenticationProviderKind.Atproto, mode,
             selector.Generation, selector.ConfigurationFingerprint!, selector.SelectorFingerprint!,
             factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime));
         await seed.SaveChangesAsync();
@@ -102,20 +117,55 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         }));
         using var client = AtprotoVisitorAdmissionTests.CreateClient(host);
         await host.Services.GetRequiredService<ITenantSlugCache>().RefreshAsync();
+        var visitorDid = AtprotoVisitorAdmissionTests.NewDid();
+        if (soleProvider)
+        {
+            await AssertRegistrationClosedAsync();
+            await AssertPrivateRouteDeniedAsync(factory.CreateAtprotoBootstrapAssertion(
+                did, AtprotoSubjectClassification.Person, tenantId: Guid.CreateVersion7()));
+            await AssertPrivateRouteDeniedAsync(factory.CreateAtprotoBootstrapAssertion(
+                did, AtprotoSubjectClassification.Organization));
+            await AssertPrivateRouteDeniedAsync(factory.CreateAtprotoBootstrapAssertion(
+                did, AtprotoSubjectClassification.Person, issuer: "https://untrusted.example.test"));
+            foreach (string[] slugs in new string[][] { [], ["another-tenant"], ["local-admission", "local-admission"] })
+            {
+                using var denied = await AtprotoVisitorAdmissionTests.BootstrapAsync(factory, client, did, tenantSlugs: slugs);
+                await Assert.That(denied.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+            }
+            await Assert.That(await seed.Users.AnyAsync()).IsFalse();
+        }
+        if (scenario == "suspended")
+        {
+            // Change the real tenant after routing, before enrollment takes its tenant row lock.
+            factory.OnAtprotoVerification = async token =>
+            {
+                await using var independent = postgres.CreateMigratorContext();
+                await independent.Tenants.Where(row => row.Id == PlatformDefaults.DefaultTenantId)
+                    .ExecuteUpdateAsync(update => update.SetProperty(row => row.TenantStatusId,
+                        (int)TenantStatusEnum.Suspended), token);
+            };
+        }
+        string replayKey = Guid.CreateVersion7().ToString("N");
+        client.DefaultRequestHeaders.Add("Idempotency-Key", replayKey);
         using var response = await AtprotoVisitorAdmissionTests.BootstrapAsync(factory, client, did);
+        client.DefaultRequestHeaders.Remove("Idempotency-Key");
+        await Assert.That(await seed.IdempotencyRecords.AnyAsync(record => record.Key == replayKey)).IsFalse();
         var state = await seed.InstanceBootstrapStates.AsNoTracking().SingleAsync();
         await using var observation = host.Services.CreateAsyncScope();
         observation.ServiceProvider.GetRequiredService<ITenantContextAccessor>()
             .BindExecutionTenant(PlatformDefaults.DefaultTenantId);
         await using var tenant = postgres.CreateMigratorContext(
             observation.ServiceProvider.GetRequiredService<ITenantContext>());
-        if (scenario != "success")
+        if (scenario is "issuance-failed" or "session-missing" or "suspended")
         {
             await Assert.That(skipped).IsEqualTo(scenario == "session-missing" ? 1 : 0).Because(failure.Metadata);
             await Assert.That(rejection.Calls).IsEqualTo(scenario == "issuance-failed" ? 1 : 0).Because(failure.Metadata);
             await Assert.That(response.IsSuccessStatusCode).IsFalse();
             await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.GatewayTimeout);
-            if (scenario == "session-missing")
+            if (scenario == "suspended")
+                await Assert.That(await seed.Tenants.Select(row => row.TenantStatusId).SingleAsync())
+                    .IsEqualTo((int)TenantStatusEnum.Suspended);
+            if (scenario is "session-missing" or "suspended")
                 await Assert.That(failure.Failure?.GetBaseException() is UnauthorizedAccessException)
                     .IsTrue().Because(failure.Metadata);
             else
@@ -135,6 +185,7 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         }
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(failure.Metadata);
+        await Assert.That(response.Headers.CacheControl?.NoStore).IsEqualTo(true);
         var session = await response.Content.ReadFromJsonAsync<BffAtprotoSessionBridgeResponse>();
         await Assert.That(state.Status).IsEqualTo(InstanceBootstrapStatus.Completed);
         await Assert.That(state.CompletedByUserId).IsEqualTo(session!.UserId);
@@ -150,6 +201,18 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         await Assert.That(stored.SessionCiphertext.Length).IsGreaterThan(28);
         await Assert.That((await tenant.TenantUsers.SingleAsync()).Id).IsEqualTo(session.ParticipationId);
         await Assert.That((await policy.ToArrayAsync()).SequenceEqual(originalPolicy)).IsFalse();
+
+        if (soleProvider)
+        {
+            await AssertRegistrationClosedAsync();
+            await AssertPrivateRouteDeniedAsync(factory.CreateAtprotoBootstrapAssertion(
+                did, AtprotoSubjectClassification.Person));
+            await Assert.That(await seed.Users.CountAsync()).IsEqualTo(1);
+            await Assert.That(await seed.LocalIdentityUsers.CountAsync()).IsEqualTo(0);
+            await Assert.That((await seed.Tenants.SingleAsync()).TenantStatusId)
+                .IsEqualTo((int)TenantStatusEnum.Provisioning);
+            return;
+        }
 
         var completedPolicy = await policy.ToArrayAsync();
         var completedSettings = await settings.ToArrayAsync();
@@ -190,6 +253,25 @@ public sealed class PostgreSqlConfiguredAdministratorTests(PostgreSqlContainerFi
         await Assert.That((await seed.PlatformUserRoles.AsNoTracking().SingleAsync()).UserId).IsEqualTo(session.UserId);
         await Assert.That((await policy.ToArrayAsync()).SequenceEqual(completedPolicy)).IsTrue();
         await Assert.That((await settings.ToArrayAsync()).SequenceEqual(completedSettings)).IsTrue();
+
+        async Task AssertPrivateRouteDeniedAsync(string assertion)
+        {
+            using var denied = await AtprotoVisitorAdmissionTests.BootstrapAsync(factory, client, did, assertion);
+            await Assert.That(denied.StatusCode).IsEqualTo(HttpStatusCode.NotFound).Because(failure.Metadata);
+            await Assert.That(denied.Headers.CacheControl?.NoStore).IsTrue();
+        }
+
+        async Task AssertRegistrationClosedAsync()
+        {
+            await using var scope = host.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>()
+                .BindExecutionTenant(PlatformDefaults.DefaultTenantId);
+            var capabilities = scope.ServiceProvider.GetRequiredService<IVisitorAccessCapabilityResolver>();
+            var visitorAccess = await capabilities.ResolveAsync(PlatformDefaults.DefaultTenantId);
+            await Assert.That(visitorAccess.SignupDestinations).IsEmpty();
+            using var visitor = await AtprotoVisitorAdmissionTests.BootstrapAsync(factory, client, visitorDid);
+            await Assert.That(visitor.StatusCode).IsEqualTo(HttpStatusCode.NotFound).Because(failure.Metadata);
+        }
 
         async Task AssertLinkedOwnerSignInAsync()
         {

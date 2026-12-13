@@ -204,15 +204,28 @@ jobs:
           status=0
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
-            --treenode-filter "/*/*/*/*[Category=Security]" --minimum-expected-tests 1 --timeout 30m \
+            --treenode-filter "/*/*/*/*[(Category=Security)&(Category!=SetupLive)]" --minimum-expected-tests 252 --timeout 30m \
             --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename security-integration-tests.trx \
             || status=1
           dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
             --configuration Release --no-build --verbosity minimal -- \
-            --treenode-filter "/*/*/*/*[Category=PolicyContract]" --minimum-expected-tests 1 --timeout 10m \
+            --treenode-filter "/*/*/*/*[Category=PolicyContract]" --minimum-expected-tests 151 --timeout 10m \
             --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename cerbos-policy-contract-tests.trx \
             || status=1
           exit "$status"
+
+      - name: Run SetupLive Security Tests
+        id: setup_live_security
+        if: ${{ !cancelled() && (steps.api_security_tests.outcome == 'success' || steps.api_security_tests.outcome == 'failure') }}
+        timeout-minutes: 23
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet test --project tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj \
+            --configuration Release --no-build --verbosity minimal -- \
+            --treenode-filter "/*/*/*/*[(Category=Security)&(Category=SetupLive)]" \
+            --minimum-expected-tests 41 --maximum-parallel-tests 1 --no-progress \
+            --results-directory "$TMPDIR/trx" --report-trx --report-trx-filename setup-live-security-tests.trx
 
       - name: Upload Security Test TRX Results
         if: ${{ always() }}
@@ -230,6 +243,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
           API_OUTCOME: ${{ steps.api_security_tests.outcome }}
+          SETUP_OUTCOME: ${{ steps.setup_live_security.outcome }}
         shell: bash
         run: |
           {
@@ -243,6 +257,7 @@ jobs:
             echo "| Ref | ${REF_NAME} |"
             echo "| Commit | ${COMMIT_SHA} |"
             echo "| API Security & Cerbos Policy Contract | ${API_OUTCOME:-not-run} |"
+            echo "| SetupLive Security | ${SETUP_OUTCOME:-not-run} |"
             echo "| Known failures | quarantined_test entries in eng/enforcement/temporaries.json (docs/internal/TESTING.md#quarantine) |"
             echo
             echo "| TRX report | State |"
@@ -250,7 +265,7 @@ jobs:
             # A timed-out or skipped selection can leave no report; name each expected report so a gap is
             # visible here rather than only as the upload step's "no files found" warning.
             trx_dir="$RUNNER_TEMP/islamu-security-private/trx"
-            for report in security-integration-tests cerbos-policy-contract-tests; do
+            for report in security-integration-tests cerbos-policy-contract-tests setup-live-security-tests; do
               if compgen -G "$trx_dir/$report*.trx" > /dev/null; then state=present; else state=missing; fi
               echo "| \`$report.trx\` | $state |"
             done

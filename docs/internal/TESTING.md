@@ -737,6 +737,9 @@ the next 5 minutes.
 | `analyzed-build` Governance Gates | 69 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) + 1 lane-inventory rule | 6 s | 5 min |
 | `analyzed-build` Architecture Tests | 795 | CI 783 + the same 4 + the same 7 + the same 1 | 100 and 104 s | 5 min |
 | `setup-live-tests` SetupLive authority security gate | 41 | CI | 15.1 and 10.1 min | 23 min |
+| Security workflow, API Security excluding SetupLive | 252 | local discovery | split runtime pending | 30 min cooperative |
+| Security workflow, Cerbos policy contracts | 151 | CI | 45 s | 10 min cooperative |
+| Security workflow, SetupLive Security | 41 | local discovery | split runtime pending | 23 min |
 | `unit-tests` Application | 5551 | CI | 52 and 67 s | 5 min |
 | `unit-tests` Domain | 4317 | CI | 14 and 18 s | 5 min |
 | `unit-tests` Distributed Ownership Harness | 255 | CI | 11 and 14 s | 5 min |
@@ -746,8 +749,8 @@ the next 5 minutes.
 | `unit-tests` Wire Contracts | 87 | local | 4 s | 5 min |
 | `unit-tests` Generated Contract Tooling | 57 | local | 13 and 18 s | 5 min |
 | `unit-tests` Diagnostic Commands | 68 | local | 12 and 15 s | 5 min |
-| `standalone-tests` Standalone Host (excluding PostgreSQL) | 110 | local with coverage | 4 min 25 s | 14 min |
-| `standalone-tests` Standalone PostgreSQL Host | 9 | local with coverage, bootstrap startup and live replica composition | 9 min 19 s | 14 min |
+| `standalone-tests` Standalone Host (excluding PostgreSQL) | 110 | [CI with coverage](https://github.com/islamu-ngo/Event/actions/runs/49049017589/job/150873496901) | 5 min 52 s CI, 4 min 25 s local | 14 min |
+| `standalone-tests` Standalone PostgreSQL Host | 9 | same CI job, bootstrap startup and live replica composition | 11 min 41 s CI, 9 min 19 s local | 14 min |
 | `analyzed-build` Release Engineering | 569 | local 534 + 35 decider and summary tests | 30 s | 5 min |
 | `integration-tests` Issuance HTTP | 38 | discovery (no skip mechanism) | not yet measured | job budget |
 | `integration-tests` Persistence | 12124 (provisional) | 12189 discovered minus 67 tests under provider-conditional `SkipAttribute` subclasses, plus 2 snapshot tests | not yet measured | job budget |

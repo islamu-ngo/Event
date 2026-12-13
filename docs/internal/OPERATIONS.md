@@ -2488,14 +2488,12 @@ evidence. The selection decision itself proves neither executed tests nor
 security closure. Unrelated-path no-ops remain explicitly distinguishable from
 executed security checks.
 
-Selected security CI now produces `artifacts/security-tests/security-execution.v1.json`
-from actual nonzero TRX outcomes. The native producer rejects missing,
-ambiguous, skipped, failed or inconsistent reports; its context is Testing
-test-host execution, not ordinary-role or production proof. Preserve the
-packet's referenced file layout when retaining it with a release candidate.
-Candidate verification requires the exact tested revision, not a renamed PR
-merge SHA. [Security Verification](SECURITY_VERIFICATION.md) defines the packet,
-CLI and remaining operational admission obligations.
+Download the direct TRX artifacts for API and distributed security checks.
+The API summary lists separate general Security, PolicyContract and SetupLive
+reports. Check that each report belongs to the tested revision and run attempt,
+and examine its test outcomes. A PR merge SHA can differ from the candidate.
+[Security Verification](SECURITY_VERIFICATION.md) lists the report names,
+minimum counts and remaining operational checks.
 
 For `native_tool_input_links_invalid_stat`, inspect the workflow's finite
 system-stat observation for its actual link chain, target and invocation.

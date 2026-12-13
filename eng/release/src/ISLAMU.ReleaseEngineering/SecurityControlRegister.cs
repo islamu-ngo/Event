@@ -625,7 +625,8 @@ public static class SecurityControlRegister
             const string ownedProject = "tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj";
             (string expectedProject, string expectedProfile, string selector) = lane switch
             {
-                "security-integration" => (apiProject, "dedicated-api-test-host", "/*/*/*/*[Category=Security]"),
+                "security-integration" => (apiProject, "dedicated-api-test-host", "/*/*/*/*[(Category=Security)&(Category!=SetupLive)]"),
+                "setup-live-security" => (apiProject, "dedicated-api-test-host", "/*/*/*/*[(Category=Security)&(Category=SetupLive)]"),
                 "cerbos-policy-contract" => (apiProject, "dedicated-api-test-host", "/*/*/*/*[Category=PolicyContract]"),
                 "owned-runtime" => (ownedProject, "owned-apphost-assurance", "/*/*/*/*[Category=Distributed]"),
                 "owned-browser-journeys" => (ownedProject, "owned-browser-assurance", "/*/*/BrowserJourneyTests/*"),
@@ -694,8 +695,8 @@ public static class SecurityControlRegister
             }
         }
 
-        if (!requirements.ContainsKey("security-integration") || !requirements.ContainsKey("cerbos-policy-contract") ||
-            requirements.Count != 7)
+        // The switch rejects unknown lanes and TryAdd rejects duplicates.
+        if (requirements.Count != 8)
         {
             throw new InvalidDataException();
         }

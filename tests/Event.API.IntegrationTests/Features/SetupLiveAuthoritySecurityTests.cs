@@ -54,6 +54,7 @@ using TUnit.Core;
 using TUnit.Core.Interfaces;
 
 [Category(TestCategories.Security)]
+[Category(TestCategories.SetupLive)]
 [ClassDataSource<SetupLiveAuthorityRedFixture>(Shared = SharedType.PerClass)]
 [NotInParallel]
 public sealed partial class SetupLiveAuthoritySecurityTests(SetupLiveAuthorityRedFixture fixture)

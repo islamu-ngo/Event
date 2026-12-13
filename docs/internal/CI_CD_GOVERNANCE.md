@@ -144,9 +144,8 @@ bytes before and after execution. Each selected load UID has its own native
 invocation and temporary directory; other profiles batch. Public proof files
 contain only closed registered references, ordinals, counts, outcomes and whole
 artifact/record digests. UIDs, native GUIDs, display identities, paths, argv,
-TRX, configuration and process output remain private. Detached report harvesting
-through `produce-security-execution` rejects and invalidates its designated
-packet; a supplied or deserialized record cannot mint owning evidence.
+TRX, configuration and process output remain private. The retired
+`produce-security-execution` command rejects detached report harvesting.
 
 Instrumented API fixtures require an admitted explicit Unix `DOCKER_HOST` and
 caller-selected `TESTCONTAINERS_RYUK_DISABLED=true`, private owner context and
@@ -170,22 +169,24 @@ authenticate CI origin. Required GitHub checks must be verified separately
 against the final candidate. Packet validation does not replace those checks or
 add another signing/promotion authority.
 
-The security workflow runs the complete `Category=Security` selection with
-`--maximum-parallel-tests 1`. Each case may still exercise concurrent HTTP
-requests and independent database connections inside its own fixture; this
-setting serializes separate cases, not the business races they assert.
+The security workflow partitions `Category=Security` by the additional
+`SetupLive` category. The two selections run sequentially in the same API job.
+SetupLive keeps its shared host alive for all 41 cases and runs one case at
+a time. Each case can still exercise concurrent HTTP requests and independent
+database connections inside its fixture.
 Keep provider identities, external Data Protection authority, scoped database
 owners and host teardown real and bounded. A killed process or missing test
 summary is not a passing receipt. Diagnose partial-initialization leaks and
 provider lifecycle wiring rather than reducing coverage or extending a hang.
 
-The job budget is 120 minutes. The repaired full serial selection completed
-284 cases with no failures or skips in 73 minutes 29 seconds locally; the
-previous 45-minute job limit could not accommodate that measured execution.
-The budget also covers restore/build, policy contracts and evidence generation.
-This is a finite passing-run baseline, not permission to accept a missing
-summary or conceal a stalled fixture. Reassess the budget against retained
-complete-run receipts when the selection or execution arrangement changes.
+The API job retains its 90-minute budget. In
+[run 49039692918](https://github.com/islamu-ngo/Event/actions/runs/49039692918),
+the combined selection returned exit code 3 after 252 passes. SetupLive took
+850 seconds just to start its host. The independent SetupLive step uses the
+same 23-minute cap as the required build gate. Discovery on the split found
+252 general and 41 SetupLive cases. Sorting the combined lists reproduced all
+293 original names with their multiplicities and no overlap. The policy
+contract selection discovered 151 cases. Each count is a separate minimum.
 
 ## Complete PR file metadata
 
@@ -382,7 +383,7 @@ the job. The C# budget includes all three phases; it does not reduce the
 query suite, coverage, or error enforcement. Retain exact-head terminal
 analysis evidence; a successful build or cancelled scan is not admission.
 
-The API security job has a 90-minute ceiling and the distributed runtime, browser and load job 240 minutes. Inside the first, the "Run API Security and Policy Contract Tests" step is capped at 45 minutes: Microsoft.Testing.Platform `--timeout` limits the Security category to 30 minutes and the PolicyContract category to 10 minutes, and the step `timeout-minutes` is the hard stop behind them. The platform limit ends a selection cooperatively and returns control to the step's shell, so a hung or pathologically slow run fails in under an hour instead of holding a runner for hours. On 2026-09-27, the Security category alone passed 238 tests locally in 12 minutes 15 seconds, and the budget preserves both test selections rather than reducing coverage.
+The API security job has a 90-minute ceiling and the distributed job has 240 minutes. Microsoft.Testing.Platform limits general API Security to 30 minutes and PolicyContract to 10 minutes. A 45-minute hard stop covers that step. SetupLive runs in its own 23-minute step after either success or failure, unless the workflow was cancelled. A failed step still fails the job.
 
 A timed-out selection may leave no TRX report. The repository resolves Microsoft.Testing.Platform 2.3.x through TUnit, and on 2026-12-06 the Security selection ended on its 30-minute timeout with exit code 3 after 216 passing tests and wrote no `security-integration-tests.trx`, so no security evidence artifact was uploaded. The "Write Security Test Evidence Summary" step therefore lists every expected TRX report as `present` or `missing`, so a gap is visible in the run summary and not only as the upload step's "no files found" warning.
 
@@ -784,25 +785,12 @@ Selected API security and Cerbos lanes retain their nonzero expected test count,
 TRX artifacts and separate outcomes. A classifier pass or unrelated no-op is not
 a passing security test run and does not establish candidate admission.
 
-After both selected lanes succeed, `produce-security-execution` validates their
-actual TRX, retains reports/logs and emits `security-execution.v1.json` for the
-exact tested GitHub SHA and invocation. No-op or failed execution emits no
-admissible packet. The native tool embeds the existing security register's
-version-2 execution requirements: required fully qualified methods and exact
-variant names must join passing TRX definitions and execution results. Missing
-or renamed witnesses cannot be replaced by an unrelated nonzero passing total.
-Ambiguous summaries, duplicate identities and cross-lane report reuse are
-rejected independently of artifact-byte digests.
-
-These two lanes remain dedicated `Testing` API test hosts. Their database
-provider, database role and authentication scheme must remain `not-attested`;
-the packet cannot self-promote them into relational, distributed, browser or
-external-authority evidence. Source dispositions also remain distinct from
-execution requirements. A candidate-only consumer does not establish that an
-otherwise valid same-candidate packet is the latest invocation or authenticate
-its producer. The upload retains diagnostic output on failure; human step
-summaries are not evidence receipts. See [Security Verification](SECURITY_VERIFICATION.md)
-for sidecar admission and the separate final provider/operational/provenance gate.
+The API job uploads three TRX reports and lists missing reports in its summary.
+The version-2 security register maps the three API and five distributed
+selections to their host profiles and required witnesses. Registration checks
+the inventory. The workflow retains direct TUnit evidence for the tested SHA.
+An uploaded report by itself does not establish release admission.
+The API checks use dedicated Testing hosts. See [Security Verification](SECURITY_VERIFICATION.md) for the actual report names, selectors and limits of that evidence.
 
 Every fast job has its own bounded budget and every lane step its own timeout,
 recorded with the measurement behind it

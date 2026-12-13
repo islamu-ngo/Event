@@ -130,7 +130,15 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
                 if (change == "route-before-acquisition")
                 {
                     await using var other = await fixture.CreateIndependentContextAsync();
-                    await SetProviderAsync(other, "local");
+                    // The preparation already holds the human security gate. A second
+                    // tracked writer would wait for this very callback to finish.
+                    // Inject out-of-band drift against the exact captured route.
+                    int changed = await other.SystemSettings.Where(row =>
+                            row.SettingKey == GovernanceSettingKeys.Security.AuthorizationProvider
+                            && row.Value == "\"cerbos\"")
+                        .ExecuteUpdateAsync(update => update.SetProperty(row => row.Value, "\"local\""),
+                            TestContext.Current!.Execution.CancellationToken);
+                    await Assert.That(changed).IsEqualTo(1);
                 }
                 if (change == "principal-before-acquisition")
                 {
@@ -167,6 +175,11 @@ public sealed partial class HumanEmailCompleteSourceConsumerTests
         await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides.AnyAsync(row => row.TenantId == fixture.TenantId
             && row.SettingKey == GovernanceSettingKeys.Email.SmtpPort && row.Value == "2525")).IsEqualTo(change == "allow");
+        await using var global = await fixture.CreateIndependentContextAsync();
+        await Assert.That(await global.SystemSettings.Where(row =>
+                row.SettingKey == GovernanceSettingKeys.Security.AuthorizationProvider)
+            .Select(row => row.Value).SingleAsync())
+            .IsEqualTo(change == "route-before-acquisition" ? "\"local\"" : "\"cerbos\"");
     }
 
     [Test]

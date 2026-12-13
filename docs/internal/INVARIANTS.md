@@ -17,9 +17,9 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | Status | Count |
 |---|---|
 | `enforced` | 18 |
-| `planned` | 32 |
+| `planned` | 34 |
 | `ratcheted` | 10 |
-| **total** | 60 |
+| **total** | 62 |
 
 | ID | Invariant | Surface | Owner | Status | Gate or target |
 |---|---|---|---|---|---|
@@ -59,6 +59,8 @@ Known deviations live in [DEBT_REGISTER.md](DEBT_REGISTER.md), not here.
 | `INV-PERSIST-001` | **Must not.** EF Core migrations and model snapshots are generated, never hand-edited. | local / persistence | platform-persistence | `planned` | backlog:migration-provenance: Regenerate-and-compare check for unapplied development migrations. |
 | `INV-PERSIST-002` | **Must.** Authorization, business rules and workflows live in C# Domain and Application code; persistence uses EF Core, and handwritten SQL is limited to documented storage primitives. | local / persistence | platform-persistence | `planned` | backlog:persistence-capability-gate: Bind the Explore.AssuranceAudit persistence capability audit to the registry as the gate. |
 | `INV-PERSIST-003` | **Must.** Link and junction rows are written through repositories, never by mutating navigation collections directly. | local / persistence | platform-persistence | `planned` | backlog:junction-write-gate: Compiled check for navigation-collection mutation in handlers. |
+| `INV-PERSIST-004` | **Must.** A guarded write is never authorised from a verification result that a catalogue change could have invalidated, and the steady-state cost of verification stays within its ratcheted budget. | local / persistence | platform-persistence | `planned` | backlog:guard-cost-gate: Run PostgresGuardCostBudgetTests in an unconditional required-workflow step. |
+| `INV-PERSIST-005` | **Must.** Catalogue guard predicates are emitted only by the shared rule library from contract declarations; no contract hand-writes catalogue SQL. | local / persistence | platform-persistence | `planned` | programme:catalogue-guard-cost-reduction: PR-GUARD-MODEL enforces it through the census family inline-catalogue-sql. |
 | `INV-QUERY-001` | **Must.** EventQuerySpecification is immutable; every With* call returns a new instance. | local / queries | platform-api | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-QUERY-001.json` |
 | `INV-READ-001` | **Must.** Call sites passing two or more boolean literals name their arguments so they read correctly without IDE inlay hints. | local / readability | platform-build | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-READ-001.json` |
 | `INV-READ-002` | **Must not.** Handwritten records never declare five or more positional parameters or three or more positional bool parameters; larger shapes use required init properties. | local / readability | platform-build | `ratcheted` | required CI gate `census-check`; allowlist `eng/enforcement/allowlists/INV-READ-002.json` |

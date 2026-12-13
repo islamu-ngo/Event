@@ -218,7 +218,11 @@ Independent C# admissions, cross-contract source assertions and installer checks
 retain inline catalogue evaluation and exact-body verification. They receive no
 private helper execution grant. The helper is part of the authoritative routine
 inventory and ownership closure. Owner grant options are permitted; PUBLIC and
-other nonowner executors are rejected. No database observation is cached.
+other nonowner executors are rejected. A guarded write is never authorised
+from a verification result that a catalogue change could have invalidated.
+Today every guarded write is verified fresh, including consecutive writes in
+one transaction. See the [catalogue guard decision](adr/ADR-catalogue-guard-attestation.md)
+for the cost controls and the planned enforcement of `INV-PERSIST-004`.
 Fresh development-native initialization installs this routine inventory; existing
 drift is rejected instead of silently repaired.
 

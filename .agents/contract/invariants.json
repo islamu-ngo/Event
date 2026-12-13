@@ -650,6 +650,42 @@
       ]
     },
     {
+      "id": "INV-PERSIST-004",
+      "title": "Fresh, cost-bounded catalogue verification",
+      "statement": "A guarded write is never authorised from a verification result that a catalogue change could have invalidated, and the steady-state cost of verification stays within its ratcheted budget.",
+      "polarity": "must",
+      "surface_class": "local",
+      "area": "persistence",
+      "owner": "platform-persistence",
+      "status": "planned",
+      "target": {
+        "by": "backlog:guard-cost-gate",
+        "description": "Run PostgresGuardCostBudgetTests in an unconditional required-workflow step."
+      },
+      "deferral": "See docs/internal/adr/ADR-catalogue-guard-attestation.md. The provider tests run on PostgreSQL. Unconditional workflow coverage is pending.",
+      "sources": [
+        "NEW"
+      ]
+    },
+    {
+      "id": "INV-PERSIST-005",
+      "title": "Declare catalogue checks once",
+      "statement": "Catalogue guard predicates are emitted only by the shared rule library from contract declarations; no contract hand-writes catalogue SQL.",
+      "polarity": "must",
+      "surface_class": "local",
+      "area": "persistence",
+      "owner": "platform-persistence",
+      "status": "planned",
+      "target": {
+        "by": "programme:catalogue-guard-cost-reduction",
+        "description": "PR-GUARD-MODEL enforces it through the census family inline-catalogue-sql."
+      },
+      "deferral": "See docs/internal/adr/ADR-catalogue-guard-attestation.md. The shared declaration model and migration of existing emitters are separate changes.",
+      "sources": [
+        "NEW"
+      ]
+    },
+    {
       "id": "INV-QUERY-001",
       "title": "Query specifications are immutable",
       "statement": "EventQuerySpecification is immutable; every With* call returns a new instance.",

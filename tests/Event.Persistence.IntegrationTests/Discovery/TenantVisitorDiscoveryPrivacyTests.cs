@@ -71,6 +71,9 @@ public sealed class TenantVisitorDiscoveryPrivacyTests(PostgreSqlContainerFixtur
             var authenticatedServices = authenticated.ServiceProvider;
             var context = authenticatedServices.GetRequiredService<ExploreDbContext>();
             var reader = Reader(authenticatedServices);
+            var emptyPage = await reader.ReprojectAsync(Criteria, []);
+            await Assert.That(emptyPage).IsNotNull();
+            await Assert.That(emptyPage!).IsEmpty();
             var snapshots = new EventDiscoverySnapshotRepository(context);
             await new EfCoreUnitOfWork(context).ExecuteSerializableAsync(async token =>
             {
@@ -99,6 +102,9 @@ public sealed class TenantVisitorDiscoveryPrivacyTests(PostgreSqlContainerFixtur
         var denied = await Assert.ThrowsAsync<TenantVisitorReadAccessException>(() =>
             Reader(services).ReprojectAsync(Criteria, membership));
         await Assert.That(denied!.Decision).IsEqualTo(VisitorTenantReadAccessDecision.AuthenticationRequired);
+        var emptyPageDenied = await Assert.ThrowsAsync<TenantVisitorReadAccessException>(() =>
+            Reader(services).ReprojectAsync(Criteria, []));
+        await Assert.That(emptyPageDenied!.Decision).IsEqualTo(VisitorTenantReadAccessDecision.AuthenticationRequired);
     }
 
     private Task<EventVisitorCapabilitySqliteFixture> CreateAsync() =>
@@ -107,6 +113,9 @@ public sealed class TenantVisitorDiscoveryPrivacyTests(PostgreSqlContainerFixtur
             configureDatabase: configuration =>
             {
                 configuration["Database:Migrator:Username"] = database.NativeQueueEnrollment.MigratorLogin;
+                configuration["Database:ConfiguredSetup:Username"] = database.NativeQueueEnrollment.ConfiguredSetupLogin;
+                configuration["Database:EventTagMutation:Username"] = database.NativeQueueEnrollment.EventTagMutationLogin;
+                configuration["Database:AtprotoSignIn:Username"] = database.NativeQueueEnrollment.AtprotoSignInLogin;
                 foreach (var purpose in new[]
                 {
                     PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,

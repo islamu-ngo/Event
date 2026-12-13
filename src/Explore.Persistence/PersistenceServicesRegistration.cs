@@ -141,6 +141,9 @@ public static class PersistenceServicesRegistration
                 : null;
             if (queueEnrollment is not null)
                 services.AddSingleton(queueEnrollment);
+            if (queueEnrollment?.EventTagMutationLogin is not null)
+                services.AddSingleton(_ => new EventTagMutationDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.EventTagMutation), queueEnrollment));
             if (queueEnrollment?.ConfiguredSetupLogin is not null)
             {
                 services.AddSingleton(_ => new ConfiguredSetupDatabase(runtimeDatabaseOptions, globalDatabaseOptions,

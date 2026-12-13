@@ -607,6 +607,17 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
         {
             if (_tenantParents.Contains(tenantId))
                 continue;
+            if (context.IsEventTagMutationOwner)
+            {
+                // This writer can only advance an existing revision. It never creates a
+                // revision row or acquires a second tenant's foreign-key lock at flush.
+                if (context.TenantFilterTenantId != tenantId || context.IsTenantFilterBypassed)
+                    throw new UnauthorizedAccessException("event_tag_disclosure_tenant_mismatch");
+                HumanSecuritySourceGate.RequireCurrent(context);
+                EventDiscoveryEnrollmentGate.RequireCurrent(context);
+                _tenantParents.Add(tenantId);
+                continue;
+            }
             if ((RelationalProviderClassifier.Classify(context.Database) == RelationalProvider.PostgreSql)
                 && !context.IsTenantRetirementOwner && (context.SetupOwner is not null || context.TenantFilterTenantId != tenantId))
             {

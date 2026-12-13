@@ -171,7 +171,8 @@ public partial class ExploreDbContext
                             parent.State == EntityState.Added && parent.Metadata == foreignKey.PrincipalEntityType
                             && foreignKey.PrincipalKey.Properties.Select(property => parent.Property(property.Name).CurrentValue)
                                 .SequenceEqual(values));
-                        bool visible = NativeRecognitionContinuityForeignKeyVisible(entry,
+                        bool visible = await EventTagTenantVisibleAsync(entry, foreignKey, values, cancellationToken)
+                            ?? NativeRecognitionContinuityForeignKeyVisible(entry,
                             foreignKey.PrincipalEntityType, foreignKey.PrincipalKey.Properties, values)
                             ?? (pendingParent
                             || (NativeHumanTenantForeignKeyVisible(entry, foreignKey.PrincipalEntityType,
@@ -235,6 +236,22 @@ public partial class ExploreDbContext
                 PoisonStorageReferenceTransaction();
             throw;
         }
+    }
+
+    // The writer cannot enumerate tenants. The selected tenant's existing revision
+    // references that same parent and must be present for this transaction to commit.
+    private async Task<bool?> EventTagTenantVisibleAsync(
+        EntityEntry entry, IForeignKey foreignKey, object?[] values, CancellationToken cancellationToken)
+    {
+        if (!IsEventTagMutationOwner || entry.Entity is not EventTags assignment
+            || foreignKey.PrincipalEntityType.ClrType != typeof(Tenant))
+            return null;
+
+        if (values is not [Guid tenantId] || tenantId != TenantFilterTenantId || tenantId != assignment.TenantId
+            || Database.CurrentTransaction is null || IsTenantFilterBypassed)
+            return false;
+        return await Set<EventDiscoveryRevision>().AsNoTracking()
+            .AnyAsync(revision => revision.TenantId == tenantId, cancellationToken);
     }
 
     private Task<bool> IsTenantVisibleAsync(

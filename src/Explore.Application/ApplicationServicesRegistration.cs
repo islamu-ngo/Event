@@ -1,6 +1,7 @@
 using System.Reflection;
 using Explore.Application.Analytics;
 using Explore.Application.Authorization;
+using Explore.Application.Features.EventTags.Handlers.Commands;
 using Explore.Application.Configuration;
 using Explore.Application.Contracts.Admissions;
 using Explore.Application.Contracts.Identity;
@@ -138,6 +139,7 @@ public static class ApplicationServicesRegistration
         services.AddScoped<Features.RegistrationOrders.Handlers.Commands.IRegistrationParticipantMutationDispatcher, Features.RegistrationOrders.Handlers.Commands.RegistrationParticipantMutationDispatcher>();
 
         services.AddTransient<AuthorizationResourceContextResolver>();
+        services.AddTransient<IEventTagWriteAuthority, EventTagWriteAuthority>();
         services.AddTransient<IAuthorizationContextEnricher<Features.EventSeries.Requests.Commands.UpdateEventSeriesCommand>, Features.EventSeries.Authorization.UpdateEventSeriesAuthorizationContextEnricher>();
         services.AddTransient<IAuthorizationContextEnricher<CreateEventDayCommand>, EventDayAuthorizationContextEnricher>();
         services.AddTransient<IAuthorizationContextEnricher<UpdateEventDayCommand>, EventDayAuthorizationContextEnricher>();

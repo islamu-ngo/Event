@@ -2,15 +2,12 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Explore.Application.Authorization;
 using Explore.Application.Caching;
-using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.DTOs.EventTags.Validators;
 using Explore.Application.Exceptions;
 using Explore.Application.Features.EventTags.Requests.Commands;
 using Explore.Application.Responses;
-using Explore.Domain;
 using Explore.Application.Contracts.Operations;
 using Microsoft.Extensions.Caching.Hybrid;
 
@@ -19,26 +16,17 @@ namespace Explore.Application.Features.EventTags.Handlers.Commands;
 public class UpdateEventTagsCommandHandler : ICommandHandler<UpdateEventTagsCommand, BaseCommandResponse<Guid>>
 {
     private readonly IEventTagsRepository _eventTagsRepository;
-    private readonly IEventRepository _eventRepository;
-    private readonly ITagRepository _tagRepository;
     private readonly HybridCache _cache;
-    private readonly AuthorizationResourceContextResolver _authorizationResourceContextResolver;
-    private readonly IAuthorizationProvider _authorizationProvider;
+    private readonly IEventTagWriteAuthority _authority;
 
     public UpdateEventTagsCommandHandler(
         IEventTagsRepository eventTagsRepository,
-        IEventRepository eventRepository,
-        ITagRepository tagRepository,
         HybridCache cache,
-        AuthorizationResourceContextResolver authorizationResourceContextResolver,
-        IAuthorizationProvider authorizationProvider)
+        IEventTagWriteAuthority authority)
     {
         _eventTagsRepository = eventTagsRepository;
-        _eventRepository = eventRepository;
-        _tagRepository = tagRepository;
         _cache = cache;
-        _authorizationResourceContextResolver = authorizationResourceContextResolver;
-        _authorizationProvider = authorizationProvider;
+        _authority = authority;
     }
 
     public async Task<BaseCommandResponse<Guid>> ExecuteAsync(UpdateEventTagsCommand request, CancellationToken cancellationToken)
@@ -48,26 +36,30 @@ public class UpdateEventTagsCommandHandler : ICommandHandler<UpdateEventTagsComm
 
         if (!validationResult.IsValid)
         {
-            return ValidationFailure(validationResult.Errors.Select(e => e.ErrorMessage).ToList());
+            return ValidationFailure(validationResult.Errors.Select(error => error.ErrorMessage).ToList());
         }
 
-        var eventTags = await _eventTagsRepository.GetById(request.EventTagId);
+        var outcome = await _eventTagsRepository.ExecuteMutationAsync(
+            transactionToken => UpdateAssignmentAsync(request, transactionToken), cancellationToken);
+        if (outcome.CacheKeys is { } cacheKeys)
+            await InvalidateCachesAsync(cacheKeys, cancellationToken);
+        return outcome.Response;
+    }
+
+    private sealed record EventCacheKeys(Guid OriginalEventId, Guid DestinationEventId, Guid TenantId);
+    private sealed record UpdateOutcome(BaseCommandResponse<Guid> Response, EventCacheKeys? CacheKeys = null);
+
+    private async Task<UpdateOutcome> UpdateAssignmentAsync(
+        UpdateEventTagsCommand request, CancellationToken cancellationToken)
+    {
+        var eventTags = await _eventTagsRepository.FindForMutationAsync(request.EventTagId, cancellationToken);
 
         if (eventTags == null)
         {
-            return BaseCommandResponse.NotFound<Guid>("Event Tag not found.");
+            return new(BaseCommandResponse.NotFound<Guid>("Event Tag not found."));
         }
 
-        request = request with
-        {
-            EventId = eventTags.EventId,
-            TenantId = eventTags.TenantId
-        };
-
-        if (eventTags.EventId != request.EventId || eventTags.TenantId != request.TenantId)
-        {
-            throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);
-        }
+        await _authority.RequireAsync(request, eventTags.EventId, cancellationToken);
 
         if (eventTags.ConcurrencyStamp != request.ExpectedConcurrencyStamp)
         {
@@ -79,108 +71,48 @@ public class UpdateEventTagsCommandHandler : ICommandHandler<UpdateEventTagsComm
         var targetEventId = request.EventTagsDto.Event?.EventId ?? eventTags.EventId;
         var targetTagId = request.EventTagsDto.Tag?.TagId ?? eventTags.TagId;
 
-        var targetEvent = await _eventRepository.GetById(targetEventId);
-        if (targetEvent is null)
+        if (!await _eventTagsRepository.EventExistsAsync(targetEventId, cancellationToken))
         {
-            return ValidationFailure("Event not found.");
-        }
-
-        if (targetEvent.TenantId != eventTags.TenantId)
-        {
-            return ValidationFailure("Event must belong to the same tenant as the tag assignment.");
-        }
-
-        var targetTag = await _tagRepository.GetById(targetTagId);
-        if (targetTag is null)
-        {
-            return ValidationFailure("Tag not found.");
-        }
-
-        if (targetTag.TenantId != eventTags.TenantId)
-        {
-            return ValidationFailure("Tag must belong to the same tenant as the tag assignment.");
-        }
-
-        var duplicate = await _eventTagsRepository.GetByEventAndTag(targetEventId, targetTagId, request.EventTagId);
-        if (duplicate is not null)
-        {
-            return ValidationFailure("Tag is already assigned to this event.");
+            return new(ValidationFailure("Event not found."));
         }
 
         var previousEventId = eventTags.EventId;
         if (targetEventId != previousEventId)
         {
-            await AuthorizeDestinationAsync(request, targetEventId, cancellationToken);
+            await _authority.RequireAsync(request, targetEventId, cancellationToken);
         }
 
-        ApplyEvent(eventTags, request.EventTagsDto.Event, targetEvent);
-        ApplyTag(eventTags, request.EventTagsDto.Tag);
+        if (!await _eventTagsRepository.TagExistsAsync(targetTagId, cancellationToken))
+        {
+            return new(ValidationFailure("Tag not found."));
+        }
 
-        await _eventTagsRepository.Update(eventTags);
-        await InvalidateCachesAsync(previousEventId, eventTags.EventId, targetEvent.TenantId, cancellationToken);
+        bool duplicate = await _eventTagsRepository.ExistsAsync(
+            targetEventId, targetTagId, request.EventTagId, cancellationToken);
+        if (duplicate)
+        {
+            return new(ValidationFailure("Tag is already assigned to this event."));
+        }
 
-        return BaseCommandResponse.Success(eventTags.Id, "Event Tag updated successfully.");
+        eventTags.EventId = targetEventId;
+        eventTags.TagId = targetTagId;
+
+        await _eventTagsRepository.UpdateAssignmentAsync(eventTags, previousEventId, cancellationToken);
+        var cacheKeys = new EventCacheKeys(previousEventId, eventTags.EventId, eventTags.TenantId);
+
+        return new(BaseCommandResponse.Success(eventTags.Id, "Event Tag updated successfully."), cacheKeys);
     }
 
-    private async Task AuthorizeDestinationAsync(
-        UpdateEventTagsCommand request,
-        Guid eventId,
-        CancellationToken cancellationToken)
+    private async Task InvalidateCachesAsync(EventCacheKeys cacheKeys, CancellationToken cancellationToken)
     {
-        var resourceId = eventId.ToString();
-        var context = await _authorizationResourceContextResolver.ResolveAsync(
-            request, ResourceKinds.Event, AuthorizationActions.Update, resourceId, null, cancellationToken);
-        if (context.Facts is null)
+        await _cache.RemoveByTagAsync(CacheTags.Event(cacheKeys.DestinationEventId), cancellationToken);
+
+        if (cacheKeys.OriginalEventId != cacheKeys.DestinationEventId)
         {
-            throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);
+            await _cache.RemoveByTagAsync(CacheTags.Event(cacheKeys.OriginalEventId), cancellationToken);
         }
 
-        var decision = await _authorizationProvider.AuthorizeAsync(new AuthorizationRequest(
-            AuthorizationCapabilityCatalog.Require(ResourceKinds.Event, AuthorizationActions.Update),
-            resourceId,
-            Facts: context.Facts), cancellationToken);
-        if (!decision.IsAllowed)
-        {
-            if (decision.ReasonCode == AuthorizationDecisionReasonCodes.ProviderUnavailable)
-            {
-                throw new AuthorizationProviderUnavailableException(ResourceKinds.Event, AuthorizationActions.Update);
-            }
-
-            throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);
-        }
-    }
-
-    private static void ApplyEvent(Explore.Domain.EventTags entity, DTOs.EventTags.UpdateEventTagsEventDto? dto, Event targetEvent)
-    {
-        if (dto is null)
-        {
-            return;
-        }
-
-        entity.EventId = dto.EventId;
-        entity.TenantId = targetEvent.TenantId;
-    }
-
-    private static void ApplyTag(Explore.Domain.EventTags entity, DTOs.EventTags.UpdateEventTagsTagDto? dto)
-    {
-        if (dto is null)
-        {
-            return;
-        }
-
-        entity.TagId = dto.TagId;
-    }
-
-    private async Task InvalidateCachesAsync(Guid previousEventId, Guid currentEventId, Guid tenantId, CancellationToken cancellationToken)
-    {
-        await _cache.RemoveByTagAsync(CacheTags.Event(currentEventId), cancellationToken);
-
-        if (previousEventId != currentEventId)
-        {
-            await _cache.RemoveByTagAsync(CacheTags.Event(previousEventId), cancellationToken);
-        }
-
-        await _cache.RemoveByTagAsync(CacheTags.EventListByTenant(tenantId), cancellationToken);
+        await _cache.RemoveByTagAsync(CacheTags.EventListByTenant(cacheKeys.TenantId), cancellationToken);
     }
 
     private static BaseCommandResponse<Guid> ValidationFailure(string error) =>

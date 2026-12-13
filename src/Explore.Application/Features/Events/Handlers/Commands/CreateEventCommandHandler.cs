@@ -1006,7 +1006,7 @@ public class CreateEventCommandHandler : ICommandHandler<CreateEventCommand, Bas
 
         foreach (var tagId in dto.TagIds.Distinct())
         {
-            await _eventTagsRepository.Create(new Explore.Domain.EventTags
+            await _eventTagsRepository.AddToNewEventAsync(new Explore.Domain.EventTags
             {
                 EventId = eventEntity.Id,
                 Event = null!,
@@ -1014,7 +1014,7 @@ public class CreateEventCommandHandler : ICommandHandler<CreateEventCommand, Bas
                 Tag = null!,
                 TenantId = _tenantContext.TenantId,
                 Tenant = null!
-            });
+            }, ct);
         }
     }
 

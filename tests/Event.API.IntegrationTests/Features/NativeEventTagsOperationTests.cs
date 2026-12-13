@@ -4,6 +4,7 @@ using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
+using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.DTOs.Event;
 using Explore.Application.DTOs.EventTags;
@@ -23,6 +24,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using Npgsql;
 
 namespace Event.Api.IntegrationTests.Features;
 
@@ -81,6 +83,11 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         }
         using var scope = factory.Services.CreateScope();
         await factory.AuthenticateScopeAsync(scope, data.OwnerId);
+        var destinationAuthority = await scope.ServiceProvider.GetRequiredService<IEventAuthoritySnapshotService>()
+            .GetForUserAndEventsAsync(PlatformDefaults.DefaultTenantId, data.OwnerId, [data.OtherEventId],
+                factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(destinationAuthority.Events[data.OtherEventId].IsManager).IsTrue();
+        await Assert.That(destinationAuthority.Events[data.OtherEventId].PermissionCodes).Contains(PermissionCodes.EventUpdate);
         var original = await Send(scope, new GetEventTagsDetailsRequest(data.AssignmentId));
         var cache = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Caching.Hybrid.HybridCache>();
         var sourceKey = $"event:detail:{PlatformDefaults.DefaultTenantId:D}:{data.EventId:D}";
@@ -297,6 +304,111 @@ public sealed class NativeEventTagsOperationTests(PostgreSqlContainerFixture pos
         await Assert.That(await Send(scope, new GetTagsByEventRequest(draftId))).IsEmpty();
         await Assert.That((await Send(scope, new GetEventsByTagRequest(data.TagId))).Select(row => row.Id))
             .IsEquivalentTo(new[] { data.EventId, data.OtherEventId });
+    }
+
+    [Test]
+    public async Task PostgresTagOperationsRetainOriginalAssignmentAndRollbackAndDenyDirectAccess()
+    {
+        await using var factory = await CreateFactoryAsync(PrimaryDatabaseProvider.PostgreSql);
+        var data = await SeedAsync(factory);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
+        var database = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        var assignments = scope.ServiceProvider.GetRequiredService<IEventTagsRepository>();
+        var token = TestContext.Current!.Execution.CancellationToken;
+        var original = (await assignments.FindForMutationAsync(data.AssignmentId, token))!;
+        var tenant = PlatformDefaults.DefaultTenantId;
+        var before = await RevisionAsync(tenant);
+        var foreignBefore = await RevisionAsync(data.ForeignTenantId);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => assignments.ExecuteMutationAsync<bool>(async inner =>
+        {
+            original.TagId = data.SecondTagId;
+            await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+                assignments.UpdateAssignmentAsync(original, data.OtherEventId, inner));
+            await assignments.UpdateAssignmentAsync(original, data.EventId, inner);
+            await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+                assignments.UpdateAssignmentAsync(original, data.EventId, inner));
+            var changed = (await assignments.FindForMutationAsync(data.AssignmentId, inner))!;
+            await Assert.That(changed.TagId).IsEqualTo(data.SecondTagId);
+            await Assert.That(changed.ConcurrencyStamp).IsNotEqualTo(original.ConcurrencyStamp);
+            throw new OperationCanceledException(inner);
+        }, token));
+        await Assert.That(await RevisionAsync(tenant)).IsEqualTo(before);
+        var restored = (await assignments.FindForMutationAsync(data.AssignmentId, token))!;
+        await Assert.That(restored.TagId).IsEqualTo(data.TagId);
+        await Assert.That(restored.ConcurrencyStamp).IsEqualTo(original.ConcurrencyStamp);
+        restored.TagId = data.ForeignTagId;
+        var foreign = await Assert.ThrowsAsync<InvalidOperationException>(() => assignments.ExecuteMutationAsync(async transactionToken =>
+        {
+            await assignments.UpdateAssignmentAsync(restored, data.EventId, transactionToken);
+            return true;
+        }, token));
+        await Assert.That(foreign!.Message).IsEqualTo("tracked_tenant_authority_mismatch");
+        // A set-based update bypasses tracked validation, exercising each physical
+        // composite foreign key independently on a fresh fixture connection.
+        foreach (var (targetEventId, targetTagId) in new[] { (data.EventId, data.ForeignTagId), (data.ForeignEventId, data.SecondTagId) })
+        {
+            await using var independentWriter = await factory.CreateSeedContextAsync(tenant);
+            var rejected = await Assert.ThrowsAsync<PostgresException>(() => independentWriter.EventTags
+                .Where(assignment => assignment.TenantId == tenant && assignment.Id == data.AssignmentId)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(assignment => assignment.EventId, targetEventId)
+                    .SetProperty(assignment => assignment.TagId, targetTagId), token));
+            await Assert.That(rejected!.SqlState).IsEqualTo(PostgresErrorCodes.ForeignKeyViolation);
+        }
+        await Assert.That(await RevisionAsync(tenant)).IsEqualTo(before);
+        var runtimeAssignments = database.EventTags.Where(assignment => assignment.Id == data.AssignmentId);
+        await RequireRuntimeDenialAsync(() => runtimeAssignments.AsNoTracking().AnyAsync(token));
+        await RequireRuntimeDenialAsync(() => runtimeAssignments.ExecuteUpdateAsync(update => update
+            .SetProperty(assignment => assignment.TagId, data.SecondTagId)
+            .SetProperty(assignment => assignment.UpdatedBy, data.OwnerId), token));
+        await RequireRuntimeDenialAsync(() => runtimeAssignments.ExecuteDeleteAsync(token));
+        // Runtime already advances discovery for its own tenant. It cannot reassign rows or advance another tenant.
+        var revisions = database.Set<EventDiscoveryRevision>();
+        await RequireRuntimeDenialAsync(() => revisions.Where(revision => revision.TenantId == tenant)
+            .ExecuteUpdateAsync(update => update.SetProperty(revision => revision.TenantId, tenant), token));
+        int foreignUpdates = await revisions.Where(revision => revision.TenantId == data.ForeignTenantId)
+            .ExecuteUpdateAsync(update => update.SetProperty(
+                revision => revision.DisclosureEpoch, revision => revision.DisclosureEpoch + 1), token);
+        await Assert.That(foreignUpdates).IsEqualTo(0);
+        await Assert.That(await RevisionAsync(data.ForeignTenantId)).IsEqualTo(foreignBefore);
+        await Assert.That(await RevisionAsync(tenant)).IsEqualTo(before);
+
+        static async Task RequireRuntimeDenialAsync(Func<Task> attemptedAccess)
+        {
+            var denied = await Assert.ThrowsAsync<PostgresException>(attemptedAccess);
+            await Assert.That(denied!.SqlState).IsEqualTo(PostgresErrorCodes.InsufficientPrivilege);
+        }
+
+        var request = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext!;
+        var originalPrincipal = request.User;
+        try
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => assignments.ExecuteMutationAsync(async transactionToken =>
+            {
+                restored.TagId = data.SecondTagId;
+                await assignments.UpdateAssignmentAsync(restored, data.EventId, transactionToken);
+                request.User = new System.Security.Claims.ClaimsPrincipal(originalPrincipal);
+                return true;
+            }, token));
+        }
+        finally
+        {
+            request.User = originalPrincipal;
+        }
+        var afterSubstitution = await assignments.FindForMutationAsync(data.AssignmentId, token);
+        await Assert.That(afterSubstitution!.ConcurrencyStamp).IsEqualTo(original.ConcurrencyStamp);
+        await Assert.That(await RevisionAsync(tenant)).IsEqualTo(before);
+        await Assert.That((await Send(scope, Create(data.EventId, data.SecondTagId))).IsSuccess).IsTrue();
+        await Assert.That(await RevisionAsync(tenant)).IsEqualTo(before + 1);
+        await Assert.That(await RevisionAsync(data.ForeignTenantId)).IsEqualTo(foreignBefore);
+
+        async Task<long> RevisionAsync(Guid tenantId)
+        {
+            await using var reader = await factory.CreateSeedContextAsync(tenantId);
+            return await reader.Set<EventDiscoveryRevision>().AsNoTracking()
+                .Where(item => item.TenantId == tenantId).Select(item => item.DisclosureEpoch).SingleOrDefaultAsync(token);
+        }
     }
 
     [Test]

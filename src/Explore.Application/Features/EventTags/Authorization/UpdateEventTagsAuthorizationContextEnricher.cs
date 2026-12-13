@@ -13,7 +13,7 @@ public sealed class UpdateEventTagsAuthorizationContextEnricher(
         UpdateEventTagsCommand request,
         CancellationToken cancellationToken)
     {
-        var assignment = await repository.GetById(request.EventTagId);
+        var assignment = await repository.FindForMutationAsync(request.EventTagId, cancellationToken);
         if (assignment is null)
         {
             throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);

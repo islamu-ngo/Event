@@ -121,3 +121,27 @@ assignment repeat the column privilege proof for the underlying writers.
 Provider configuration and ordinary settings also verify the complete settings
 writer. The target ceilings remain in force. The measurements alone do not
 establish sign-in latency or CI readiness.
+
+### Matched SetupLive runs on 13 December 2026
+
+Both runs used restoration application sources at `f1f309ce1c`, identical
+test sources including the local AT Protocol regression cases, the same
+PostgreSQL fixture and the constrained .NET 10.0.405 Release profile. The
+second run added only the guard source changes from `0f9348c1e8`. Each ran
+the 41 non-quarantined `SetupLiveAuthoritySecurityTests` cases serially,
+without coverage and with the existing 1,380-second deadline. All 41 passed
+in each run with zero skips.
+
+| TRX measurement | Restoration | With guard changes |
+| --- | ---: | ---: |
+| Run start to first case start | 417.883 s | 197.145 s |
+| Sum of recorded case durations | 416.717 s | 244.780 s |
+| Longest case | 34.685 s | 14.871 s |
+| Full test run reported by the runner | 836.594 s | 444.769 s |
+
+This pair took 47% less time with the guard changes. The first interval
+includes fixture preparation. Case durations include scenario and reset work.
+The runner also performs work outside these intervals. These measurements
+do not isolate database CPU or individual reset costs. An earlier combined
+run took 994.484 seconds on a different revision. Keep the per-guard limits
+and verify hosted coverage independently.

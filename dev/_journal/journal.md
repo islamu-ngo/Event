@@ -4046,3 +4046,42 @@ removal in the native regression set.
 
 **Promotion Consideration**:
 - [ ] Candidate for `docs/internal/TESTING.md` (SQLite harness performance convention).
+
+[2026-12-13 Europe/Brussels] — Profile the catalogue work inside protected writes
+
+**Context**
+
+PostgreSQL first administrator sign-in exceeded the HTTP deadline during restoration.
+A write can invoke several security checks even when it changes zero rows.
+
+**Symptom / Observation**
+
+On the same PostgreSQL 18.6 fixture, mixed settings took 786 ms per warm invocation.
+The column comparison discarded over four million row pairs in a nested loop.
+
+**Root Cause**
+
+Repeated role and signature lookups against `pg_roles` and `pg_proc` ran inside
+catalogue scans. The planner lacked useful statistics on a common table expression
+used for the actual columns. The nested anti-join repeatedly scanned attributes.
+A separate trigger inventory repeatedly resolved the same routine signatures.
+
+**Resolution**
+
+Resolve role and routine identifiers within the current statement. Compare declared
+relation and column pairs with live catalogue rows using `EXCEPT`. Separate ownership
+from explicit ACLs so functions without ACLs remain covered. Check any candidate
+privileges including grant options before comparing individual rights. Test a warm
+backend before a grant, after the change and again after rollback.
+
+**Why This Matters**
+
+Use `track_functions` and `auto_explain` before choosing a rewrite. A faster
+individual guard does not establish a faster complete request. The paired
+measurements and remaining budget failures are in the architecture decision.
+
+**References**
+
+- [Fresh PostgreSQL catalogue checks](../../docs/internal/adr/ADR-catalogue-guard-attestation.md)
+- [PostgreSQL function statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [Nested plans](https://www.postgresql.org/docs/18/auto-explain.html)

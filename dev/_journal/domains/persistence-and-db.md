@@ -3,6 +3,8 @@
 
 # Persistence & Database Knowledge Ledger
 
+- **13 December 2026 — PostgreSQL write latency.** Profile each trigger with transaction-local function counters and nested execution plans. Compare declared column pairs against live relations and resolve role and routine identifiers once per statement. See the [catalogue checks decision](../../../docs/internal/adr/ADR-catalogue-guard-attestation.md) for measurements and warmed denial cases.
+
 > **Scope**: `Explore.Persistence`, EF Core configurations, migrations, query filters, PostgreSQL, SQLite, and Quartz schema.
 
 ---

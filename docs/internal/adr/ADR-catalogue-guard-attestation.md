@@ -84,5 +84,40 @@ mismatched routine pass. Preserve the existing role and tenant isolation tests o
 
 ## Measurements
 
-The historical values above are diagnostic. Record matched before and after results here after
-the controls and the cost budget have run.
+### 13 December 2026 combined checkout
+
+The original and optimized generators ran on restoration revision `8dd4f7fcf8`
+with the same PostgreSQL 18.6 image, .NET 10.0.405 SDK and serial Release profile.
+Both databases contained 3,934 routines, 324 roles, 4,520 relations, 25,699
+attributes and 1,622 policies. The PostgreSQL image digest was
+`sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2`.
+
+`PostgresGuardCostBudgetTests` checks the call count and records the median
+of five calls after a warm-up. These are server elapsed milliseconds from
+`pg_stat_xact_user_functions`. They include nested work. They cannot be summed
+or used as CPU time. Separate diagnostic runs used nested `auto_explain` plans.
+
+| Guard | Original ms | Candidate ms | Original / candidate |
+| --- | ---: | ---: | ---: |
+| `mixed_settings_changed` | 785.904 | 202.977 | 3.87x |
+| `local_administration_changed` | 504.870 | 128.332 | 3.93x |
+| `human_principal_source_write` | 154.659 | 35.921 | 4.31x |
+| `human_event_assignment_source_write` | 82.608 | 32.253 | 2.56x |
+| `provider_configuration_changed` | 201.264 | 46.873 | 4.29x |
+| `human_provisioning_changed` | 0.057 | 0.042 | 1.36x |
+| `support_administration_changed` | 778.211 | 218.373 | 3.56x |
+| `ordinary_settings_changed` | 455.123 | 95.191 | 4.78x |
+| `storage_probe_source_changed` | 217.134 | 89.059 | 2.44x |
+| `event_resource_provider_changed` | 322.571 | 94.712 | 3.41x |
+| `storage_configuration_changed` | 290.474 | 139.810 | 2.08x |
+| `human_support_access_source_write` | 45.248 | 16.866 | 2.68x |
+| `policy_source_set_write` | 23.512 | 12.219 | 1.92x |
+| `human_webhook_resource_source_write` | 127.971 | 32.583 | 3.93x |
+
+The candidate passed all 73 warmed denial and rollback cases. Six medians
+exceeded their target ceilings. Mixed settings still evaluates a large set of
+tenant creation and worker policies. Local and support administration and event
+assignment repeat the column privilege proof for the underlying writers.
+Provider configuration and ordinary settings also verify the complete settings
+writer. The target ceilings remain in force. The measurements alone do not
+establish sign-in latency or CI readiness.

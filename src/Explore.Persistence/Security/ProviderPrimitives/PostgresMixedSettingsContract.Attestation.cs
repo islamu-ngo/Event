@@ -275,26 +275,38 @@ public static partial class PostgresMixedSettingsContract
                 && workerInsert.Count != 0;
             return $"({Text(sql.Table(type))}::regclass,{creator.ToString().ToLowerInvariant()},{worker.ToString().ToLowerInvariant()})";
         }));
+        // The creator proof contains the same worker proof. Share only the
+        // identical leaves in this statement, retaining the two admission branches.
+        const string completion = "(SELECT ready FROM mixed_completion)";
+        const string workerProof = "(SELECT ready FROM mixed_worker)";
         string scalarDenial = $"""
             IF (WITH mixed_write_targets(relation,creator_source,worker_source) AS (VALUES {writeTargets}),
+            mixed_settings_writer AS MATERIALIZED (
+                SELECT ({PostgresSetupLiveStoragePermissions.GlobalSettingsCataloguePredicate(context, enrollment)}) IS TRUE AS ready),
+            mixed_completion AS MATERIALIZED (
+                SELECT ({PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)}) AS ready),
+            mixed_worker AS MATERIALIZED (
+                SELECT ({PostgresManagedTenantWorkerCreationPermissions.CompleteGlobalCataloguePredicate(context, enrollment,
+                    setupCompletionCataloguePredicate: completion)}) AS ready),
             mixed_write_authority AS MATERIALIZED (
                 SELECT target.*,
                     pg_catalog.has_table_privilege({Text(enrollment.GlobalLogin)},target.relation,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS table_write,
                     (pg_catalog.has_any_column_privilege({Text(enrollment.GlobalLogin)},target.relation,'UPDATE,REFERENCES')
                         AND NOT (target.relation={Text(sql.Table(typeof(Explore.Domain.SystemSetting)))}::regclass
-                            AND ({PostgresSetupLiveStoragePermissions.GlobalSettingsCataloguePredicate(context, enrollment)}) IS TRUE)) AS column_write,
+                            AND (SELECT ready FROM mixed_settings_writer))) AS column_write,
                     (pg_catalog.has_any_column_privilege({Text(enrollment.GlobalLogin)},target.relation,'INSERT')
                         AND NOT (target.relation={Text(sql.Table(typeof(Explore.Domain.SystemSetting)))}::regclass
-                            AND ({PostgresSetupLiveStoragePermissions.GlobalSettingsCataloguePredicate(context, enrollment)}) IS TRUE)) AS insert_write
+                            AND (SELECT ready FROM mixed_settings_writer))) AS insert_write
                 FROM mixed_write_targets target),
             mixed_catalogues AS MATERIALIZED (
                 SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM mixed_write_authority WHERE table_write OR column_write)
                         AND EXISTS (SELECT 1 FROM mixed_write_authority WHERE creator_source AND insert_write)
-                    THEN ({PostgresTenantCreationPermissions.OptionalGlobalCataloguePredicate(context, enrollment)}) IS TRUE
+                    THEN ({PostgresTenantCreationPermissions.OptionalGlobalCataloguePredicate(context, enrollment,
+                        workerCataloguePredicate: workerProof, setupCompletionCataloguePredicate: completion)}) IS TRUE
                     ELSE false END AS creator_current,
                     CASE WHEN NOT EXISTS (SELECT 1 FROM mixed_write_authority WHERE table_write OR column_write)
                         AND EXISTS (SELECT 1 FROM mixed_write_authority WHERE worker_source AND insert_write)
-                    THEN ({PostgresManagedTenantWorkerCreationPermissions.CompleteGlobalCataloguePredicate(context, enrollment)}) IS TRUE
+                    THEN {workerProof} IS TRUE
                     ELSE false END AS worker_current)
             SELECT EXISTS (SELECT 1 FROM mixed_write_authority authority CROSS JOIN mixed_catalogues catalogue
                 WHERE authority.table_write OR authority.column_write

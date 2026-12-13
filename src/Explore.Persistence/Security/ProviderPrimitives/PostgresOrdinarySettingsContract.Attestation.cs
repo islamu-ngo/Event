@@ -226,20 +226,23 @@ public static partial class PostgresOrdinarySettingsContract
         {
             string insertDenial = $"pg_catalog.has_any_column_privilege({Text(enrollment.GlobalLogin)},{Text(sql.Table(type))}::regclass,'INSERT')";
             string updateDenial = $"pg_catalog.has_any_column_privilege({Text(enrollment.GlobalLogin)},{Text(sql.Table(type))}::regclass,'UPDATE,REFERENCES')";
+            string sourceProof = "";
             if (type == typeof(SystemSetting))
             {
                 string profile = PostgresSetupLiveStoragePermissions.GlobalSettingsCataloguePredicate(context, enrollment);
-                insertDenial += $" AND ({profile}) IS NOT TRUE";
-                updateDenial += $" AND ({profile}) IS NOT TRUE";
+                sourceProof = $"WITH settings_writer AS MATERIALIZED (SELECT ({profile}) AS ready)";
+                const string incomplete = " AND (SELECT ready FROM settings_writer) IS NOT TRUE";
+                insertDenial += incomplete;
+                updateDenial += incomplete;
             }
             if (PostgresManagedTenantWorkerCreationPermissions.TryGetGlobalColumns(context, type, out _, out var insert, out _)
                 && insert.Count != 0)
                 insertDenial += $" AND ({PostgresManagedTenantWorkerCreationPermissions.CompleteGlobalCataloguePredicate(context, enrollment)}) IS NOT TRUE";
             return $"""
-                IF pg_catalog.has_table_privilege({Text(enrollment.GlobalLogin)},{Text(sql.Table(type))}::regclass,
+                IF ({sourceProof} SELECT pg_catalog.has_table_privilege({Text(enrollment.GlobalLogin)},{Text(sql.Table(type))}::regclass,
                         'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
                     OR ({updateDenial})
-                    OR ({insertDenial})
+                    OR ({insertDenial}))
                 THEN RAISE EXCEPTION 'ordinary_settings_global_ambient_write' USING ERRCODE = '55000'; END IF;
                 """;
         }));
@@ -277,22 +280,12 @@ public static partial class PostgresOrdinarySettingsContract
                     WHERE r.rolname IN ({roles}) AND t.relkind = 'S' AND pg_catalog.has_sequence_privilege(r.oid,t.oid,'USAGE,SELECT,UPDATE'))
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
                     WHERE r.rolname IN ({roles}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d WHERE d.refclassid = 'pg_catalog.pg_authid'::regclass
-                    AND d.refobjid IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles})) AND d.deptype = 'o'
-                    AND (d.classid <> 'pg_catalog.pg_proc'::regclass
-                        OR d.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()) OR d.objid NOT IN ({ids})))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f WHERE f.oid NOT IN ({ids})
-                    AND (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles}))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a
-                            WHERE a.grantee IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles}))
-                                AND NOT (f.oid IN ({nested}) AND a.grantee = pg_catalog.to_regrole('{OwnerRole}')::oid
-                                    AND a.grantor = pg_catalog.to_regrole('{PostgresDiscoveryDisclosureContract.OwnerRole}')::oid
-                                    AND a.privilege_type = 'EXECUTE' AND NOT a.is_grantable))))
+                OR {PostgresContractAttestationSql.BuildUnexpectedRoutineAuthoritySql(roles, ids, new(nested, OwnerRole, PostgresDiscoveryDisclosureContract.OwnerRole))}
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n
                     WHERE n.nspname = {Text(sql.Schema)}
                         AND (pg_catalog.has_schema_privilege({Text(enrollment.GlobalLogin)},n.oid,'CREATE')
                             OR pg_catalog.has_schema_privilege({Text(enrollment.RuntimeLogin)},n.oid,'CREATE')))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid IN ({ids})
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid IN (SELECT pg_catalog.unnest(ARRAY[{ids}]::oid[]))
                     AND NOT (t.tgfoid = pg_catalog.to_regprocedure({Text(FunctionSql(context, "settlement") + "()")})
                             AND t.tgrelid = {Text(sql.Name(AttemptTable))}::regclass AND t.tgname = '{Prefix}settlement'
                         OR t.tgrelid = {Text(sql.Table(typeof(Tenant)))}::regclass

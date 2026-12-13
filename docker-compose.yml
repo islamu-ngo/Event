@@ -114,9 +114,11 @@ x-database-runtime-env: &database-runtime-env
   Database__ConfiguredSetup__Username: ${DATABASE_CONFIGURED_SETUP_USERNAME:-}
   Database__EventTagMutation__Username: ${DATABASE_EVENT_TAG_MUTATION_USERNAME:-}
   Database__AtprotoSignIn__Username: ${DATABASE_ATPROTO_SIGN_IN_USERNAME:-}
+  Database__AtprotoEnrollment__Username: ${DATABASE_ATPROTO_ENROLLMENT_USERNAME:-}
   Database__ConfiguredSetup__Password: ${DATABASE_CONFIGURED_SETUP_PASSWORD:-}
   Database__EventTagMutation__Password: ${DATABASE_EVENT_TAG_MUTATION_PASSWORD:-}
   Database__AtprotoSignIn__Password: ${DATABASE_ATPROTO_SIGN_IN_PASSWORD:-}
+  Database__AtprotoEnrollment__Password: ${DATABASE_ATPROTO_ENROLLMENT_PASSWORD:-}
 
 x-database-migrator-env: &database-migrator-env
   Database__Migrator__Username: ${DATABASE_MIGRATOR_USERNAME:-}
@@ -134,6 +136,7 @@ x-database-migrator-env: &database-migrator-env
   Database__ConfiguredSetup__Username: ${DATABASE_CONFIGURED_SETUP_USERNAME:-}
   Database__EventTagMutation__Username: ${DATABASE_EVENT_TAG_MUTATION_USERNAME:-}
   Database__AtprotoSignIn__Username: ${DATABASE_ATPROTO_SIGN_IN_USERNAME:-}
+  Database__AtprotoEnrollment__Username: ${DATABASE_ATPROTO_ENROLLMENT_USERNAME:-}
 
 x-privacy-erasure-authority-env: &privacy-erasure-authority-env
   PrivacyErasure__Authority__Topology: ${ERASURE_DATABASE_TOPOLOGY:-EmbeddedSqlite}

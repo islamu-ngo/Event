@@ -1320,6 +1320,27 @@ with no safe defaults. Split Compose projects them through the API-only
 `database-runtime-env` anchor, preserving the separate selected native mutation
 owners rather than borrowing Runtime, Global, or Migrator credentials.
 
+### Personal AT Protocol enrollment
+
+Configurator revision 5 adds `atprotoEnrollmentUsername` and
+`atprotoEnrollmentPassword` under `/database/postgresRoles`. The API or
+combined host binds them to `Database:AtprotoEnrollment`. Supply only the
+username to migration. Keep the password out of the BFF and migration worker.
+
+Before migration, provision a distinct PostgreSQL login with `NOINHERIT`,
+no memberships, administrative privileges, table grants or row-security bypass.
+Migration installs column grants for creating a personal account, linking its
+DID, joining the selected tenant and storing its first session. It also
+permits advancing that tenant's existing discovery revision. A stolen
+credential could use these grants outside the application. Protect it
+separately from setup, returning sign-in, Runtime and Global credentials.
+
+Drain new registrations before rotation. Change the password on the existing
+login and in the secret authority, then restart all API or combined replicas
+to discard pooled connections. Check a fresh signup, a closed-registration
+denial and Runtime denial of session writes. On failure restore the previous
+password in both places and restart the replicas before reopening registration.
+
 ### Linked AT Protocol sign-in
 
 Configurator revision 4 adds `atprotoSignInUsername` and `atprotoSignInPassword`

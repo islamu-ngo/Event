@@ -8,6 +8,18 @@ namespace Explore.Persistence.Schema;
 
 public static partial class PostgresExternalTenantEnrollmentPermissions
 {
+    internal static string RequirePersonalSources(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
+    {
+        string login = enrollment.AtprotoEnrollmentLogin ?? throw new InvalidOperationException(Drift);
+        var checks = Sources(context).Select(source =>
+            SourcePredicate(context, source, enrollment.MigratorLogin, login, complete: false));
+        return $"""
+            IF ({string.Join(" AND ", checks)}) IS NOT TRUE THEN
+                RAISE EXCEPTION 'atproto_enrollment_source_drift' USING ERRCODE = '55000';
+            END IF;
+            """;
+    }
+
     internal static string ConfiguredSetupSources(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
         bool complete)
     {

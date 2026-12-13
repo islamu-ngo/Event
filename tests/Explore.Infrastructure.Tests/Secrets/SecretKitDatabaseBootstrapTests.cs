@@ -62,6 +62,7 @@ public sealed class SecretKitDatabaseBootstrapTests
             ["TenantRetirement"] = "TENANT_RETIREMENT",
             ["EventTagMutation"] = "EVENT_TAG_MUTATION",
             ["AtprotoSignIn"] = "ATPROTO_SIGN_IN",
+            ["AtprotoEnrollment"] = "ATPROTO_ENROLLMENT",
             ["ConfiguredSetup"] = "CONFIGURED_SETUP"
         };
         var usernames = roles.ToDictionary(pair => pair.Key, _ => Guid.NewGuid().ToString("N"));
@@ -76,6 +77,8 @@ public sealed class SecretKitDatabaseBootstrapTests
         values[flatAliases ? "DATABASE_EVENT_TAG_MUTATION_PASSWORD" : "Database:EventTagMutation:Password"]
             = Guid.NewGuid().ToString("N");
         values[flatAliases ? "DATABASE_ATPROTO_SIGN_IN_PASSWORD" : "Database:AtprotoSignIn:Password"]
+            = Guid.NewGuid().ToString("N");
+        values[flatAliases ? "DATABASE_ATPROTO_ENROLLMENT_PASSWORD" : "Database:AtprotoEnrollment:Password"]
             = Guid.NewGuid().ToString("N");
         values[flatAliases ? "DATABASE_CONFIGURED_SETUP_PASSWORD" : "Database:ConfiguredSetup:Password"]
             = Guid.NewGuid().ToString("N");
@@ -95,6 +98,7 @@ public sealed class SecretKitDatabaseBootstrapTests
         await Assert.That(acquisition.Configuration["Database:Migrator:Password"]).IsNull();
         await Assert.That(acquisition.Configuration["Database:EventTagMutation:Password"]).IsNull();
         await Assert.That(acquisition.Configuration["Database:AtprotoSignIn:Password"]).IsNull();
+        await Assert.That(acquisition.Configuration["Database:AtprotoEnrollment:Password"]).IsNull();
         await Assert.That(acquisition.Configuration["Database:ConfiguredSetup:Password"]).IsNull();
         foreach (string role in roles.Keys)
             await Assert.That(PrimaryDatabaseConfiguration.BindUsername(
@@ -105,6 +109,7 @@ public sealed class SecretKitDatabaseBootstrapTests
         await Assert.That(overlaid["Database:Migrator:Password"]).IsNull();
         await Assert.That(overlaid["Database:EventTagMutation:Password"]).IsNull();
         await Assert.That(overlaid["Database:AtprotoSignIn:Password"]).IsNull();
+        await Assert.That(overlaid["Database:AtprotoEnrollment:Password"]).IsNull();
         await Assert.That(overlaid["Database:ConfiguredSetup:Password"]).IsNull();
     }
 

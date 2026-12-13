@@ -73,11 +73,7 @@ public static partial class PostgresSetupLiveStoragePermissions
             "OAuthClientKeyId", "EnvelopeVersion", "ConcurrencyStamp", "PdsHost", "ExpiresAt",
             "CreatedAt", "CreatedBy", "UpdatedAt", "UpdatedBy"
         ]);
-        Add(typeof(AtprotoIdentity), "INSERT", [
-            "Id", "Did", "ActorId", "DidCustodyTypeId", "Handle", "PdsHost", "SigningKey", "IsActive",
-            "IsSuspended", "SuspendedAt", "SuspendedBy", "ModerationReasonCode", "LastResolvedAt", "LastSeenAt",
-            "CreatedAt", "CreatedBy", "UpdatedAt", "UpdatedBy", "IsDeleted", "DeletedAt", "DeletedBy", "ConcurrencyStamp"
-        ]);
+        Add(typeof(AtprotoIdentity), "INSERT", PostgresAtprotoEnrollmentPermissions.IdentityInsert);
         Add(typeof(InstanceBootstrapState), "SELECT", BootstrapProperties);
         Add(typeof(InstanceBootstrapState), "UPDATE", [
             nameof(InstanceBootstrapState.Status), nameof(InstanceBootstrapState.CompletedAt),

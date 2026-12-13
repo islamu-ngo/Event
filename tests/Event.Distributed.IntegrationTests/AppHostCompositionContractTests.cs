@@ -360,6 +360,7 @@ public sealed class AppHostCompositionContractTests
                                 PrimaryDatabaseRole.TenantRetirement,
                                 PrimaryDatabaseRole.EventTagMutation,
                                 PrimaryDatabaseRole.AtprotoSignIn,
+                                PrimaryDatabaseRole.AtprotoEnrollment,
                                 PrimaryDatabaseRole.ConfiguredSetup
                                 })
                                 {
@@ -392,6 +393,7 @@ public sealed class AppHostCompositionContractTests
                                             PrimaryDatabaseRole.EmailPolicyTenantMutation => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_",
                                             PrimaryDatabaseRole.EventTagMutation => "DATABASE_EVENT_TAG_MUTATION_",
                                             PrimaryDatabaseRole.AtprotoSignIn => "DATABASE_ATPROTO_SIGN_IN_",
+                                            PrimaryDatabaseRole.AtprotoEnrollment => "DATABASE_ATPROTO_ENROLLMENT_",
                                             PrimaryDatabaseRole.ConfiguredSetup => "DATABASE_CONFIGURED_SETUP_",
                                             _ => "DATABASE_TENANT_RETIREMENT_"
                                         };
@@ -434,7 +436,7 @@ public sealed class AppHostCompositionContractTests
                                 }
                             }
                             if (!ReferenceEquals(project, backend))
-                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement", "ConfiguredSetup", "EventTagMutation", "AtprotoSignIn" })
+                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement", "ConfiguredSetup", "EventTagMutation", "AtprotoSignIn", "AtprotoEnrollment" })
                                     await Assert.That(!HasActiveEnvironmentEntry(environment, $"Database__{purpose}__Password")
                                         && !HasActiveEnvironmentEntry(environment, purpose switch
                                         {
@@ -442,6 +444,7 @@ public sealed class AppHostCompositionContractTests
                                             "EmailPolicyTenantMutation" => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD",
                                             "EventTagMutation" => "DATABASE_EVENT_TAG_MUTATION_PASSWORD",
                                             "AtprotoSignIn" => "DATABASE_ATPROTO_SIGN_IN_PASSWORD",
+                                            "AtprotoEnrollment" => "DATABASE_ATPROTO_ENROLLMENT_PASSWORD",
                                             "ConfiguredSetup" => "DATABASE_CONFIGURED_SETUP_PASSWORD",
                                             _ => "DATABASE_TENANT_RETIREMENT_PASSWORD"
                                         })).IsTrue()

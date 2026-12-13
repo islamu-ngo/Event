@@ -16,4 +16,5 @@ public enum PrimaryDatabaseRole
     ConfiguredSetup = 12,
     EventTagMutation = 13,
     AtprotoSignIn = 14,
+    AtprotoEnrollment = 15,
 }

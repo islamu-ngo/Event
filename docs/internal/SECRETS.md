@@ -2082,6 +2082,8 @@ Infisical uses `SCREAMING_SNAKE_CASE` with path-based sections. The provider map
 | `/database/DATABASE_TENANT_RETIREMENT_USERNAME` | Dedicated application-side human tenant-retirement login; distinct from Runtime, Global, Email mutation and Migrator |
 | `/database/DATABASE_ATPROTO_SIGN_IN_USERNAME` | Dedicated PostgreSQL login for returning AT Protocol accounts. Migration receives the name only. |
 | `/database/DATABASE_ATPROTO_SIGN_IN_PASSWORD` | API or combined host only. Drain sign-ins, rotate on the existing login and in the secret authority, restart serving replicas and verify renewal. |
+| `/database/DATABASE_ATPROTO_ENROLLMENT_USERNAME` | Separate PostgreSQL login for verified new personal accounts. Migration receives only this name. |
+| `/database/DATABASE_ATPROTO_ENROLLMENT_PASSWORD` | API or combined host only. Drain registrations, rotate on the existing login and in the secret authority, restart every serving replica and verify signup and denial. |
 | `/database/DATABASE_EVENT_TAG_MUTATION_USERNAME` | Dedicated PostgreSQL event tag login. The migration worker receives only this name. |
 | `/database/DATABASE_EVENT_TAG_MUTATION_PASSWORD` | API or combined host only. Drain writers, rotate the password on the same login and in the secret authority, and restart all serving replicas to discard their pools. |
 | `/database/DATABASE_CONFIGURED_SETUP_USERNAME` | Dedicated PostgreSQL login for configured administrator enrollment. Migration receives only the login name. |

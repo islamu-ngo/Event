@@ -116,6 +116,7 @@ public sealed class TenantVisitorDiscoveryPrivacyTests(PostgreSqlContainerFixtur
                 configuration["Database:ConfiguredSetup:Username"] = database.NativeQueueEnrollment.ConfiguredSetupLogin;
                 configuration["Database:EventTagMutation:Username"] = database.NativeQueueEnrollment.EventTagMutationLogin;
                 configuration["Database:AtprotoSignIn:Username"] = database.NativeQueueEnrollment.AtprotoSignInLogin;
+                configuration["Database:AtprotoEnrollment:Username"] = database.NativeQueueEnrollment.AtprotoEnrollmentLogin;
                 foreach (var purpose in new[]
                 {
                     PrimaryDatabaseRole.Runtime, PrimaryDatabaseRole.Global,

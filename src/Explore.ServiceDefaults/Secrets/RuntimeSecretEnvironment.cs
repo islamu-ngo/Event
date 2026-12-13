@@ -64,6 +64,7 @@ public static class RuntimeSecretEnvironment
                 "DATABASE_TENANT_RETIREMENT_USERNAME", "DATABASE_CONFIGURED_SETUP_USERNAME",
                 "DATABASE_EVENT_TAG_MUTATION_USERNAME",
                 "DATABASE_ATPROTO_SIGN_IN_USERNAME",
+                "DATABASE_ATPROTO_ENROLLMENT_USERNAME",
                 "DATABASE_LOCAL_IDENTITY_WRITER_USERNAME", "IDENTITY_DATABASE_RUNTIME_USERNAME",
                 "IDENTITY_DATABASE_MIGRATOR_USERNAME", "IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_USERNAME"
             })
@@ -80,6 +81,7 @@ public static class RuntimeSecretEnvironment
                 ("Database:TenantRetirement:Username", "DATABASE_TENANT_RETIREMENT_USERNAME"),
                 ("Database:EventTagMutation:Username", "DATABASE_EVENT_TAG_MUTATION_USERNAME"),
                 ("Database:AtprotoSignIn:Username", "DATABASE_ATPROTO_SIGN_IN_USERNAME"),
+                ("Database:AtprotoEnrollment:Username", "DATABASE_ATPROTO_ENROLLMENT_USERNAME"),
                 ("Database:ConfiguredSetup:Username", "DATABASE_CONFIGURED_SETUP_USERNAME")
             })
             {
@@ -195,8 +197,10 @@ public static class RuntimeSecretEnvironment
                 or "CONFIGURED_SETUP_PASSWORD"
                 or "DATABASE_EVENT_TAG_MUTATION_PASSWORD" or "DATABASE_EVENTTAGMUTATION_PASSWORD"
                 or "DATABASE_ATPROTO_SIGN_IN_PASSWORD" or "DATABASE_ATPROTOSIGNIN_PASSWORD"
+                or "DATABASE_ATPROTO_ENROLLMENT_PASSWORD" or "DATABASE_ATPROTOENROLLMENT_PASSWORD"
                 or "EVENT_TAG_MUTATION_PASSWORD"
                 or "ATPROTO_SIGN_IN_PASSWORD"
+                or "ATPROTO_ENROLLMENT_PASSWORD"
                 or "IDENTITY_DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD" or "IDENTITYDATABASE_LOCALIDENTITYWRITER_PASSWORD")
             return true;
         if (normalized.StartsWith("INFISICAL_", StringComparison.Ordinal)

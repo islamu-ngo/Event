@@ -19,7 +19,8 @@ public sealed class PostgreSqlPersistenceSeamTests(PostgreSqlContainerFixture fi
     [Test]
     [Arguments(PrimaryDatabaseRole.Runtime)]
     [Arguments(PrimaryDatabaseRole.AtprotoSignIn)]
-    public async Task LinkedSignInKeepsSetupAndPrivateMaterialInaccessible(PrimaryDatabaseRole role)
+    [Arguments(PrimaryDatabaseRole.AtprotoEnrollment)]
+    public async Task PersonalSignInKeepsSetupAndPrivateMaterialInaccessible(PrimaryDatabaseRole role)
     {
         await using var owner = fixture.CreateMigratorContext();
         var names = owner.GetService<ISqlGenerationHelper>();
@@ -47,6 +48,17 @@ public sealed class PostgreSqlPersistenceSeamTests(PostgreSqlContainerFixture fi
             $"UPDATE {tokens} SET user_id = NULL WHERE false",
             $"DELETE FROM {tokens} WHERE false"
         ];
+        if (role == PrimaryDatabaseRole.AtprotoEnrollment)
+            denied = [.. denied, $"SELECT signing_key FROM {identities} WHERE false",
+                $"SELECT * FROM {Table<ModerationRecognitionCaptureItem>()} WHERE false",
+                $"SELECT maintenance_service_principal_id FROM {Table<ModerationHostBinding>()} WHERE false",
+                $"SELECT * FROM {Table<ModerationRecognitionActionRecovery>()} WHERE false",
+                $"INSERT INTO {Table<UserIdentityEmailClaim>()} DEFAULT VALUES",
+                $"UPDATE {tokens} SET session_ciphertext = NULL WHERE false",
+                $"UPDATE {identities} SET handle = NULL WHERE false",
+                $"SELECT * FROM {Table<PlatformUserRole>()} WHERE false",
+                $"DELETE FROM {Table<TenantUser>()} WHERE false",
+                $"INSERT INTO {Table<PlatformUserRole>()} DEFAULT VALUES"];
         if (role == PrimaryDatabaseRole.Runtime)
             denied = [.. denied, $"SELECT subject_id FROM {pending} WHERE false",
                 $"UPDATE {tokens} SET session_ciphertext = NULL WHERE false",
@@ -65,26 +77,35 @@ public sealed class PostgreSqlPersistenceSeamTests(PostgreSqlContainerFixture fi
     [Arguments("identity")]
     [Arguments("session-key")]
     [Arguments("session-parent")]
-    public async Task LinkedSignInRejectsUnexpectedPrivileges(string change)
+    [Arguments("did-key")]
+    [Arguments("identity-actor")]
+    public async Task PersonalSessionsRejectChangedStorageOrPrivileges(string change)
     {
         await using var owner = fixture.CreateMigratorContext();
         var names = owner.GetService<ISqlGenerationHelper>();
         var enrollment = fixture.NativeQueueEnrollment;
-        var login = enrollment.AtprotoSignInLogin!;
+        bool newAccount = change is "did-key" or "identity-actor";
+        var login = newAccount ? enrollment.AtprotoEnrollmentLogin! : enrollment.AtprotoSignInLogin!;
         var tokens = owner.Model.FindEntityType(typeof(UserAuthenticationToken))!;
         var identities = owner.Model.FindEntityType(typeof(AtprotoIdentity))!;
         await owner.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await using var transaction = await owner.Database.BeginTransactionAsync();
-            var permissions = PostgresAtprotoSignInPermissions.Permissions;
+            var permissions = newAccount
+                ? PostgresAtprotoEnrollmentPermissions.Permissions : PostgresAtprotoSignInPermissions.Permissions;
             await permissions.ApplyAsync(owner, enrollment, login, CancellationToken.None);
             string tokenTable = names.DelimitIdentifier(tokens.GetTableName()!, tokens.GetSchema());
             string identityTable = names.DelimitIdentifier(identities.GetTableName()!, identities.GetSchema());
             string runtime = names.DelimitIdentifier(enrollment.RuntimeLogin);
             var sessionKey = tokens.GetIndexes().Single(index => index.IsUnique && index.Properties.Count == 3);
             var parent = tokens.GetForeignKeys().Single(key => key.PrincipalEntityType.ClrType == typeof(Tenant));
+            var didKey = identities.GetIndexes().Single(index => index.IsUnique
+                && index.Properties.Count == 1 && index.Properties[0].Name == nameof(AtprotoIdentity.Did));
+            var actor = identities.GetForeignKeys().Single(key => key.PrincipalEntityType.ClrType == typeof(Actor));
             string grant = change switch
             {
+                "did-key" => $"DROP INDEX {names.DelimitIdentifier(didKey.GetDatabaseName()!, identities.GetSchema())}",
+                "identity-actor" => $"ALTER TABLE {identityTable} DROP CONSTRAINT {names.DelimitIdentifier(actor.GetConstraintName()!)}",
                 "session-key" => $"DROP INDEX {names.DelimitIdentifier(sessionKey.GetDatabaseName()!, tokens.GetSchema())}",
                 "session-parent" => $"ALTER TABLE {tokenTable} DROP CONSTRAINT {names.DelimitIdentifier(parent.GetConstraintName()!)}",
                 "ciphertext" => $"GRANT SELECT (session_ciphertext) ON {tokenTable} TO {names.DelimitIdentifier(login)}",
@@ -98,6 +119,7 @@ public sealed class PostgreSqlPersistenceSeamTests(PostgreSqlContainerFixture fi
             await Assert.That(rejected!.MessageText).IsEqualTo(change switch
             {
                 "ciphertext" => "atproto_sign_in_login_drift",
+                "did-key" or "identity-actor" => "atproto_enrollment_identity_drift",
                 "session-key" or "session-parent" => "atproto_sign_in_session_drift",
                 _ => "atproto_sign_in_runtime_source_privilege"
             });

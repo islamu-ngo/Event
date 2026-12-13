@@ -243,6 +243,19 @@ storage grants outside C# workflow rules, so restrict delivery of
 `DATABASE_TENANT_RETIREMENT_PASSWORD` strictly to the API or combined host and
 never to the migration service or BFF.
 
+For first-time personal AT Protocol signup on PostgreSQL, provision a separate
+`NOINHERIT` login with no memberships, administrative rights, existing table
+grants or row-security bypass. Set `DATABASE_ATPROTO_ENROLLMENT_USERNAME`
+before migration. Supply `DATABASE_ATPROTO_ENROLLMENT_PASSWORD` only to the API
+or combined host. The password permits direct account and session inserts.
+Keep it separate from administrator setup and returning sign-in credentials.
+
+Pause registrations to rotate this password. Update the existing login and
+the secret provider, then restart all serving replicas. Verify new signup,
+closed registration and denial of direct session writes by Runtime. If a
+check fails, restore the previous password in both places and restart the
+replicas before resuming registration.
+
 For returning AT Protocol users on PostgreSQL, configure a distinct
 `DATABASE_ATPROTO_SIGN_IN_USERNAME` before migration. Give the login no
 administrative rights, memberships or row-security bypass. Migration installs
@@ -1462,6 +1475,8 @@ Defaults below are declared metadata, never values read from a deployment or sec
 | `DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_USERNAME` | database | public | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_PASSWORD` | database | sensitive | None | required | process |
+| `DATABASE_ATPROTO_ENROLLMENT_USERNAME` | database | public | None | conditional | process |
+| `DATABASE_ATPROTO_ENROLLMENT_PASSWORD` | database | sensitive | None | conditional | process |
 | `DATABASE_ATPROTO_SIGN_IN_USERNAME` | database | public | None | conditional | process |
 | `DATABASE_ATPROTO_SIGN_IN_PASSWORD` | database | sensitive | None | conditional | process |
 | `DATABASE_EVENT_TAG_MUTATION_USERNAME` | database | public | None | conditional | process |

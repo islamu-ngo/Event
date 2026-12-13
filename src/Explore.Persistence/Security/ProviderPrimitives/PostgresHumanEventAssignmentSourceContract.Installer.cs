@@ -14,12 +14,8 @@ public static partial class PostgresHumanEventAssignmentSourceContract
         string roles = string.Join(",", Roles.Select(Text));
         (string Name, string Signature, string Result)[] routines =
             [(Observe, Signature, "jsonb"), (Acquire, Signature, "jsonb"), (Write, "", "trigger")];
-        // Resolve the source-declared set in an uncorrelated subquery on every
-        // assertion, rather than repeating name resolution for every catalog row.
-        string routineIds = "SELECT pg_catalog.to_regprocedure(expected.signature) FROM (VALUES "
-            + string.Join(",", routines.Select(routine =>
-                $"({Text(sql.Name(routine.Name) + "(" + routine.Signature + ")")})"))
-            + ") expected(signature)";
+        string routineIds = string.Join(",", routines.Select(routine =>
+            $"pg_catalog.to_regprocedure({Text(sql.Name(routine.Name) + "(" + routine.Signature + ")")})"));
         string routineChecks = PostgresHumanSourceInstallationSql.RoutineGuard(
             sql, routines, Stamp, "human_assignment_routine_drift");
         var tenantTables = context.GetTenantTableInventory();
@@ -88,15 +84,7 @@ public static partial class PostgresHumanEventAssignmentSourceContract
                     WHERE r.rolname IN ({roles}) AND t.relkind = 'S' AND pg_catalog.has_sequence_privilege(r.oid,t.oid,'USAGE,SELECT,UPDATE'))
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
                     WHERE r.rolname IN ({roles}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d WHERE d.refclassid = 'pg_catalog.pg_authid'::regclass
-                    AND d.refobjid IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles})) AND d.deptype = 'o'
-                    AND (d.classid <> 'pg_catalog.pg_proc'::regclass
-                        OR d.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database())
-                        OR d.objid NOT IN ({routineIds})))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f WHERE f.oid NOT IN ({routineIds})
-                    AND (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles}))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a
-                            WHERE a.grantee IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles})))))
+                OR {PostgresContractAttestationSql.BuildUnexpectedRoutineAuthoritySql(roles, routineIds)}
             THEN RAISE EXCEPTION 'human_assignment_authority_drift' USING ERRCODE = '55000'; END IF;
             """;
     }

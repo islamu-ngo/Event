@@ -58,11 +58,11 @@ internal static partial class ProvisioningSharedWriterAssertions
                 THEN RAISE EXCEPTION 'human_provisioning_shared_body_drift' USING ERRCODE = '55000'; END IF;
                 {triggers}
                 IF EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t
-                    WHERE (t.tgfoid = {function}
+                    WHERE (t.tgfoid = (SELECT {function})
                         OR (t.tgname = {Text(Name)} AND t.tgrelid IN
                             (SELECT c.oid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
                                 WHERE n.nspname = {Text(sql.Schema)})))
-                        AND (t.tgrelid NOT IN ({targets}) OR t.tgname <> {Text(Name)} OR t.tgfoid IS DISTINCT FROM {function}))
+                        AND (t.tgrelid NOT IN ({targets}) OR t.tgname <> {Text(Name)} OR t.tgfoid IS DISTINCT FROM (SELECT {function})))
                 THEN RAISE EXCEPTION 'human_provisioning_shared_target_drift' USING ERRCODE = '55000'; END IF;
                 """;
         }

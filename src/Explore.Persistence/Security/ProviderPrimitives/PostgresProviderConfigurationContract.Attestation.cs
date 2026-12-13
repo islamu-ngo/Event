@@ -175,14 +175,8 @@ public static partial class PostgresProviderConfigurationContract
                     AND t.relkind = 'S' AND pg_catalog.has_sequence_privilege(r.oid,t.oid,'USAGE,SELECT,UPDATE'))
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
                     WHERE r.rolname IN ({roles}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d WHERE d.refclassid = 'pg_catalog.pg_authid'::regclass
-                    AND d.refobjid IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles})) AND d.deptype = 'o'
-                    AND (d.classid <> 'pg_catalog.pg_proc'::regclass OR d.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database())
-                        OR d.objid NOT IN ({ids})))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f WHERE f.oid NOT IN ({ids})
-                    AND (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles}))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a WHERE a.grantee IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles})))))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid = pg_catalog.to_regprocedure({Text(FunctionSql(context, "changed") + "()")})
+                OR {PostgresContractAttestationSql.BuildUnexpectedRoutineAuthoritySql(roles, ids)}
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid = (SELECT pg_catalog.to_regprocedure({Text(FunctionSql(context, "changed") + "()")}))
                     AND (t.tgrelid NOT IN ({string.Join(",", Sources.Select(type => $"{Text(sql.Table(type))}::regclass"))}) OR t.tgname <> '{Prefix}changed'))
             THEN RAISE EXCEPTION 'provider_configuration_authority_drift' USING ERRCODE = '55000'; END IF;
             IF pg_catalog.has_schema_privilege({Text(enrollment.GlobalLogin)},{Text(sql.Schema)},'CREATE')

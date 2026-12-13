@@ -120,13 +120,42 @@ internal static class PostgresContractAttestationSql
                     AND t.relkind IN ('r','p','v','m','f')
                     AND (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
                         OR pg_catalog.has_any_column_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d WHERE d.refclassid = 'pg_catalog.pg_authid'::regclass
-                AND d.refobjid IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({rolesSql})) AND d.deptype = 'o'
-                AND (d.classid <> 'pg_catalog.pg_proc'::regclass OR d.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database())
-                    OR d.objid NOT IN ({routineIdsSql})))
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f WHERE f.oid NOT IN ({routineIdsSql})
-                AND (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({rolesSql}))
-                    OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a WHERE a.grantee IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({rolesSql})))))
+            OR {BuildUnexpectedRoutineAuthoritySql(rolesSql, routineIdsSql)}
+            """;
+    }
+
+    internal sealed record NestedExecuteGrant(string RoutineIdsSql, string Grantee, string Grantor);
+
+    // Resolve the declared roles and signatures once per invocation. Ownership
+    // does not require an explicit ACL, so it has its own catalogue scan.
+    internal static string BuildUnexpectedRoutineAuthoritySql(
+        string rolesSql, string routineIdsSql, NestedExecuteGrant? allowedNestedGrant = null)
+    {
+        string permittedGrant = allowedNestedGrant is null ? "" : $"""
+            AND NOT (routine.oid IN ({allowedNestedGrant.RoutineIdsSql})
+                AND permission.grantee = pg_catalog.to_regrole({Text(allowedNestedGrant.Grantee)})::oid
+                AND permission.grantor = pg_catalog.to_regrole({Text(allowedNestedGrant.Grantor)})::oid
+                AND permission.privilege_type = 'EXECUTE' AND NOT permission.is_grantable)
+            """;
+        return $"""
+            EXISTS (
+                WITH inventory AS MATERIALIZED (
+                    SELECT ARRAY(SELECT principal.oid FROM pg_catalog.pg_roles principal
+                        WHERE principal.rolname IN ({rolesSql})) AS role_oids,
+                        ARRAY[{routineIdsSql}]::oid[] AS routine_oids)
+                SELECT 1 FROM inventory declared
+                WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend ownership
+                    WHERE ownership.refclassid = 'pg_catalog.pg_authid'::regclass AND ownership.deptype = 'o'
+                        AND ownership.refobjid = ANY(declared.role_oids)
+                        AND (ownership.classid <> 'pg_catalog.pg_proc'::regclass
+                            OR ownership.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database())
+                            OR ownership.objid <> ALL(declared.routine_oids)))
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc routine
+                    WHERE routine.proowner = ANY(declared.role_oids) AND routine.oid <> ALL(declared.routine_oids))
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc routine
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(routine.proacl) permission
+                    WHERE routine.proacl IS NOT NULL AND routine.oid <> ALL(declared.routine_oids)
+                        AND permission.grantee = ANY(declared.role_oids) {permittedGrant}))
             """;
     }
 

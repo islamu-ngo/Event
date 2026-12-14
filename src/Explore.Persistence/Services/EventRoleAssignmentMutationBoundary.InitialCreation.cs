@@ -375,6 +375,10 @@ public sealed partial class EventRoleAssignmentMutationBoundary
 
     private Task<InitialImage[]> ReadInitialImagesAsync(EventInitialCreation creation, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        if (creation.ImageIds.Count == 0)
+            return Task.FromResult<InitialImage[]>([]);
+
         var ids = creation.ImageIds.ToArray();
         return context.StorageObjects.AsNoTracking().Where(row => row.TenantId == creation.TenantId && ids.Contains(row.Id))
             .OrderBy(row => row.Id).Select(row => new InitialImage(row.Id, row.ActorId)).ToArrayAsync(token);

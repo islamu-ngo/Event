@@ -497,6 +497,12 @@ public sealed partial class LocalBootstrapConvergenceTests
             await Assert.That(identity.LocalSubjectId).IsEqualTo(subject);
             await Assert.That(identity.CredentialState).IsEqualTo(LocalCredentialState.ChangeRequired);
             await Assert.That(identity.CurrentOperationId).IsEqualTo(current.Id);
+            var login = await Application(scope).UserExternalLogins.AsNoTracking().SingleAsync(
+                row => row.UserId == subject && row.AuthenticationProviderId == (int)AuthenticationProviderKind.Local, Token);
+            if (_topology == IdentityDatabaseTopology.External)
+                await Assert.That(login.Id).IsEqualTo(current.Id);
+            else
+                await Assert.That(login.Id).IsNotEqualTo(current.Id);
             await Assert.That(identity.HasExactBinding).IsTrue();
             await Assert.That(identity.EmailVerified).IsTrue();
             await Assert.That(await new PlatformUserRoleRepository(Application(scope)).IsUserPlatformAdmin(subject)).IsTrue();

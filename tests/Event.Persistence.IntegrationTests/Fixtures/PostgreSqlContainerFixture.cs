@@ -93,6 +93,7 @@ public class PostgreSqlContainerFixture : IAsyncInitializer, IAsyncDisposable
             _nativeQueueLogins[PrimaryDatabaseRole.EmailPolicyTenantMutation].Username,
             _nativeQueueLogins[PrimaryDatabaseRole.TenantRetirement].Username)
         {
+            IdentityTopology = identityTopology,
             EventTagMutationLogin = _nativeQueueLogins[PrimaryDatabaseRole.EventTagMutation].Username,
             AtprotoSignInLogin = _nativeQueueLogins[PrimaryDatabaseRole.AtprotoSignIn].Username,
             AtprotoEnrollmentLogin = _nativeQueueLogins[PrimaryDatabaseRole.AtprotoEnrollment].Username,

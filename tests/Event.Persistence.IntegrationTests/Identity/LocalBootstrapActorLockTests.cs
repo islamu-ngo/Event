@@ -21,11 +21,14 @@ public sealed class LocalBootstrapActorLockTests(PostgreSqlContainerFixture fixt
     [Test]
     [Arguments(InstanceBootstrapMode.ConfiguredAdministrator)]
     [Arguments(InstanceBootstrapMode.Interactive)]
-    public async Task GlobalLocksOnlyThePendingPersonalActorUntilRollback(InstanceBootstrapMode mode)
+    public Task GlobalLocksOnlyThePendingPersonalActorUntilRollback(InstanceBootstrapMode mode) =>
+        AssertLockAndRollbackAsync(fixture, mode);
+
+    internal static async Task AssertLockAndRollbackAsync(PostgreSqlContainerFixture fixture, InstanceBootstrapMode mode)
     {
         var token = TestContext.Current!.Execution.CancellationToken;
         await fixture.ResetAsync();
-        var receipt = await SeedAsync(token, mode);
+        var receipt = await SeedAsync(fixture, token, mode);
         var factory = new GlobalExploreDbContextFactory(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Global));
         await using var global = await factory.CreateDbContextAsync(token);
         await using var contender = fixture.CreateMigratorContext();
@@ -66,11 +69,14 @@ public sealed class LocalBootstrapActorLockTests(PostgreSqlContainerFixture fixt
     }
 
     [Test]
-    public async Task ForgedReceiptFieldsRuntimeAndCompletedOperationsCannotAcquireTheLock()
+    public Task ForgedReceiptFieldsRuntimeAndCompletedOperationsCannotAcquireTheLock() =>
+        AssertDenialsAsync(fixture);
+
+    internal static async Task AssertDenialsAsync(PostgreSqlContainerFixture fixture)
     {
         var token = TestContext.Current!.Execution.CancellationToken;
         await fixture.ResetAsync();
-        var receipt = await SeedAsync(token);
+        var receipt = await SeedAsync(fixture, token);
         var factory = new GlobalExploreDbContextFactory(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Global));
         await using var global = await factory.CreateDbContextAsync(token);
         await using var runtime = await fixture.TenantFactory.CreateDbContextAsync(Guid.CreateVersion7(), token);
@@ -98,8 +104,17 @@ public sealed class LocalBootstrapActorLockTests(PostgreSqlContainerFixture fixt
             await RequireDenialAsync(global, forged);
         }
         await using var migration = fixture.CreateMigratorContext();
-        await migration.Set<LocalIdentityCredentialOperation>().Where(row => row.Id == receipt.OperationId)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Stage, LocalCredentialOperationStage.Replaced), token);
+        if (fixture.NativeQueueEnrollment.IdentityTopology == IdentityDatabaseTopology.External)
+        {
+            await Assert.That(await migration.Set<LocalIdentityCredentialOperation>().AnyAsync(token)).IsFalse();
+            var setup = await migration.InstanceBootstrapStates.SingleAsync(row => row.Id == receipt.OperationId, token);
+            setup.CompleteConfiguredAdministrator(AuthenticationProviderKind.Local, setup.Generation, setup.SelectorFingerprint!,
+                receipt.LocalSubjectId, receipt.CreatedAt.AddSeconds(1));
+            await migration.SaveChangesAsync(token);
+        }
+        else
+            await migration.Set<LocalIdentityCredentialOperation>().Where(row => row.Id == receipt.OperationId)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Stage, LocalCredentialOperationStage.Replaced), token);
         await RequireDenialAsync(global, original);
     }
 
@@ -110,7 +125,13 @@ public sealed class LocalBootstrapActorLockTests(PostgreSqlContainerFixture fixt
     {
         var token = TestContext.Current!.Execution.CancellationToken;
         await fixture.ResetAsync();
-        var receipt = await SeedAsync(token, provider: provider);
+        var receipt = await SeedAsync(fixture, token, provider: provider);
+        await AssertLockDeniedAsync(fixture, receipt, token);
+    }
+
+    internal static async Task AssertLockDeniedAsync(PostgreSqlContainerFixture fixture,
+        LocalCredentialOperationReceipt receipt, CancellationToken token)
+    {
         var factory = new GlobalExploreDbContextFactory(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Global));
         await using var global = await factory.CreateDbContextAsync(token);
         await global.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -128,7 +149,7 @@ public sealed class LocalBootstrapActorLockTests(PostgreSqlContainerFixture fixt
     {
         var token = TestContext.Current!.Execution.CancellationToken;
         await fixture.ResetAsync();
-        var receipt = await SeedAsync(token);
+        var receipt = await SeedAsync(fixture, token);
         var factory = new GlobalExploreDbContextFactory(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Global));
         await using var global = await factory.CreateDbContextAsync(token);
         await using var migration = fixture.CreateMigratorContext();
@@ -145,17 +166,18 @@ public sealed class LocalBootstrapActorLockTests(PostgreSqlContainerFixture fixt
         });
     }
 
-    private async Task<LocalCredentialOperationReceipt> SeedAsync(CancellationToken token,
+    internal static async Task<LocalCredentialOperationReceipt> SeedAsync(PostgreSqlContainerFixture fixture, CancellationToken token,
         InstanceBootstrapMode mode = InstanceBootstrapMode.ConfiguredAdministrator,
-        AuthenticationProviderKind provider = AuthenticationProviderKind.Local)
+        AuthenticationProviderKind provider = AuthenticationProviderKind.Local, Guid? externalLoginId = null)
     {
         await using var context = fixture.CreateMigratorContext();
         var subject = Guid.CreateVersion7();
         var now = new DateTime(2028, 4, 5, 12, 0, 0, DateTimeKind.Utc);
         var operation = Guid.CreateVersion7();
+        bool external = fixture.NativeQueueEnrollment.IdentityTopology == IdentityDatabaseTopology.External;
         var receipt = new LocalCredentialOperationReceipt(operation, LocalCredentialOperationKind.Create,
             LocalCredentialOperationStage.ProvisioningPending, mode == InstanceBootstrapMode.Interactive ? operation : subject,
-            subject, Guid.CreateVersion7(), Guid.CreateVersion7(), now, null);
+            subject, Guid.CreateVersion7(), externalLoginId ?? (external ? operation : Guid.CreateVersion7()), now, null);
         await context.ExecuteWithDisclosureGatesAsync(async cancellationToken =>
         {
             context.AddRange(
@@ -190,11 +212,41 @@ public sealed class LocalBootstrapActorLockTests(PostgreSqlContainerFixture fixt
                     AuthenticationProviderId = (int)AuthenticationProviderKind.Local,
                     ProviderKey = subject.ToString("D"),
                     CreatedAt = now
-                },
-                new LocalIdentityUser { Id = subject, FirstName = "Local", LastName = "Administrator", EmailConfirmed = true },
-                new LocalIdentityCredentialOperation(receipt, Guid.CreateVersion7()));
+                });
+            if (!external)
+                context.AddRange(
+                    new LocalIdentityUser { Id = subject, FirstName = "Local", LastName = "Administrator", EmailConfirmed = true },
+                    new LocalIdentityCredentialOperation(receipt, Guid.CreateVersion7()));
             return await context.SaveChangesAsync(cancellationToken);
         }, token);
         return receipt;
+    }
+}
+
+[NotInParallel]
+[ClassDataSource<ExternalBootstrapActorLockTests.ExternalFixture>(Shared = SharedType.PerClass)]
+public sealed class ExternalBootstrapActorLockTests(ExternalBootstrapActorLockTests.ExternalFixture fixture)
+{
+    public sealed class ExternalFixture() : PostgreSqlContainerFixture(IdentityDatabaseTopology.External);
+
+    [Test]
+    [Arguments(InstanceBootstrapMode.ConfiguredAdministrator)]
+    [Arguments(InstanceBootstrapMode.Interactive)]
+    public Task PrimaryLoginBindsTheExactExternalSetupThroughRollback(InstanceBootstrapMode mode) =>
+        LocalBootstrapActorLockTests.AssertLockAndRollbackAsync(fixture, mode);
+
+    [Test]
+    public Task ForgedLoginAndCompletedExternalSetupAreDenied() =>
+        LocalBootstrapActorLockTests.AssertDenialsAsync(fixture);
+
+    [Test]
+    [Arguments(InstanceBootstrapMode.ConfiguredAdministrator)]
+    [Arguments(InstanceBootstrapMode.Interactive)]
+    public async Task ExistingLoginForTheSameSubjectMustBelongToThisSetup(InstanceBootstrapMode mode)
+    {
+        var token = TestContext.Current!.Execution.CancellationToken;
+        await fixture.ResetAsync();
+        var receipt = await LocalBootstrapActorLockTests.SeedAsync(fixture, token, mode, externalLoginId: Guid.CreateVersion7());
+        await LocalBootstrapActorLockTests.AssertLockDeniedAsync(fixture, receipt, token);
     }
 }

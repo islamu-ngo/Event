@@ -43,6 +43,23 @@ public static partial class PostgresHumanPrincipalSourceContract
     {
         var sql = new HumanPrincipalSourceSql(context);
         string Column<TEntity>(string property) => sql.Column(typeof(TEntity), property);
+        // Compile the installed topology into the attested body. An absent local row
+        // can never select the external path. The credential lease owns that store.
+        bool external = enrollment.IdentityTopology == IdentityDatabaseTopology.External;
+        string credentialJoin = external ? "" : $"""
+            JOIN {sql.Table(typeof(LocalIdentityCredentialOperation))} operation
+                ON operation.{Column<LocalIdentityCredentialOperation>("Id")} = setup.{Column<InstanceBootstrapState>("Id")}
+                AND operation.{Column<LocalIdentityCredentialOperation>("PersonalActorId")} = p_actor
+                AND operation.{Column<LocalIdentityCredentialOperation>("ExternalLoginId")} = p_login
+                AND operation.{Column<LocalIdentityCredentialOperation>("LocalSubjectId")} = p_subject
+                AND operation.{Column<LocalIdentityCredentialOperation>("Kind")} = {(int)LocalCredentialOperationKind.Create}
+                AND operation.{Column<LocalIdentityCredentialOperation>("Stage")} = {(int)LocalCredentialOperationStage.ProvisioningPending}
+            """;
+        string credentialBinding = external ? "p_login = p_operation" : $"""
+            operation.{Column<LocalIdentityCredentialOperation>("InitiatingApplicationUserId")} =
+                CASE WHEN setup.{Column<InstanceBootstrapState>("Mode")} = {(int)InstanceBootstrapMode.Interactive}
+                    THEN p_operation ELSE p_subject END
+            """;
         return $"""
             BEGIN
                 {Guard(context, enrollment)}
@@ -59,31 +76,24 @@ public static partial class PostgresHumanPrincipalSourceContract
                 THEN RAISE EXCEPTION 'local_bootstrap_actor_denied' USING ERRCODE = '42501'; END IF;
 
                 PERFORM 1 FROM {sql.Table(typeof(Actor))} actor
-                JOIN {sql.Table(typeof(LocalIdentityCredentialOperation))} operation
-                    ON operation.{Column<LocalIdentityCredentialOperation>("PersonalActorId")} = actor.{Column<Actor>("Id")}
-                JOIN {sql.Table(typeof(InstanceBootstrapState))} setup
-                    ON setup.{Column<InstanceBootstrapState>("Id")} = operation.{Column<LocalIdentityCredentialOperation>("Id")}
                 JOIN {sql.Table(typeof(UserExternalLogin))} login
-                    ON login.{Column<UserExternalLogin>("Id")} = operation.{Column<LocalIdentityCredentialOperation>("ExternalLoginId")}
-                WHERE setup.{Column<InstanceBootstrapState>("Id")} = p_operation
+                    ON login.{Column<UserExternalLogin>("UserId")} = actor.{Column<Actor>("UserId")}
+                JOIN {sql.Table(typeof(InstanceBootstrapState))} setup ON setup.{Column<InstanceBootstrapState>("Id")} = p_operation
+                {credentialJoin}
+                WHERE {credentialBinding}
                     AND setup.{Column<InstanceBootstrapState>("Status")} = {(int)InstanceBootstrapStatus.Pending}
                     AND setup.{Column<InstanceBootstrapState>("DeploymentMode")} = {(int)DeploymentMode.SingleTenant}
                     AND ((setup.{Column<InstanceBootstrapState>("Mode")} = {(int)InstanceBootstrapMode.ConfiguredAdministrator}
-                            AND setup.{Column<InstanceBootstrapState>("ProviderKind")} = {(int)AuthenticationProviderKind.Local}
-                            AND operation.{Column<LocalIdentityCredentialOperation>("InitiatingApplicationUserId")} = p_subject)
+                            AND setup.{Column<InstanceBootstrapState>("ProviderKind")} = {(int)AuthenticationProviderKind.Local})
                         OR (setup.{Column<InstanceBootstrapState>("Mode")} = {(int)InstanceBootstrapMode.Interactive}
-                            AND setup.{Column<InstanceBootstrapState>("ProviderKind")} IS NULL
-                            AND operation.{Column<LocalIdentityCredentialOperation>("InitiatingApplicationUserId")} = p_operation))
-                    AND operation.{Column<LocalIdentityCredentialOperation>("Kind")} = {(int)LocalCredentialOperationKind.Create}
-                    AND operation.{Column<LocalIdentityCredentialOperation>("Stage")} = {(int)LocalCredentialOperationStage.ProvisioningPending}
-                    AND operation.{Column<LocalIdentityCredentialOperation>("LocalSubjectId")} = p_subject
+                            AND setup.{Column<InstanceBootstrapState>("ProviderKind")} IS NULL))
                     AND actor.{Column<Actor>("Id")} = p_actor AND actor.{Column<Actor>("UserId")} = p_subject
                     AND actor.{Column<Actor>("ActorTypeId")} = {(int)ActorTypeEnum.User}
                     AND NOT actor.{Column<Actor>("IsDeleted")} AND NOT actor.{Column<Actor>("IsSuspended")}
                     AND login.{Column<UserExternalLogin>("Id")} = p_login AND login.{Column<UserExternalLogin>("UserId")} = p_subject
                     AND login.{Column<UserExternalLogin>("AuthenticationProviderId")} = {(int)AuthenticationProviderKind.Local}
                     AND login.{Column<UserExternalLogin>("ProviderKey")} = p_subject::text
-                FOR UPDATE OF actor FOR SHARE OF setup, operation, login;
+                FOR UPDATE OF actor FOR SHARE OF setup, login{(external ? "" : ", operation")};
                 IF NOT FOUND THEN RAISE EXCEPTION 'local_bootstrap_actor_denied' USING ERRCODE = '42501'; END IF;
             END;
             """;

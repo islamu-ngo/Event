@@ -109,6 +109,26 @@ public sealed partial class LocalBootstrapConvergenceTests
     }
 
     [Test]
+    public async Task ExternalLeaseRejectsAnUnrelatedLoginEvenWhenTheSnapshotMatchesStorage()
+    {
+        await using var fixture = await Fixture.CreateAsync(IdentityDatabaseTopology.External);
+        await using var scope = fixture.Provider.CreateAsyncScope();
+        await using var original = await scope.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()
+            .CreateDbContextAsync(fixture.Token);
+        var operation = (await CreatePendingReceiptAsync(fixture, scope)).Receipt.OperationId;
+        var unrelatedLogin = Guid.CreateVersion7();
+        var identity = scope.ServiceProvider.GetRequiredService<ExternalIdentityDbContext>();
+        await identity.Set<LocalIdentityCredentialOperation>().Where(row => row.Id == operation)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ExternalLoginId, unrelatedLogin), fixture.Token);
+        var current = await fixture.Store(scope).ReadProvisioningAsync(operation, fixture.Token);
+        await Assert.That(current!.Receipt.ExternalLoginId).IsEqualTo(unrelatedLogin);
+        await using var source = new ConfiguredLocalBootstrapReceiptSource(original,
+            () => ReceiptWriters(fixture, scope, IdentityDatabaseTopology.External));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => source.AcquireAsync(current, fixture.Token));
+        await Assert.That(original.Database.CurrentTransaction).IsNull();
+    }
+
+    [Test]
     public async Task ReceiptSourceRejectsAHandmadeLeaseWithoutAcquiringCredentialAuthority()
     {
         await using var fixture = await Fixture.CreateAsync(IdentityDatabaseTopology.External);

@@ -1,5 +1,6 @@
 using System.Text;
 using Explore.Persistence.Database;
+using Explore.Persistence.Identity;
 using Microsoft.Extensions.Configuration;
 
 namespace Explore.Persistence.Security;
@@ -16,6 +17,7 @@ public sealed record PostgresNativeQueueEnrollment(
     string EmailTenantMutationLogin,
     string TenantRetirementLogin)
 {
+    public IdentityDatabaseTopology IdentityTopology { get; init; } = IdentityDatabaseTopology.Colocated;
     public string? ConfiguredSetupLogin { get; init; }
     public string? EventTagMutationLogin { get; init; }
     public string? AtprotoSignInLogin { get; init; }
@@ -52,6 +54,7 @@ public sealed record PostgresNativeQueueEnrollment(
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.EmailPolicyTenantMutation),
             PrimaryDatabaseConfiguration.BindUsername(configuration, PrimaryDatabaseRole.TenantRetirement))
         {
+            IdentityTopology = IdentityDatabaseConfiguration.GetTopology(configuration),
             EventTagMutationLogin = tags,
             AtprotoSignInLogin = signIn,
             AtprotoEnrollmentLogin = atprotoEnrollment,
@@ -94,7 +97,7 @@ public sealed record PostgresNativeQueueEnrollment(
     public void Validate()
     {
         string[] logins = AllLogins.ToArray();
-        if (logins.Any(login => string.IsNullOrWhiteSpace(login) ||
+        if (!Enum.IsDefined(IdentityTopology) || logins.Any(login => string.IsNullOrWhiteSpace(login) ||
                 login != login.Trim() || login.Any(char.IsControl) || Encoding.UTF8.GetByteCount(login) > 63) ||
             logins.Distinct(StringComparer.Ordinal).Count() != logins.Length)
             throw new InvalidOperationException("native_queue_login_enrollment_invalid");

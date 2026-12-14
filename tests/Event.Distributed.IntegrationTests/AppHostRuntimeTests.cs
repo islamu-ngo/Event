@@ -1283,7 +1283,7 @@ public sealed partial class AppHostRuntimeTests
     [Arguments("Standalone")]
     public async Task RealTopologyCompletesMigrationAndBecomesHealthy(string topology)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        using var deadline = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         await using var owner = await OwnedAppHostFixture.CreateAsync(topology, deadline.Token);
         Exception? failure = null;
         try
@@ -1430,7 +1430,7 @@ public sealed partial class AppHostRuntimeTests
     [Test]
     public async Task ConcurrentOwnersRemainHealthyWhenTheirNeighbourStops()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        using var deadline = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         await using var first = await OwnedAppHostFixture.CreateAsync("Split", deadline.Token, configuredAdministrator: true);
         await using var second = await OwnedAppHostFixture.CreateAsync("Standalone", deadline.Token, configuredAdministrator: true);
         await Task.WhenAll(first.StartAsync(deadline.Token), second.StartAsync(deadline.Token));

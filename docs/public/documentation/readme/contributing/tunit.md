@@ -10,6 +10,17 @@ ISLAMU Event uses **TUnit** as its primary, modern test runner. We prioritize st
 
 ## 1. Focused Developer Loop
 
+Both required CI workflows allow 40 minutes for the 41 serial SetupLive
+authority cases, including cold PostgreSQL startup. Build & Test reserves 55
+minutes for the job. Security allows 110 minutes because it also runs the
+general security and policy selections. A fixture checkpoint helps diagnose
+a timeout. Only a completed test run establishes a pass.
+
+Distributed security runs serially with a 345-minute job limit. A full topology
+scenario allows 30 minutes including cold migration. Peer rejection cases allow
+15 minutes and must observe the expected rejection and process exit.
+These deadlines leave the load profile and credential lifetimes unchanged.
+
 During active development, build the affected test project after source changes,
 then run one target class using a **TUnit tree-node filter**. Keep pure Domain
 checks in memory, without containers or network services:

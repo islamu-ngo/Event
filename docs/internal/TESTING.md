@@ -736,10 +736,10 @@ the next 5 minutes.
 | Lane builds (own projects, analyzers off) | — | — | 2.3 to 3.9 min | 5 min (unit, infrastructure, Blazor), 6 min (SetupLive, Standalone) |
 | `analyzed-build` Governance Gates | 69 | CI 57 + 4 parity rules added with the aggregate + 7 census, quarantine and parity tests (test-suite restoration Phase 2) + 1 lane-inventory rule | 6 s | 5 min |
 | `analyzed-build` Architecture Tests | 795 | CI 783 + the same 4 + the same 7 + the same 1 | 100 and 104 s | 5 min |
-| `setup-live-tests` SetupLive authority security gate | 41 | CI | 15.1 and 10.1 min | 23 min |
+| `setup-live-tests` SetupLive authority security gate | 41 | CI | 15.1 and 10.1 min | 40 min |
 | Security workflow, API Security excluding SetupLive | 252 | [CI](https://github.com/islamu-ngo/Event/actions/runs/49055779295/job/150895773428) | 21 min 14 s | 30 min cooperative |
 | Security workflow, Cerbos policy contracts | 151 | CI | 45 s | 10 min cooperative |
-| Security workflow, SetupLive Security | 41 | [CI](https://github.com/islamu-ngo/Event/actions/runs/49055779295/job/150895773428) | timed out without a passing report | 23 min |
+| Security workflow, SetupLive Security | 41 | [CI](https://github.com/islamu-ngo/Event/actions/runs/49173027153/job/151268540373) | reached all 41 fixture checkpoints before the former 23 min cutoff | 40 min |
 | `unit-tests` Application | 5551 | CI | 52 and 67 s | 5 min |
 | `unit-tests` Domain | 4317 | CI | 14 and 18 s | 5 min |
 | `unit-tests` Distributed Ownership Harness | 255 | CI | 11 and 14 s | 5 min |
@@ -777,9 +777,15 @@ failed even if the other group times out.
 | `static-checks` | 2.6 and 3.1 min | 10 min |
 | `unit-tests` | 5.3 and 7.0 min | 15 min |
 | `infrastructure-tests` | 11.8 and 12.9 min | 20 min |
-| `setup-live-tests` | 20.4 and 15.2 min | 35 min |
+| `setup-live-tests` | 20.4 and 15.2 min | 55 min |
 | `blazor-tests` | 10.5 and 10.9 min | 20 min |
 | `standalone-tests` | 13.6 and 11.3 min | 25 min |
+
+The distributed security job allows 345 minutes for serial runtime, browser and load selections.
+Full topology scenarios allow 30 minutes including migration, seeding and application startup.
+Peer rejection cases allow 15 minutes and require both a peer exit and an admission rejection.
+In [the hosted run](https://github.com/islamu-ngo/Event/actions/runs/49173027153/job/151268540276),
+a peer needed almost six minutes just to migrate and seed. Cancellation alone cannot prove rejection.
 
 The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
 2026-04-25, and `PR-INTEGRATION-GREEN` Phase 4 replaces it, the provisional Persistence floor and the provider

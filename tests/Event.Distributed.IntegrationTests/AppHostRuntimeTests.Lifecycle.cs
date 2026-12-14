@@ -162,7 +162,7 @@ public sealed partial class AppHostRuntimeTests
     [Test]
     public async Task HealthyApplicationRetainsHostedStopFailure()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var deadline = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         using var service = new FaultingStopService();
         OwnedAppHostFixture? owner = null;
         bool verified = false;

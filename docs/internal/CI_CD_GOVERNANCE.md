@@ -179,11 +179,17 @@ owners and host teardown real and bounded. A killed process or missing test
 summary is not a passing receipt. Diagnose partial-initialization leaks and
 provider lifecycle wiring rather than reducing coverage or extending a hang.
 
-The API job retains its 90-minute budget. In
+The API job allows 110 minutes for preparation, the 45-minute general security
+and policy step, the 40-minute SetupLive step and evidence collection. In
 [run 49039692918](https://github.com/islamu-ngo/Event/actions/runs/49039692918),
 the combined selection returned exit code 3 after 252 passes. SetupLive took
 850 seconds just to start its host. The independent SetupLive step uses the
-same 23-minute cap as the required build gate. Discovery on the split found
+same 40-minute cap as the required build gate. On the same revision the
+[build gate](https://github.com/islamu-ngo/Event/actions/runs/49173027360/job/151268247370)
+completed in 14 min 27 s while the
+[security step](https://github.com/islamu-ngo/Event/actions/runs/49173027153/job/151268540373)
+reached all 41 fixture-ready checkpoints before the old 23-minute cutoff.
+Discovery on the split found
 252 general and 41 SetupLive cases. Sorting the combined lists reproduced all
 293 original names with their multiplicities and no overlap. The policy
 contract selection discovered 151 cases. Each count is a separate minimum.
@@ -391,7 +397,7 @@ the job. The C# budget includes all three phases; it does not reduce the
 query suite, coverage, or error enforcement. Retain exact-head terminal
 analysis evidence; a successful build or cancelled scan is not admission.
 
-The API security job has a 90-minute ceiling and the distributed job has 240 minutes. Microsoft.Testing.Platform limits general API Security to 30 minutes and PolicyContract to 10 minutes. A 45-minute hard stop covers that step. SetupLive runs in its own 23-minute step after either success or failure, unless the workflow was cancelled. A failed step still fails the job.
+The API security job has a 110-minute ceiling and the distributed job has 345 minutes. Microsoft.Testing.Platform limits general API Security to 30 minutes and PolicyContract to 10 minutes. A 45-minute hard stop covers that step. SetupLive runs in its own 40-minute step after either success or failure, unless the workflow was cancelled. A failed step still fails the job.
 
 A timed-out selection may leave no TRX report. The repository resolves Microsoft.Testing.Platform 2.3.x through TUnit, and on 2026-12-06 the Security selection ended on its 30-minute timeout with exit code 3 after 216 passing tests and wrote no `security-integration-tests.trx`, so no security evidence artifact was uploaded. The "Write Security Test Evidence Summary" step therefore lists every expected TRX report as `present` or `missing`, so a gap is visible in the run summary and not only as the upload step's "no files found" warning.
 
@@ -986,15 +992,13 @@ job time limits.
 
 ### Native security job execution budgets
 
-`Build & Test` and `Security Integration Tests` have a maintainer-approved
-120-minute job limit. Retained setup-fixture checkpoints showed repeated native
-reset and seed work taking 138–141 seconds per case, so the previous 45-minute
-limit cancelled execution before the complete security cohort could finish.
-The larger budget changes neither test selection nor minimum counts, assertions,
-required-check names, permissions or native database guards. A timeout still fails
-the check; a longer limit is not evidence that tests passed. Use the retained
-progress file and completed test results to evaluate fixture improvements rather
-than treating cancellation as a successful security run.
+The original combined job used a 120-minute limit because repeated database
+resets took 138–141 seconds per case. The split jobs now have separate limits.
+The build gate allows 55 minutes for SetupLive including preparation, while
+the API security job allows 110 minutes for all three selections. Both use a
+40-minute SetupLive step. The distributed job allows 345 minutes for serial
+runtime, browser and load tests. Check the retained progress file alongside
+the completed reports. A timeout still fails the check.
 
 For manual checksum generation over retained artifacts, run `.ci/scripts/write-artifact-checksums.cs` against the artifact directory. Automated tag-driven release sealing, Cosign signatures, and GitHub attestations are scheduled in the release-pipeline follow-up PR.
 

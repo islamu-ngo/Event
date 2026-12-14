@@ -125,7 +125,7 @@ jobs:
     needs: detect-security-changes
     if: ${{ needs.detect-security-changes.outputs.run-tests == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
       TESTCONTAINERS_RYUK_DISABLED: "true"
@@ -217,7 +217,7 @@ jobs:
       - name: Run SetupLive Security Tests
         id: setup_live_security
         if: ${{ !cancelled() && (steps.api_security_tests.outcome == 'success' || steps.api_security_tests.outcome == 'failure') }}
-        timeout-minutes: 23
+        timeout-minutes: 40
         shell: bash
         run: |
           set -euo pipefail
@@ -281,7 +281,7 @@ jobs:
     needs: detect-security-changes
     if: ${{ needs.detect-security-changes.outputs.run-tests == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 345
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
       TESTCONTAINERS_RYUK_DISABLED: "true"

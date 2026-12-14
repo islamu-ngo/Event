@@ -497,6 +497,13 @@ Event's delivery setting does not control Keycloak or AT Protocol verification, 
 The first-run Local wizard applies the standard English locale and UTC timezone
 defaults when no profile override is supplied, just as external-provider setup does.
 
+Single-tenant PostgreSQL setup with colocated Local Identity locks the
+administrator's personal actor while creating the default membership.
+The pending setup and credential, subject, actor and login must match.
+The lock ends when the transaction commits or rolls back. Global cannot
+edit actor records directly. A credential operation stored only in an
+external Identity database cannot satisfy this lock.
+
 #### Local verification and recovery
 
 Use the verification, recovery or password-change action offered by the server in

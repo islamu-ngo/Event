@@ -2,6 +2,7 @@ using Explore.Domain;
 using Explore.Domain.Enums;
 using System.Data;
 using System.Data.Common;
+using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.Settings;
 using Explore.Domain.Federation;
@@ -50,6 +51,21 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
     private ManagedSettingsDiscoveryDisclosure? _managedSettings;
     private PrivateHomeErasureObservation? _privateHomeErasure;
     private long _privacyObservationVersion;
+    private (TenantUser Member, LocalCredentialOperationReceipt Receipt, PostgresNativeQueueEnrollment Enrollment)? _bootstrap;
+
+    internal async Task SaveLocalBootstrapMembershipAsync(TenantUser member, LocalCredentialOperationReceipt receipt,
+        PostgresNativeQueueEnrollment enrollment, CancellationToken cancellationToken)
+    {
+        EnsureTransaction();
+        if (_bootstrap is not null || member.TenantId != Explore.Domain.Constants.PlatformDefaults.DefaultTenantId
+            || member.UserId != receipt.LocalSubjectId || member.ActorId != receipt.PersonalActorId
+            || context.Entry(member).State != EntityState.Added)
+            throw new UnauthorizedAccessException("Local bootstrap requires the original default membership.");
+
+        _bootstrap = (member, receipt, enrollment);
+        try { await context.SaveChangesAsync(cancellationToken); }
+        finally { _bootstrap = null; }
+    }
 
     internal void RequireOriginalPrivacyErasureTransaction(Guid subjectId)
     {
@@ -1012,6 +1028,15 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
         if (ordered.Length > 0 && _terminal)
             throw new InvalidOperationException("Source writes cannot follow the terminal discovery fence.");
         foreach (Guid id in ordered)
-            await RelationalEntityRowFence.AcquireGlobalAsync<TEntity>(context, id, cancellationToken);
+        {
+            if (typeof(TEntity) == typeof(Actor) && _bootstrap is { } bootstrap
+                && id == bootstrap.Receipt.PersonalActorId && bootstrap.Member.ActorId == id
+                && bootstrap.Member.UserId == bootstrap.Receipt.LocalSubjectId
+                && context.Entry(bootstrap.Member).State == EntityState.Added)
+                await PostgresHumanPrincipalSourceContract.LockBootstrapActorAsync(
+                    context, bootstrap.Enrollment, bootstrap.Receipt, cancellationToken);
+            else
+                await RelationalEntityRowFence.AcquireGlobalAsync<TEntity>(context, id, cancellationToken);
+        }
     }
 }

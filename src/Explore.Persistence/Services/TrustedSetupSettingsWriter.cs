@@ -302,7 +302,7 @@ public sealed partial class TrustedSetupSettingsWriter(
             RequireOwner();
             apply.RequireActive();
         }
-        var completion = new CompletionEffects<T>(context, apply, RequireCompletionSource);
+        var completion = new CompletionEffects<T>(context, apply, RequireCompletionSource, nativeEnrollment);
         T result;
         try
         {

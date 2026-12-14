@@ -714,6 +714,21 @@ editing model directly or omit fields required by the server contract.
 
 The core commits its selected-store receipt, application linkage, administrator
 grants and bootstrap finality before activating ChangeRequired credentials.
+For single-tenant PostgreSQL with colocated Local Identity, the principal
+owner locks the existing personal actor during the default membership insert.
+Global has execute access to `human_principal_source_lock_bootstrap_actor`
+and no direct actor update grant. The non-login owner checks the pending
+setup ID, deployment mode, provider, initiator, subject, actor and login.
+Interactive setup requires the setup ID as initiator. Configured Local setup
+requires the subject as initiator. PostgreSQL requires an update privilege
+for locking reads, so the owner has column-level update authority on the
+setup ID. The routine takes shared locks on setup, operation and login and
+an exclusive row lock on the actor. It returns no profile. The original
+Serializable transaction retains these locks through commit or rollback.
+The application still verifies the configured
+identity, operation stamp and credential lease. An absent matching operation
+in the application database fails closed, including an external-only receipt.
+
 Completion returns only `BaseCommandResponse<Guid>`, not a password, challenge
 or token. The browser uses the existing login, private replacement and fresh-login
 sequence. Authenticated external-provider completion remains a separate action.

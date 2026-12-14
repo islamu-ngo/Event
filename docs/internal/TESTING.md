@@ -787,9 +787,12 @@ Peer rejection cases allow 15 minutes and require both a peer exit and an admiss
 In [the hosted run](https://github.com/islamu-ngo/Event/actions/runs/49173027153/job/151268540276),
 a peer needed almost six minutes just to migrate and seed. Cancellation alone cannot prove rejection.
 
-The `integration-tests` budget (120 minutes) is provisional: these lanes had not run since
-2026-04-25, and `PR-INTEGRATION-GREEN` Phase 4 replaces it, the provisional Persistence floor and the provider
-floors with measured values from the `coverage.yml` baseline dispatch.
+The serial `integration-tests` job has a provisional 330-minute limit.
+[Coverage Evidence](https://github.com/islamu-ngo/Event/actions/runs/48438848287)
+spent 6,608 seconds in Persistence before the old 120-minute job deadline.
+API, email and RabbitMQ never started. Record each selection's duration and
+completed results before calibrating the final budget and floors. Provider
+matrix jobs retain their separate 45-minute limits.
 
 ### Multi-provider database verification
 

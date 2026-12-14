@@ -21,6 +21,11 @@ scenario allows 30 minutes including cold migration. Peer rejection cases allow
 15 minutes and must observe the expected rejection and process exit.
 These deadlines leave the load profile and credential lifetimes unchanged.
 
+The Coverage Evidence workflow allows 330 minutes for the serial integration
+job covering issuance, Persistence, API, email and RabbitMQ. Each database
+provider has a separate 45-minute job. A cancelled job leaves any remaining
+selections unverified.
+
 During active development, build the affected test project after source changes,
 then run one target class using a **TUnit tree-node filter**. Keep pure Domain
 checks in memory, without containers or network services:

@@ -784,7 +784,7 @@ jobs:
     runs-on: ubuntu-latest
     # Provisional: these lanes have not run since 2026-04-25. PR-INTEGRATION-GREEN Phase 4 replaces this with a
     # measured budget; until then it is wide enough for the baseline dispatch to finish every lane.
-    timeout-minutes: 120
+    timeout-minutes: 330
     outputs:
       coverage-ready: ${{ steps.coverage_reports.outputs.ready }}
     env:

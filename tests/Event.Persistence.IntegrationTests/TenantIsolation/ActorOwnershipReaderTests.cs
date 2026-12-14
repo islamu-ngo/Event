@@ -20,6 +20,28 @@ namespace Event.Persistence.IntegrationTests.TenantIsolation;
 public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture)
 {
     [Test]
+    public async Task PublishingLookupReadsOwnershipAndSuspensionWithoutProfileAccess()
+    {
+        var rows = await SeedAsync(async (context, tenant) =>
+            (Tenant: tenant, Person: await AddPersonAsync(context, tenant, suspendedActor: true)));
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
+        var actors = new ActorRepository(context);
+
+        var actor = await actors.GetActorByUserId(rows.Person.User);
+        await Assert.That(actor).IsNotNull();
+        await Assert.That(actor!.Id).IsEqualTo(rows.Person.Actor);
+        await Assert.That(actor.UserId).IsEqualTo(rows.Person.User);
+        await Assert.That(actor.ActorTypeId).IsEqualTo((int)ActorTypeEnum.User);
+        await Assert.That(actor.IsSuspended).IsTrue();
+        await Assert.That(actor.Description).IsNull();
+        await Assert.That(context.ChangeTracker.Entries().Any()).IsFalse();
+        await Assert.That(await actors.GetActorByOrganizationId(rows.Person.User)).IsNull();
+        await Assert.That(await actors.GetActorByGroupId(rows.Person.User)).IsNull();
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => actors.GetActorWithDetails(rows.Person.Actor));
+        await Assert.That(denied?.SqlState).IsEqualTo(PostgresErrorCodes.InsufficientPrivilege);
+    }
+
+    [Test]
     public async Task ProjectedRuntimeReadPreservesUserMembershipAndSoftDeletionBoundaries()
     {
         var rows = await SeedAsync(async (context, tenant) =>
@@ -287,7 +309,8 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
     };
 
     private static async Task<Person> AddPersonAsync(ExploreDbContext context, Guid tenant,
-        TenantUserStatusEnum status = TenantUserStatusEnum.Active, bool deletedMember = false, bool deletedActor = false)
+        TenantUserStatusEnum status = TenantUserStatusEnum.Active, bool deletedMember = false, bool deletedActor = false,
+        bool suspendedActor = false)
     {
         Guid user = Guid.CreateVersion7(), actor = Guid.CreateVersion7();
         context.Users.Add(new User { Id = user, Pii = null!, ConcurrencyStamp = Guid.CreateVersion7() });
@@ -299,6 +322,7 @@ public sealed class ActorOwnershipReaderTests(PostgreSqlContainerFixture fixture
             ActorType = null!,
             Pii = null!,
             IsDeleted = deletedActor,
+            IsSuspended = suspendedActor,
             Description = "Private profile not needed for ownership",
             ConcurrencyStamp = Guid.CreateVersion7()
         });

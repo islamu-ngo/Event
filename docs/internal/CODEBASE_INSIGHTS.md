@@ -420,6 +420,11 @@ Event creation requires resolving which Actor (org/group/personal) the event is 
 - Falls back to personal actor with publishing policy check (`events.user_submission_enabled`)
 - Returns `EventActorResult` (success with ActorId, or failure with error details)
 
+The three ownership lookups in `ActorRepository` project the actor ID,
+owner IDs, type, deletion and suspension flags with EF Core. They leave
+private profiles unloaded. `EventActorCreationEligibilityEvaluator` checks
+the current tenant's membership or participation before accepting a publisher.
+
 Registered as scoped in `ApplicationServicesRegistration.cs`.
 
 ---

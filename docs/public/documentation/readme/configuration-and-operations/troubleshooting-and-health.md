@@ -2075,6 +2075,11 @@ membership-table access. Management still requires the caller's genuine session
 and normal authorization. Publisher lists retain unavailable memberships rather
 than hiding them or inventing permissions from role names.
 
+When checking a selected publisher, the API reads ownership and status
+without loading the actor's private profile. Check the tenant membership,
+participation and suspension state before changing access. Publishing
+does not require permission to read the actor's private profile.
+
 Management detail and publish readiness use that authenticated native reader as
 their mandatory read and authorization boundary; there is no direct-table
 fallback when it is absent. Readiness still requires update permission separately

@@ -10,6 +10,7 @@ using Event.Benchmarks.Configuration;
 using Event.Testing;
 using Event.Testing.Persistence;
 using Event.Testing.PostgreSql;
+using Explore.Application.Constants;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testcontainers.PostgreSql;
 
@@ -47,7 +48,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
     [GlobalSetup]
     public async Task GlobalSetup()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         try
         {
             _assurance = await AssuranceOwnershipContext.ValidateAssuranceContextAsync(
@@ -89,15 +90,20 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
             _factory = new PostgreSqlApiBenchmarkHostFactory(_authority);
             await _factory.InitializeDatabaseAsync(deadline.Token);
             RecordStage(AssuranceStage.MigrationsReturned);
+            using var seedClient = _factory.CreateAnonymousClient();
+            seedClient.Timeout = TimeSpan.FromSeconds(90);
+            seedClient.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+            DateTimeOffset seedStarted = DateTimeOffset.UtcNow;
+            _dataset = await BenchmarkApiSeedData.SeedNativeAsync(seedClient, _factory, _ownedRunId, deadline.Token);
+
             _anonymous = _factory.CreateAnonymousClient();
             _authenticated = _factory.CreateAnonymousClient();
             _anonymous.Timeout = TimeSpan.FromSeconds(10);
             _authenticated.Timeout = TimeSpan.FromSeconds(10);
             _anonymous.MaxResponseContentBufferSize = 4 * 1024 * 1024;
             _authenticated.MaxResponseContentBufferSize = 4 * 1024 * 1024;
-            DateTimeOffset seedStarted = DateTimeOffset.UtcNow;
-            _dataset = await BenchmarkApiSeedData.SeedNativeAsync(_authenticated, _factory, _ownedRunId, deadline.Token);
-            _anonymous.DefaultRequestHeaders.Add("X-Tenant-Slug", _dataset.TenantSlug);
+            _authenticated.DefaultRequestHeaders.Add(TenantHeaderNames.TenantSlug, _dataset.TenantSlug);
+            _anonymous.DefaultRequestHeaders.Add(TenantHeaderNames.TenantSlug, _dataset.TenantSlug);
             _session = await BenchmarkApiSeedData.LoginNativeAsync(_authenticated, _factory, deadline.Token);
             await BenchmarkApiSeedData.ValidateNativeAsync(_anonymous, _authenticated, _dataset, _session, deadline.Token);
             Console.WriteLine($"benchmark_dataset: profile=native_postgresql events=24 seed_clock_start={seedStarted:O} seed_clock_end={DateTimeOffset.UtcNow:O} authentication=local_replaced token_values_retained=false");

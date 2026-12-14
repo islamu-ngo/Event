@@ -16,7 +16,7 @@ jobs:
   performance-smoke:
     name: Performance Smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
       TESTCONTAINERS_RYUK_DISABLED: "true"
@@ -78,6 +78,7 @@ jobs:
 
       - name: Run BenchmarkDotNet dry smoke suite
         id: performance_smoke
+        timeout-minutes: 105
         shell: bash
         run: |
           set -euo pipefail

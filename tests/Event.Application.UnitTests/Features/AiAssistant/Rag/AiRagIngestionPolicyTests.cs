@@ -79,6 +79,6 @@ public sealed class AiRagIngestionPolicyTests
             scope,
             "Community dinner",
             summary,
-            DateTimeOffset.UtcNow,
+            new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero),
             new AiRagCitation("Community dinner", "GetEventById", "/events/community-dinner"));
 }

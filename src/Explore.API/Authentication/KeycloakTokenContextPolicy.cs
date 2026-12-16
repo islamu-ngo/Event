@@ -30,7 +30,12 @@ internal sealed class KeycloakTokenContextPolicy(string audience, IReadOnlySet<s
             if (payload.ValueKind != JsonValueKind.Object)
                 return false;
 
-            if (!TrySingleProperty(payload, "aud", out JsonElement resource)
+            // Both JWT handlers can clamp an overflowing NumericDate to DateTime.MaxValue.
+            if (!TrySingleProperty(payload, "exp", out JsonElement expiration)
+                || expiration.ValueKind != JsonValueKind.Number
+                || !expiration.TryGetInt64(out long seconds)
+                || seconds != new DateTimeOffset(token.ValidTo, TimeSpan.Zero).ToUnixTimeSeconds()
+                || !TrySingleProperty(payload, "aud", out JsonElement resource)
                 || !AcceptsAudience(resource)
                 || !TrySingleProperty(payload, "typ", out JsonElement purpose)
                 || purpose.ValueKind != JsonValueKind.String

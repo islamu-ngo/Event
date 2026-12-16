@@ -21,9 +21,26 @@ public partial class ExploreDbContext
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
         SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
 
-    public override async Task<int> SaveChangesAsync(
+    public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SaveCoreAsync(acceptAllChangesOnSuccess, setup: null, cancellationToken);
+
+    internal Task<int> SaveTrustedSetupSettingAsync(Services.TrustedSetupSettingsWriter setup,
+        CancellationToken cancellationToken) =>
+        SaveCoreAsync(acceptAllChangesOnSuccess: true, setup, cancellationToken);
+
+    internal Task<int> SaveDefaultSettingsAsync(IReadOnlyList<SystemSetting> defaults, CancellationToken cancellationToken)
+    {
+        SystemSettings.AddRange(defaults);
+        if (!Database.IsNpgsql() || TenantFilterBypassReason != TenantFilterBypassReasons.DatabaseSeeding)
+            return SaveChangesAsync(cancellationToken);
+        return SaveCoreAsync(acceptAllChangesOnSuccess: true, setup: null, cancellationToken, defaults);
+    }
+
+    private async Task<int> SaveCoreAsync(bool acceptAllChangesOnSuccess,
+        Services.TrustedSetupSettingsWriter? setup, CancellationToken cancellationToken,
+        IReadOnlyList<SystemSetting>? defaults = null)
     {
         ValidateModerationReadGrantSettlement();
         var saved = await SaveWithStorageReferencesAsync(async acceptChanges =>
@@ -31,7 +48,7 @@ public partial class ExploreDbContext
             PrepareTrackedEntities();
             await PrepareModerationRecoveryAsync(bulkMutation: false, cancellationToken);
             ValidateModerationReadGrantSettlement();
-            return await SaveWithProvisioningPolicyAsync(acceptChanges, cancellationToken);
+            return await SaveWithProvisioningPolicyAsync(acceptChanges, setup, defaults, cancellationToken);
         }, acceptAllChangesOnSuccess, cancellationToken);
         ValidateModerationReadGrantSettlement();
         return saved;

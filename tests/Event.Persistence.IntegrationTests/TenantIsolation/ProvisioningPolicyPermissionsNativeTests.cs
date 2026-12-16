@@ -108,7 +108,43 @@ public sealed class ProvisioningPolicyPermissionsNativeTests(PostgreSqlContainer
     }
 
     [Test]
-    public async Task InstalledAclContainsOnlyTheNineteenDeclaredNonownerColumnPrivileges()
+    public async Task ConfiguredSetupRetainsOnlyItsTenantBoundPolicyRowsAndRollsBackRevisions()
+    {
+        await using var scope = await CreateScopeAsync();
+        await PostgresProvisioningPolicyPermissions.ApplyAsync(scope.Owner, fixture.NativeQueueEnrollment);
+        await using var setup = scope.CreateContext(PrimaryDatabaseRole.ConfiguredSetup);
+        await setup.Database.OpenConnectionAsync();
+        var rows = setup.Set<ManagedTenantProvisioningPolicySetting>().AsNoTracking();
+        await Assert.That(await rows.AnyAsync()).IsFalse();
+        await setup.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await setup.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await Assert.That(await rows.AnyAsync()).IsFalse();
+            await setup.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_catalog.set_config('app.current_tenant_id',{Guid.CreateVersion7().ToString("D")},true)");
+            var deployment = rows.Where(row => row.SettingKey == GovernanceSettingKeys.Deployment.Mode);
+            await Assert.That(await deployment.ExecuteUpdateAsync(update => update
+                .SetProperty(row => row.IsPresent, true).SetProperty(row => row.Value, "\"MultiTenant\"")
+                .SetProperty(row => row.Revision, row => row.Revision + 1))).IsEqualTo(1);
+            await Assert.That(await deployment.Select(row => row.Revision).SingleAsync()).IsEqualTo(1L);
+            await Assert.That(await rows.Where(row => row.SettingKey == EmailSettingDefinitions.SmtpHost.Key
+                || row.SettingKey == GovernanceSettingKeys.Storage.DefaultTenantQuotaBytes)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Revision, row => row.Revision + 1)))
+                .IsEqualTo(0);
+            await transaction.RollbackAsync();
+        });
+        await Assert.That(await rows.AnyAsync()).IsFalse();
+        await Assert.That(await scope.Owner.Set<ManagedTenantProvisioningPolicySetting>().AsNoTracking()
+            .Where(row => row.SettingKey == GovernanceSettingKeys.Deployment.Mode)
+            .Select(row => row.Revision).SingleAsync()).IsEqualTo(0L);
+        await DeniedAsync(setup, $"DELETE FROM {scope.Table}");
+        await DeniedAsync(setup, $"UPDATE {scope.Table} SET setting_key=setting_key");
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            PostgresProvisioningPolicyPermissions.RequireCurrentAsync(setup, fixture.NativeQueueEnrollment));
+    }
+
+    [Test]
+    public async Task InstalledAclContainsOnlyDeclaredNonownerColumnPrivileges()
     {
         await using var scope = await CreateScopeAsync();
         await PostgresProvisioningPolicyPermissions.ApplyAsync(scope.Owner, fixture.NativeQueueEnrollment);
@@ -117,7 +153,9 @@ public sealed class ProvisioningPolicyPermissionsNativeTests(PostgreSqlContainer
             .. read.Select(column => $"global:{column}:SELECT"),
             .. new[] { "is_present", "is_locked", "value", "revision" }.Select(column => $"global:{column}:UPDATE"),
             .. read.Select(column => $"email:{column}:SELECT"),
-            .. new[] { "is_present", "is_locked", "revision" }.Select(column => $"email:{column}:UPDATE")
+            .. new[] { "is_present", "is_locked", "revision" }.Select(column => $"email:{column}:UPDATE"),
+            .. read.Select(column => $"setup:{column}:SELECT"),
+            .. new[] { "is_present", "is_locked", "value", "revision" }.Select(column => $"setup:{column}:UPDATE")
         ];
         await using var command = scope.Owner.Database.GetDbConnection().CreateCommand();
         command.CommandText = """
@@ -129,11 +167,11 @@ public sealed class ProvisioningPolicyPermissionsNativeTests(PostgreSqlContainer
                 UNION ALL
                 SELECT acl.*,NULL::text FROM source s CROSS JOIN LATERAL pg_catalog.aclexplode(s.relacl) acl)
             SELECT COALESCE(string_agg(
-                CASE WHEN r.rolname=@global THEN 'global' WHEN r.rolname=@email THEN 'email' ELSE COALESCE(r.rolname,'PUBLIC') END
+                CASE WHEN r.rolname=@global THEN 'global' WHEN r.rolname=@email THEN 'email' WHEN r.rolname=@setup THEN 'setup' ELSE COALESCE(r.rolname,'PUBLIC') END
                 || ':' || COALESCE(a.column_name,'TABLE') || ':' || a.privilege_type
                 || CASE WHEN a.is_grantable OR a.grantor<>s.relowner THEN ':INVALID_GRANT' ELSE '' END,
                 '|' ORDER BY
-                (CASE WHEN r.rolname=@global THEN 'global' WHEN r.rolname=@email THEN 'email' ELSE COALESCE(r.rolname,'PUBLIC') END) COLLATE "C",
+                (CASE WHEN r.rolname=@global THEN 'global' WHEN r.rolname=@email THEN 'email' WHEN r.rolname=@setup THEN 'setup' ELSE COALESCE(r.rolname,'PUBLIC') END) COLLATE "C",
                 a.column_name COLLATE "C",a.privilege_type COLLATE "C"),'')
             FROM actual a CROSS JOIN source s LEFT JOIN pg_catalog.pg_roles r ON r.oid=a.grantee
             WHERE a.grantee<>s.relowner
@@ -141,6 +179,7 @@ public sealed class ProvisioningPolicyPermissionsNativeTests(PostgreSqlContainer
         command.Parameters.Add(new NpgsqlParameter("table", scope.Table));
         command.Parameters.Add(new NpgsqlParameter("global", fixture.NativeQueueEnrollment.GlobalLogin));
         command.Parameters.Add(new NpgsqlParameter("email", fixture.NativeQueueEnrollment.EmailInstanceMutationLogin));
+        command.Parameters.Add(new NpgsqlParameter("setup", fixture.NativeQueueEnrollment.ConfiguredSetupLogin!));
         await Assert.That(await command.ExecuteScalarAsync())
             .IsEqualTo(string.Join('|', expected.Order(StringComparer.Ordinal)));
     }
@@ -214,6 +253,8 @@ public sealed class ProvisioningPolicyPermissionsNativeTests(PostgreSqlContainer
     [Arguments("email_value")]
     [Arguments("rls")]
     [Arguments("borrow_global")]
+    [Arguments("borrow_setup")]
+    [Arguments("setup_table")]
     [Arguments("borrow_owner")]
     public async Task InstalledPrivilegeDriftIsRejectedWithoutRepair(string drift)
     {
@@ -230,6 +271,8 @@ public sealed class ProvisioningPolicyPermissionsNativeTests(PostgreSqlContainer
             "email_value" => $"GRANT UPDATE(value) ON {scope.Table} TO {email}",
             "rls" => $"ALTER TABLE {scope.Table} DISABLE ROW LEVEL SECURITY",
             "borrow_global" => $"GRANT {global} TO {Quote(fixture.NativeQueueEnrollment.RuntimeLogin)} WITH INHERIT FALSE, SET FALSE, ADMIN TRUE",
+            "borrow_setup" => $"GRANT {Quote(fixture.NativeQueueEnrollment.ConfiguredSetupLogin!)} TO {Quote(fixture.NativeQueueEnrollment.RuntimeLogin)} WITH INHERIT FALSE, SET FALSE, ADMIN TRUE",
+            "setup_table" => $"GRANT SELECT ON {scope.Table} TO {Quote(fixture.NativeQueueEnrollment.ConfiguredSetupLogin!)}",
             "borrow_owner" => $"GRANT {Quote(fixture.NativeQueueEnrollment.MigratorLogin)} TO {global} WITH INHERIT FALSE, SET FALSE, ADMIN TRUE",
             _ => throw new ArgumentOutOfRangeException(nameof(drift))
         };

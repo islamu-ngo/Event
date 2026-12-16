@@ -100,6 +100,37 @@ public sealed class HumanProvisioningSharedWriterCompositionTests(PostgreSqlCont
     }
 
     [Test]
+    [Arguments("missing")]
+    [Arguments("extra")]
+    [Arguments("grantable")]
+    public async Task ProvisioningRejectsChangesToInstalledBootstrapRights(string change)
+    {
+        await using var migration = Open(PrimaryDatabaseRole.Migrator);
+        await using var transaction = await migration.Database.BeginTransactionAsync();
+        var names = new HumanPrincipalSourceSql(migration);
+        var enrollment = fixture.NativeQueueEnrollment;
+        string table = names.Table(typeof(InstanceBootstrapState));
+        string status = names.Column(typeof(InstanceBootstrapState), nameof(InstanceBootstrapState.Status));
+        string globalLogin = names.Quote(enrollment.GlobalLogin);
+        await Native.RequireReadyAsync(migration, enrollment);
+        await transaction.CreateSavepointAsync("before_bootstrap_change");
+        string mutation = change switch
+        {
+            "missing" => $"REVOKE UPDATE ({status}) ON {table} FROM {globalLogin}",
+            "extra" => $"GRANT REFERENCES ({status}) ON {table} TO {globalLogin}",
+            "grantable" => $"GRANT UPDATE ({status}) ON {table} TO {globalLogin} WITH GRANT OPTION",
+            _ => throw new ArgumentOutOfRangeException(nameof(change))
+        };
+        await migration.Database.ExecuteSqlRawAsync(mutation);
+        var refusal = await Assert.ThrowsAsync<PostgresException>(() => Native.RequireReadyAsync(migration, enrollment));
+        await Assert.That(refusal!.SqlState).IsEqualTo(PostgresErrorCodes.ObjectNotInPrerequisiteState);
+        await Assert.That(refusal.MessageText).IsEqualTo("human_provisioning_ambient_write_authority");
+        await transaction.RollbackToSavepointAsync("before_bootstrap_change");
+        await Native.RequireReadyAsync(migration, enrollment);
+        await transaction.RollbackAsync();
+    }
+
+    [Test]
     public async Task ReadinessAndRerunnableInstallationLeaveBusinessRowsAndEpochsUnchanged()
     {
         var request = await Request();

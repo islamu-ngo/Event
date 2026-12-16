@@ -159,13 +159,18 @@ public static class PostgresHumanAuthorizationRouteContract
                 WHERE r.rolname IN ({string.Join(",", Roles.Select(Text))})
                     AND pg_catalog.shobj_description(r.oid,'pg_authid') IS DISTINCT FROM '{Stamp}role:' || r.rolname)
             THEN RAISE EXCEPTION 'human_route_role_drift' USING ERRCODE = '55000'; END IF;
-            IF EXISTS (SELECT 1 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid = f.pronamespace
-                WHERE n.nspname = {Text(sql.Schema)} AND f.oid NOT IN (
-                    pg_catalog.to_regprocedure({Text(sql.Name(Observe) + "(" + Signature + ")")}),
-                    pg_catalog.to_regprocedure({Text(sql.Name(Acquire) + "(" + Signature + ")")}))
-                    AND (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({string.Join(",", Roles.Select(Text))}))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a
-                            WHERE a.grantee IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({string.Join(",", Roles.Select(Text))})))))
+            IF EXISTS (
+                WITH inventory AS MATERIALIZED (
+                    SELECT ARRAY(SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({string.Join(",", Roles.Select(Text))})) AS role_oids,
+                        ARRAY[pg_catalog.to_regprocedure({Text(sql.Name(Observe) + "(" + Signature + ")")}),
+                            pg_catalog.to_regprocedure({Text(sql.Name(Acquire) + "(" + Signature + ")")})]::oid[] AS routine_oids)
+                SELECT 1 FROM inventory i
+                JOIN pg_catalog.pg_namespace n ON n.nspname = {Text(sql.Schema)}
+                JOIN pg_catalog.pg_proc f ON f.pronamespace = n.oid
+                WHERE f.oid <> ALL(i.routine_oids)
+                    AND (f.proowner = ANY(i.role_oids)
+                        OR (f.proacl IS NOT NULL AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a
+                            WHERE a.grantee = ANY(i.role_oids)))))
             THEN RAISE EXCEPTION 'human_route_extra_routine_authority' USING ERRCODE = '55000'; END IF;
             """;
     }

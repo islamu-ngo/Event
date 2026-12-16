@@ -15,7 +15,7 @@ public sealed class SecretResolutionResultTests
             SecretSourceType.EnvironmentVariable,
             SecretScope.Instance,
             ScopeId: null,
-            DateTimeOffset.UtcNow);
+            new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero));
         SecretResolutionResult resolved = SecretResolutionResult.Resolved(secret);
         SecretResolutionResult[] failures =
         [

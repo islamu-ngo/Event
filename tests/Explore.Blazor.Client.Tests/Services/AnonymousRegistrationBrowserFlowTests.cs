@@ -11,6 +11,7 @@ using Explore.Blazor.Client.Services.Http;
 using Explore.Blazor.Client.Services.Shell;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Blazor.Client.Tests.Services;
 
@@ -232,7 +233,7 @@ public sealed class AnonymousRegistrationBrowserFlowTests
         public Guid CatalogId { get; } = Guid.CreateVersion7();
         public Guid TicketId { get; } = Guid.CreateVersion7();
         public string Csrf { get; } = Guid.NewGuid().ToString("N");
-        public TestClock Clock { get; } = new();
+        public FakeTimeProvider Clock { get; } = new(TestTime.UtcNow);
         public ControlledSolver Solver { get; } = new();
         public GuestRegistrationOrderCapabilityStore Capabilities { get; } = new();
         public RecordingTransport Transport { get; }
@@ -284,13 +285,6 @@ public sealed class AnonymousRegistrationBrowserFlowTests
         public void Dispose() { _http.Dispose(); _pipeline.Dispose(); Context.Dispose(); }
     }
 
-    private sealed class TestClock : TimeProvider
-    {
-        private DateTimeOffset _now = DateTimeOffset.UtcNow;
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan amount) => _now += amount;
-    }
-
     private sealed class ControlledSolver : IAnonymousRegistrationChallengeSolver
     {
         public string Nonce { get; } = "0000000000000000";
@@ -317,7 +311,7 @@ public sealed class AnonymousRegistrationBrowserFlowTests
         public string? Csrf { get; init; }
     }
 
-    private sealed class RecordingTransport(TestClock clock, RegistrationCheckoutCompositionDto composition) : HttpMessageHandler
+    private sealed class RecordingTransport(TimeProvider clock, RegistrationCheckoutCompositionDto composition) : HttpMessageHandler
     {
         public string Envelope { get; } = Guid.NewGuid().ToString("N");
         public Guid OrderId { get; } = Guid.CreateVersion7();

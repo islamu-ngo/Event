@@ -275,15 +275,8 @@ public static partial class PostgresEventResourceProviderContract
                         AND pg_catalog.has_sequence_privilege(r.oid,t.oid,'USAGE,SELECT,UPDATE'))
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
                     WHERE r.rolname IN ({string.Join(",", Roles.Select(Text))}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d WHERE d.refclassid = 'pg_catalog.pg_authid'::regclass
-                    AND d.refobjid IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({string.Join(",", Roles.Select(Text))}))
-                    AND d.deptype = 'o' AND (d.classid <> 'pg_catalog.pg_proc'::regclass
-                        OR d.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()) OR d.objid NOT IN ({ids})))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f WHERE f.oid NOT IN ({ids})
-                    AND (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({string.Join(",", Roles.Select(Text))}))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a
-                            WHERE a.grantee IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({string.Join(",", Roles.Select(Text))})))))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid IN ({ids}) AND NOT
+                OR {PostgresContractAttestationSql.BuildUnexpectedRoutineAuthoritySql(string.Join(",", Roles.Select(Text)), ids)}
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid = ANY(ARRAY[{ids}]::oid[]) AND NOT
                     (t.tgrelid = {Text(sql.Name(AttemptTable))}::regclass AND t.tgname = '{Prefix}settlement'
                         AND t.tgfoid = pg_catalog.to_regprocedure({Text(FunctionSql(context, "settlement") + "()")})
                     OR t.tgrelid IN ({string.Join(",", Sources.Select(type => Text(sql.Table(type)) + "::regclass"))})

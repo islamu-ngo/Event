@@ -11,17 +11,17 @@ public sealed class SecurityControlRegisterTests
     private const string OwnedLoadCorrectnessLane = "owned-load-correctness";
 
     [Test]
-    public async Task TwoApiLanesCannotReplaceTheCompleteSevenProfileRegistration()
+    public async Task ApiLanesCannotReplaceTheCompleteSecurityRegistration()
     {
         await Assert.That(SecurityControlRegister.TryValidate(RegisterPath(), out _)).IsTrue();
         JsonObject register = JsonNode.Parse(await File.ReadAllBytesAsync(RegisterPath()))!.AsObject();
         JsonArray requirements = register["executionRequirements"]!.AsArray();
-        await Assert.That(requirements.Count).IsEqualTo(7);
+        await Assert.That(requirements.Count).IsEqualTo(8);
         for (int index = requirements.Count - 1; index >= 0; index--)
             if (requirements[index]!["laneId"]!.GetValue<string>().StartsWith("owned-", StringComparison.Ordinal))
                 requirements.RemoveAt(index);
-        await Assert.That(requirements.Count).IsEqualTo(2);
-        string directory = Directory.CreateTempSubdirectory("native-seven-register-").FullName;
+        await Assert.That(requirements.Count).IsEqualTo(3);
+        string directory = Directory.CreateTempSubdirectory("native-security-register-").FullName;
         try
         {
             string path = Path.Combine(directory, RegisterFileName);
@@ -34,6 +34,7 @@ public sealed class SecurityControlRegisterTests
     [Test]
     [Arguments("complete", true)]
     [Arguments("partial-group", false)]
+    [Arguments("missing-setup-live", false)]
     [Arguments("unknown-lane", false)]
     [Arguments("unknown-profile", false)]
     [Arguments("contradictory-profile", false)]
@@ -44,10 +45,11 @@ public sealed class SecurityControlRegisterTests
     {
         JsonObject register = OwnedRegister(RegisterPath());
         JsonArray requirements = register["executionRequirements"]!.AsArray();
-        JsonObject runtime = requirements[2]!.AsObject();
+        JsonObject runtime = Lane(requirements, OwnedRuntimeLane);
         switch (variant)
         {
             case "partial-group": requirements.RemoveAt(requirements.Count - 1); break;
+            case "missing-setup-live": requirements.Remove(Lane(requirements, "setup-live-security")); break;
             case "unknown-lane": runtime["laneId"] = "future-unreviewed-profile"; break;
             case "unknown-profile": runtime[HostProfileField] = "production"; break;
             case "contradictory-profile": runtime[HostProfileField] = "owned-browser-assurance"; break;
@@ -106,7 +108,7 @@ public sealed class SecurityControlRegisterTests
                 {
                     JsonObject malformed = register.DeepClone().AsObject();
                     JsonArray lanes = malformed["executionRequirements"]!.AsArray();
-                    JsonObject test = lanes[2]!["requiredTests"]![0]!.AsObject();
+                    JsonObject test = Lane(lanes, OwnedRuntimeLane)["requiredTests"]![0]!.AsObject();
                     JsonObject lifecycle = test["lifecycle"]!.AsObject();
                     switch (invalid)
                     {
@@ -321,6 +323,9 @@ public sealed class SecurityControlRegisterTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    private static JsonObject Lane(JsonArray lanes, string id) =>
+        lanes.Single(row => row!["laneId"]!.GetValue<string>() == id)!.AsObject();
 
     private static JsonObject OwnedRegister(string shippedRegister)
     {

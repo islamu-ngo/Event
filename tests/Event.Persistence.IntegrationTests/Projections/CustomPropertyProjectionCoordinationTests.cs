@@ -218,8 +218,9 @@ public class CustomPropertyProjectionCoordinationTests
         await context.SaveChangesAsync();
 
         using var maintenance = _fixture.CreateDbContext(new ProjectionTenant(scope.TenantId));
-        var drained = await new EfCoreUnitOfWork(maintenance)
-            .ExecuteSerializableAsync(token => CreateEventUpdater(maintenance).DrainDirtyScopesForTenantAsync(scope.TenantId, token));
+        var updater = CreateEventUpdater(maintenance);
+        var drained = await maintenance.ExecuteDisclosureMutationAsync(
+            token => updater.DrainDirtyScopesForTenantAsync(scope.TenantId, token), CancellationToken.None);
         await Assert.That(drained).IsGreaterThanOrEqualTo(1);
 
         using var verify = _fixture.CreateDbContext();

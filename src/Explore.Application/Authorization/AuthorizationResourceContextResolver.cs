@@ -36,7 +36,8 @@ public sealed class AuthorizationResourceContextResolver(
     IStorageUploadSessionRepository? storageUploadSessionRepository = null,
     IEventOrganizerClaimRepository? eventOrganizerClaimRepository = null,
     IEventTemplateRepository? eventTemplateRepository = null,
-    IEventSessionTemplateRepository? eventSessionTemplateRepository = null)
+    IEventSessionTemplateRepository? eventSessionTemplateRepository = null,
+    IAiEventDraftRecoveryRepository? draftRecovery = null)
 {
     public async Task<AuthorizationContext> ResolveAsync<TRequest>(
         TRequest request,
@@ -164,6 +165,22 @@ public sealed class AuthorizationResourceContextResolver(
                 || !IsInCurrentTenant(collection.TenantId))
                 throw new AuthorizationException(resourceKind, action);
             return new AuthorizationContext(resourceId, new StorageObjectCollectionAuthorizationFacts(tenantContext!.TenantId));
+        }
+
+        if (resourceKind == ResourceKinds.StorageObject && action == AuthorizationActions.StorageObjects.Create)
+        {
+            var origin = request switch
+            {
+                CreateStorageUploadSessionCommand reserve => reserve.DraftOrigin,
+                FinalizeStorageUploadSessionCommand finalize => finalize.DraftOrigin,
+                _ => null
+            };
+            if (origin is not null)
+                return await AiDraftUploadFacts.ResolveAsync(origin, tenantContext?.TenantId,
+                    draftRecovery, storageUploadSessionRepository, request, cancellationToken);
+            if (request is CreateStorageUploadSessionCommand create
+                && AiDraftUploadFacts.IsReserved(create.UploadSessionDto.OwningResourceKind, create.UploadSessionDto.IdempotencyKey))
+                throw new AuthorizationException(resourceKind, action);
         }
 
         if (request is FinalizeStorageUploadSessionCommand finalization
@@ -450,6 +467,9 @@ public sealed class AuthorizationResourceContextResolver(
         var session = await storageUploadSessionRepository.GetForAuthorizationAsync(sessionId, cancellationToken);
         if (session is null || session.TenantId != tenantContext.TenantId)
             return null;
+
+        if (AiDraftUploadFacts.IsReserved(session.OwningResourceKind, session.IdempotencyKey))
+            throw new AuthorizationException(ResourceKinds.StorageObject, AuthorizationActions.StorageObjects.Create);
 
         if (session.Purpose == StorageObjectPurposes.EventResource || session.OwningResourceKind == StorageOwningResourceKinds.EventResource
             || session.ExpectedResourceVersion is not null)

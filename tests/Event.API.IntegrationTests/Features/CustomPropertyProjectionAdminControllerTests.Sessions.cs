@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Claims;
+using Explore.Application.Exceptions;
 using System.Text.Json;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Contracts.Services;
@@ -23,17 +23,22 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
     public async Task SessionNativePortsAreProtectedAndScopedInTheActualHost()
     {
         await using var factory = await FactoryAsync();
-        using var scope = factory.Services.CreateScope();
-        using var second = factory.Services.CreateScope();
+        var data = await SeedAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        await factory.AuthenticateScopeAsync(scope, data.MemberId);
+        await using var second = factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         await Assert.That(services.GetRequiredService<IQueryHandler<GetEventSessionCustomPropertyProjectionStatusQuery, BaseCommandResponse<IReadOnlyList<ProjectionStatusDto>>>>())
             .IsTypeOf<AuthorizationQueryHandlerDecorator<GetEventSessionCustomPropertyProjectionStatusQuery, BaseCommandResponse<IReadOnlyList<ProjectionStatusDto>>>>();
         await Assert.That(services.GetRequiredService<IQueryHandler<GetEventSessionCustomPropertyProjectionsForSessionQuery, BaseCommandResponse<IReadOnlyList<EventSessionCustomPropertyProjectionDto>>>>())
             .IsTypeOf<AuthorizationQueryHandlerDecorator<GetEventSessionCustomPropertyProjectionsForSessionQuery, BaseCommandResponse<IReadOnlyList<EventSessionCustomPropertyProjectionDto>>>>();
-        await Assert.That(services.GetRequiredService<ICommandHandler<RebuildEventSessionCustomPropertyProjectionCommand, BaseCommandResponse<RebuildProjectionResponseDto>>>())
-            .IsTypeOf<AuthorizationCommandHandlerDecorator<RebuildEventSessionCustomPropertyProjectionCommand, BaseCommandResponse<RebuildProjectionResponseDto>>>();
+        var rebuild = services.GetRequiredService<ICommandHandler<RebuildEventSessionCustomPropertyProjectionCommand, BaseCommandResponse<RebuildProjectionResponseDto>>>();
         var single = services.GetRequiredService<ICommandHandler<RebuildSingleEventSessionCustomPropertyProjectionCommand, BaseCommandResponse<Guid>>>();
-        await Assert.That(single).IsTypeOf<AuthorizationCommandHandlerDecorator<RebuildSingleEventSessionCustomPropertyProjectionCommand, BaseCommandResponse<Guid>>>();
+        var token = TestContext.Current!.Execution.CancellationToken;
+        await Assert.ThrowsAsync<AuthorizationException>(() => rebuild.ExecuteAsync(
+            new() { RequestDto = new() { TenantId = PlatformDefaults.DefaultTenantId } }, token));
+        await Assert.ThrowsAsync<AuthorizationException>(() => single.ExecuteAsync(
+            new() { EventSessionId = data.SessionId }, token));
         foreach (var port in new[]
         {
             typeof(IQueryHandler<GetEventSessionCustomPropertyProjectionStatusQuery, BaseCommandResponse<IReadOnlyList<ProjectionStatusDto>>>),
@@ -130,7 +135,7 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
         var data = await SeedAsync(factory);
         using var client = Client(factory, data.AdminId);
         await PostAsync<Guid>(client, "sessions/rebuild-single", new { eventSessionId = data.SessionId });
-        using (var scope = factory.Services.CreateScope())
+        await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             var value = await db.EventSessionCustomPropertyValues.SingleAsync(row => row.EventSessionId == data.SessionId && row.TextValue == "session-safe-public");
@@ -161,13 +166,9 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
         var data = await SeedAsync(factory);
         using var client = Client(factory, data.AdminId);
         await PostAsync<Guid>(client, "sessions/rebuild-single", new { eventSessionId = data.SessionId });
-        using (var scope = factory.Services.CreateScope())
+        await using (var scope = factory.Services.CreateAsyncScope())
         {
-            scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
-            scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
-            {
-                User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", data.AdminId.ToString())], "Test"))
-            };
+            await factory.AuthenticateScopeAsync(scope, data.AdminId);
             using var cancellation = new CancellationTokenSource();
             factory.Reads.Block = true;
             var entered = factory.Reads.Entered.Task;

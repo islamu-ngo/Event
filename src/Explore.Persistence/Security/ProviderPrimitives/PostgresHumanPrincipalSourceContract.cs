@@ -3,6 +3,7 @@ using System.Text;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
+using Explore.Persistence.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -32,7 +33,10 @@ public static partial class PostgresHumanPrincipalSourceContract
     private const string Stamp = "human-principal-source:v1:";
     private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole, GlobalRole, RetirementRole];
     private static readonly (Type Type, string[] Columns)[] Sources =
-        [.. HumanPrincipalSourceSql.Sources, .. HumanPrincipalSourceSql.LocalSources];
+        [.. HumanPrincipalSourceSql.Sources, .. HumanPrincipalSourceSql.LocalSources.Select(source =>
+            source.Type == typeof(LocalIdentityCredentialOperation)
+                ? (source.Type, source.Columns.Append(nameof(LocalIdentityCredentialOperation.InitiatingApplicationUserId)).ToArray())
+                : source)];
 
     public static string ObserveFunctionSql(ExploreDbContext context) => new HumanPrincipalSourceSql(context).Name(Observe);
     public static string AcquireFunctionSql(ExploreDbContext context) => new HumanPrincipalSourceSql(context).Name(Acquire);
@@ -191,6 +195,7 @@ public static partial class PostgresHumanPrincipalSourceContract
         (CatalogueGuardName, "", "", "void", CatalogueGuardBody(context, enrollment)),
         (Observe, Signature, Arguments, "jsonb", Body(context, enrollment, false)),
         (Acquire, Signature, Arguments, "jsonb", Body(context, enrollment, true)),
+        (BootstrapLock, BootstrapSignature, BootstrapArguments, "void", BootstrapLockBody(context, enrollment)),
         (Session, SessionSignature, SessionArguments, "jsonb", SessionBody(context, enrollment)),
         (Write, "", "", "trigger", WriteBody(context, enrollment, false)),
         (SettingWrite, "", "", "trigger", WriteBody(context, enrollment, true))
@@ -216,6 +221,7 @@ public static partial class PostgresHumanPrincipalSourceContract
         return new(sql.Schema, Roles,
             [new(Observe, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]),
                 new(Acquire, Signature, OwnerRole, [RuntimeRole, GlobalRole, RetirementRole]),
+                new(BootstrapLock, BootstrapSignature, OwnerRole, [GlobalRole]),
                 new(Session, SessionSignature, OwnerRole, [RuntimeRole]),
                 new(Write, "", OwnerRole, [OwnerRole]), new(SettingWrite, "", OwnerRole, [OwnerRole]),
                 new(CatalogueGuardName, "", OwnerRole, [OwnerRole])],
@@ -223,6 +229,10 @@ public static partial class PostgresHumanPrincipalSourceContract
                 context.Model.FindEntityType(source.Type)!.GetTableName()!, OwnerRole, [],
                 source.Columns.Select((property, index) => new PostgresPrivilegeGuard.Column(
                     sql.ColumnName(source.Type, property), index == 0 ? ["SELECT", "UPDATE"] : ["SELECT"])).ToArray())),
+                new(context.Model.FindEntityType(typeof(InstanceBootstrapState))!.GetTableName()!, OwnerRole, [],
+                    BootstrapColumns.Select(property => new PostgresPrivilegeGuard.Column(
+                        sql.ColumnName(typeof(InstanceBootstrapState), property),
+                        property == nameof(InstanceBootstrapState.Id) ? ["SELECT", "UPDATE"] : ["SELECT"])).ToArray()),
                 new(Anchor, OwnerRole, [], [new("id", ["SELECT"]), new("revision", ["SELECT", "UPDATE"])])],
             [new(OwnerRole, MigratorRole, false, true, false),
                 new(MigratorRole, enrollment.MigratorLogin, false, true, false),

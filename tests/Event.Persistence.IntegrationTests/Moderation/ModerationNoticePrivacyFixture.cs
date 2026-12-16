@@ -1,4 +1,5 @@
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Explore.Application.Configuration;
 using Explore.Persistence;
 using Explore.Persistence.Privacy.ErasureAuthority;
@@ -11,17 +12,29 @@ using Microsoft.Extensions.Options;
 namespace Event.Persistence.IntegrationTests.Moderation;
 
 internal sealed class ModerationNoticePrivacyFixture(
-    SqliteConnection connection, DbContextOptions<EmbeddedPrivacyErasureAuthorityDbContext> options,
-    bool ownsConnection = true) : IAsyncDisposable
+    DbContextOptions<EmbeddedPrivacyErasureAuthorityDbContext> options,
+    TestDatabase? ownedDatabase = null) : IAsyncDisposable
 {
     internal static async Task<ModerationNoticePrivacyFixture> CreateAsync()
     {
-        var connection = await SqliteTestDatabaseFactory.CreateOpenIsolatedConnectionAsync();
-        var options = TestDbContextOptions.Create<EmbeddedPrivacyErasureAuthorityDbContext>()
-            .UseSqlite(connection).UseSnakeCaseNamingConvention().Options;
-        await using var context = new EmbeddedPrivacyErasureAuthorityDbContext(options);
-        await context.Database.EnsureCreatedAsync();
-        return new(connection, options);
+        var database = await PersistenceTestDatabases.CloneAsync();
+        try
+        {
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = database.DatabasePath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false
+            }.ToString();
+            var options = TestDbContextOptions.Create<EmbeddedPrivacyErasureAuthorityDbContext>()
+                .UseSqlite(connectionString).UseSnakeCaseNamingConvention().Options;
+            return new(options, database);
+        }
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
     }
 
     internal static async Task<ModerationNoticePrivacyFixture> CreateColocatedAsync(
@@ -32,7 +45,7 @@ internal sealed class ModerationNoticePrivacyFixture(
             .UseSqlite(connection).UseSnakeCaseNamingConvention().AddInterceptors(interceptors).Options;
         await using var schema = new EmbeddedPrivacyErasureAuthorityDbContext(options);
         await schema.Database.ExecuteSqlRawAsync(schema.Database.GenerateCreateScript());
-        return new(connection, options, ownsConnection: false);
+        return new(options);
     }
 
     internal static ModerationNoticePrivacyFixture ReuseColocated(
@@ -41,14 +54,13 @@ internal sealed class ModerationNoticePrivacyFixture(
         var connection = (SqliteConnection)primary.Database.GetDbConnection();
         var options = TestDbContextOptions.Create<EmbeddedPrivacyErasureAuthorityDbContext>()
             .UseSqlite(connection).UseSnakeCaseNamingConvention().AddInterceptors(interceptors).Options;
-        // LocalIdentitySqliteTemplate already includes the co-located privacy authority schema.
-        return new(connection, options, ownsConnection: false);
+        return new(options);
     }
 
     internal EmbeddedPrivacyErasureAuthorityRepository Authority(ExploreDbContext primary, TimeProvider clock) =>
         new(new AuthorityFactory(options), clock, Options.Create(new PrivacyErasureOptions()), applicationContext: primary);
 
-    public ValueTask DisposeAsync() => ownsConnection ? connection.DisposeAsync() : ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => ownedDatabase?.DisposeAsync() ?? ValueTask.CompletedTask;
 
     private sealed class AuthorityFactory(DbContextOptions<EmbeddedPrivacyErasureAuthorityDbContext> options)
         : IDbContextFactory<EmbeddedPrivacyErasureAuthorityDbContext>

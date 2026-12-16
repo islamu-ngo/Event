@@ -42,11 +42,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
             configureServices: services => ConfigureMixedObservation(services, observation));
         await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await seed.SystemSettings.Where(row => row.SettingKey == ordinaryKey).ExecuteDeleteAsync();
             await SeedSpecializedSettingAsync(seed, publicationKey, "true");
             await SeedSpecializedSettingAsync(seed, EventReportingIntakeSettingDefinitions.IntakeEnabled.Key, "true");
+            await seed.SaveChangesAsync();
         }
         var command = new UpdateSettingBatchCommand
         {
@@ -92,7 +93,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(observation.EffectCallbacks).IsEqualTo(1);
         await Assert.That(completedOrdinary).IsTrue();
         await Assert.That(owner.Database.CurrentTransaction).IsNull();
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateGlobalContextAsync();
         var values = await independent.SystemSettings.AsNoTracking().Where(row =>
             row.SettingKey == ordinaryKey || row.SettingKey == publicationKey)
             .ToDictionaryAsync(row => row.SettingKey, row => row.Value);

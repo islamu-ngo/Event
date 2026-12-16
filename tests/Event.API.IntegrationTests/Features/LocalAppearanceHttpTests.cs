@@ -21,7 +21,7 @@ public sealed class LocalAppearanceHttpTests
     public async Task SignedInLocalMemberCanChangeLanguageWithoutChangingOtherAppearancePreferences()
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await JoinTenantAsync(fixture);
+        await fixture.JoinDefaultTenantAsync();
         fixture.Client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", await fixture.SignInAsync());
         var before = await ReadAppearanceAsync(fixture);
@@ -57,10 +57,9 @@ public sealed class LocalAppearanceHttpTests
     public async Task LockedParentRejectsLanguageChangesIncludingRemovalCandidate(string language)
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await JoinTenantAsync(fixture);
-        await using (var database = fixture.Native.CreateDatabase())
+        await fixture.JoinDefaultTenantAsync();
+        await using (var database = await fixture.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             var definition = SettingRegistry.Get(GovernanceSettingKeys.Appearance.Language)!;
             database.SystemSettings.Add(new SystemSetting
             {
@@ -98,7 +97,7 @@ public sealed class LocalAppearanceHttpTests
     public async Task LocalizationRejectsBodyAuthorityWithoutChangingCurrentPreferences(string authorityMember)
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await JoinTenantAsync(fixture);
+        await fixture.JoinDefaultTenantAsync();
         fixture.Client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", await fixture.SignInAsync());
         var before = await ReadAppearanceAsync(fixture);
@@ -143,28 +142,5 @@ public sealed class LocalAppearanceHttpTests
             LocalIdentityLifecycleHttpFixture.CancellationToken);
         await Assert.That(group).IsNotNull();
         return group!.Settings.Single(setting => setting.Key == GovernanceSettingKeys.Appearance.Language).Source;
-    }
-
-    private static async Task JoinTenantAsync(LocalIdentityLifecycleHttpFixture fixture)
-    {
-        await using var database = fixture.Native.CreateDatabase();
-        database.BindTenantLease();
-        Guid userId = fixture.Binding.LocalSubjectId;
-        Guid actorId = await database.Actors.Where(actor => actor.UserId == userId)
-            .Select(actor => actor.Id).SingleAsync(LocalIdentityLifecycleHttpFixture.CancellationToken);
-        database.TenantUsers.Add(new TenantUser
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = PlatformDefaults.DefaultTenantId,
-            Tenant = null!,
-            UserId = userId,
-            User = null!,
-            ActorId = actorId,
-            Actor = null!,
-            StatusId = (int)TenantUserStatusEnum.Active,
-            JoinedAt = fixture.Clock.GetUtcNow().UtcDateTime,
-            CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime
-        });
-        await database.SaveChangesAsync(LocalIdentityLifecycleHttpFixture.CancellationToken);
     }
 }

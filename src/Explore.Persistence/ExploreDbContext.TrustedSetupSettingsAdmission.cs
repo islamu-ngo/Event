@@ -14,6 +14,12 @@ public partial class ExploreDbContext
     /// </summary>
     internal async Task ValidateTrustedSetupSettingsSourcesAsync(CancellationToken cancellationToken)
     {
+        if (SetupOwner is { } owner)
+        {
+            if (trustedSetupSettingsAdmissions.Count != 1)
+                throw new UnauthorizedAccessException("Configured first sign-in requires exactly one setup completion.");
+            await owner.RequireCurrentAsync(this, cancellationToken);
+        }
         foreach (var admission in trustedSetupSettingsAdmissions)
             await admission.Sources(cancellationToken);
     }
@@ -21,6 +27,7 @@ public partial class ExploreDbContext
     /// <summary>Sample after every blocking source check and immediately before physical commit.</summary>
     internal void ValidateTrustedSetupSettingsTimes()
     {
+        SetupOwner?.RequireCurrentTime();
         foreach (var admission in trustedSetupSettingsAdmissions)
             admission.Time();
     }

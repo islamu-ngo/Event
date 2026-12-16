@@ -67,7 +67,8 @@ public static class PersistenceServicesRegistration
     public static IServiceCollection AddGlobalExploreDbContextFactory(
         this IServiceCollection services, PrimaryDatabaseConnectionOptions options)
     {
-        services.AddSingleton(new GlobalExploreDbContextFactory(options));
+        services.AddSingleton(provider => new GlobalExploreDbContextFactory(options,
+            interceptors: provider.GetKeyedServices<IInterceptor>(typeof(IGlobalExploreDbContextFactory)).ToArray()));
         services.AddSingleton<IGlobalExploreDbContextFactory>(provider =>
             provider.GetRequiredService<GlobalExploreDbContextFactory>());
         services.AddSingleton<IPdsSettlementDbContextFactory>(provider =>
@@ -140,6 +141,33 @@ public static class PersistenceServicesRegistration
                 : null;
             if (queueEnrollment is not null)
                 services.AddSingleton(queueEnrollment);
+            if (queueEnrollment?.AtprotoSignInLogin is not null || queueEnrollment?.AtprotoEnrollmentLogin is not null)
+                services.AddScoped<AtprotoSessionFactory>();
+            if (queueEnrollment?.AtprotoEnrollmentLogin is not null)
+            {
+                services.AddSingleton(_ => new AtprotoEnrollmentDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.AtprotoEnrollment), queueEnrollment));
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.IAtprotoEnrollmentFactory,
+                    AtprotoEnrollmentFactory>();
+            }
+            if (queueEnrollment?.AtprotoSignInLogin is not null)
+            {
+                services.AddSingleton(_ => new LinkedAtprotoDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.AtprotoSignIn), queueEnrollment));
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.ILinkedAtprotoSignInFactory,
+                    LinkedAtprotoSignInFactory>();
+            }
+            if (queueEnrollment?.EventTagMutationLogin is not null)
+                services.AddSingleton(_ => new EventTagMutationDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.EventTagMutation), queueEnrollment));
+            if (queueEnrollment?.ConfiguredSetupLogin is not null)
+            {
+                services.AddSingleton(_ => new ConfiguredSetupDatabase(runtimeDatabaseOptions, globalDatabaseOptions,
+                    PrimaryDatabaseConfiguration.Bind(configuration, PrimaryDatabaseRole.ConfiguredSetup), queueEnrollment));
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.IConfiguredSetupScopeFactory,
+                    ConfiguredSetupScopeFactory>();
+                services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.ConfiguredSetupSelection>();
+            }
             if (globalDatabaseOptions.Provider != PrimaryDatabaseProvider.Sqlite
                 && string.Equals(globalDatabaseOptions.Username, runtimeDatabaseOptions.Username, StringComparison.Ordinal))
             {
@@ -164,8 +192,9 @@ public static class PersistenceServicesRegistration
                     : null));
             if (!skipDbContextRegistration)
                 services.AddHostedService<InstanceApiKeyCapabilityAdmissionService>();
-            services.AddSingleton<ITenantExploreDbContextFactory>(
-                new TenantExploreDbContextFactory(runtimeDatabaseOptions));
+            services.AddSingleton<ITenantExploreDbContextFactory>(provider =>
+                new TenantExploreDbContextFactory(runtimeDatabaseOptions, interceptors:
+                    provider.GetKeyedServices<IInterceptor>(typeof(ITenantExploreDbContextFactory)).ToArray()));
 
             services.AddDbContext<DataProtectionKeyContext>(options =>
                 PrimaryDatabaseProviderComposition.ConfigureDataProtection(options, runtimeDatabaseOptions));
@@ -539,6 +568,7 @@ public static class PersistenceServicesRegistration
         services.AddScoped<IOriginalOwnerSettlementBoundary>(provider =>
             (IOriginalOwnerSettlementBoundary)provider.GetRequiredService<IUnitOfWork>());
         services.AddScoped<ISerializableAttemptOwner, EfCoreUnitOfWork>();
+        services.AddScoped<IDisclosureMutationAttempt, Services.DisclosureMutationAttempt>();
         services.AddScoped<Explore.Application.Contracts.Services.Registration.IAnonymousRegistrationChallengeQuota,
             AnonymousRegistrationChallengeQuota>();
         services.AddScoped<ISettingMutationLock, RelationalSettingMutationLock>();

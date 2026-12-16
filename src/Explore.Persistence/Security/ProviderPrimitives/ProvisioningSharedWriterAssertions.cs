@@ -101,7 +101,10 @@ public static partial class PostgresLocalAdministrationContract
         ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
         new(Prefix + "changed", Prefix + "changed", SourceTable, Stamp,
             Inventory.Select(source => (source.Type, 62)).ToArray(),
-            Privileges(context, enrollment), ChangedBody(context, enrollment), PrecedesProvisioning: true);
+            Privileges(context, enrollment), ChangedBody(context, enrollment), PrecedesProvisioning: true)
+        {
+            AdditionalTables = [AttemptTable]
+        };
 }
 
 public static partial class PostgresSupportAdministrationContract
@@ -114,7 +117,10 @@ public static partial class PostgresSupportAdministrationContract
         ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
         new(Prefix + "changed", Prefix + "changed", SourceTable, Stamp,
             Inventory.Select(source => (source.Type, 62)).ToArray(),
-            Privileges(context, enrollment), ChangedBody(context, enrollment), PrecedesProvisioning: true);
+            Privileges(context, enrollment), ChangedBody(context, enrollment), PrecedesProvisioning: true)
+        {
+            AdditionalTables = [AttemptTable]
+        };
 }
 
 public static partial class PostgresManagedProviderProvisioningContract
@@ -167,7 +173,10 @@ public static partial class PostgresMixedSettingsContract
         new(Prefix + "changed", Prefix + "changed", SourceTable, Stamp,
             Sources(context).Select(source => (source.Type, 62)).ToArray(),
             Privileges(context, enrollment), ChangedBody(context, enrollment),
-            AdmissionPrivileges: ComposedPrivileges(context, enrollment));
+            AdmissionPrivileges: ComposedPrivileges(context, enrollment))
+        {
+            AdditionalTables = [AttemptTable]
+        };
 }
 
 public static partial class PostgresOrdinarySettingsContract
@@ -177,5 +186,8 @@ public static partial class PostgresOrdinarySettingsContract
         new(Prefix + (truncate ? "tenant_truncated" : "tenant_changed"),
             Prefix + (truncate ? "tenant_truncated" : "tenant_changed"), SourceTable, Stamp,
             [(typeof(Tenant), truncate ? 32 : 29)],
-            Privileges(context, enrollment), TenantMembershipBody(context, enrollment, truncate));
+            Privileges(context, enrollment), TenantMembershipBody(context, enrollment, truncate))
+        {
+            AdditionalTables = [AttemptTable]
+        };
 }

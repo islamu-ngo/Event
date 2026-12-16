@@ -208,7 +208,8 @@ public sealed class PrivacyErasureStartupRecoveryTests
             {
                 scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>()
                     .SetTenant(PlatformDefaults.DefaultTenantId);
-                subjects = await SeedAsync(scope.ServiceProvider.GetRequiredService<ExploreDbContext>(), cancellationToken);
+                subjects = await SeedAsync(scope.ServiceProvider.GetRequiredService<ExploreDbContext>(),
+                    scope.ServiceProvider.GetRequiredService<TimeProvider>(), cancellationToken);
             }
             await CopyDatabaseAsync(deployment.DatabasePath, backup, cancellationToken);
             await using (AsyncServiceScope scope = host.Services.CreateAsyncScope())
@@ -266,7 +267,8 @@ public sealed class PrivacyErasureStartupRecoveryTests
             {
                 scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>()
                     .SetTenant(PlatformDefaults.DefaultTenantId);
-                subjects = await SeedAsync(scope.ServiceProvider.GetRequiredService<ExploreDbContext>(), cancellationToken);
+                subjects = await SeedAsync(scope.ServiceProvider.GetRequiredService<ExploreDbContext>(),
+                    scope.ServiceProvider.GetRequiredService<TimeProvider>(), cancellationToken);
             }
 
             sessions = await SeedEncryptedSessionsAsync(host.Services, subjects, cancellationToken);
@@ -293,7 +295,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
             await Assert.That(retained.IntentId == intentId && retained.SubjectId == subjects.ErasedUser).IsTrue();
             await AssertRestoredAsync(await ReadStateAsync(deployment.DatabasePath, subjects, retained, cancellationToken));
             await AssertStoredSessionsAsync(deployment.DatabasePath, sessions, erased: false, cancellationToken);
-            await using (ExploreDbContext observer = OpenPrimary(deployment.DatabasePath))
+            await using (ExploreDbContext observer = await OpenPrimaryAsync(deployment.DatabasePath, cancellationToken))
             {
                 await Assert.That(await observer.PrivacyErasurePolicyCoverage.CountAsync(cancellationToken)).IsEqualTo(0);
                 PrivacyErasureSaga saga = await observer.PrivacyErasureSagas.AsNoTracking().SingleAsync(cancellationToken);
@@ -434,7 +436,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
 
     private static async Task AssertOrdinaryLocalAsync(string path, Guid actor, CancellationToken cancellationToken)
     {
-        await using ExploreDbContext observer = OpenPrimary(path);
+        await using ExploreDbContext observer = await OpenPrimaryAsync(path, cancellationToken);
         await Assert.That(await observer.PlatformUserRoles.AsNoTracking()
             .AnyAsync(value => value.UserId == actor && value.RoleId == (int)RoleEnum.Admin, cancellationToken)).IsFalse();
         await Assert.That(await observer.TenantUserRoleGrants.IgnoreQueryFilters().AsNoTracking()
@@ -447,7 +449,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         await Assert.That((await scope.ServiceProvider.GetRequiredService<IPrivacyErasureAuthority>()
             .ReadAfterAsync(0, 100, cancellationToken)).Count).IsEqualTo(0);
-        await using ExploreDbContext observer = OpenPrimary(path);
+        await using ExploreDbContext observer = await OpenPrimaryAsync(path, cancellationToken);
         await Assert.That(await observer.PrivacyErasureSagas.CountAsync(cancellationToken)).IsEqualTo(0);
         await Assert.That(await observer.PrivacyErasureReplayCheckpoints.CountAsync(cancellationToken)).IsEqualTo(0);
     }
@@ -462,6 +464,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
         SeededSubjects subjects, CancellationToken cancellationToken)
     {
         Guid secondTenant = Guid.CreateVersion7();
+        var clock = services.GetRequiredService<TimeProvider>();
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         await using (IPolicyMutationExecutionScope selected = await scope.ServiceProvider
             .GetRequiredService<IPolicyMutationExecutionScopeFactory>()
@@ -509,12 +512,12 @@ public sealed class PrivacyErasureStartupRecoveryTests
                     Scope = "atproto transition:generic",
                     AccessToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
                     RefreshToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-                    ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
+                    ExpiresAt = clock.GetUtcNow().AddHours(1)
                 }
             };
             var repository = new UserAuthenticationTokenRepository(tenant);
             var store = new RepositoryBackedOAuthSessionStore(repository,
-                new AtprotoSessionEnvelopeProtector(new SyntheticSessionSecrets()),
+                new AtprotoSessionEnvelopeProtector(new SyntheticSessionSecrets(clock)),
                 new AtprotoOAuthSessionStoreContext(binding.Tenant, binding.User, AtprotoDid.Parse(did),
                     new Uri("https://pds.example.invalid/"), "privacy-client-key"));
             await store.StoreAsync(did, session, cancellationToken);
@@ -533,7 +536,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
     private static async Task AssertStoredSessionsAsync(string path, SeededSessions expected,
         bool erased, CancellationToken cancellationToken)
     {
-        await using ExploreDbContext observer = OpenPrimary(path);
+        await using ExploreDbContext observer = await OpenPrimaryAsync(path, cancellationToken);
         Guid unrelated = expected.Rows.Where(row => row.User != expected.Subject).Select(row => row.User).Single();
         UserAuthenticationToken[] actual = await observer.UserAuthenticationTokens.IgnoreQueryFilters().AsNoTracking()
             .Where(row => row.UserId == expected.Subject || row.UserId == unrelated).ToArrayAsync(cancellationToken);
@@ -668,10 +671,12 @@ public sealed class PrivacyErasureStartupRecoveryTests
             .IsTrue();
     }
 
-    private static async Task<SeededSubjects> SeedAsync(ExploreDbContext database, CancellationToken cancellationToken)
+    private static async Task<SeededSubjects> SeedAsync(ExploreDbContext database, TimeProvider clock,
+        CancellationToken cancellationToken)
     {
-        var owner = NewUser();
-        var unrelated = NewUser();
+        var now = clock.GetUtcNow().UtcDateTime;
+        var owner = NewUser(now);
+        var unrelated = NewUser(now);
         database.AddRange(owner, unrelated);
         await database.SaveChangesAsync(cancellationToken);
         Location home = NewHome(owner.Id);
@@ -683,10 +688,10 @@ public sealed class PrivacyErasureStartupRecoveryTests
         return new(owner.Id, unrelated.Id, home.Id, unrelatedHome.Id);
     }
 
-    private static User NewUser() => new()
+    private static User NewUser(DateTime createdAt) => new()
     {
         Id = Guid.CreateVersion7(),
-        CreatedAt = DateTime.UtcNow,
+        CreatedAt = createdAt,
         EmailVerified = true,
         Pii = new UserPii { Email = $"startup-{Guid.CreateVersion7():N}@example.test", FirstName = "Synthetic", LastName = "Subject" }
     };
@@ -708,17 +713,16 @@ public sealed class PrivacyErasureStartupRecoveryTests
         return home;
     }
 
-    private static ExploreDbContext OpenPrimary(string path)
+    private static async Task<ExploreDbContext> OpenPrimaryAsync(string path, CancellationToken cancellationToken)
     {
-        var options = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
+        // Observe the restored file independently, including while its original host is stopped.
+        var factory = new GlobalExploreDbContextFactory(new PrimaryDatabaseConnectionOptions
         {
-            Role = PrimaryDatabaseRole.Runtime,
+            Role = PrimaryDatabaseRole.Global,
             Provider = PrimaryDatabaseProvider.Sqlite,
             Database = path
         });
-        options.UseSnakeCaseNamingConvention();
-        var database = new ExploreDbContext(options.Options);
+        var database = await factory.CreateDbContextAsync(cancellationToken);
         database.Database.SetCommandTimeout(5);
         return database;
     }
@@ -726,7 +730,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
     private static async Task<StoredState> ReadStateAsync(string path, SeededSubjects subjects,
         PrivacyErasureIntent? retained, CancellationToken cancellationToken)
     {
-        await using ExploreDbContext database = OpenPrimary(path);
+        await using ExploreDbContext database = await OpenPrimaryAsync(path, cancellationToken);
         Location home = await database.Locations.IgnoreQueryFilters().AsNoTracking().Include(value => value.Pii)
             .SingleAsync(value => value.Id == subjects.PrivateHome, cancellationToken);
         Location unrelatedHome = await database.Locations.IgnoreQueryFilters().AsNoTracking().Include(value => value.Pii)
@@ -756,7 +760,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
     private static async Task<CommittedEffects> ReadCommittedEffectsAsync(string path, PrivacyErasureIntent retained,
         CancellationToken cancellationToken)
     {
-        await using ExploreDbContext database = OpenPrimary(path);
+        await using ExploreDbContext database = await OpenPrimaryAsync(path, cancellationToken);
         PrivacyErasureReplayCheckpoint checkpoint = await database.PrivacyErasureReplayCheckpoints
             .AsNoTracking().SingleAsync(cancellationToken);
         PrivacyErasurePolicyCoverage coverage = await database.PrivacyErasurePolicyCoverage
@@ -859,7 +863,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
     }
 
     // The external key resolver serves only generated synthetic session material, never host authentication.
-    private sealed class SyntheticSessionSecrets : ISecretResolver
+    private sealed class SyntheticSessionSecrets(TimeProvider clock) : ISecretResolver
     {
         private readonly string _ring = JsonSerializer.Serialize(new
         {
@@ -871,7 +875,7 @@ public sealed class PrivacyErasureStartupRecoveryTests
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(settingKey == SecretDefinitionRegistry.Keys.Atproto.SessionEncryptionKeyRing && tenantId is null
                 ? SecretResolutionResult.Resolved(new ResolvedSecret(settingKey, _ring, SecretSourceType.Infisical,
-                    SecretScope.Instance, null, DateTimeOffset.UtcNow)) : SecretResolutionResult.Unconfigured);
+                    SecretScope.Instance, null, clock.GetUtcNow())) : SecretResolutionResult.Unconfigured);
         }
         public Task<SecretResolutionResult> ResolveQualifiedAsync(string settingKey, SecretScope scope, Guid? scopeId,
             string qualifier, CancellationToken cancellationToken = default) => Task.FromResult(SecretResolutionResult.Unconfigured);

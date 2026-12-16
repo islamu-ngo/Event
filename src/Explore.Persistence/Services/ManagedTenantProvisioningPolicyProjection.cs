@@ -64,7 +64,7 @@ internal static class ManagedTenantProvisioningPolicyProjection
     }
 
     internal static async Task RecordAsync(ExploreDbContext context, string key, SystemSetting? source,
-        CancellationToken cancellationToken, long? expectedRevision = null)
+        CancellationToken cancellationToken, long? expectedRevision = null, TrustedSetupSettingsWriter? setup = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!ManagedTenantProvisioningPolicyInventory.Keys.Contains(key, StringComparer.Ordinal))
@@ -75,7 +75,7 @@ internal static class ManagedTenantProvisioningPolicyProjection
             Value = source.Value,
             IsLocked = source.IsLocked
         };
-        var requireOriginal = RequireOriginalOwner(context, cancellationToken);
+        var requireOriginal = RequireOriginalOwner(context, key, setup, cancellationToken);
         var row = await context.Set<ManagedTenantProvisioningPolicySetting>().AsNoTracking()
             .SingleOrDefaultAsync(row => row.SettingKey == key, cancellationToken)
             ?? throw new InvalidOperationException("provisioning_policy_coverage_missing");
@@ -83,6 +83,7 @@ internal static class ManagedTenantProvisioningPolicyProjection
         long revision = row.Revision;
         if (expectedRevision.HasValue && revision != expectedRevision.Value)
             throw new DbUpdateConcurrencyException("provisioning_policy_revision_changed");
+        setup?.RecordProjection(row, effect, expectedRevision);
         row.Project(effect);
         var original = context.Set<ManagedTenantProvisioningPolicySetting>()
             .Where(item => item.Id == row.Id && item.SettingKey == key && item.Revision == revision);
@@ -103,9 +104,9 @@ internal static class ManagedTenantProvisioningPolicyProjection
 
     /// <summary>Rejects stale tracked originals before any source write, without rereading private settings.</summary>
     internal static async Task<long> RequireOriginalSourceAsync(ExploreDbContext context, string key,
-        SystemSetting? original, CancellationToken cancellationToken)
+        SystemSetting? original, CancellationToken cancellationToken, TrustedSetupSettingsWriter? setup = null)
     {
-        var requireOriginal = RequireOriginalOwner(context, cancellationToken);
+        var requireOriginal = RequireOriginalOwner(context, key, setup, cancellationToken);
         var row = await context.Set<ManagedTenantProvisioningPolicySetting>().AsNoTracking()
             .SingleOrDefaultAsync(row => row.SettingKey == key, cancellationToken)
             ?? throw new InvalidOperationException("provisioning_policy_coverage_missing");
@@ -116,14 +117,17 @@ internal static class ManagedTenantProvisioningPolicyProjection
                 || ManagedTenantProvisioningPolicyInventory.ValueKeys.Contains(key, StringComparer.Ordinal)
                     && row.Value != original.Value))
             throw new InvalidOperationException("provisioning_policy_tracked_source_changed");
+        setup?.ObserveProjection(row);
         return row.Revision;
     }
 
-    private static Action RequireOriginalOwner(ExploreDbContext context, CancellationToken cancellationToken)
+    private static Action RequireOriginalOwner(ExploreDbContext context, string key,
+        TrustedSetupSettingsWriter? setup, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         context.RequireBoundTenantLease();
-        if (!context.Database.IsRelational() || context.TenantFilterTenantId is not null
+        var tenant = context.TenantFilterTenantId;
+        if (!context.Database.IsRelational() || tenant.HasValue && setup is null
             || context.Database.CurrentTransaction is not { } transaction)
             throw new InvalidOperationException("provisioning_policy_original_transaction_required");
         var connection = RelationalConnectionIdentity.Capture(context);
@@ -136,7 +140,8 @@ internal static class ManagedTenantProvisioningPolicyProjection
         {
             cancellationToken.ThrowIfCancellationRequested();
             context.RequireBoundTenantLease();
-            if (context.ContextId != contextId || context.TenantFilterTenantId is not null
+            setup?.RequireProjectionOwner(context, key);
+            if (context.ContextId != contextId || context.TenantFilterTenantId != tenant
                 || !ReferenceEquals(context.Database.CurrentTransaction, transaction)
                 || !ReferenceEquals(transaction.GetDbTransaction(), physicalTransaction)
                 || !connection.Matches(context) || !connection.Owns(physicalTransaction)

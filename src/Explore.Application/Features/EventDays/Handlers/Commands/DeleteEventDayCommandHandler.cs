@@ -10,16 +10,16 @@ public class DeleteEventDayCommandHandler : ICommandHandler<DeleteEventDayComman
 {
     private readonly IEventDayRepository _eventDayRepository;
     private readonly IEventTicketCatalogRepository _catalogs;
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly IDisclosureMutationAttempt _attempt;
 
     public DeleteEventDayCommandHandler(
         IEventDayRepository eventDayRepository,
         IEventTicketCatalogRepository catalogs,
-        IUnitOfWork unitOfWork)
+        IDisclosureMutationAttempt attempt)
     {
         _eventDayRepository = eventDayRepository;
         _catalogs = catalogs;
-        _unitOfWork = unitOfWork;
+        _attempt = attempt;
     }
 
     public async Task<BaseCommandResponse<Guid>> ExecuteAsync(DeleteEventDayCommand request, CancellationToken cancellationToken)
@@ -32,7 +32,7 @@ public class DeleteEventDayCommandHandler : ICommandHandler<DeleteEventDayComman
                 "Event day not found.");
         }
 
-        DeleteResult deleteResult = await _unitOfWork.ExecuteInTransactionAsync(async token =>
+        DeleteResult deleteResult = await _attempt.ExecuteAsync(async token =>
         {
             await _catalogs.GetDraftCatalogForUpdateAsync(eventDay.EventId, eventDay.TenantId, token);
             EventTicketCatalogVersion? published = await _catalogs.GetPublishedForUpdateAsync(

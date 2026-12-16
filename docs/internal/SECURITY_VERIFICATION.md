@@ -79,76 +79,37 @@ hosting/authentication, Standalone and shared BFF ingress. Missing or empty
 changed-path input selects execution fail-safe. An unrelated-change no-op
 remains distinct from a successful test run.
 
-Two required lanes currently produce execution evidence:
+The API job runs these TUnit selections sequentially. The Security selections
+have disjoint membership and together cover the original Security category.
 
-| Lane | Project | Selector |
+| Report | Selector | Minimum |
 | --- | --- | --- |
-| `security-integration` | `Event.API.IntegrationTests` | `/*/*/*/*[Category=Security]` |
-| `cerbos-policy-contract` | `Event.API.IntegrationTests` | `/*/*/*/*[Category=PolicyContract]` |
+| `security-integration-tests.trx` | `/*/*/*/*[(Category=Security)&(Category!=SetupLive)]` | 252 |
+| `cerbos-policy-contract-tests.trx` | `/*/*/*/*[Category=PolicyContract]` | 151 |
+| `setup-live-security-tests.trx` | `/*/*/*/*[(Category=Security)&(Category=SetupLive)]` | 41 |
 
-Each selected lane requires at least one test. The shared native producer reads
-the actual TRX, rather than trusting a step conclusion or declared JSON totals.
-It rejects ambiguous/missing reports, zero execution, skipped/failed outcomes,
-duplicate executions and inconsistent counters. Successful production retains
-report bytes, portable paths and SHA-256 digests under the uploaded artifact.
-Existing tee logs are retained when present.
+The SetupLive step keeps the complete shared fixture together. It runs after
+the previous step succeeds or fails, except on cancellation. Failure of any
+selection fails the job. The summary distinguishes present and missing reports.
+A timeout can leave no TRX. The artifact upload retains available diagnostics
+even when another selection failed.
 
-`SecurityExecutionEvidence` owns validation and its partial production
-companion owns the CLI/CI acquisition flow. The producer contract is:
+## Checking evidence for a candidate
 
-```text
-produce-security-execution <output-directory> <candidate-oid> <run-id> <run-attempt> <event-name>
-```
+Match the tested SHA, run and attempt to the candidate before interpreting
+`security-test-evidence-api` or `security-test-evidence-distributed`. A PR
+merge revision and a branch head can differ. Check the actual counts, failures,
+skips and required methods in each TRX. The release tool checks the registration
+of three API and five distributed selections with `verify-security-register`.
+The setup witnesses cover anonymous denial and restoration of the original
+principals, memberships and lookup data.
 
-CI supplies its actual `GITHUB_SHA`, `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` and
-`GITHUB_EVENT_NAME`. A PR merge revision cannot be renamed to a release
-candidate's revision. No-op or unsuccessful selected execution produces no
-admissible packet. Diagnostic uploads remain available after failures.
-
-The packet's context is **Testing dedicated API test-host execution**.
-Provider, database role and authentication scheme remain `not-attested`;
-these fields do not establish ordinary-role isolation or live deployment
-behavior. Synthetic admission fixtures test this protocol, not API security.
-
-## Exact-candidate sidecar
-
-Candidate verification consumes:
-
-```text
-docs/internal/releases/<version>/security-execution.v1.json
-```
-
-This post-commit sidecar and its referenced reports are retained execution
-artifacts, not part of candidate commit B. Including B's own identity in B
-would create a circular identity requirement.
-
-After existing release-source, trusted-tooling and recomposed-notes checks,
-`verify-candidate` requires an `executed` packet naming the exact supplied full
-candidate OID. Both lanes must belong to the same invocation, occur exactly
-once, and satisfy:
-
-```text
-selected = executed = passed > 0
-failed = skipped = 0
-```
-
-The verifier rejects duplicate JSON properties, invalid contexts, missing
-lanes/reports, changed artifact digests, traversal and symbolic-link paths.
-JSON depth/size and report size are bounded; XML DTD/entity expansion is
-prohibited. The current packet limit is 256 KiB and each retained report/log
-limit is 16 MiB. Exceeding a limit rejects evidence; it does not truncate a
-report into a passing result.
-
-The candidate manifest records `securityExecutionSha256` from the exact
-validated packet bytes. Same-input verification remains deterministic;
-changing the retained packet makes an already generated manifest stale.
-Archive the packet and every referenced artifact together for replay.
-
-This boundary establishes attributable structured execution integrity.
-Hashes alone do not authenticate the producer or establish implemented
-security. Complete provider/migration/architecture, non-Testing host,
-operator/browser and trusted-provenance admission remains separately required
-at the programme's final gate.
+The workflow uploads TUnit reports directly. The retired
+`produce-security-execution` command cannot turn those reports into a candidate
+sidecar. A successful registration check or a diagnostic upload alone proves
+neither successful execution nor production security. The API tests use the
+Testing host. Separate provider, migration, architecture, non-Testing host,
+operator, browser and trusted provenance checks remain necessary.
 
 ## Pinned standards and framework provenance
 

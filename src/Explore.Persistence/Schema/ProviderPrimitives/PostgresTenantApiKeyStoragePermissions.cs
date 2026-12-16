@@ -234,31 +234,35 @@ public static class PostgresTenantApiKeyStoragePermissions
             ? $"EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE {PolicyPredicate(source, enrollment.RuntimeLogin)})"
             : $"NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy WHERE polrelid=pg_catalog.to_regclass({Text(source.Table)}) AND polname={Text(Policy)})"));
         return $"""
-            (WITH expected(relation,column_name,privilege) AS (VALUES {expected})
+            (WITH RECURSIVE expected(relation,column_name,privilege) AS (VALUES {expected}),
+            member_oids(oid) AS (
+                SELECT principal.oid FROM pg_catalog.pg_roles principal WHERE principal.oid={runtime}
+                UNION
+                SELECT edge.roleid FROM member_oids current_member
+                JOIN pg_catalog.pg_auth_members edge ON edge.member=current_member.oid),
+            members AS MATERIALIZED (SELECT r.* FROM member_oids m JOIN pg_catalog.pg_roles r ON r.oid=m.oid)
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE oid={runtime} AND rolcanlogin)
                 AND NOT pg_catalog.pg_has_role({runtime},{Role(enrollment.GlobalLogin)},'MEMBER')
                 AND NOT pg_catalog.pg_has_role({Role(enrollment.GlobalLogin)},{runtime},'MEMBER')
-                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE pg_catalog.pg_has_role({runtime},r.oid,'MEMBER')
-                    AND (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication
+                AND NOT EXISTS (SELECT 1 FROM members r
+                    WHERE (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication
+                        OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                            WHERE pin.classid='pg_catalog.pg_authid'::regclass AND pin.objid=r.oid AND pin.deptype='p')
                         OR EXISTS (SELECT 1 FROM unnest({tables}) target(relation)
                             JOIN pg_catalog.pg_class c ON c.oid=pg_catalog.to_regclass(target.relation)
                             WHERE c.relowner=r.oid OR pg_catalog.has_schema_privilege(r.oid,c.relnamespace,'CREATE')
                                 OR (pg_catalog.has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                                    OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "c.oid", false)})
-                                OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                                    CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                                    WHERE a.attrelid=c.oid AND a.attnum<>0 AND NOT a.attisdropped
-                                        AND (pg_catalog.has_column_privilege(r.oid,c.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                                            OR (pg_catalog.has_column_privilege(r.oid,c.oid,a.attnum,permission.privilege) AND NOT (
-                                                r.oid={runtime} AND a.attnum>0
-                                                AND EXISTS (SELECT 1 FROM expected e WHERE pg_catalog.to_regclass(e.relation)=c.oid
-                                                    AND e.column_name=a.attname AND e.privilege=permission.privilege)
-                                                AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl
-                                                    WHERE acl.grantee={runtime} AND acl.grantor={migrator}
-                                                        AND acl.privilege_type=permission.privilege AND NOT acl.is_grantable))))))))
+                                    OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "c.oid", false)}))))
                 AND NOT EXISTS (SELECT 1 FROM unnest({tables}) target(relation)
-                    JOIN pg_catalog.pg_attribute a ON a.attrelid=pg_catalog.to_regclass(target.relation)
-                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl WHERE acl.grantee=0)
+                    JOIN pg_catalog.pg_class c ON c.oid=pg_catalog.to_regclass(target.relation)
+                    JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    WHERE a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                        AND (acl.grantee=0 OR acl.grantee IN (SELECT m.oid FROM members m))
+                        AND NOT (acl.grantee={runtime} AND acl.grantor={migrator}
+                            AND NOT acl.is_grantable AND a.attnum>0
+                            AND EXISTS (SELECT 1 FROM expected e WHERE pg_catalog.to_regclass(e.relation)=c.oid
+                                AND e.column_name=a.attname AND e.privilege=acl.privilege_type)))
                 AND ({string.Join(" AND ", sources.Select(source => SourcePredicate(context, source, enrollment)))})
                 AND ({required}) AND ({policies})
                 AND ({PostgresExternalTenantEnrollmentPermissions.OptionalCataloguePredicate(context, enrollment)})

@@ -18,12 +18,12 @@ using TUnit.Core;
 
 namespace Event.Api.IntegrationTests.Features;
 
-public sealed class TenantOnboardingCompletionContractTests
+[ClassDataSource<IdentityQueryTestScope>]
+public sealed class TenantOnboardingCompletionContractTests(IdentityQueryTestScope identity)
 {
     [Test]
     public async Task Complete_WithIdentityRequest_MapsDedicatedContractToCommand()
     {
-        using var identity = new IdentityQueryTestScope();
         Guid userId = Guid.Parse("018e4e5c-7f00-7000-8000-000000000081");
         Guid expectedStamp = Guid.Parse("018e4e5c-7f00-7000-8000-000000000082");
         CompleteTenantOnboardingCommand? capturedCommand = null;

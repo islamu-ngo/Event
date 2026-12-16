@@ -615,7 +615,7 @@
     {
       "id": "INV-PERSIST-002",
       "title": "Application-owned authority, EF-first persistence",
-      "statement": "Authorization, business rules and workflows live in C# Domain and Application code; persistence uses EF Core, and handwritten SQL is limited to documented storage primitives.",
+      "statement": "Keep authorization, business rules and workflows in C#. Use EF Core and LINQ for ordinary reads and writes. Limit handwritten SQL to documented storage primitives with a demonstrated capability gap. A permission denial alone does not establish such a gap.",
       "polarity": "must",
       "surface_class": "local",
       "area": "persistence",
@@ -647,6 +647,42 @@
       "deferral": "Enforced by review of handler changes.",
       "sources": [
         "QR#3"
+      ]
+    },
+    {
+      "id": "INV-PERSIST-004",
+      "title": "Fresh, cost-bounded catalogue verification",
+      "statement": "A guarded write is never authorised from a verification result that a catalogue change could have invalidated, and the steady-state cost of verification stays within its ratcheted budget.",
+      "polarity": "must",
+      "surface_class": "local",
+      "area": "persistence",
+      "owner": "platform-persistence",
+      "status": "planned",
+      "target": {
+        "by": "backlog:guard-cost-gate",
+        "description": "Run PostgresGuardCostBudgetTests in an unconditional required-workflow step."
+      },
+      "deferral": "See docs/internal/adr/ADR-catalogue-guard-attestation.md. The provider tests run on PostgreSQL. Unconditional workflow coverage is pending.",
+      "sources": [
+        "NEW"
+      ]
+    },
+    {
+      "id": "INV-PERSIST-005",
+      "title": "Declare catalogue checks once",
+      "statement": "Catalogue guard predicates are emitted only by the shared rule library from contract declarations; no contract hand-writes catalogue SQL.",
+      "polarity": "must",
+      "surface_class": "local",
+      "area": "persistence",
+      "owner": "platform-persistence",
+      "status": "planned",
+      "target": {
+        "by": "backlog:guard-contract-model",
+        "description": "If recurring drift justifies a shared model, verify equivalent decisions before introducing the inline-catalogue-sql census."
+      },
+      "deferral": "See docs/internal/adr/ADR-catalogue-guard-attestation.md. The cost fix retains existing emitters. A shared declaration model and migration are deferred pending evidence of need.",
+      "sources": [
+        "NEW"
       ]
     },
     {

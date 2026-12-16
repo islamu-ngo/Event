@@ -13,4 +13,8 @@ public enum PrimaryDatabaseRole
     EmailPolicyTenantMutation = 9,
     LocalIdentityWriter = 10,
     TenantRetirement = 11,
+    ConfiguredSetup = 12,
+    EventTagMutation = 13,
+    AtprotoSignIn = 14,
+    AtprotoEnrollment = 15,
 }

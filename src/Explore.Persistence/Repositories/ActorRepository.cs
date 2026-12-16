@@ -172,14 +172,24 @@ public class ActorRepository : GenericRepository<Actor, Guid>, IActorRepository
             .AnyAsync(identity => identity.Did == did);
     }
 
-    public async Task<Actor?> GetActorByUserId(Guid userId)
-    {
-        return await _dbContext.Actors
-            .AsNoTracking()
-            .Include(a => a.Pii)
-            .Include(a => a.ActorType)
-            .FirstOrDefaultAsync(a => a.UserId == userId);
-    }
+    // Eligibility checks distinguish all three ownership keys without reading private profiles.
+    private IQueryable<Actor> PublishingActors() =>
+        _dbContext.Actors.IgnoreAutoIncludes().AsNoTracking()
+            .Select(actor => new Actor
+            {
+                Id = actor.Id,
+                UserId = actor.UserId,
+                OrganizationId = actor.OrganizationId,
+                GroupId = actor.GroupId,
+                ActorTypeId = actor.ActorTypeId,
+                IsDeleted = actor.IsDeleted,
+                IsSuspended = actor.IsSuspended,
+                ActorType = null!,
+                Pii = null!
+            });
+
+    public Task<Actor?> GetActorByUserId(Guid userId) =>
+        PublishingActors().FirstOrDefaultAsync(actor => actor.UserId == userId);
 
     public async Task<Actor?> GetTrackedActorByUserId(
         Guid userId,
@@ -191,22 +201,11 @@ public class ActorRepository : GenericRepository<Actor, Guid>, IActorRepository
             .FirstOrDefaultAsync(a => a.UserId == userId, cancellationToken);
     }
 
-    public async Task<Actor?> GetActorByOrganizationId(Guid organizationId)
-    {
-        return await _dbContext.Actors
-            .AsNoTracking()
-            .Include(a => a.Pii)
-            .Include(a => a.ActorType)
-            .FirstOrDefaultAsync(a => a.OrganizationId == organizationId);
-    }
+    public Task<Actor?> GetActorByOrganizationId(Guid organizationId) =>
+        PublishingActors().FirstOrDefaultAsync(actor => actor.OrganizationId == organizationId);
 
-    public async Task<Actor?> GetActorByGroupId(Guid groupId)
-    {
-        return await _dbContext.Actors
-            .AsNoTracking()
-            .Include(a => a.Pii)
-            .FirstOrDefaultAsync(a => a.GroupId == groupId);
-    }
+    public Task<Actor?> GetActorByGroupId(Guid groupId) =>
+        PublishingActors().FirstOrDefaultAsync(actor => actor.GroupId == groupId);
 
     public async Task<(List<Actor> Items, int TotalCount)> GetActorsWithDetailsPaged(
         int pageNumber,

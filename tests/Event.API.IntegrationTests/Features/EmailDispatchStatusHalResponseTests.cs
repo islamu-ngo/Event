@@ -30,8 +30,7 @@ public sealed class EmailDispatchStatusHalResponseTests
                 provider.GetRequiredService<RuntimeAuthorizationProvider>(), entered, release));
         }));
         using var client = delayed.CreateClient();
-        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName,
-            TestAuthHandler.CreateAuthHeaderValue(factory.TenantAdminId));
+        factory.Authenticate(client, factory.TenantAdminId);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/hal+json");
         string url = $"/api/admin/email-dispatch/status?tenantId={PlatformDefaults.DefaultTenantId}&limit=1";
         var pending = client.GetAsync(url);

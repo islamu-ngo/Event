@@ -3,9 +3,9 @@
   <!-- The provider-neutral parity corpus is declared once and linked into every lane that evaluates it,
        so Local and Cerbos can never drift onto different scenario sets. -->
   <ItemGroup>
+    <Compile Include="../Shared/PersistenceTestDatabases.cs" Link="Fixtures/PersistenceTestDatabases.cs" />
     <Compile Include="..\Shared\AssuranceOwnershipContext.cs" Link="Fixtures\AssuranceOwnershipContext.cs" />
     <Compile Include="..\Shared\Hosting\CollectableTestHost.cs" Link="Fixtures\CollectableTestHost.cs" />
-    <Compile Include="..\Shared\ProviderContextOwners.cs" Link="Fixtures\ProviderContextOwners.cs" />
     <Compile Include="..\Shared\OperationalEndpointTestTransport.cs" Link="Fixtures\OperationalEndpointTestTransport.cs" />
     <Compile Include="..\Shared\ExternalDataProtectionTestAuthority.cs" Link="Fixtures\ExternalDataProtectionTestAuthority.cs" />
     <Compile Include="..\Shared\PostgresTestRoleBootstrap.cs" Link="Fixtures\PostgresTestRoleBootstrap.cs" />
@@ -18,6 +18,7 @@
     <Compile Include="..\Event.Persistence.IntegrationTests\Moderation\ModerationPolicyPublicationTests.Fixture.cs" Link="Moderation\ModerationPolicyPublicationTests.Fixture.cs" />
     <Compile Include="..\Event.Persistence.IntegrationTests\Moderation\ModerationNoticePrivacyFixture.cs" Link="Moderation\ModerationNoticePrivacyFixture.cs" />
     <Compile Include="..\Event.Persistence.IntegrationTests\Fixtures\LocalIdentitySqliteTemplate.cs" Link="Fixtures\LocalIdentitySqliteTemplate.cs" />
+    <Compile Include="..\Event.Persistence.IntegrationTests\Fixtures\TestInstanceBootstrapStateReader.cs" Link="Fixtures\TestInstanceBootstrapStateReader.cs" />
     <Compile Include="..\Event.Persistence.IntegrationTests\Fixtures\SqliteTestDatabaseFactory.cs" Link="Fixtures\SqliteTestDatabaseFactory.cs" />
     <Compile Include="..\Event.Persistence.IntegrationTests\Fixtures\AdministrativeAuthorityTestFactory.cs" Link="Fixtures\AdministrativeAuthorityTestFactory.cs" />
     <Compile Include="..\Event.Persistence.IntegrationTests\TestDbContextOptions.cs" Link="Fixtures\TestDbContextOptions.cs" />
@@ -62,9 +63,7 @@
     <PackageReference Include="Cerbos.Sdk" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="NSubstitute" />
-    <PackageReference Include="Respawn" />
     <PackageReference Include="Testcontainers.Keycloak" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <!-- SSH.NET: direct ref activates CPM pin 2026.0.0, remediating GHSA-q939-rpr3-3284 transitive via Testcontainers -->

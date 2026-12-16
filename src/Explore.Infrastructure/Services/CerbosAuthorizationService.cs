@@ -79,7 +79,7 @@ public class CerbosAuthorizationService : IAuthorizationProvider
     }
 
     internal static bool IsUnsupportedStorageTypedCheck(AuthorizationRequest check) =>
-        check.Facts is StorageUploadFinalizationFacts ||
+        check.Facts is StorageUploadFinalizationFacts or AiDraftUploadFacts ||
         check.ResourceKind == ResourceKinds.StorageObject &&
         check.Action == AuthorizationActions.StorageObjects.Create &&
         check.Facts is StorageUploadIntentFacts;

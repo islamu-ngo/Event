@@ -66,6 +66,24 @@ public sealed class EventDiscoveryDisclosureRepository(ExploreDbContext context)
         if (ordered.Length > Services.EventDiscoveryDisclosureMutationScope.MaximumAffectedTenants
             || ordered.Contains(Guid.Empty))
             throw new InvalidOperationException("discovery_disclosure_fanout_exceeded");
+        if (context.AdvancesExistingTenantRevision)
+        {
+            if (ordered.Length != 1 || identityRevisions.Count != 0 || context.TenantFilterTenantId != ordered[0]
+                || context.IsTenantFilterBypassed || context.Database.CurrentTransaction is null)
+                throw new UnauthorizedAccessException("scoped_disclosure_tenant_mismatch");
+
+            var tenantId = ordered[0];
+            context.DisclosureMutations.Seal();
+            await RelationalNamedLock.AcquireTransactionAsync(
+                context, $"discovery-epoch:{tenantId:N}", cancellationToken);
+            int advanced = await context.Set<EventDiscoveryRevision>()
+                .Where(revision => revision.TenantId == tenantId)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    revision => revision.DisclosureEpoch, revision => revision.DisclosureEpoch + 1), cancellationToken);
+            if (advanced != 1)
+                throw new InvalidOperationException("discovery_disclosure_authority_unavailable");
+            return;
+        }
         // A selected tenant does not imply an ordinary traversal owner. Credential
         // issuers and other disclosure writers retain their own native capability,
         // including when their affected set contains only the selected tenant.

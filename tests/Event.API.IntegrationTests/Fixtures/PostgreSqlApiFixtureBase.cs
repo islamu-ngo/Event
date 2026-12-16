@@ -1,9 +1,9 @@
 using System.Threading.Channels;
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
 using Explore.Application.Contracts.PrivacyErasure;
 using Explore.Persistence;
 using Explore.Persistence.Privacy.ErasureAuthority;
-using Explore.Persistence.Seed;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,17 +14,17 @@ namespace Event.Api.IntegrationTests.Fixtures;
 
 /// <summary>
 /// Abstract base for PostgreSQL-backed test fixtures. Manages container lifecycle,
-/// enrolls native purpose roles and provides source-preserving per-test DELETE reset.
+/// enrolls native purpose roles and restores the provisioned database before each test.
 /// Subclasses supply host-profile-specific configuration overrides.
 /// </summary>
 public abstract class PostgreSqlApiFixtureBase : IAsyncInitializer, IAsyncDisposable
 {
     private readonly PostgreSqlContainerFixture _database = new();
     private readonly TestPrivacyIdentityFenceKeyProvider _identityFenceKeys = new();
+    private PostgreSqlDatabaseSnapshot _arranged = null!;
 
     public PostgreSqlApiWebApplicationFactory Factory { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
-    public TestDatabaseReset DatabaseReset { get; private set; } = null!;
     public string ConnectionString => _database.ConnectionString;
 
     protected ExploreDbContext CreateSetupDbContext() => _database.CreateDbContext();
@@ -71,7 +71,7 @@ public abstract class PostgreSqlApiFixtureBase : IAsyncInitializer, IAsyncDispos
             await using var authority = await authorityFactory.CreateDbContextAsync();
             await authority.Database.MigrateAsync();
         }
-        DatabaseReset = await TestDatabaseReset.CreateAsync(_database.ConnectionString);
+        _arranged = await PostgreSqlDatabaseSnapshot.CaptureAsync(_database.ConnectionString);
     }
 
     /// <summary>
@@ -80,20 +80,17 @@ public abstract class PostgreSqlApiFixtureBase : IAsyncInitializer, IAsyncDispos
     /// </summary>
     public async Task ResetDatabaseAsync()
     {
-        await DatabaseReset.ResetAsync();
-
         Client?.Dispose();
         if (Factory is not null)
         {
             await DisposeFactoryAsync();
         }
 
+        await _arranged.RestoreAsync();
         RecreateHost();
         var factory = Factory ?? throw new InvalidOperationException("PostgreSQL API test host was not recreated.");
 
         await using var scope = factory.Services.CreateAsyncScope();
-        await using var dbContext = _database.CreateDbContext();
-        await LookupTableSeeder.SeedAsync(dbContext);
 
         var outputCacheStore = scope.ServiceProvider.GetRequiredService<IOutputCacheStore>();
 

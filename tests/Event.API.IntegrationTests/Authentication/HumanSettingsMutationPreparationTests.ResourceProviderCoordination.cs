@@ -13,7 +13,6 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Settings;
 using Explore.Persistence;
-using Explore.Persistence.QueryFilters;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,11 +32,14 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedMixedTenantAdministratorAsync(fixture);
         string labelKey = GovernanceSettingKeys.PublicExperience.EventCatalogLabel;
         string visitorKey = GovernanceSettingKeys.PublicExperience.VisitorAccessMode;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
-            seed.BindTenantLease();
             await SeedSpecializedSettingAsync(seed, labelKey, "\"Events\"");
             await SeedSpecializedSettingAsync(seed, visitorKey, "\"FullRegistrationAndAuth\"");
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             await seed.TenantSettingOverrides.Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
                 && (row.SettingKey == labelKey || row.SettingKey == visitorKey)).ExecuteDeleteAsync();
             seed.TenantSettingOverrides.AddRange(
@@ -78,8 +80,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var lockHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reachedLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var blockerContext = fixture.Native.CreateDatabase();
-        blockerContext.BindTenantLease();
+        await using var blockerContext = await fixture.CreateTenantContextAsync();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         Task<bool> blocker = new RelationalSettingMutationLock(blockerContext, new EfCoreUnitOfWork(blockerContext))
@@ -123,8 +124,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That(notifications.Published.Count).IsEqualTo(0);
             await Assert.That(EventDiscoveryEnrollmentGate.TryRequireCurrent(original)).IsFalse();
             human.RequireCurrent();
-            await using var contender = fixture.Native.CreateDatabase();
-            contender.BindTenantLease();
+            await using var contender = await fixture.CreateTenantContextAsync();
             using var releaseDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await using var acquired = await new EventDiscoveryEnrollmentGate(contender).AcquireAsync(releaseDeadline.Token);
             EventDiscoveryEnrollmentGate.RequireCurrent(contender);
@@ -164,18 +164,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
         async Task<SettingsDiscoveryImage> ReadImageAsync()
         {
-            await using var reader = fixture.Native.CreateDatabase();
-            reader.BindTenantLease();
+            await using var reader = await fixture.CreateTenantContextAsync();
             var settings = await reader.TenantSettingOverrides.AsNoTracking()
-                .IgnoreTenantFilter(TenantFilterBypassReasons.DiscoveryDisclosureMutation)
                 .Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
                     && (row.SettingKey == labelKey || row.SettingKey == visitorKey)).OrderBy(row => row.SettingKey)
                 .Select(row => new SettingsDiscoveryRow(row.Id, row.SettingKey, row.Value, row.IsLocked,
                     row.CreatedAt, row.CreatedBy, row.UpdatedAt, row.UpdatedBy)).ToArrayAsync();
             var revision = await reader.Set<EventDiscoveryRevision>().AsNoTracking()
-                .IgnoreTenantFilter(TenantFilterBypassReasons.DiscoveryDisclosureMutation)
                 .SingleAsync(row => row.TenantId == PlatformDefaults.DefaultTenantId);
-            var audits = await reader.AuditLogs.AsNoTracking().IgnoreTenantFilter(TenantFilterBypassReasons.DiscoveryDisclosureMutation)
+            var audits = await reader.AuditLogs.AsNoTracking()
                 .OrderBy(row => row.Id).Select(row => row.Id).ToArrayAsync();
             var outbox = await reader.OutboxMessages.AsNoTracking().OrderBy(row => row.Id).Select(row => row.Id).ToArrayAsync();
             return new(settings, revision.Id, revision.IdentityEpoch, revision.DisclosureEpoch, audits, outbox);
@@ -200,8 +197,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var lockHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reachedLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var blockerContext = fixture.Native.CreateDatabase();
-        blockerContext.BindTenantLease();
+        await using var blockerContext = await fixture.CreateGlobalContextAsync();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         Task<bool> blocker = new RelationalSettingMutationLock(blockerContext, new EfCoreUnitOfWork(blockerContext))
@@ -250,8 +246,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             // Both the authenticated request and selected DI scope remain alive, and
             // the independent ordered lock is still held. Only preparation cleanup
             // can have released Discovery at this point.
-            await using var contender = fixture.Native.CreateDatabase();
-            contender.BindTenantLease();
+            await using var contender = await fixture.CreateGlobalContextAsync();
             using var releaseDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await using var acquired = await new EventDiscoveryEnrollmentGate(contender).AcquireAsync(releaseDeadline.Token);
             EventDiscoveryEnrollmentGate.RequireCurrent(contender);
@@ -274,8 +269,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
         async Task<string> ReadImageAsync()
         {
-            await using var observer = fixture.Native.CreateDatabase();
-            observer.BindTenantLease();
+            await using var observer = await fixture.CreateGlobalContextAsync();
             var bindings = await observer.SystemSettings.AsNoTracking()
                 .Where(row => row.SettingKey == EventResourceProviderBindingDocument.SettingKey)
                 .Select(row => new
@@ -296,10 +290,17 @@ public sealed partial class HumanSettingsMutationPreparationTests
             var activations = await observer.Set<EventResourceProviderActivation>().AsNoTracking()
                 .Where(row => row.Id == deployment)
                 .Select(row => new { row.Id, row.State, row.Epoch, row.ConcurrencyStamp }).ToArrayAsync();
-            var revisions = await observer.Set<EventDiscoveryRevision>().IgnoreQueryFilters().AsNoTracking()
-                .OrderBy(row => row.TenantId)
-                .Select(row => new { row.Id, row.TenantId, row.IdentityEpoch, row.DisclosureEpoch }).ToArrayAsync();
+            var tenantIds = await observer.Tenants.OrderBy(row => row.Id).Select(row => row.Id).ToArrayAsync();
+            List<DiscoveryRevisionImage> revisions = [];
+            foreach (var tenantId in tenantIds)
+            {
+                await using var tenant = await fixture.CreateTenantContextAsync(tenantId);
+                revisions.AddRange(await tenant.Set<EventDiscoveryRevision>().AsNoTracking()
+                    .Select(row => new DiscoveryRevisionImage(row.Id, row.TenantId, row.IdentityEpoch, row.DisclosureEpoch)).ToArrayAsync());
+            }
             return JsonSerializer.Serialize(new { bindings, activations, revisions });
         }
     }
+
+    private sealed record DiscoveryRevisionImage(Guid Id, Guid TenantId, long IdentityEpoch, long DisclosureEpoch);
 }

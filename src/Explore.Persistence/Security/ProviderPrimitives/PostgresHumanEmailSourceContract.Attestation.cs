@@ -79,7 +79,6 @@ public static partial class PostgresHumanEmailSourceContract
         }));
         return $"""
             {OriginalSources(context, enrollment)}
-            {PostgresManagedProviderProvisioningContract.SharedWriterAssertionSql(context, enrollment)}
             {PostgresPrivilegeGuard.BuildAssertSql(Privileges(context, enrollment))}
             {routines}
             {policies}

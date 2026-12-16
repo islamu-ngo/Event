@@ -51,7 +51,7 @@ public sealed class HumanAiToolProposalPreparationTests
         var command = Command(rows, kind);
         var result = await handler.ExecuteAsync(command, CancellationToken.None);
         await Assert.That(result.IsSuccess).IsTrue();
-        await using var observer = CreateSelectedDatabase(fixture);
+        await using var observer = await fixture.CreateTenantContextAsync();
         var proposal = await observer.AiProposedActions.SingleAsync(value => value.ConversationId == rows.Conversation);
         await Assert.That(proposal.TenantId).IsEqualTo(PlatformDefaults.DefaultTenantId);
         await Assert.That(proposal.CreatedBy).IsEqualTo(fixture.Binding.LocalSubjectId);
@@ -102,7 +102,7 @@ public sealed class HumanAiToolProposalPreparationTests
         var result = await handler.ExecuteAsync(Command(rows, "event"), CancellationToken.None);
         await Assert.That(result.IsSuccess).IsFalse();
         await Assert.That(result.FailureCode).IsEqualTo("tool_authorization_denied");
-        await using var observer = CreateSelectedDatabase(fixture);
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.AiProposedActions.AnyAsync(value => value.ConversationId == rows.Conversation)).IsFalse();
         await Assert.That(transport.Requests.Count).IsEqualTo(provider == "cerbos" ? 1 : 0);
     }
@@ -135,7 +135,9 @@ public sealed class HumanAiToolProposalPreparationTests
         var prepared = await preparation.PrepareAsync(command, candidate, CancellationToken.None);
         if (change is "assignment_revoked" or "target_deleted" or "route_changed")
         {
-            await using var revoke = CreateSelectedDatabase(fixture);
+            await using var revoke = change == "route_changed"
+                ? await fixture.CreateGlobalContextAsync()
+                : await fixture.CreateTenantContextAsync();
             if (change == "assignment_revoked")
                 await Assert.That(await revoke.EventRoleAssignments.Where(value => value.EventId == rows.Event)
                     .ExecuteDeleteAsync()).IsEqualTo(1);
@@ -182,7 +184,7 @@ public sealed class HumanAiToolProposalPreparationTests
                     }, _ => { });
                 return true;
             }));
-        await using var observer = CreateSelectedDatabase(fixture);
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.AiProposedActions.AnyAsync(value => value.ConversationId == rows.Conversation)).IsFalse();
         await Assert.That(transport.Requests.Count).IsEqualTo(1);
     }
@@ -235,7 +237,7 @@ public sealed class HumanAiToolProposalPreparationTests
     private static async Task<Rows> SeedAsync(LocalIdentityLifecycleHttpFixture fixture,
         bool assignment = true, bool tenantAdmin = false, bool instanceAdmin = false)
     {
-        await using var seed = CreateSelectedDatabase(fixture);
+        await using var seed = await fixture.CreateTenantContextAsync();
         Guid user = fixture.Binding.LocalSubjectId;
         Guid actor = await seed.Actors.Where(value => value.UserId == user).Select(value => value.Id).SingleAsync();
         var parent = new Explore.Domain.Event(EventStatusEnum.Draft)
@@ -310,15 +312,6 @@ public sealed class HumanAiToolProposalPreparationTests
         return new(conversation.Id, parent.Id, parent.ConcurrencyStamp, expires);
     }
 
-    private static ExploreDbContext CreateSelectedDatabase(LocalIdentityLifecycleHttpFixture fixture)
-    {
-        var context = fixture.Native.CreateDatabase();
-        context.TenantContext = new ObservationTenant(PlatformDefaults.DefaultTenantId);
-        context.BindTenantLease();
-        return context;
-    }
-
-    private sealed record ObservationTenant(Guid TenantId) : ITenantContext;
     private sealed record Rows(Guid Conversation, Guid Event, Guid Stamp, DateTimeOffset AssignmentExpires);
 
     private sealed class Request : IAsyncDisposable

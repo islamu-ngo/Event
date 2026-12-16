@@ -25,8 +25,10 @@ public sealed partial class NativeEventAspectsHttpTests
     {
         await using var factory = new NativeEventAspectsFactory();
         var data = await SeedAsync(factory);
-        using var scope = factory.Scope(data.OwnerId);
-        using var otherScope = factory.Scope(data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
+        using var otherScope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(otherScope, data.OwnerId);
         var contracts = typeof(EventAspectController).GetConstructors().Single().GetParameters().Select(parameter => parameter.ParameterType).ToArray();
         await Assert.That(contracts.Length).IsEqualTo(10);
         foreach (var contract in contracts)
@@ -71,7 +73,8 @@ public sealed partial class NativeEventAspectsHttpTests
     {
         await using var factory = new NativeEventAspectsFactory();
         var data = await SeedAsync(factory);
-        using var scope = factory.Scope(data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var services = scope.ServiceProvider;
         Func<Task>[] writes =
         [
@@ -90,7 +93,8 @@ public sealed partial class NativeEventAspectsHttpTests
         ];
         foreach (var write in writes)
             await Assert.That(write).Throws<AuthorizationException>();
-        using var foreignScope = factory.Scope(data.OwnerId, data.ForeignTenantId);
+        using var foreignScope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(foreignScope, data.OwnerId, data.ForeignTenantId);
         await Assert.That((await foreignScope.ServiceProvider.GetRequiredService<IQueryHandler<GetManagedEventIslamicAspectRequest, EventIslamicAspectDto?>>()
             .QueryAsync(new() { EventId = data.ForeignId }, default))!.IncludesQuranRecitation).IsTrue();
         await Assert.That((await foreignScope.ServiceProvider.GetRequiredService<IQueryHandler<GetManagedEventTechAspectRequest, EventTechAspectDto?>>()
@@ -116,7 +120,8 @@ public sealed partial class NativeEventAspectsHttpTests
         await using var factory = new NativeEventAspectsFactory { AuthorizationProviderOverride = provider };
         var data = await SeedAsync(factory);
         ownerId = data.OwnerId;
-        using var scope = factory.Scope(data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var services = scope.ServiceProvider;
         var read = services.GetRequiredService<IQueryHandler<GetManagedEventTechAspectRequest, EventTechAspectDto?>>();
         var before = await read.QueryAsync(new() { EventId = data.PrivateId }, default);
@@ -125,8 +130,9 @@ public sealed partial class NativeEventAspectsHttpTests
         var update = services.GetRequiredService<ICommandHandler<UpdateEventTechAspectCommand, BaseCommandResponse<Guid>>>();
         await Assert.That(await read.QueryAsync(new() { EventId = data.PrivateId }, default)).IsEqualTo(before);
         await Assert.That(((EventAuthorizationFacts)observed!.Facts!).UserId).IsEqualTo(data.OwnerId);
-        using (var writer = factory.Scope(data.OwnerId))
+        using (var writer = factory.Services.CreateScope())
         {
+            await factory.AuthenticateScopeAsync(writer, data.OwnerId);
             await writer.ServiceProvider.GetRequiredService<ExploreDbContext>().Events.Where(row => row.Id == data.PrivateId)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ActorId, data.OtherActorId));
         }
@@ -141,7 +147,8 @@ public sealed partial class NativeEventAspectsHttpTests
         await Assert.That(facts.UserId).IsEqualTo(data.OutsiderId);
         await Assert.That(observed.Action).IsEqualTo(AuthorizationActions.Update);
         await Assert.That(await read.QueryAsync(new() { EventId = data.PrivateId }, default)).IsEqualTo(before);
-        using var fresh = factory.Scope(data.OwnerId);
+        using var fresh = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(fresh, data.OwnerId);
         await Assert.That(await fresh.ServiceProvider.GetRequiredService<IQueryHandler<GetManagedEventTechAspectRequest, EventTechAspectDto?>>()
             .QueryAsync(new() { EventId = data.PrivateId }, default)).IsEqualTo(before);
     }

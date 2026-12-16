@@ -8,18 +8,19 @@ using DotNet.Testcontainers.Images;
 using Event.Benchmarks.Api;
 using Event.Benchmarks.Configuration;
 using Event.Testing;
+using Event.Testing.Persistence;
 using Event.Testing.PostgreSql;
+using Explore.Application.Constants;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testcontainers.PostgreSql;
 
 namespace Event.Benchmarks.Benchmarks;
 
 [Config(typeof(ExploreBenchmarkConfig))]
-[BenchmarkCategory("PostgreSql18", "TestServer", "OutputCacheDisabled", "NativeLocalAuthority", "HostedServicesDisabled", "CanonicalMigrations", "TenPurposeRoles")]
+[BenchmarkCategory("PostgreSql18", "TestServer", "OutputCacheDisabled", "NativeLocalAuthority", "HostedServicesDisabled", "CanonicalMigrations", "NativePurposeRoles")]
 [InvocationCount(1)]
 public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
 {
-    private const string PostgreSqlImage = "postgres:18-alpine";
     private readonly DateTime _constructedAtUtc = DateTime.UtcNow;
     private readonly DateTime _constructorReturnedAtUtc;
     private readonly string _ownedRunId = Guid.CreateVersion7().ToString("N");
@@ -47,7 +48,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
     [GlobalSetup]
     public async Task GlobalSetup()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         try
         {
             _assurance = await AssuranceOwnershipContext.ValidateAssuranceContextAsync(
@@ -60,7 +61,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
             RecordStage(AssuranceStage.InitializationEntered);
             var login = BenchmarkDatabaseConfiguration.ReadPostgreSqlMigratorLogin();
             RecordStage(AssuranceStage.CreationEntered);
-            _container = new PostgreSqlBuilder(PostgreSqlImage)
+            _container = new PostgreSqlBuilder(PostgreSqlTestImage.Reference)
                 .WithDockerEndpoint(_assurance.DockerEndpoint)
                 .WithName(_intendedContainerName)
                 .WithLabel("islamu.assurance.owner", _assurance.Owner)
@@ -74,7 +75,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
                 .WithPassword(login.Password)
                 .WithLogger(NullLogger.Instance)
                 .Build();
-            Console.WriteLine($"benchmark_owned_container: run_id={_ownedRunId} profile=native_ten_purpose_roles");
+            Console.WriteLine($"benchmark_owned_container: run_id={_ownedRunId} profile=native_purpose_roles");
             await _container.StartAsync(deadline.Token);
             string actualId = _container.Id;
             if (actualId.Length != 64 || !actualId.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f'))
@@ -89,15 +90,20 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
             _factory = new PostgreSqlApiBenchmarkHostFactory(_authority);
             await _factory.InitializeDatabaseAsync(deadline.Token);
             RecordStage(AssuranceStage.MigrationsReturned);
+            using var seedClient = _factory.CreateAnonymousClient();
+            seedClient.Timeout = TimeSpan.FromSeconds(90);
+            seedClient.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+            DateTimeOffset seedStarted = DateTimeOffset.UtcNow;
+            _dataset = await BenchmarkApiSeedData.SeedNativeAsync(seedClient, _factory, _ownedRunId, deadline.Token);
+
             _anonymous = _factory.CreateAnonymousClient();
             _authenticated = _factory.CreateAnonymousClient();
             _anonymous.Timeout = TimeSpan.FromSeconds(10);
             _authenticated.Timeout = TimeSpan.FromSeconds(10);
             _anonymous.MaxResponseContentBufferSize = 4 * 1024 * 1024;
             _authenticated.MaxResponseContentBufferSize = 4 * 1024 * 1024;
-            DateTimeOffset seedStarted = DateTimeOffset.UtcNow;
-            _dataset = await BenchmarkApiSeedData.SeedNativeAsync(_authenticated, _factory, _ownedRunId, deadline.Token);
-            _anonymous.DefaultRequestHeaders.Add("X-Tenant-Slug", _dataset.TenantSlug);
+            _authenticated.DefaultRequestHeaders.Add(TenantHeaderNames.TenantSlug, _dataset.TenantSlug);
+            _anonymous.DefaultRequestHeaders.Add(TenantHeaderNames.TenantSlug, _dataset.TenantSlug);
             _session = await BenchmarkApiSeedData.LoginNativeAsync(_authenticated, _factory, deadline.Token);
             await BenchmarkApiSeedData.ValidateNativeAsync(_anonymous, _authenticated, _dataset, _session, deadline.Token);
             Console.WriteLine($"benchmark_dataset: profile=native_postgresql events=24 seed_clock_start={seedStarted:O} seed_clock_end={DateTimeOffset.UtcNow:O} authentication=local_replaced token_values_retained=false");
@@ -280,7 +286,7 @@ public class ApiEndpointPostgreSqlBenchmarks : IAsyncDisposable
             resource = "postgres",
             intendedContainerName = _intendedContainerName,
             containerId = _knownContainerId,
-            imageReference = PostgreSqlImage,
+            imageReference = PostgreSqlTestImage.Reference,
             imagePullPolicy = "never",
             dockerEndpointSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(owner.DockerEndpoint.OriginalString))),
             intendedLabels = new Dictionary<string, string>

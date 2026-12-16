@@ -1,9 +1,6 @@
-<!-- ABOUTME: I-VSD planning report for making the PostgreSQL catalogue guards cheaper without weakening them. -->
-<!-- ABOUTME: Traces data-stewardship, contributor-burden and honest-reporting responsibilities to plan scenarios and tasks. -->
-
 # I-VSD Report: Catalogue Guard Cost Reduction
 
-Last Updated: 2026-12-06
+Last Updated: 2026-12-15
 
 ## Review Metadata
 - Mode: planning
@@ -12,23 +9,23 @@ Last Updated: 2026-12-06
 - Report kind: planning workstream report
 - Report status: current
 - Disposition: plan-aligned
-- Evidence cutoff: 2026-12-06
-- Reviewed input: re-baselined working-tree triad `dev/active/catalogue-guard-cost-reduction/` (plan, tasks, context), 2026-12-06 — three-PR programme (PR-GUARD-COST, PR-GUARD-MODEL, PR-GUARD-MIGRATION); the first-draft report (one PR) was marked stale by the scope change and is superseded in place by this revision
+- Evidence cutoff: 2026-12-15 (scope review, not runtime acceptance)
+- Reviewed input: bounded PR-GUARD-COST plan and December 15 restart ledger. Earlier reviews are retained below.
 - Supersedes: the 2026-12-06 first-draft revision of this report (same path)
 
 ## Executive Summary
 
-Every write to a security-sensitive table in the database first triggers a re-check of the whole security catalogue: which roles exist, what they may touch, whether any guard function was replaced. That check protects tenants' and users' data against silent privilege drift, so it must stay. It is also expensive: on a database shaped like the test database it costs 0.1–0.9 seconds of database CPU per write, which is why the required security test lane runs for hours, and why a self-hoster on modest hardware pays the same price on every write.
+On a protected write, PostgreSQL checks the relevant roles, permissions and verifier definitions. A stale decision could expose tenants' data. Repeating expensive work also delays legitimate writes for organizers and self-hosters. The historical measurements below describe particular fixtures, not a CPU estimate for every deployment.
 
-The plan makes each check cheaper by rewriting two measured hotspots in the shared SQL generators, and keeps every property that gives the check its value: it is still evaluated fresh on every write, it rejects exactly the same drift with the same error, and it adds no writable security state. A cost ratchet and equivalence controls make the improvement durable and make a quietly narrower check detectable. The main provider-responsibility risk is exactly that — a faster check that looks at less — so the mitigation is built into the order of work (controls first, rewrite second, mutation check to prove the controls can fail). `plan-aligned` means the plan implements these mitigations; it is not proof that the rewritten guards are equivalent, which only the Phase 1–4 tests can establish.
+The change targets repeated work within one statement. It keeps fresh checks, the same refusal and diagnostic priority, and no new writable security state. Review the positive, negative and rollback cases independently of timing. `plan-aligned` means the plan requires that evidence, not that the implementation has passed.
 
-The plan has since been widened, at the user's direction, from a two-predicate fix into a long-term programme: the knowledge of how to verify a catalogue is hand-copied across more than eighty persistence files, so the programme introduces one declarative contract model and rule library and migrates the contracts onto it in reviewable waves, proving at each step that the new guard decides exactly like the old one. This creates a second provider-responsibility risk (`IVSD-F004`): a large consolidation of security SQL can itself introduce errors through a wrong abstraction or a big-bang change. The mitigations are structural (rule of three, a differential harness over a mutation corpus, one contract per commit, a ratchet that only goes down) and the one design question that could reduce how often a global rule is verified (`DG-1`) is decided by measurement and by the user, never by the agent.
+On December 15 the maintainer deferred the shared model and bulk migration. This avoids changing unrelated security decisions to meet a design target. It leaves some duplication, which maintainers can reassess when there is evidence of recurring drift. It does not defer a failing denial case, a hard timing limit or independent review.
 
 No religious-legal determination is involved and no scholarly escalation is needed. One engineering-design escalation is recorded (`EG-1`): any change that reduces how often a global rule is verified, or that reuses a verification result across a possible catalogue change, requires an ADR, adversarial review and a Decision Brief to the user. The user's 2026-12-06 authorisation covers amending invariant *wording* through an ADR; it does not pre-approve a measured trade-off.
 
 ## Scope
 
-In scope: the cost, freshness and rejection behaviour of the PostgreSQL catalogue guards; the consolidation of their verification SQL into one declarative contract model and rule library, and the migration of the contracts onto it; the invariants, ADR, census ratchet and tests that pin them; the guardrail values of the lane that exercises them. Out of scope: product features, tenant-facing behaviour, the test fixture itself, other database providers, release or deployment policy beyond the lane's time budget.
+This review covers fresh permission checks, equivalent rejection behaviour and measured costs in the changed PostgreSQL generators. Restoration owns fixtures, CI budgets and promotion. Other providers, credential topology changes, role consolidation and migration to a new verifier are outside this change.
 
 ## Claim Boundary
 
@@ -43,7 +40,7 @@ This report is provider-responsibility design reasoning for a security control. 
 - **Explanation:** the guards exist so that a database whose privileges drifted refuses writes instead of silently running with broader access. The fastest way to make a catalogue scan cheaper is to look at less of the catalogue, and a test that only measures time rewards that. If a rewrite stopped noticing, say, a function granted to a guard role, writes would continue to succeed and nobody would see the loss; the people harmed would be tenants whose data the guard was meant to protect. The provider owes them proof that cheaper means the same checks done more efficiently, not fewer checks.
 - **Evidence:** plan §2.1–2.3 (guard design and existing drift tests); evidence level: repository facts, measured profile.
 - **Mitigation:** `IVSD-M001`.
-- **Owner / next validation:** implementing agent; Phase 1 coverage map and mutation check; adversarial review at handoff.
+- **Owner / next validation:** persistence maintainers; changed-predicate coverage, mutation and rollback controls, adversarial review at handoff.
 - **Escalation boundary:** if the cost target cannot be met without relaxing a check or freshness → `EG-1` (user decision, adversarial review, ADR).
 
 ### IVSD-F002 — The cost of verification is carried by contributors and self-hosters
@@ -53,7 +50,7 @@ This report is provider-responsibility design reasoning for a security control. 
 - **Explanation:** a required security check that takes more than two hours discourages review and tempts people to bypass or ignore it; the same guard cost slows every guarded write for operators who cannot add hardware. This is a stewardship duty toward the people who build and run the software, and it must not be solved by moving the burden elsewhere (for example by sharding the lane onto more machines while production stays slow).
 - **Evidence:** plan §2.1 (82 s of 99 s setup in guard functions; 41 tests = 72.7 of 81.8 summed minutes on CI); measured, one machine, CI extrapolated.
 - **Mitigation:** `IVSD-M002`.
-- **Owner / next validation:** implementing agent; cost ratchet; PR-GUARD-COST Tasks 6.2 and 6.3 (local lane evidence and the CI run).
+- **Owner / next validation:** persistence maintainers; 14 per-family ceilings, matched SetupLive evidence and exact-head CI.
 - **Escalation boundary:** none.
 
 ### IVSD-F003 — Claims about speed and about the lane must be measured and disclosed honestly
@@ -61,19 +58,19 @@ This report is provider-responsibility design reasoning for a security control. 
 - **Principle / domain / stakeholder:** truthfulness and accountability in reporting / governance and operations / reviewers, maintainers who set required checks
 - **Provider-controlled decision:** how the result is reported, and what is done if the target is missed.
 - **Explanation:** the tempting failures are to report a speed-up from one fast machine as a CI fact, to raise the lane's time limit until the check is green, or to leave the "projected" lane time in a document as if it were measured. Each one misleads whoever relies on the required check. The plan therefore reads the lane's duration from the real CI run and sets guardrails from it, discloses checks it did not run, and routes a missed target back to the user.
-- **Evidence:** plan §18 (projection range 24–38 min against a 30-min cap), `INV-VERIFY-002`.
+- **Evidence:** historical projection only (24–38 min). The December 10 amendment requires measurement against restoration’s unchanged budgets, `INV-VERIFY-002`.
 - **Mitigation:** `IVSD-M003`.
 - **Owner / next validation:** implementing agent; PR acceptance gate.
-- **Escalation boundary:** a missed target → `EG-1`.
+- **Escalation boundary:** hard misses block acceptance. Record design-goal shortfalls separately. Any proposed relaxation → `EG-1`.
 
 ### IVSD-F004 — A long-term consolidation of security SQL can itself create the harm it removes
 - **Lifecycle:** open (accepted) · **Severity:** high · **Claim type:** design risk
 - **Principle / domain / stakeholder:** stewardship across time — leaving the next maintainer a system they can verify (*amānah* toward future contributors and the tenants they serve) / architecture and governance / contributors and reviewers, tenants and their members (indirect), instance operators
 - **Provider-controlled decision:** how the verification knowledge is consolidated, in what order, and how much evidence a migrated contract needs before its old guard is deleted; and whether any rule's verification frequency may ever be reduced.
-- **Explanation:** the duplicated catalogue SQL is a real maintenance burden — every fix or optimisation must be repeated by hand and proven separately, and the same idiom appears in 84 to 125 files. Replacing it with one rule library is the right long-term move, but the files only *look* alike: each contract encodes slightly different security decisions, and a rule that quietly unifies two of them is an invisible security change. A big-bang rewrite would be unreviewable. Separately, a consolidated, faster guard tempts a second shortcut — verifying some rules less often — which is a legitimate layered design in industry practice (admission plus scheduled drift detection) but is a change of security semantics, not an optimisation.
+- **Explanation:** similar-looking checks can encode different permission sets, optional owners and diagnostic priorities. A shared implementation that loses a distinction changes the security decision. A count of similar files cannot show that one library is safer. Verifying less often would change the security guarantee as well.
 - **Evidence:** plan §2.1 E-9/E-10, R-1, R-5, R-6; the existing declarative `PostgresPrivilegeGuard.Contract` records show the abstraction is already partly present; evidence level: repository facts and research (medium for industry sources).
 - **Mitigation:** `IVSD-M004`.
-- **Owner / next validation:** implementing agent; PR-GUARD-MODEL Phases 1–4 (harness, rule-of-three review, `DG-1`); adversarial review per PR.
+- **Owner / next validation:** persistence maintainers; review disjoint owners, absent siblings and simultaneous failures now. Reopen shared model design only on demonstrated need.
 - **Escalation boundary:** `DG-1` Outcome B and any design reusing a result across a possible catalogue change → `EG-1` (user decision).
 
 ## Recommendations
@@ -82,8 +79,8 @@ This report is provider-responsibility design reasoning for a security control. 
 |---|---|---|
 | `IVSD-M001` | Keep freshness (no cached or memoised observation, no writable security state); write equivalence controls first and prove they can fail; rewrite only the two measured generators plus profiled residuals; never delete or weaken an existing drift test; adversarial review at handoff. | Makes "cheaper" and "same checks" separately verifiable. |
 | `IVSD-M002` | Add a cost ratchet (median of five, ceiling 1.5× achieved, never raised); fix the shared generators so every contract benefits; measure per guard family; record the result in the ADR and docs. | Keeps the benefit durable and visible to those who bear the cost. |
-| `IVSD-M003` | Take lane evidence from the real CI run; set guardrails at ≥ 1.5× the measured healthy duration; list every unrun check in the handoff; carry a missed target to the next PR or raise `EG-1`, never loosen a ceiling or a budget quietly. | Prevents a quiet budget increase or an inflated claim. |
-| `IVSD-M004` | Record the decision and invariants first (ADR, `INV-PERSIST-004`/`-005`); extract a shared rule only when at least three contracts share the knowledge and a differential harness over a mutation corpus proves identical decisions; migrate in a strangler-fig order with one contract per commit, a registered expiring temporary (`TMP-GUARD-001`) and a census ratchet that only goes down; decide verification frequency only through `DG-1` with measurement, ADR, adversarial review and a Decision Brief. | Makes the consolidation reviewable and reversible, keeps every step provably equivalent, and keeps any security-semantics change visible. |
+| `IVSD-M003` | Compare cost per guard, startup, reset, scenario and full lane timings separately. Supply the actual run IDs, floors and artifacts to restoration. Leave its timeouts unchanged. Record every missed target and unexecuted check. | A faster reset alone cannot establish that permission checks got cheaper or that the required lane is healthy. |
+| `IVSD-M004` | Keep each existing check fresh and its decision independently testable. Defer the model (`backlog:guard-contract-model`). If reopened, require at least three genuinely equivalent contracts and differential mutation evidence before replacement. Any change to frequency needs `EG-1`. | Avoids an unproved abstraction without abandoning the requirement to prove equivalence. |
 
 - **Rejected alternatives:** per-transaction/session caching (breaks the documented and tested freshness; a custom session variable is settable by any role per the PostgreSQL documentation; stale within a transaction); event-trigger "catalogue epoch" caching (PostgreSQL event triggers do not fire for role definitions or memberships, which the guards inspect); admission-only verification via `login` triggers (PostgreSQL 17+ only, pooled connections; reachable solely through `DG-1`); Option A (bypass triggers in test reset: leaves production cost and hides drift behaviour from tests); Option C (shard the lane: moves the burden, production unchanged); editing 125 files in place (multiplies review burden); a big-bang rewrite (unreviewable). The user chose Option B on 2026-12-06 and directed the long-term solution.
 
@@ -97,11 +94,10 @@ Stewardship and trustworthiness (*amānah*) for data and a fail-closed control; 
 
 ## Validation Gaps
 
-- Equivalence of the rewritten predicates and of the rule library is not yet demonstrated; it is established by PR-GUARD-COST Phase 2–5 tests and the PR-GUARD-MODEL differential harness (the plan's central assumption).
+- Previous passes do not certify the latest predicates. The current candidate still needs the full correctness suite and independent review.
 - Per-statement profiles exist only for the mixed-settings guard; other families have function-level timings.
 - CI lane duration after the fix is unknown until the pull request's run.
-- No independent adversarial review of any rewritten SQL or of the rule library has happened yet.
-- The end-state cost target (≤ 25 ms per guarded statement) is an estimate until `DG-1` measures it.
+- The uniform 25 ms proposal is deferred. Every existing hard ceiling and the full lane budget still apply.
 
 ## Escalation Needed
 
@@ -109,6 +105,16 @@ Stewardship and trustworthiness (*amānah*) for data and a fail-closed control; 
 - Engineering/user decision `EG-1`: required for `DG-1` Outcome B (reducing how often a global rule is verified) or any design reusing a verification result across a possible catalogue change. It needs the ADR, adversarial-review evidence and a Decision Brief to the user.
 
 ## Evidence Reviewed
+
+December 15: bounded plan SHA-256 `d4455e680a9a29f4fba797ec7432da2111ef3da80827db522b8cb7de2ffada27`,
+the restart ledger and handoff, `PostgresGuardCostBudgetTests` and the guard ADR.
+The earlier shape input exceeded the mixed-settings and event-assignment ceilings.
+This is not a verdict on later edits. Earlier evidence and phase references below
+identify their historical inputs only.
+
+The reviewed plan, tasks and context have SHA-256 digests `563fca9ed1818ee993735083df6ce9fc5f8411633c30167ea11b193f504e8a5b`, `d9f1850e216a01fe9a61e860e8f0a52e30bdf53f3610bcebbb14db05f7bc28dc` and `9052b8da5f313267c391b45f4c572c89596ed8451629ec3f1357d8135b39409e`. The previous report digest was `3a11d490f5a9c99b90ec6e6b75bf7a23b70cec3756bfff663f23dca65392ac54`.
+
+The local candidate published as 3ac70f4ea9 timed out on first sign-in before publication. Its one-second samples showed about 24–26 CPU seconds in the active PostgreSQL setup process for each claim. This is a separate workload from the original guard profile. Gate owners need the same PostgreSQL digest, fixture and catalogue for both arms of a comparison. The restoration owner retains all lane, reset and promotion decisions. Tasks 6.2 and 6.3 require a matched comparison and a handoff, even if an individual budget is missed. The fail-closed and migration obligations in M001 and M004 are unchanged.
 
 `dev/active/catalogue-guard-cost-reduction/` plan, tasks, context (re-baselined 2026-12-06); `docs/internal/SECURITY_OVERVIEW.md` (catalogue assertions); `src/Explore.Persistence/Security/ProviderPrimitives/PostgresContractAttestationSql.cs`, `PostgresPrivilegeGuard.cs`, `PostgresMixedSettingsContract*.cs`; `tests/Event.Persistence.IntegrationTests/MixedSettingsNativeContractTests.CatalogueGuard.cs`; `dev/_journal/journal.md` (2026-12-02); `eng/enforcement/temporaries.json` and `eng/tools/Explore.AssuranceAudit/Governance/Census.cs` (ratchet mechanisms); measured profiles, the CI TRX analysis and full-tree duplication counts summarised in plan §2.1 (2026-12-06); PostgreSQL documentation via Context7 (event triggers, custom parameters, `SECURITY DEFINER`, `WITH`) and Tavily research on CTE planning, drift-detection practice and strangler-fig migration (plan R-1…R-6); `docs/internal/INVARIANTS.md` entries cited in plan §5.G2.
 
@@ -118,7 +124,7 @@ Independent security review of the rewritten guards and the rule library; CI-run
 
 ## Context Inventory
 
-Repository: pre-release, no users; PostgreSQL with row-level security; statement-level guard triggers per contract; Testcontainers fixtures; required Security Integration Tests lane; PR #100 guardrail pending merge. Decisions already made by the user (2026-12-06): Option B; the recommended long-term solution over any cheap short-term one; no backward-compatibility constraint; invariants may be amended through an ADR and the registry when they obstruct long-term maintainability; plan only. Not asked of the user: scholarly questions (none arise).
+Repository: pre-release, no users; PostgreSQL with row-level security; statement-level guard triggers per contract; Testcontainers fixtures; required Security Integration Tests lane; PR #100 merged. Decisions already made by the user (2026-12-06): Option B; the recommended long-term solution over any cheap short-term one; no backward-compatibility constraint; invariants may be amended through an ADR and the registry when they obstruct long-term maintainability. The owner authorized the separate guard cost PR and combined verification on 13 December.
 
 ## Review Lifecycle
 
@@ -128,12 +134,16 @@ Repository: pre-release, no users; PostgreSQL with row-level security; statement
 | 2026-12-06 | draft | current / plan-aligned | First-draft triad (one PR) revalidated: F001–F003 mapped | `dev/active/catalogue-guard-cost-reduction/` (first draft) |
 | 2026-12-06 | current | stale | Refresh trigger: user direction changed scope and provider authority (long-term consolidation across the persistence layer, invariants amendable, three PRs) | Re-baselined plan §0 |
 | 2026-12-06 | stale | current / plan-aligned | Re-baselined triad revalidated: F001–F004 map to scenarios and tasks in plan §9 | `dev/active/catalogue-guard-cost-reduction/` (re-baselined) |
+| 2026-12-10 | current | stale | Ownership and measurement tasks changed | Restoration alignment |
+| 2026-12-13 | stale | current / plan-aligned | F001–F004 retain coverage. M002 and M003 require separate cost and lane evidence without changing the restoration budget. | Tasks 2.2–5.4 and 6.1–6.3 |
+| 2026-12-15 | current | stale | The maintainer deferred the model and migration. | Former three-PR mapping |
+| 2026-12-15 | stale | current / plan-aligned | Rechecked the four mitigations against the bounded plan. No reduction in live verification, negative coverage or hard limits. | Plan §§3–7 and 9; current restart ledger |
 
 ## Planning Handoff
 - Workstream: catalogue-guard-cost-reduction
 - Status: current
-- Reviewed input: re-baselined working-tree triad `dev/active/catalogue-guard-cost-reduction/` (2026-12-06)
+- Reviewed input: December 15 bounded cost-reduction plan and restart ledger.
 - Findings and mitigations: `IVSD-F001` -> `IVSD-M001`; `IVSD-F002` -> `IVSD-M002`; `IVSD-F003` -> `IVSD-M003`; `IVSD-F004` -> `IVSD-M004`
-- Required plan mappings: `IVSD-F001`/`M001` -> S1.1, S1.2, S2.1–S2.4, S6.1; PR-GUARD-COST Tasks 2.2, 3.1, 3.2, 4.1, 4.2; PR-GUARD-MODEL Phases 1–3; `EG-1`. `IVSD-F002`/`M002` -> S3.1; PR-GUARD-COST Tasks 2.3, 3.1, 4.1, 5.2, 5.3, 6.2; PR-GUARD-MODEL Phase 4. `IVSD-F003`/`M003` -> S5.1; PR-GUARD-COST Tasks 6.2, 6.3; every PR acceptance gate; `EG-1`. `IVSD-F004`/`M004` -> S6.1, S6.2; PR-GUARD-COST Tasks 1.1, 1.2; PR-GUARD-MODEL Phases 1–4; PR-GUARD-MIGRATION waves; `DG-1`; `EG-1`.
+- Required plan mappings: F001/M001 → R1/R2/R4 and unchanged denials; F002/M002 → R3/R5, cost and matched setup; F003/M003 → exact-head handoff with hard misses and unrun checks disclosed; F004/M004 → no model migration, no loss of freshness, `EG-1` before any change. S6 is not applicable to this delivery.
 - Escalations required before: implementation only if `EG-1` triggers (`DG-1` Outcome B); none before planning approval
 - Refresh triggers: any plan change that introduces caching or any writable security state, that relaxes a check, role or grant, that reduces how often a global rule is verified, that lowers the ≥ 8× target or the rule-of-three/differential-proof requirement, that raises a ceiling or the lane guardrail without measurement, that adds a user-visible behaviour, or that changes which contracts are in scope.

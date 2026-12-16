@@ -280,7 +280,7 @@ public sealed class VisitorAccessDiscoveryHttpTests
         await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.PrimaryProviderId, "keycloak");
         await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.KeycloakAuthority, string.Empty);
         await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.KeycloakClientId, string.Empty);
-        factory.Services.GetRequiredService<IConfiguration>()["Authentication:Provider"] = "keycloak";
+        factory.Services.GetRequiredService<IConfiguration>()["Authentication:CredentialAuthority"] = "keycloak";
         factory.Services.GetRequiredService<IConfiguration>()["Keycloak:ClientId"] = string.Empty;
         await SetSettingAsync(factory, GovernanceSettingKeys.Authentication.AtprotoLoginEnabled, false);
         using var before = await client.GetAsync(ProviderPath, Token);

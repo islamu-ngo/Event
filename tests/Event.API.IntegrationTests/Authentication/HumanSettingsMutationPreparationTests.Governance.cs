@@ -92,11 +92,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var supportHorizon = fixture.Clock.GetUtcNow().AddMinutes(5);
         var (key, before, after) = GovernanceValue(operation);
         if (outcome == "unchanged") before = after;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, key, before);
-            await seed.SystemSettings.Where(row => row.SettingKey == key)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Description, "retained governance metadata"));
+            seed.SystemSettings.Local.Single(row => row.SettingKey == key).Description = "retained governance metadata";
             if (outcome.StartsWith("support-", StringComparison.Ordinal))
             {
                 await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.SupportAccess.Enabled, "true");
@@ -106,8 +105,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     fixture.Clock.GetUtcNow().AddMinutes(-1), supportHorizon);
                 supportId = support.Id;
                 seed.SupportAccessSessions.Add(support);
-                await seed.SaveChangesAsync();
             }
+            await seed.SaveChangesAsync();
         }
         await using var request = await Request.CreateAsync(fixture);
         if (supportId.HasValue) request.Context.Request.Headers[SupportAccessHeaderNames.SessionId] = supportId.Value.ToString("D");
@@ -115,7 +114,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .CreateAsync(PolicyMutationScope.MixedSettingsInstance, CancellationToken.None);
         var owner = selected.Services.GetRequiredService<ExploreDbContext>();
         var notifications = new List<SettingChangedNotification>();
-        observation.BeforeComplete = async services =>
+        observation.BeforeComplete = async (services, _) =>
         {
             await Assert.That(ReferenceEquals(owner, services.GetRequiredService<ExploreDbContext>())).IsTrue();
             await Assert.That(notifications.Count).IsEqualTo(0);
@@ -135,7 +134,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         bool success = outcome is "commit" or "unchanged" or "support-active";
         if (success) await Assert.That((await attempt).IsSuccess).IsTrue();
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => attempt);
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateGlobalContextAsync();
         var stored = await independent.SystemSettings.AsNoTracking().SingleAsync(row => row.SettingKey == key);
         await Assert.That(stored.Value).IsEqualTo(success ? after : before);
         if (!success) await Assert.That(stored.Description).IsEqualTo("retained governance metadata");
@@ -173,7 +172,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         };
         await Assert.That((await ExecuteGovernanceAsync(command, selected.Services,
             new TypedNotifications(selected.Services.GetRequiredService<ExploreDbContext>(), []))).IsSuccess).IsTrue();
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateGlobalContextAsync();
         await Assert.That(await independent.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.AiAssistant.AllowedModelIds)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("[\"model-A\",\"model-B\"]");
     }
@@ -240,8 +239,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         string key = GovernanceSettingKeys.Branding.LogoUrl;
         string value = "\"  https://brand.example.test/original.svg  \"";
-        await using (var seed = fixture.Native.CreateDatabase())
-            await SeedSpecializedSettingAsync(seed, key, value);
+        await SeedGovernanceSourceAsync(fixture, key, value);
         await using var request = await Request.CreateAsync(fixture);
         await using var selected = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
             .CreateAsync(PolicyMutationScope.MixedSettingsInstance, CancellationToken.None);
@@ -251,7 +249,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             Patch = new() { LockTenantBrandLogoUrl = OptionalUpdate<bool>.Set(true) }
         }, selected.Services, new TypedNotifications(selected.Services.GetRequiredService<ExploreDbContext>(), []));
         await Assert.That(response.IsSuccess).IsTrue();
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateGlobalContextAsync();
         var row = await independent.SystemSettings.AsNoTracking().SingleAsync(setting => setting.SettingKey == key);
         await Assert.That(row.Value).IsEqualTo(value);
         await Assert.That(row.IsLocked).IsTrue();

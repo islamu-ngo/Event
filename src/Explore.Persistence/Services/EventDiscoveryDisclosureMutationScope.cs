@@ -2,6 +2,7 @@ using Explore.Domain;
 using Explore.Domain.Enums;
 using System.Data;
 using System.Data.Common;
+using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.Settings;
 using Explore.Domain.Federation;
@@ -39,7 +40,8 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
     private readonly HashSet<Guid> _records = [];
     private readonly HashSet<Guid> _newActors = [];
     private readonly HashSet<Guid> _newRecords = [];
-    private readonly Dictionary<Guid, UserCreation> _createdUsers = [];
+    private readonly Dictionary<Guid, AnchorCreation> _createdUsers = [];
+    private readonly Dictionary<Guid, AnchorCreation> _createdPersonalActors = [];
     private readonly Dictionary<object, PropertyValues> _storedSources = new(ReferenceEqualityComparer.Instance);
     private Guid? _transactionId;
     private bool _terminal;
@@ -49,6 +51,21 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
     private ManagedSettingsDiscoveryDisclosure? _managedSettings;
     private PrivateHomeErasureObservation? _privateHomeErasure;
     private long _privacyObservationVersion;
+    private (TenantUser Member, LocalCredentialOperationReceipt Receipt, PostgresNativeQueueEnrollment Enrollment)? _bootstrap;
+
+    internal async Task SaveLocalBootstrapMembershipAsync(TenantUser member, LocalCredentialOperationReceipt receipt,
+        PostgresNativeQueueEnrollment enrollment, CancellationToken cancellationToken)
+    {
+        EnsureTransaction();
+        if (_bootstrap is not null || member.TenantId != Explore.Domain.Constants.PlatformDefaults.DefaultTenantId
+            || member.UserId != receipt.LocalSubjectId || member.ActorId != receipt.PersonalActorId
+            || context.Entry(member).State != EntityState.Added)
+            throw new UnauthorizedAccessException("Local bootstrap requires the original default membership.");
+
+        _bootstrap = (member, receipt, enrollment);
+        try { await context.SaveChangesAsync(cancellationToken); }
+        finally { _bootstrap = null; }
+    }
 
     internal void RequireOriginalPrivacyErasureTransaction(Guid subjectId)
     {
@@ -461,7 +478,7 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
                 .SelectMany(entry => Keys(entry, nameof(Event.SubmittedByUserId))))
             .Concat(users).Distinct().ToArray();
         // New anchors have no committed audience; their original INSERT and FK constraints own creation.
-        await FenceKeysAsync<User>(enrollmentUsers.Except(newUsers).Except(RequireCreatedUsers()), cancellationToken);
+        await FenceKeysAsync<User>(enrollmentUsers.Except(newUsers).Except(RequireCreated(_createdUsers)), cancellationToken);
 
         Guid[] organizations = ChangedKeys(owners, "OrganizationId")
             .Concat(entries.Where(entry => entry.Entity is Organization or OrganizationPii)
@@ -484,7 +501,7 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
             .Concat(classifications.SelectMany(entry => Keys(entry, nameof(Event.ActorId))))
             .Concat(classifications.Where(entry => entry.Entity is Event)
                 .SelectMany(entry => Keys(entry, nameof(Event.OrganizerActorId))))
-            .Except(newActors), cancellationToken);
+            .Except(newActors).Except(RequireCreated(_createdPersonalActors)), cancellationToken);
         await FenceKeysAsync<AtprotoRecord>(records.Concat(ChangedKeys(owners, "AtprotoRecordId"))
             .Concat(classifications.Where(entry => entry.Entity is Event)
                 .SelectMany(entry => Keys(entry, nameof(Event.AtprotoRecordId)))), cancellationToken);
@@ -606,8 +623,19 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
         {
             if (_tenantParents.Contains(tenantId))
                 continue;
+            if (context.AdvancesExistingTenantRevision)
+            {
+                // This writer can only advance an existing revision. It never creates a
+                // revision row or acquires a second tenant's foreign-key lock at flush.
+                if (context.TenantFilterTenantId != tenantId || context.IsTenantFilterBypassed)
+                    throw new UnauthorizedAccessException("scoped_disclosure_tenant_mismatch");
+                HumanSecuritySourceGate.RequireCurrent(context);
+                EventDiscoveryEnrollmentGate.RequireCurrent(context);
+                _tenantParents.Add(tenantId);
+                continue;
+            }
             if ((RelationalProviderClassifier.Classify(context.Database) == RelationalProvider.PostgreSql)
-                && !context.IsTenantRetirementOwner && context.TenantFilterTenantId != tenantId)
+                && !context.IsTenantRetirementOwner && (context.IsFirstExternalAccount || context.TenantFilterTenantId != tenantId))
             {
                 if (context.IsConfigurationInstanceImportOwner)
                     await PostgresConfigurationImportTenantIdentityContract.FenceTenantsAsync(
@@ -762,48 +790,70 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
         _terminal = true;
     }
 
-    internal UserCreation[] PrepareUserCreations()
+    internal AnchorCreation[] PrepareAnchorCreations()
     {
         EnsureTransaction();
         var connection = RelationalConnectionIdentity.Capture(context);
         var transaction = context.Database.CurrentTransaction!.GetDbTransaction();
-        return context.ChangeTracker.Entries<User>().Where(entry => entry.State == EntityState.Added)
-            .Select(entry => new UserCreation(entry.Entity, entry.Entity.Id, connection, transaction)).ToArray();
+        var creations = context.ChangeTracker.Entries<User>().Where(entry => entry.State == EntityState.Added)
+            .Select(entry => new AnchorCreation(entry.Entity, entry.Entity.Id, connection, transaction));
+        if (!context.IsFirstExternalAccount) return creations.ToArray();
+        // The personal actor of a new external account is inserted before its membership
+        // or DID. Its own uncommitted INSERT holds the row until this transaction ends.
+        return creations.Concat(context.ChangeTracker.Entries<Actor>()
+            .Where(entry => entry.State == EntityState.Added && entry.Entity.ActorTypeId == (int)ActorTypeEnum.User
+                && entry.Entity.UserId is { } userId
+                && _createdUsers.ContainsKey(userId))
+            .Select(entry => new AnchorCreation(entry.Entity, entry.Entity.Id, connection, transaction))).ToArray();
     }
 
-    internal void CompleteUserCreations(UserCreation[] pending)
+    internal void CompleteAnchorCreations(AnchorCreation[] pending)
     {
         foreach (var creation in pending)
         {
-            RequireCreatedUser(creation);
-            _createdUsers[creation.Id] = creation;
+            RequireCreation(creation);
+            var receipts = creation.Entity is User ? _createdUsers : _createdPersonalActors;
+            receipts[creation.Id] = creation;
         }
     }
 
-    internal void InvalidateUserCreations() => _createdUsers.Clear();
-
-    private Guid[] RequireCreatedUsers()
+    internal void InvalidateAnchorCreations()
     {
-        foreach (var creation in _createdUsers.Values)
-            RequireCreatedUser(creation);
-        return _createdUsers.Keys.ToArray();
+        _createdUsers.Clear();
+        _createdPersonalActors.Clear();
     }
 
-    private void RequireCreatedUser(UserCreation creation)
+    private Guid[] RequireCreated(Dictionary<Guid, AnchorCreation> receipts)
+    {
+        foreach (var creation in receipts.Values)
+            RequireCreation(creation);
+        return receipts.Keys.ToArray();
+    }
+
+    private void RequireCreation(AnchorCreation creation)
     {
         context.RequireBoundTenantLease();
-        if (creation.Id == Guid.Empty || creation.User.Id != creation.Id
+        Guid id = creation.Entity switch
+        {
+            User user => user.Id,
+            Actor actor when context.IsFirstExternalAccount && actor.ActorTypeId == (int)ActorTypeEnum.User
+                && actor.UserId == creation.SubjectId
+                && actor.UserId is { } subject && _createdUsers.ContainsKey(subject) => actor.Id,
+            _ => Guid.Empty
+        };
+        if (id == Guid.Empty || id != creation.Id
             || creation.Connection.State != ConnectionState.Open
             || !creation.Connection.Matches(context) || !creation.Connection.Owns(creation.Transaction)
             || !ReferenceEquals(context.Database.CurrentTransaction?.GetDbTransaction(), creation.Transaction)
-            || context.Entry(creation.User).State == EntityState.Detached)
-            throw new InvalidOperationException("discovery_user_creation_owner_changed");
+            || context.Entry(creation.Entity).State == EntityState.Detached)
+            throw new InvalidOperationException("discovery_anchor_creation_owner_changed");
     }
 
-    internal sealed class UserCreation(User user, Guid id,
+    internal sealed class AnchorCreation(IAuditableEntity entity, Guid id,
         RelationalConnectionIdentity connection, DbTransaction transaction)
     {
-        internal User User { get; } = user;
+        internal IAuditableEntity Entity { get; } = entity;
+        internal Guid? SubjectId { get; } = (entity as Actor)?.UserId;
         internal Guid Id { get; } = id;
         internal RelationalConnectionIdentity Connection { get; } = connection;
         internal DbTransaction Transaction { get; } = transaction;
@@ -825,7 +875,7 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
         _records.Clear();
         _newActors.Clear();
         _newRecords.Clear();
-        _createdUsers.Clear();
+        InvalidateAnchorCreations();
         _storedSources.Clear();
         _terminal = false;
         _flushed = false;
@@ -872,7 +922,7 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
             || context.DiscoveryEnrollmentCreationIds.Any()
             || _tenantParents.Count != 0 || _tenantEnrollmentFenced || _actors.Count != 0
             || _users.Count != 0 || _records.Count != 0 || _newActors.Count != 0 || _newRecords.Count != 0
-            || _createdUsers.Count != 0)
+            || _createdUsers.Count != 0 || _createdPersonalActors.Count != 0)
             throw new InvalidOperationException("Original managed Settings cannot mix discovery mutation owners.");
     }
 
@@ -978,6 +1028,15 @@ internal sealed class EventDiscoveryDisclosureMutationScope(ExploreDbContext con
         if (ordered.Length > 0 && _terminal)
             throw new InvalidOperationException("Source writes cannot follow the terminal discovery fence.");
         foreach (Guid id in ordered)
-            await RelationalEntityRowFence.AcquireGlobalAsync<TEntity>(context, id, cancellationToken);
+        {
+            if (typeof(TEntity) == typeof(Actor) && _bootstrap is { } bootstrap
+                && id == bootstrap.Receipt.PersonalActorId && bootstrap.Member.ActorId == id
+                && bootstrap.Member.UserId == bootstrap.Receipt.LocalSubjectId
+                && context.Entry(bootstrap.Member).State == EntityState.Added)
+                await PostgresHumanPrincipalSourceContract.LockBootstrapActorAsync(
+                    context, bootstrap.Enrollment, bootstrap.Receipt, cancellationToken);
+            else
+                await RelationalEntityRowFence.AcquireGlobalAsync<TEntity>(context, id, cancellationToken);
+        }
     }
 }

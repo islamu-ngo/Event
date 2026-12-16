@@ -1,6 +1,7 @@
 using System.Reflection;
 using Explore.Application.Analytics;
 using Explore.Application.Authorization;
+using Explore.Application.Features.EventTags.Handlers.Commands;
 using Explore.Application.Configuration;
 using Explore.Application.Contracts.Admissions;
 using Explore.Application.Contracts.Identity;
@@ -138,6 +139,7 @@ public static class ApplicationServicesRegistration
         services.AddScoped<Features.RegistrationOrders.Handlers.Commands.IRegistrationParticipantMutationDispatcher, Features.RegistrationOrders.Handlers.Commands.RegistrationParticipantMutationDispatcher>();
 
         services.AddTransient<AuthorizationResourceContextResolver>();
+        services.AddTransient<IEventTagWriteAuthority, EventTagWriteAuthority>();
         services.AddTransient<IAuthorizationContextEnricher<Features.EventSeries.Requests.Commands.UpdateEventSeriesCommand>, Features.EventSeries.Authorization.UpdateEventSeriesAuthorizationContextEnricher>();
         services.AddTransient<IAuthorizationContextEnricher<CreateEventDayCommand>, EventDayAuthorizationContextEnricher>();
         services.AddTransient<IAuthorizationContextEnricher<UpdateEventDayCommand>, EventDayAuthorizationContextEnricher>();
@@ -297,6 +299,14 @@ public static class ApplicationServicesRegistration
         services.AddScoped<IInstanceSmtpSettingService, InstanceSmtpSettingService>();
         services.AddScoped<IInstanceBootstrapAuditLogger, InstanceBootstrapAuditLogger>();
         services.AddScoped<InstanceOnboardingCompletionOperation>();
+        services.AddScoped<Features.Authentication.Atproto.Handlers.Commands.BootstrapAtprotoSessionCommandHandler>();
+        services.AddScoped<Features.Users.Handlers.Commands.SyncUserCommandHandler>();
+        services.AddScoped<ClaimConfiguredWithinEnrollment>(provider =>
+        {
+            var completion = provider.GetRequiredService<InstanceOnboardingCompletionOperation>();
+            var humanGate = provider.GetRequiredService<Contracts.Persistence.IHumanSecuritySourceGate>();
+            return (command, token) => completion.ClaimConfiguredWithinEnrollmentAsync(command, humanGate, token);
+        });
         services.AddScoped<IInstanceOnboardingGenerationReader, InstanceOnboardingGenerationReader>();
         services.AddScoped<IWebhookAuditEventWriter, WebhookAuditEventWriter>();
         services.AddScoped<IWebhookOwnershipScopeResolver, WebhookOwnershipScopeResolver>();

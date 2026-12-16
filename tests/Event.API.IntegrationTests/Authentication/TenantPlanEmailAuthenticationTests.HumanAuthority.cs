@@ -122,7 +122,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
         await using var fixture = await CreateFixtureAsync(notifications);
         var scenario = await SeedPlanAsync(fixture, mixed: true);
         Guid unrelatedActor;
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
             unrelatedActor = await SeedUnrelatedAdministratorAsync(seed);
 
         await fixture.ExecuteAsync(tenantOwner: true, async services =>
@@ -132,7 +132,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
             await Assert.That(services.GetRequiredService<ExploreDbContext>().Database.CurrentTransaction).IsNull();
             if (change != "unchanged")
             {
-                await using var revoker = fixture.CreateIndependentContext();
+                await using var revoker = await fixture.CreateIndependentContextAsync();
                 Guid revokedActor = change == "revoked" ? scenario.ActorId : unrelatedActor;
                 await revoker.PlatformUserRoles.Where(row => row.UserId == revokedActor).ExecuteDeleteAsync();
             }

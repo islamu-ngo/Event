@@ -7,25 +7,24 @@ using Explore.Application.Contracts.Operations;
 
 namespace Explore.Application.Features.EventTags.Handlers.Commands;
 
-public class DeleteEventTagsCommandHandler : ICommandHandler<DeleteEventTagsCommand, bool>
+public sealed class DeleteEventTagsCommandHandler(IEventTagsRepository repository,
+    IEventTagWriteAuthority authority)
+    : ICommandHandler<DeleteEventTagsCommand, bool>
 {
-    private readonly IEventTagsRepository _eventTagsRepository;
+    public Task<bool> ExecuteAsync(DeleteEventTagsCommand request, CancellationToken cancellationToken) =>
+        repository.ExecuteMutationAsync(token => DeleteAsync(request, token), cancellationToken);
 
-    public DeleteEventTagsCommandHandler(IEventTagsRepository eventTagsRepository)
+    private async Task<bool> DeleteAsync(DeleteEventTagsCommand request, CancellationToken cancellationToken)
     {
-        _eventTagsRepository = eventTagsRepository;
-    }
-
-    public async Task<bool> ExecuteAsync(DeleteEventTagsCommand request, CancellationToken cancellationToken)
-    {
-        var eventTags = await _eventTagsRepository.GetById(request.Id);
+        var eventTags = await repository.FindForMutationAsync(request.Id, cancellationToken);
 
         if (eventTags == null)
         {
             return false;
         }
 
-        await _eventTagsRepository.Delete(eventTags);
+        await authority.RequireAsync(request, eventTags.EventId, cancellationToken);
+        await repository.DeleteAsync(eventTags, cancellationToken);
         return true;
     }
 }

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Globalization;
 using System.Net;
 using System.Threading.Channels;
@@ -29,8 +30,9 @@ public sealed class EarlyAdmissionTenantLookupTests
     [Test]
     public async Task SaturatedNativeStagingHostDoesNotAcquireAnotherPersistedDomainLookup()
     {
-        using var deployment = new NativeEmailOptionalStandaloneFixture();
-        var now = TimeProvider.System.GetUtcNow();
+        var now = TestContext.Current!.Execution.TestStart ?? throw new InvalidOperationException("Missing test start.");
+        var clock = new FakeTimeProvider(now);
+        using var deployment = new NativeEmailOptionalStandaloneFixture(clock: clock);
         var signal = new LookupSignal();
         deployment.SetEnvironment("EffectiveHostAuthority__CanonicalOrigin", "https://events.example.test");
         deployment.SetEnvironment("EffectiveHostAuthority__TenantDomains__0__Host", "community.example.test");
@@ -41,7 +43,7 @@ public sealed class EarlyAdmissionTenantLookupTests
         await using var native = deployment.CreateHost();
         await using var host = native.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<TimeProvider>(new PinnedClock(now));
+            services.AddSingleton<TimeProvider>(clock);
             services.RemoveAll<ITenantLookupSource>();
             services.AddScoped<ITenantLookupSource>(provider => new ObservedLookup(
                 ActivatorUtilities.CreateInstance<TenantLookupSource>(provider), signal));
@@ -152,8 +154,4 @@ public sealed class EarlyAdmissionTenantLookupTests
         }
     }
 
-    private sealed class PinnedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

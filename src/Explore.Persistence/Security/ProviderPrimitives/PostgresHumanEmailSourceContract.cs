@@ -61,10 +61,7 @@ public static partial class PostgresHumanEmailSourceContract
         .Replace("@session", "p_session", StringComparison.Ordinal).Replace("@resolved", "p_resolved", StringComparison.Ordinal);
 
     private static string OriginalSources(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
-        PostgresPolicySourceSetContract.OriginalSourceAssertionSql(context, enrollment) + "\n"
-        + PostgresHumanPrincipalSourceContract.OriginalSourceAssertionSql(context, enrollment) + "\n"
-        + PostgresHumanAuthorizationRouteContract.OriginalSourceAssertionSql(context, enrollment) + "\n"
-        + PostgresHumanSupportAccessSourceContract.OriginalSourceAssertionSql(context, enrollment);
+        PostgresContractAttestationSql.OriginalAdministrationSourcesSql(context, enrollment);
 
     private static string AnchorRows(ExploreDbContext context) => string.Join("\n", Anchors.Select(anchor => $"""
         IF (SELECT count(*) FROM {new HumanPrincipalSourceSql(context).Name(anchor)} WHERE id = 1) <> 1

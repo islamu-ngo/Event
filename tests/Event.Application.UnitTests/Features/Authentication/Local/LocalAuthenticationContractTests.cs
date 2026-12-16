@@ -12,6 +12,8 @@ namespace Event.Application.UnitTests.Features.Authentication.Local;
 
 public sealed class LocalAuthenticationContractTests
 {
+    private static readonly DateTimeOffset IssuedAtUtc = new(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+
     [Test]
     public async Task SessionAuthorityRejectsMissingSubjectAndInvalidStamp()
     {
@@ -85,7 +87,7 @@ public sealed class LocalAuthenticationContractTests
     public async Task ReplacementResponseCarriesNoOrdinarySessionOrProfile()
     {
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var challenge = new LocalIssuedReplacementChallenge(token: token, expiresAt: DateTimeOffset.UtcNow.AddMinutes(5));
+        var challenge = new LocalIssuedReplacementChallenge(token: token, expiresAt: IssuedAtUtc.AddMinutes(5));
         LocalAuthResponseDto response = LocalAuthResponseDto.ReplacementRequired(challenge: challenge);
 
         await Assert.That(response.Outcome).IsEqualTo(LocalAuthOutcome.ReplacementRequired);
@@ -112,10 +114,10 @@ public sealed class LocalAuthenticationContractTests
     {
         string stamp = Guid.CreateVersion7().ToString("N");
         string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        DateTimeOffset now = DateTimeOffset.UtcNow;
         var subject = new LocalCredentialReplacementSubject(
             localSubjectId: Guid.CreateVersion7(), operationId: Guid.CreateVersion7(), securityStamp: stamp);
-        var authority = new LocalCredentialReplacementAuthority(subject: subject, issuedAtUtc: now, expiresAtUtc: now.AddMinutes(5));
+        var authority = new LocalCredentialReplacementAuthority(
+            subject: subject, issuedAtUtc: IssuedAtUtc, expiresAtUtc: IssuedAtUtc.AddMinutes(5));
         var request = new LocalCredentialReplacementRequest(authority: authority, newPassword: password);
 
         string diagnostic = $"{subject} {authority} {request}";
@@ -220,7 +222,7 @@ public sealed class LocalAuthenticationContractTests
             emailVerified: true,
             roles: roles,
             token: Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
-            expiresAt: DateTimeOffset.UtcNow.AddMinutes(30));
+            expiresAt: IssuedAtUtc.AddMinutes(30));
         roles.Add("Unexpected");
 
         await Assert.That(response.Success).IsTrue();
@@ -251,7 +253,7 @@ public sealed class LocalAuthenticationContractTests
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         LocalAuthResponseDto response = LocalAuthResponseDto.Authenticated(
             userId: Guid.CreateVersion7(), email: email, firstName: firstName, lastName: lastName,
-            emailVerified: true, roles: [], token: token, expiresAt: DateTimeOffset.UtcNow.AddMinutes(5));
+            emailVerified: true, roles: [], token: token, expiresAt: IssuedAtUtc.AddMinutes(5));
 
         string diagnostic = response.ToString();
 
@@ -265,7 +267,7 @@ public sealed class LocalAuthenticationContractTests
     public async Task IssuedTokenDiagnosticTextDoesNotDiscloseBearerMaterial()
     {
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var issued = new LocalIssuedToken(Token: token, ExpiresAt: DateTimeOffset.UtcNow.AddMinutes(5));
+        var issued = new LocalIssuedToken(Token: token, ExpiresAt: IssuedAtUtc.AddMinutes(5));
 
         string diagnostic = issued.ToString();
 

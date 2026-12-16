@@ -1,5 +1,5 @@
 using System.Net;
-using System.Security.Claims;
+using Explore.Application.Exceptions;
 using Explore.Application.Contracts.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using System.Net.Http.Json;
@@ -39,7 +39,9 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
     public async Task NativePorts_AreProtectedAndScopedInTheActualHost()
     {
         await using var factory = await FactoryAsync();
-        using var scope = factory.Services.CreateScope();
+        var data = await SeedAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        await factory.AuthenticateScopeAsync(scope, data.MemberId);
         var services = scope.ServiceProvider;
         await Assert.That(services.GetRequiredService<IQueryHandler<GetEventCustomPropertyProjectionStatusQuery, BaseCommandResponse<IReadOnlyList<ProjectionStatusDto>>>>())
             .IsTypeOf<AuthorizationQueryHandlerDecorator<GetEventCustomPropertyProjectionStatusQuery, BaseCommandResponse<IReadOnlyList<ProjectionStatusDto>>>>();
@@ -47,14 +49,17 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
             .IsTypeOf<AuthorizationQueryHandlerDecorator<GetCustomPropertyProjectionDirtyScopesQuery, PaginatedResult<ProjectionDirtyScopeDto>>>();
         await Assert.That(services.GetRequiredService<IQueryHandler<GetEventCustomPropertyProjectionsForEventQuery, BaseCommandResponse<IReadOnlyList<EventCustomPropertyProjectionDto>>>>())
             .IsTypeOf<AuthorizationQueryHandlerDecorator<GetEventCustomPropertyProjectionsForEventQuery, BaseCommandResponse<IReadOnlyList<EventCustomPropertyProjectionDto>>>>();
-        await Assert.That(services.GetRequiredService<ICommandHandler<RebuildEventCustomPropertyProjectionCommand, BaseCommandResponse<RebuildProjectionResponseDto>>>())
-            .IsTypeOf<AuthorizationCommandHandlerDecorator<RebuildEventCustomPropertyProjectionCommand, BaseCommandResponse<RebuildProjectionResponseDto>>>();
-        await Assert.That(services.GetRequiredService<ICommandHandler<RebuildSingleEventCustomPropertyProjectionCommand, BaseCommandResponse<Guid>>>())
-            .IsTypeOf<AuthorizationCommandHandlerDecorator<RebuildSingleEventCustomPropertyProjectionCommand, BaseCommandResponse<Guid>>>();
+        var rebuild = services.GetRequiredService<ICommandHandler<RebuildEventCustomPropertyProjectionCommand, BaseCommandResponse<RebuildProjectionResponseDto>>>();
+        var single = services.GetRequiredService<ICommandHandler<RebuildSingleEventCustomPropertyProjectionCommand, BaseCommandResponse<Guid>>>();
         var drain = services.GetRequiredService<ICommandHandler<DrainCustomPropertyProjectionDirtyScopesCommand, BaseCommandResponse<DrainDirtyScopesResponseDto>>>();
-        await Assert.That(drain).IsTypeOf<AuthorizationCommandHandlerDecorator<DrainCustomPropertyProjectionDirtyScopesCommand, BaseCommandResponse<DrainDirtyScopesResponseDto>>>();
+        var token = TestContext.Current!.Execution.CancellationToken;
+        await Assert.ThrowsAsync<AuthorizationException>(() => rebuild.ExecuteAsync(
+            new() { RequestDto = new() { TenantId = PlatformDefaults.DefaultTenantId } }, token));
+        await Assert.ThrowsAsync<AuthorizationException>(() => single.ExecuteAsync(new() { EventId = data.EventId }, token));
+        await Assert.ThrowsAsync<AuthorizationException>(() => drain.ExecuteAsync(
+            new() { RequestDto = new() { TenantId = PlatformDefaults.DefaultTenantId, ProjectionName = EventProjection } }, token));
         await Assert.That(ReferenceEquals(drain, services.GetRequiredService<ICommandHandler<DrainCustomPropertyProjectionDirtyScopesCommand, BaseCommandResponse<DrainDirtyScopesResponseDto>>>())).IsTrue();
-        using var second = factory.Services.CreateScope();
+        await using var second = factory.Services.CreateAsyncScope();
         await Assert.That(ReferenceEquals(drain, second.ServiceProvider.GetRequiredService<ICommandHandler<DrainCustomPropertyProjectionDirtyScopesCommand, BaseCommandResponse<DrainDirtyScopesResponseDto>>>())).IsFalse();
     }
 
@@ -113,7 +118,7 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
             await Assert.That(row.GetProperty("rowsFailed").GetInt64()).IsEqualTo(0);
             await Assert.That(row.GetProperty("pendingDirtyScopeCount").GetInt32()).IsEqualTo(0);
         }
-        using (var scope = factory.Services.CreateScope())
+        await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             var value = await db.EventCustomPropertyValues.SingleAsync(row => row.Id == data.PublicValueId);
@@ -215,13 +220,9 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
         var data = await SeedAsync(factory);
         using var client = Client(factory, data.AdminId);
         await PostAsync<Guid>(client, "rebuild-single-event", new { eventId = data.EventId });
-        using (var scope = factory.Services.CreateScope())
+        await using (var scope = factory.Services.CreateAsyncScope())
         {
-            scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
-            scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
-            {
-                User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", data.AdminId.ToString())], "Test"))
-            };
+            await factory.AuthenticateScopeAsync(scope, data.AdminId);
             var port = scope.ServiceProvider.GetRequiredService<ICommandHandler<DrainCustomPropertyProjectionDirtyScopesCommand, BaseCommandResponse<DrainDirtyScopesResponseDto>>>();
             using var cancellation = new CancellationTokenSource();
             factory.Reads.Block = true;
@@ -246,26 +247,22 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
     }
 
     [Test]
-    public async Task EventAndSessionStatusValidationUseProblemDetails()
+    public async Task EventAndSessionStatusRejectMissingAuthorityAndMalformedIdentifiers()
     {
         await using var factory = await FactoryAsync();
-        factory.SeedActiveDefaultTenant = true;
-        // Substitute the external PDP only to reach the handlers' empty-ID validation.
-        factory.AuthorizationProviderOverride = new StubAuthorizationProvider();
-        using var client = Client(factory, Guid.CreateVersion7());
-        foreach (var (path, errorKey) in new[]
+        var data = await SeedAsync(factory);
+        using var client = Client(factory, data.AdminId);
+        foreach (var path in new[] { "status", "sessions/status" })
         {
-            ("status", "customPropertyProjection"),
-            ("sessions/status", "eventSessionCustomPropertyProjection")
-        })
-        {
-            using var response = await client.GetAsync($"{Root}/{path}?tenantId={Guid.Empty}");
-            await ProblemAsync(response, HttpStatusCode.BadRequest);
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            await Assert.That(json.RootElement.GetProperty("code").GetString()).IsEqualTo("validation_failed");
+            // A well-formed empty UUID has no trusted projection facts, even for an administrator.
+            using var empty = await client.GetAsync($"{Root}/{path}?tenantId={Guid.Empty}");
+            await ProblemAsync(empty, HttpStatusCode.Forbidden);
+            using var malformed = await client.GetAsync($"{Root}/{path}?tenantId=invalid");
+            await ProblemAsync(malformed, HttpStatusCode.BadRequest);
+            using var json = JsonDocument.Parse(await malformed.Content.ReadAsStringAsync());
             var errors = json.RootElement.GetProperty("errors");
-            await Assert.That(errors.EnumerateObject().Single().Name).IsEqualTo(errorKey);
-            await Assert.That(errors.GetProperty(errorKey).GetArrayLength()).IsEqualTo(1);
+            await Assert.That(errors.EnumerateObject().Single().Name).IsEqualTo("tenantId");
+            await Assert.That(errors.GetProperty("tenantId").GetArrayLength()).IsEqualTo(1);
         }
     }
 
@@ -290,22 +287,14 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
         await Assert.That(Embedded(pendingJson).Length).IsEqualTo(1);
     }
 
-    private static async Task<NativeCustomPropertyGovernanceFactory> FactoryAsync()
-    {
-        var factory = await NativeCustomPropertyGovernanceFactory.CreateAsync();
-        factory.AdditionalConfiguration["Authorization:Provider"] = "local";
-        factory.AdditionalConfiguration["Testing:DisableDeploymentModeCache"] = "true";
-        factory.AdditionalConfiguration["Keycloak:Authority"] = "";
-        factory.AdditionalConfiguration["Keycloak:AuthorizationUrl"] = "";
-        return factory;
-    }
+    private static Task<NativeCustomPropertyGovernanceFactory> FactoryAsync() =>
+        NativeCustomPropertyGovernanceFactory.CreateAsync();
 
     private static HttpClient Client(NativeCustomPropertyGovernanceFactory factory, Guid userId)
     {
         var client = factory.CreateClient();
         // Even the ordinary member claims admin: only persisted grants may authorize.
-        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName,
-            TestAuthHandler.CreateTenantAdminHeaderValue(userId, PlatformDefaults.DefaultTenantId));
+        factory.Authenticate(client, userId, forgedAdmin: true);
         return client;
     }
 
@@ -347,12 +336,12 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
 
     private static async Task<SeedData> SeedAsync(NativeCustomPropertyGovernanceFactory factory)
     {
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         var admin = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
         var member = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
         var foreign = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(db);
-        var membership = await db.TenantUsers.Include(row => row.Tenant).SingleAsync(row => row.UserId == admin.UserId);
+        factory.BindAccounts(db, admin.UserId, member.UserId, foreign.UserId);
+        var membership = db.TenantUsers.Local.Single(row => row.TenantId == admin.TenantId && row.UserId == admin.UserId);
         db.TenantUserRoleGrants.Add(new TenantUserRoleGrant
         {
             Id = Guid.CreateVersion7(),
@@ -366,7 +355,7 @@ public sealed partial class CustomPropertyProjectionAdminControllerTests
         });
         var own = await EventScenarioSeed.SeedPublishedEventAsync(db, admin.ActorId, admin.TenantId);
         var other = await EventScenarioSeed.SeedPublishedEventAsync(db, foreign.ActorId, foreign.TenantId);
-        var session = await db.EventSessions.SingleAsync(row => row.EventId == own.EventId);
+        var session = db.EventSessions.Local.Single(row => row.EventId == own.EventId);
         var foreignSession = db.EventSessions.Local.Single(row => row.EventId == other.EventId);
         Guid publicValueId = default;
         foreach (var (key, exposure, text) in new[]

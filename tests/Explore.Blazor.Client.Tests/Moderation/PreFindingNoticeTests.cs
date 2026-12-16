@@ -3,6 +3,7 @@ using Explore.Blazor.Client.Pages.Moderation;
 using Explore.Blazor.Client.Services.Accessibility;
 using Explore.Blazor.Client.Services.Moderation;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Time.Testing;
 using System.Net;
 
 namespace Explore.Blazor.Client.Tests.Moderation;
@@ -255,7 +256,7 @@ public sealed class PreFindingNoticeTests
         TimeProvider? clock = null)
     {
         var http = new HttpClient(transport) { BaseAddress = new Uri("https://event.example/") };
-        clock ??= new FixedTimeProvider(PreFindingNoticeTransport.Now);
+        clock ??= new FakeTimeProvider(PreFindingNoticeTransport.Now);
         context.Services.AddSingleton(clock);
         context.Services.AddSingleton<Explore.Blazor.Client.Contracts.Services.IPreFindingNoticeService>(new PreFindingNoticeService(new ModerationPreFindingNoticesClient(http), clock));
         return http;

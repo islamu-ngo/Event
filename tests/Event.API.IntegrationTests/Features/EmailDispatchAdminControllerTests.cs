@@ -32,7 +32,7 @@ public sealed class EmailDispatchAdminControllerTests
     [Test]
     public async Task ParkDispatch_WithoutAuthentication_ReturnsUnauthorized()
     {
-        await using var factory = new AuthenticatedWebApplicationFactory();
+        await using var factory = new SqliteContractWebApplicationFactory();
         using var client = factory.CreateClient();
 
         var response = await client.PutAsync(
@@ -47,7 +47,7 @@ public sealed class EmailDispatchAdminControllerTests
     {
         var tenantId = Guid.NewGuid();
         var outboxId = Guid.NewGuid();
-        await using var factory = new AuthenticatedWebApplicationFactory
+        await using var factory = new SqliteContractWebApplicationFactory
         {
             SeedActiveDefaultTenant = true,
             AuthorizationProviderOverride = new StubAuthorizationProvider { AllowAll = false }
@@ -323,7 +323,7 @@ public sealed class EmailDispatchAdminControllerTests
         await AssertProducesProblem(resume, StatusCodes.Status403Forbidden);
     }
 
-    private static AuthenticatedWebApplicationFactory CreateIngressFactory() => new()
+    private static SqliteContractWebApplicationFactory CreateIngressFactory() => new()
     {
         SeedActiveDefaultTenant = true,
         // Reaching protected native dispatch would produce a 500, not the expected ingress 400.

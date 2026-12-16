@@ -4,25 +4,18 @@ using System.Text.Json;
 using System.Xml;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
-using Explore.Domain;
+using Explore.Domain.Settings.Definitions;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 
 namespace Explore.Application.Services;
 
 public sealed class LocationPrivacyGovernanceService(
-    ISystemSettingRepository systemSettings,
     ITenantSettingRepository tenantSettings) : ILocationPrivacyGovernanceService
 {
     private static readonly TimeSpan MaximumRevealOffset = TimeSpan.FromDays(30);
-    private static readonly string[] Keys =
-    [
-        GovernanceSettingKeys.LocationPrivacy.AllowHomeLocations,
-        GovernanceSettingKeys.LocationPrivacy.AllowPublicExactAddress,
-        GovernanceSettingKeys.LocationPrivacy.AllowPublicCoordinates,
-        GovernanceSettingKeys.LocationPrivacy.MinimumHomeAudience,
-        GovernanceSettingKeys.LocationPrivacy.DefaultRevealOffset
-    ];
+    private static readonly string[] Keys = LocationPrivacySettingDefinitions.All
+        .Select(definition => definition.Key).ToArray();
 
     public async Task<EffectiveLocationPrivacyGovernance> ResolveAsync(
         Guid tenantId,
@@ -36,23 +29,17 @@ public sealed class LocationPrivacyGovernanceService(
 
         try
         {
-            List<SystemSetting> instanceRows = await systemSettings.GetAllSettings(
-                "LocationPrivacy",
-                cancellationToken);
+            var (instanceRows, tenantRows) = await tenantSettings.ReadLocationPrivacyAsync(
+                tenantId, cancellationToken);
 
-            if (!TryIndex(instanceRows, x => x.SettingKey, x => x.Value, out var instance)
+            if (!TryIndex(instanceRows, setting => setting.SettingKey, setting => setting.Value, out var instance)
                 || !TryResolve(instance, DefaultValues(), out var instanceValues))
             {
                 return EffectiveLocationPrivacyGovernance.FailClosed(
                     LocationPrivacyGovernanceReasonCode.InvalidInstanceSetting);
             }
 
-            List<TenantSetting> tenantRows = await tenantSettings.GetByTenantAndKeys(
-                tenantId,
-                Keys,
-                cancellationToken);
-
-            if (!TryIndex(tenantRows, x => x.SettingKey, x => x.Value, out var tenant)
+            if (!TryIndex(tenantRows, setting => setting.SettingKey, setting => setting.Value, out var tenant)
                 || !TryResolve(tenant, instanceValues, out var tenantValues))
             {
                 return EffectiveLocationPrivacyGovernance.FailClosed(

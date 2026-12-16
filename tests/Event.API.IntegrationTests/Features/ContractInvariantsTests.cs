@@ -19,16 +19,9 @@ namespace Event.Api.IntegrationTests.Features;
 /// Invariants every authoritative OpenAPI document MUST satisfy. These are enforced at the
 /// contract boundary so drift is caught at CI time, not at client-generation time.
 ///
-/// Strategy:
-/// 1. Fetch the runtime OpenAPI document at <c>/openapi/event-api.json</c>.
-/// 2. Walk <c>paths.*.operations.*</c> and assert invariants.
-///
-/// Phase: P0 Guardrails (api-contract-stabilization plan).
-/// Current state: these tests are EXPECTED TO FAIL until Phase 2 (delete URL-segment alias)
-/// and Phase 3 (stable operationId) land. They prove the defect exists and prevent regression
-/// once fixed.
+/// The fixture serves the runtime document and exposes the corresponding endpoint metadata.
 /// </summary>
-[ClassDataSource<ContractApiFixture>(Shared = SharedType.PerAssembly)]
+[ClassDataSource<OpenApiContractFixture>(Shared = SharedType.PerAssembly)]
 public class ContractInvariantsTests
 {
     private const string OpenApiEndpoint = "/openapi/islamu-event.json";
@@ -63,9 +56,9 @@ public class ContractInvariantsTests
             ["CreateTagDto"] = ["masterCode", "fullName"],
         };
 
-    private readonly ContractApiFixture _fixture;
+    private readonly OpenApiContractFixture _fixture;
 
-    public ContractInvariantsTests(ContractApiFixture fixture)
+    public ContractInvariantsTests(OpenApiContractFixture fixture)
     {
         _fixture = fixture;
     }
@@ -73,7 +66,7 @@ public class ContractInvariantsTests
     [Test]
     public async Task OpenApiDocument_IsReachable_AndReturnsJson()
     {
-        var response = await _fixture.Client.GetAsync(OpenApiEndpoint);
+        using var response = await _fixture.Client.GetAsync(OpenApiEndpoint);
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/json");
@@ -1021,7 +1014,7 @@ public class ContractInvariantsTests
 
     private async Task<JsonDocument> GetOpenApiDocumentAsync()
     {
-        var response = await _fixture.Client.GetAsync(OpenApiEndpoint);
+        using var response = await _fixture.Client.GetAsync(OpenApiEndpoint);
         response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync();
         return JsonDocument.Parse(json);

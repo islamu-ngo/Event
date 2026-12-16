@@ -4,6 +4,7 @@ using System.Net;
 using Explore.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Configuration;
@@ -46,7 +47,7 @@ public sealed class AtprotoOperationalReadinessTests
         await Assert.That(results.All(result => result.IsReady)).IsTrue();
         var store = host.Services.GetRequiredService<BffAuth.ApiBackedAtprotoTransientStore>();
         await Assert.That(await store.CreateAsync("oauth_state", Guid.CreateVersion7().ToString("N"), fixture.TenantId,
-            [1, 2, 3], DateTimeOffset.UtcNow.AddMinutes(1))).IsTrue();
+            [1, 2, 3], fixture.Clock.GetUtcNow().AddMinutes(1))).IsTrue();
     }
 
     [Test]
@@ -55,14 +56,18 @@ public sealed class AtprotoOperationalReadinessTests
     [Arguments("keycloak")]
     public async Task HttpReadinessExpiresCachedSuccessDuringStoreOutage_WithoutFailingOtherProvidersOrLiveness(string primaryProvider)
     {
-        var clock = new ProbeClock();
+        var clock = new FakeTimeProvider(Event.Testing.Persistence.TestDatabase.ClockStart);
         await using var fixture = new AtprotoRelationalLoginFixture { Clock = clock };
         await fixture.InitializeAsync();
         await using var bff = fixture.CreateBff();
         await using var host = bff.WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Authentication:Provider"] = primaryProvider }));
+                new Dictionary<string, string?>
+                {
+                    ["Authentication:CredentialAuthority"] = primaryProvider == "atproto" ? "none" : primaryProvider,
+                    ["Authentication:Atproto:Enabled"] = "true"
+                }));
             builder.ConfigureTestServices(services =>
             services.PostConfigure<HealthCheckServiceOptions>(options =>
             {
@@ -78,8 +83,7 @@ public sealed class AtprotoOperationalReadinessTests
         await Assert.That(healthy.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(host.Services.GetRequiredService<bff::Explore.Blazor.Services.IDynamicAuthSchemeManager>()
             .GetActivePrimaryProvider()).IsEqualTo(primaryProvider);
-        await using var scope = fixture.Api.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = fixture.Api.CreateMigratorContext();
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE islamu_event.atproto_transient_records RENAME TO readiness_store_unavailable");
         try
         {
@@ -126,10 +130,4 @@ public sealed class AtprotoOperationalReadinessTests
         }
     }
 
-    private sealed class ProbeClock : TimeProvider
-    {
-        private long offsetTicks;
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddTicks(Interlocked.Read(ref offsetTicks));
-        public void Advance(TimeSpan duration) => Interlocked.Add(ref offsetTicks, duration.Ticks);
-    }
 }

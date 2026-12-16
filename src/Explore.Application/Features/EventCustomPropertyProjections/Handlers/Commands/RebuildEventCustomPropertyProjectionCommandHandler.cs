@@ -21,7 +21,7 @@ public class RebuildEventCustomPropertyProjectionCommandHandler
     private readonly IEventCustomPropertyProjectionUpdater _projectionUpdater;
     private readonly ICustomPropertyQuotaResolver _quotaResolver;
     private readonly ProjectionMetrics _metrics;
-    private readonly ISerializableAttemptOwner _owner;
+    private readonly IDisclosureMutationAttempt _owner;
     private readonly IHumanAdministrativeActionPreparation _preparation;
     private readonly ITenantContext _tenantContext;
     private readonly IUserContext _userContext;
@@ -35,7 +35,7 @@ public class RebuildEventCustomPropertyProjectionCommandHandler
         IEventCustomPropertyProjectionUpdater projectionUpdater,
         ICustomPropertyQuotaResolver quotaResolver,
         ProjectionMetrics metrics,
-        ISerializableAttemptOwner owner, ITenantContext tenantContext, IUserContext userContext, IAdminContext adminContext,
+        IDisclosureMutationAttempt owner, ITenantContext tenantContext, IUserContext userContext, IAdminContext adminContext,
         IInstanceAdministratorCommitAuthority instanceAuthority, ITenantAdministratorCommitAuthority tenantAuthority,
         RequestAuthorization<RebuildEventCustomPropertyProjectionCommand> authorization,
         ILogger<RebuildEventCustomPropertyProjectionCommandHandler> logger,

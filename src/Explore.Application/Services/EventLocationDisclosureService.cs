@@ -8,6 +8,7 @@ using Explore.Application.Exceptions;
 using Explore.Application.Telemetry;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Explore.Domain.ValueObjects;
 
 namespace Explore.Application.Services;
 
@@ -23,8 +24,19 @@ public sealed class EventLocationDisclosureService(
     EventLocationPrivacyMetrics metrics,
     TimeProvider timeProvider) : IEventLocationDisclosureService
 {
-    public async Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolveManyAsync(
+    public Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolvePublicProgramAsync(
         IReadOnlyCollection<EventLocationDisclosureRequest> requests,
+        CancellationToken cancellationToken) =>
+        ResolveAsync(requests, publishedProgram: true, cancellationToken);
+
+    public Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolveManyAsync(
+        IReadOnlyCollection<EventLocationDisclosureRequest> requests,
+        CancellationToken cancellationToken) =>
+        ResolveAsync(requests, publishedProgram: false, cancellationToken);
+
+    private async Task<IReadOnlyDictionary<Guid, EventLocationDisclosureResult>> ResolveAsync(
+        IReadOnlyCollection<EventLocationDisclosureRequest> requests,
+        bool publishedProgram,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(requests);
@@ -45,9 +57,25 @@ public sealed class EventLocationDisclosureService(
         DateTimeOffset serverNowUtc = timeProvider.GetUtcNow().ToUniversalTime();
 
         Guid[] eventLocationIds = normalized.Select(request => request.EventLocationId).ToArray();
-        IReadOnlyList<EventLocation> eventLocations = await eventLocationRepository.GetByIdsAsync(
-            eventLocationIds,
-            cancellationToken);
+        IReadOnlyList<EventLocation> eventLocations;
+        IReadOnlyList<LocationRoom> rooms;
+        IReadOnlyDictionary<Guid, LocationDisclosureSourcePresence>? programSources = null;
+        if (publishedProgram)
+        {
+            if (first.Purpose != EventLocationDisclosurePurpose.Public)
+                throw new ArgumentException("Program locations require public disclosure.", nameof(requests));
+            (eventLocations, rooms, programSources) = await eventLocationRepository.GetPublicProgramLocationsAsync(
+                first.TenantId,
+                normalized.Select(item => (item.EventId, item.EventLocationId, item.RoomId)).ToArray(),
+                cancellationToken);
+        }
+        else
+        {
+            eventLocations = await eventLocationRepository.GetByIdsAsync(eventLocationIds, cancellationToken);
+            Guid[] roomIds = normalized.Where(request => request.RoomId.HasValue)
+                .Select(request => request.RoomId!.Value).Distinct().ToArray();
+            rooms = roomIds.Length == 0 ? [] : await roomRepository.GetByIdsAsync(roomIds, cancellationToken);
+        }
         IReadOnlyDictionary<Guid, EventLocationDisclosureRequest> requestByEventLocationId =
             normalized.ToDictionary(request => request.EventLocationId);
         IReadOnlyDictionary<Guid, EventLocation> eventLocationById = eventLocations
@@ -56,14 +84,6 @@ public sealed class EventLocationDisclosureService(
                 && item.EventId == request.EventId)
             .ToDictionary(item => item.Id);
 
-        Guid[] roomIds = normalized
-            .Where(request => request.RoomId.HasValue)
-            .Select(request => request.RoomId!.Value)
-            .Distinct()
-            .ToArray();
-        IReadOnlyList<LocationRoom> rooms = roomIds.Length == 0
-            ? []
-            : await roomRepository.GetByIdsAsync(roomIds, cancellationToken);
         IReadOnlyDictionary<Guid, LocationRoom> roomById = rooms.ToDictionary(room => room.Id);
 
         EffectiveLocationPrivacyGovernance governance = await governanceService.ResolveAsync(
@@ -127,7 +147,11 @@ public sealed class EventLocationDisclosureService(
                 governanceFact,
                 authority,
                 serverNowUtc,
-                Derivatives: null));
+                Derivatives: null)
+            {
+                ProgramSource = programSources is not null && programSources.TryGetValue(request.EventLocationId, out var presence)
+                    ? presence : null
+            });
 
             metrics.RecordDisclosure(request.Purpose, result.State);
             results.Add(request.EventLocationId, result);

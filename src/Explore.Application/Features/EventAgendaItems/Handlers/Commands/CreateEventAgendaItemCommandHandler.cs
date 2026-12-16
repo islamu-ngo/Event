@@ -20,7 +20,7 @@ public class CreateEventAgendaItemCommandHandler : ICommandHandler<CreateEventAg
     private readonly IEventRepository _eventRepository;
     private readonly IEventDayRepository _eventDayRepository;
     private readonly IEventScheduleProjectionCalculator _scheduleProjectionCalculator;
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly IDisclosureMutationAttempt _attempt;
     private readonly EventLocationAttachmentService _eventLocationAttachmentService;
     private readonly ITenantContext _tenantContext;
     private readonly ICurrentUserService _currentUser;
@@ -32,7 +32,7 @@ public class CreateEventAgendaItemCommandHandler : ICommandHandler<CreateEventAg
         IEventRepository eventRepository,
         IEventDayRepository eventDayRepository,
         IEventScheduleProjectionCalculator scheduleProjectionCalculator,
-        IUnitOfWork unitOfWork,
+        IDisclosureMutationAttempt attempt,
         EventLocationAttachmentService eventLocationAttachmentService,
         ITenantContext tenantContext,
         ICurrentUserService currentUser,
@@ -43,7 +43,7 @@ public class CreateEventAgendaItemCommandHandler : ICommandHandler<CreateEventAg
         _eventRepository = eventRepository;
         _eventDayRepository = eventDayRepository;
         _scheduleProjectionCalculator = scheduleProjectionCalculator;
-        _unitOfWork = unitOfWork;
+        _attempt = attempt;
         _eventLocationAttachmentService = eventLocationAttachmentService;
         _tenantContext = tenantContext;
         _currentUser = currentUser;
@@ -67,7 +67,7 @@ public class CreateEventAgendaItemCommandHandler : ICommandHandler<CreateEventAg
 
         Guid id = Guid.CreateVersion7();
         DateTime createdAt = DateTime.UtcNow;
-        return await _unitOfWork.ExecuteSerializableAsync(async token =>
+        return await _attempt.ExecuteAsync(async token =>
         {
             await _authorization.AuthorizeAsync(request, _logger, token);
             var parentEvent = await _eventAgendaItemRepository.GetAuthorizedParentForMutationAsync(

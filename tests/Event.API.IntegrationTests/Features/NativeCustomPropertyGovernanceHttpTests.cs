@@ -125,8 +125,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
     {
         var client = factory.CreateClient();
         // Claims deliberately claim admin even for an ordinary persisted member.
-        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName,
-            TestAuthHandler.CreateTenantAdminHeaderValue(userId, PlatformDefaults.DefaultTenantId));
+        factory.Authenticate(client, userId, forgedAdmin: true);
         return client;
     }
 
@@ -148,12 +147,12 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
 
     private static async Task<SeedData> SeedAsync(NativeCustomPropertyGovernanceFactory factory)
     {
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         var admin = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
         var member = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
         var other = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(db);
-        var membership = await db.TenantUsers.Include(row => row.Tenant).SingleAsync(row => row.UserId == admin.UserId);
+        factory.BindAccounts(db, admin.UserId, member.UserId, other.UserId);
+        var membership = db.TenantUsers.Local.Single(row => row.TenantId == admin.TenantId && row.UserId == admin.UserId);
         GrantAdmin(db, membership);
         var foreignMembership = new TenantUser
         {
@@ -186,7 +185,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         deleted.IsDeleted = true;
         db.EventCustomPropertyDefinitions.AddRange(none, search, moderation, inactive, deleted,
             Definition(other.TenantId, foreignEvent.EventId, "foreign-definition-sentinel"));
-        var session = await db.EventSessions.SingleAsync(row => row.EventId == ownEvent.EventId);
+        var session = db.EventSessions.Local.Single(row => row.EventId == ownEvent.EventId);
         db.EventSessionCustomPropertyDefinitions.Add(new EventSessionCustomPropertyDefinition
         {
             Id = Guid.CreateVersion7(),

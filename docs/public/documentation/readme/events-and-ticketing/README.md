@@ -37,6 +37,11 @@ permission.
 
 Deleting a session, session group, or agenda item removes that item's venue and room references together. It does not delete the shared venue or another scheduled item's location assignment.
 
+An agenda edit and any new venue assignment commit together. If the edit fails,
+reload the schedule before retrying. Moving an item between events requires
+permission on both events. A day referenced by a published ticket entitlement
+cannot be deleted.
+
 ## Organizer resource drafts (API)
 
 Authorized organizers manage event-resource drafts through private, no-store

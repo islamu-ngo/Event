@@ -239,7 +239,7 @@ public sealed class PostgresHumanAuthorizationRouteContractTests(PostgreSqlConta
         {
             var original = fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator);
             // Role attestation is cluster-wide. Isolate DDL without changing the original enrollment.
-            var container = new PostgreSqlBuilder("postgres:18-alpine")
+            var container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
                 .WithDatabase("route_source_" + Guid.CreateVersion7().ToString("N"))
                 .WithUsername(original.Username!)
                 .WithPassword(original.Password!)

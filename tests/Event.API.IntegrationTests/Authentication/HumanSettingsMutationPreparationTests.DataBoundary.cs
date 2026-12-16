@@ -26,7 +26,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     public async Task ExplicitObservationRepositoriesCannotMutateEvenInsideSerializableOwner()
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await using var context = fixture.Native.CreateDatabase();
+        await using var context = await fixture.CreateTenantContextAsync();
         var unit = new EfCoreUnitOfWork(context);
         var mutationLock = new RelationalSettingMutationLock(context, unit);
         var systems = SystemSettingRepository.CreateReadOnly(context, mutationLock);
@@ -55,7 +55,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 PlatformDefaults.DefaultTenantId, fixture.Binding.LocalSubjectId, key)).IsNull();
             return true;
         });
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == key)).IsFalse();
         await Assert.That(await observer.TenantSettingOverrides.AnyAsync(row => row.SettingKey == key)).IsFalse();
         await Assert.That(await observer.UserPreferences.AnyAsync(row => row.SettingKey == key)).IsFalse();
@@ -76,7 +76,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 : new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
         var services = selection.Services;
         var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
-        const string key = "event_list.page_size";
+        const string key = GovernanceSettingKeys.EventList.PageSize;
         var proof = scope == SettingScope.Tenant
             ? await preparation.PrepareAsync(new SetInstanceTenantSettingCommand(PlatformDefaults.DefaultTenantId, key, "12"), "12")
             : await preparation.PrepareAsync(new UpdateSettingCommand { Key = key, Value = "12", Scope = scope }, "12");
@@ -117,16 +117,19 @@ public sealed partial class HumanSettingsMutationPreparationTests
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => WriteAsync(context, key, "13", token));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => WriteAsync(context, "unrelated.key", "12", token));
-            await using var substituted = fixture.Native.CreateDatabase();
+            await using var substituted = scope == SettingScope.Instance
+                ? await fixture.CreateGlobalContextAsync() : await fixture.CreateTenantContextAsync();
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => WriteAsync(substituted, key, "12", token));
-            await WriteAsync(context, key, "12", token);
             if (scope == SettingScope.Instance)
                 await new SystemSettingRepository(context, mutationLock, boundary).UpsertInCurrentTransactionAsync(
                     new SystemSetting { SettingKey = key, Value = "12" }, token);
+            else
+                await WriteAsync(context, key, "12", token);
             return true;
         });
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => WriteAsync(context, key, "12", CancellationToken.None));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = scope == SettingScope.Instance
+            ? await fixture.CreateGlobalContextAsync() : await fixture.CreateTenantContextAsync();
         string? stored = scope switch
         {
             SettingScope.Instance => await observer.SystemSettings.Where(row => row.SettingKey == key)
@@ -155,18 +158,20 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var context = services.GetRequiredService<ExploreDbContext>();
         var repository = new SystemSettingRepository(context, services.GetRequiredService<ISettingMutationLock>(),
             services.GetRequiredService<HumanSettingsDataBoundary>());
-        const string key = "settings-data-compound";
-        var proof = await preparation.PrepareAsync(
-            new UpdateSettingCommand { Key = key, Value = "12", Scope = SettingScope.Instance }, "12");
-        await preparation.ExecutePreparedAsync(proof, async (_, token) =>
+        const string key = GovernanceSettingKeys.EventList.PageSize;
+        var command = new UpdateSettingCommand { Key = key, Value = "12", Scope = SettingScope.Instance };
+        var proof = await preparation.PrepareAsync(command, "12");
+        bool attempted = false;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.ExecutePreparedAsync(proof, async (_, token) =>
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => repository.UpsertAsync(
-                new SystemSetting { SettingKey = key, Value = "12", IsLocked = true }, token));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => repository.UpsertLockAsync(
                 new SystemSetting { SettingKey = key, Value = "12", IsLocked = true }, token));
+            attempted = true;
+            await repository.UpsertAsync(new SystemSetting { SettingKey = key, Value = "12", IsLocked = true }, token);
             return true;
-        });
-        await using var observer = fixture.Native.CreateDatabase();
+        }));
+        await Assert.That(attempted).IsTrue();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == key)).IsFalse();
     }
 
@@ -185,7 +190,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var repository = new TenantSettingRepository(context, services.GetRequiredService<ISettingMutationLock>(),
             services.GetRequiredService<HumanSettingsDataBoundary>());
         Guid userId = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!.PrincipalId;
-        const string key = "settings-data-tenant";
+        const string key = GovernanceSettingKeys.EventList.PageSize;
         Guid tenantId = PlatformDefaults.DefaultTenantId;
         var proof = await preparation.PrepareAsync(new SetInstanceTenantSettingCommand(tenantId, key, "12"), "12");
         await preparation.ExecutePreparedAsync(proof, async (_, token) =>
@@ -196,7 +201,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 repository.UpsertManyForTenantAsync(tenantId, [new(key, "12", false)], userId, token));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                repository.CreateManyForTenantAsync(tenantId, [new(key, "12", false)], userId, DateTime.UtcNow, token));
+                repository.CreateManyForTenantAsync(tenantId, [new(key, "12", false)], userId, fixture.Clock.GetUtcNow().UtcDateTime, token));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 repository.UpsertManyForTenantAsync(tenantId, [], userId, token));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
@@ -217,6 +222,14 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     ? await repository.LockAsync(tenantId, key, userId, token)
                     : await repository.UnlockAsync(tenantId, key, userId, token);
                 await Assert.That(changed).IsTrue();
+                return true;
+            });
+            // Idempotence is a new command. Reusing an admitted effect is forbidden.
+            var repeated = locked
+                ? await preparation.PrepareAsync(new LockInstanceTenantSettingCommand(tenantId, key))
+                : await preparation.PrepareAsync(new UnlockInstanceTenantSettingCommand(tenantId, key));
+            await preparation.ExecutePreparedAsync(repeated, async (_, token) =>
+            {
                 bool noChange = locked
                     ? await repository.LockAsync(tenantId, key, userId, token)
                     : await repository.UnlockAsync(tenantId, key, userId, token);
@@ -224,7 +237,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 return true;
             });
         }
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         var stored = await observer.TenantSettingOverrides.SingleAsync(row => row.TenantId == tenantId && row.SettingKey == key);
         await Assert.That(stored.Value).IsEqualTo("12");
         await Assert.That(stored.IsLocked).IsFalse();
@@ -236,16 +249,16 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var host = CreateDataBoundaryHost(fixture);
         await using var request = await CreateDataBoundaryRequestAsync(fixture, host);
-        var services = request.Services;
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
-        const string key = "settings-data-user";
-        var proof = await preparation.PrepareAsync(
-            new UpdateSettingCommand { Key = key, Value = "12", Scope = SettingScope.User }, "12");
+        const string key = GovernanceSettingKeys.EventList.PageSize;
         var context = services.GetRequiredService<ExploreDbContext>();
         var repository = new UserPreferenceRepository(context, services.GetRequiredService<HumanSettingsDataBoundary>());
-        Guid userId = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!.PrincipalId;
+        Guid userId = fixture.Binding.LocalSubjectId;
         Guid existingId = Guid.CreateVersion7();
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateTenantContextAsync())
         {
             seed.UserPreferences.Add(new UserPreference
             {
@@ -258,6 +271,11 @@ public sealed partial class HumanSettingsMutationPreparationTests
             });
             await seed.SaveChangesAsync();
         }
+        // Capture the complete preference set only after arranging the unrelated row.
+        var proof = await preparation.PrepareAsync(
+            new UpdateSettingCommand { Key = key, Value = "12", Scope = SettingScope.User }, "12");
+        await Assert.That(services.GetRequiredService<IHumanCommitScopePreparation>().Subject!.PrincipalId)
+            .IsEqualTo(userId);
         var setting = new UserPreference
         {
             Id = existingId,
@@ -274,7 +292,14 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 repository.RemoveOverride(setting.TenantId, setting.UserId, setting.SettingKey));
             setting.Id = Guid.CreateVersion7();
-            await repository.Create(setting);
+            setting = await repository.Create(setting);
+            return true;
+        });
+        var update = await preparation.PrepareAsync(
+            new UpdateSettingCommand { Key = key, Value = "24", Scope = SettingScope.User }, "24");
+        await preparation.ExecutePreparedAsync(update, async (_, _) =>
+        {
+            setting.Value = "24";
             await repository.Update(setting);
             return true;
         });
@@ -284,10 +309,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 repository.RemoveOverride(setting.TenantId, Guid.CreateVersion7(), key));
             await repository.Delete(setting);
+            return true;
+        });
+        var repeated = await preparation.PrepareAsync(new ResetSettingCommand { Key = key, Scope = SettingScope.User });
+        await preparation.ExecutePreparedAsync(repeated, async (_, _) =>
+        {
             await Assert.That(await repository.RemoveOverride(setting.TenantId, userId, key)).IsFalse();
             return true;
         });
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AnyAsync(row => row.SettingKey == key)).IsFalse();
         await Assert.That(await observer.UserPreferences.Where(row => row.Id == existingId)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("untouched");
@@ -298,8 +328,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         Guid tenantId = PlatformDefaults.DefaultTenantId;
-        const string key = "settings-data-remove";
-        await using (var seed = fixture.Native.CreateDatabase())
+        const string key = GovernanceSettingKeys.EventList.PageSize;
+        await using (var seed = await fixture.CreateTenantContextAsync())
         {
             var member = await seed.TenantUsers.SingleOrDefaultAsync(
                 row => row.TenantId == tenantId && row.UserId == fixture.Binding.LocalSubjectId);
@@ -353,10 +383,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 repository.RemoveOverrideAsync(tenantId, key + "-other", token));
             await Assert.That(await repository.RemoveOverrideAsync(tenantId, key, token)).IsTrue();
+            return true;
+        });
+        var repeated = await preparation.PrepareAsync(new ResetSettingCommand { Key = key, Scope = SettingScope.Tenant });
+        await preparation.ExecutePreparedAsync(repeated, async (_, token) =>
+        {
             await Assert.That(await repository.RemoveOverrideAsync(tenantId, key, token)).IsFalse();
             return true;
         });
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides.AnyAsync(
             row => row.TenantId == tenantId && row.SettingKey == key)).IsFalse();
     }
@@ -375,10 +410,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var context = services.GetRequiredService<ExploreDbContext>();
         var repository = new SystemSettingRepository(context, services.GetRequiredService<ISettingMutationLock>(),
             services.GetRequiredService<HumanSettingsDataBoundary>());
-        const string key = "settings-data-lock";
-        await using (var seed = fixture.Native.CreateDatabase())
+        const string key = GovernanceSettingKeys.EventList.PageSize;
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
-            seed.SystemSettings.Add(new SystemSetting { SettingKey = key, Value = "original" });
+            seed.SystemSettings.Add(new SystemSetting { SettingKey = key, Value = "24", ValueType = SettingValueType.Integer });
             await seed.SaveChangesAsync();
         }
         var proof = await preparation.PrepareAsync(new LockSettingCommand { Key = key, Scope = SettingScope.Instance });
@@ -388,19 +423,19 @@ public sealed partial class HumanSettingsMutationPreparationTests
             return true;
         });
         var absentProof = await preparation.PrepareAsync(
-            new LockSettingCommand { Key = key + "-absent", Scope = SettingScope.Instance });
+            new LockSettingCommand { Key = GovernanceSettingKeys.EventList.BrowseMode, Scope = SettingScope.Instance });
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             preparation.ExecutePreparedAsync(absentProof, async (_, token) =>
             {
                 await repository.UpsertLockAsync(
-                    new SystemSetting { SettingKey = key + "-absent", Value = "not-admitted", IsLocked = true }, token);
+                    new SystemSetting { SettingKey = GovernanceSettingKeys.EventList.BrowseMode, Value = "not-admitted", IsLocked = true }, token);
                 return true;
             }));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var stored = await observer.SystemSettings.SingleAsync(row => row.SettingKey == key);
-        await Assert.That(stored.Value).IsEqualTo("original");
+        await Assert.That(stored.Value).IsEqualTo("24");
         await Assert.That(stored.IsLocked).IsTrue();
-        await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == key + "-absent")).IsFalse();
+        await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == GovernanceSettingKeys.EventList.BrowseMode)).IsFalse();
     }
 
     [Test]
@@ -409,14 +444,18 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var host = CreateDataBoundaryHost(fixture);
         await using var request = await CreateDataBoundaryRequestAsync(fixture, host);
-        var services = request.Services;
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
-        const string key = "settings-data-revocation";
+        const string key = GovernanceSettingKeys.EventList.PageSize;
         var proof = await preparation.PrepareAsync(
             new UpdateSettingCommand { Key = key, Value = "12", Scope = SettingScope.User }, "12");
         var context = services.GetRequiredService<ExploreDbContext>();
         var repository = new UserPreferenceRepository(context, services.GetRequiredService<HumanSettingsDataBoundary>());
         Guid userId = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!.PrincipalId;
+        string original = await context.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
+            .Select(row => row.ProviderKey).SingleAsync();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             preparation.ExecutePreparedAsync(proof, async (_, token) =>
             {
@@ -429,12 +468,16 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     SettingKey = key,
                     Value = "12"
                 });
-                await context.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId).ExecuteDeleteAsync(token);
+                string replacement = Guid.CreateVersion7().ToString("N");
+                int replaced = await context.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ProviderKey, replacement), token);
+                await Assert.That(replaced).IsEqualTo(1);
                 return true;
             }));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AnyAsync(row => row.SettingKey == key)).IsFalse();
-        await Assert.That(await observer.UserExternalLogins.AnyAsync(row => row.Id == fixture.Binding.ExternalLoginId)).IsTrue();
+        await Assert.That(await observer.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
+            .Select(row => row.ProviderKey).SingleAsync()).IsEqualTo(original);
     }
 
     private static WebApplicationFactory<Program> CreateDataBoundaryHost(LocalIdentityLifecycleHttpFixture fixture) =>
@@ -447,7 +490,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     private static async Task<Request> CreateDataBoundaryRequestAsync(
         LocalIdentityLifecycleHttpFixture fixture, WebApplicationFactory<Program> host)
     {
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateTenantContextAsync())
         {
             if (!await seed.TenantUsers.AnyAsync(row => row.TenantId == PlatformDefaults.DefaultTenantId
                     && row.UserId == fixture.Binding.LocalSubjectId))

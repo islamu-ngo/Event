@@ -933,7 +933,10 @@ internal sealed partial class LocalIdentityCredentialStateStore(
                         initiatingApplicationUserId: request.InitiatingApplicationUserId,
                         localSubjectId: user.Id,
                         personalActorId: Guid.CreateVersion7(),
-                        externalLoginId: Guid.CreateVersion7(),
+                        // Only bootstrap supplies a password. Its external credential and
+                        // primary login need one durable key across the two databases.
+                        externalLoginId: password is not null && identityDbContext is ExternalIdentityDbContext
+                            ? request.OperationId : Guid.CreateVersion7(),
                         createdAt: createdAt,
                         visitorEnrollmentOperationId: null);
                     var operation = new LocalIdentityCredentialOperation(

@@ -199,6 +199,35 @@ while Local Identity or Keycloak is primary. See
 [Authentication Providers](../configuration-and-operations/authentication-providers.md)
 for the five supported states.
 
+During first sign-in, the server verifies the AT Protocol identifier (DID)
+before creating an account. If administrator setup is still pending, only
+the configured account can complete it. Once setup is complete, other
+verified accounts follow the tenant's visitor and registration policy.
+Signing in again with an existing DID preserves its account binding.
+After setup, removing the original administrator selector leaves that account
+able to sign in through its existing link under the tenant's normal rules.
+Changing the selector cannot transfer administrator access to another account.
+The first setup request must finish while the signed one-minute bridge
+assertion is valid. If it expires, start sign-in again to obtain a fresh
+assertion. Replaying a previous request cannot complete setup.
+
+On PostgreSQL, first sign-in for a configured Keycloak or AT Protocol
+administrator uses the [dedicated setup login](../configuration-and-operations/environment-variables.md#independent-database-credentials).
+The server checks the pending administrator and tenant again under lock.
+Account creation, administrator access, settings and the AT Protocol session
+record commit together. If session issuance fails, setup stays pending. If the
+connection drops during commit, check setup status before starting a fresh
+sign-in. The server may already have completed setup.
+
+Use this flow for a new instance. If the server finds retained moderation
+records or an existing moderation authority, stop and have the operator
+review that state. Removing records to make setup proceed can erase evidence.
+
+On SQLite, configured Keycloak and AT Protocol sign-ins commit the administrator
+assignment, setup settings and tenant enrollment together. If the credential
+expires or a setting changes during setup, the request rolls back and the
+instance remains pending.
+
 ---
 
 ## Authentication In Native API Documentation
@@ -261,6 +290,8 @@ Supply these settings to the API or Standalone process and restart it;
 changing a BFF login client or refreshing issuer metadata does not change
 resource/client admission. See the exact
 [environment keys](../configuration-and-operations/environment-variables.md#keycloak-resource-and-client-context).
+Keycloak access tokens must contain one numeric `exp` value in whole Unix
+seconds. The API rejects duplicate, quoted or out-of-range expiry values.
 Normal Keycloak access tokens retain a five-minute clock-skew tolerance.
 Purpose-specific Local replacement and AT Protocol credentials retain
 their independent audience and lifetime rules.
@@ -466,6 +497,16 @@ Event's delivery setting does not control Keycloak or AT Protocol verification, 
 The first-run Local wizard applies the standard English locale and UTC timezone
 defaults when no profile override is supplied, just as external-provider setup does.
 
+Single-tenant PostgreSQL setup with Local Identity locks the
+administrator's personal actor while creating the default membership.
+The pending setup and credential, subject, actor and login must match.
+The lock ends when the transaction commits or rolls back. Global cannot
+edit actor records directly. For external Identity the application keeps
+the credential lease while the primary database checks the login against
+the setup operation ID. Migration and the API must use the same Identity
+topology. Pending external credentials created with an unrelated login ID
+cannot complete setup under this version.
+
 #### Local verification and recovery
 
 Use the verification, recovery or password-change action offered by the server in
@@ -647,7 +688,7 @@ This does not log the person out of their external identity provider.
 
 Configure:
 
-* `AUTHENTICATION_PROVIDER=local`
+* `AUTHENTICATION_CREDENTIAL_AUTHORITY=local`
 * `AUTHENTICATION_LOCAL_JWT_KEY` with a Base64-encoded key of at least 256 bits
 * `IDENTITY_DATABASE_TOPOLOGY=colocated` for normal standalone operation
 
@@ -679,7 +720,7 @@ for the selectors and optional profile fields.
 
 ### Keycloak
 
-Set `AUTHENTICATION_PROVIDER=keycloak` and provide the documented `KEYCLOAK_*` authority and confidential BFF client settings.
+Set `AUTHENTICATION_CREDENTIAL_AUTHORITY=keycloak` and provide the documented `KEYCLOAK_*` authority and confidential BFF client settings.
 
 Lifecycle-email failure logs report the action and HTTP status without account
 identifiers, credentials or provider response bodies. Use authorized operation

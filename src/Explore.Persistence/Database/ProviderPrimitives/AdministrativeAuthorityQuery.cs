@@ -1,3 +1,4 @@
+using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence.Database;
 using Explore.Persistence.QueryFilters;
@@ -21,13 +22,21 @@ internal static class AdministrativeAuthorityQuery
     internal static async Task<IReadOnlyList<Guid>> GetAdminTenantIdsAsync(
         ExploreDbContext context, Guid userId, CancellationToken cancellationToken)
     {
-        return await context.TenantUserRoleGrants.IgnoreTenantFilter(EnumerationReason).AsNoTracking()
+        return await AdminTenantIds(context.TenantUserRoleGrants.IgnoreTenantFilter(EnumerationReason), userId)
+            .Distinct().ToListAsync(cancellationToken);
+    }
+
+    internal static Task<bool> IsTenantAdminAsync(
+        ExploreDbContext context, Guid tenantId, Guid userId, CancellationToken cancellationToken) =>
+        AdminTenantIds(context.TenantUserRoleGrants, userId).AnyAsync(id => id == tenantId, cancellationToken);
+
+    private static IQueryable<Guid> AdminTenantIds(IQueryable<TenantUserRoleGrant> grants, Guid userId) =>
+        grants.AsNoTracking()
             .Where(row => row.TenantUser.UserId == userId && row.RevokedAt == null
                 && row.TenantId == row.TenantUser.TenantId
                 && row.RoleId == (int)RoleEnum.TenantAdmin
                 && row.TenantUser.StatusId == (int)TenantUserStatusEnum.Active && !row.TenantUser.IsDeleted)
-            .Select(row => row.TenantId).Distinct().ToListAsync(cancellationToken);
-    }
+            .Select(row => row.TenantId);
 
     internal static async Task<IReadOnlyList<Guid>> GetAdminOrganizationIdsAsync(
         ExploreDbContext context, Guid userId, Guid? tenantId, CancellationToken cancellationToken)

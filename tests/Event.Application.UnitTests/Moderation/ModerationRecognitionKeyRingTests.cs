@@ -6,6 +6,7 @@ using Explore.Application.Contracts.Moderation;
 using Explore.Application.Contracts.Secrets;
 using Explore.Domain.Enums;
 using ISLAMU.Moderation.Domain.Policies;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Event.Application.UnitTests.Moderation;
 
@@ -28,7 +29,7 @@ public sealed class ModerationRecognitionKeyRingTests
         await Assert.That(ring.Keys.Length).IsEqualTo(2);
         await Assert.That(ring.Keys.Single(key => key.IsWriting).VerificationTag).IsEqualTo(writing.VerificationTag);
         await Assert.That(ring.RingGeneration).IsEqualTo(3L);
-        await Assert.That(ring.CurrentUntil).IsEqualTo(fixture.Clock.Now.AddMinutes(5));
+        await Assert.That(ring.CurrentUntil).IsEqualTo(fixture.Now.AddMinutes(5));
     }
 
     [Test]
@@ -167,12 +168,12 @@ public sealed class ModerationRecognitionKeyRingTests
     public async Task ExpiredFutureAndInfiniteWindowsAreRejected()
     {
         using var fixture = new Fixture();
-        fixture.Payload["validUntil"] = Fixture.Timestamp(fixture.Clock.Now);
+        fixture.Payload["validUntil"] = Fixture.Timestamp(fixture.Now);
         await Reject(fixture);
         fixture.Payload["validUntil"] = Fixture.Timestamp(DateTimeOffset.MaxValue);
         await Reject(fixture);
-        fixture.Payload["validUntil"] = Fixture.Timestamp(fixture.Clock.Now.AddMinutes(10));
-        fixture.Payload["issuedAt"] = Fixture.Timestamp(fixture.Clock.Now.AddSeconds(1));
+        fixture.Payload["validUntil"] = Fixture.Timestamp(fixture.Now.AddMinutes(10));
+        fixture.Payload["issuedAt"] = Fixture.Timestamp(fixture.Now.AddSeconds(1));
         await Reject(fixture);
         fixture.Payload["issuedAt"] = "2026-10-10T12:00:00+01:00";
         await Reject(fixture);
@@ -182,13 +183,13 @@ public sealed class ModerationRecognitionKeyRingTests
     public async Task CurrentnessEndsAtEarliestRingOrAuthorityDeadlineAndRejectsClockRollback()
     {
         using var fixture = new Fixture();
-        fixture.Payload["validUntil"] = Fixture.Timestamp(fixture.Clock.Now.AddMinutes(2));
+        fixture.Payload["validUntil"] = Fixture.Timestamp(fixture.Now.AddMinutes(2));
         using var ring = fixture.Parse();
-        await Assert.That(ring.CurrentUntil).IsEqualTo(fixture.Clock.Now.AddMinutes(2));
-        fixture.Clock.Now = ring.CurrentUntil;
+        await Assert.That(ring.CurrentUntil).IsEqualTo(fixture.Now.AddMinutes(2));
+        fixture.Clock.SetUtcNow(ring.CurrentUntil);
         await Assert.That(() => ring.BorrowWritingKey(fixture.TrustDomainId, "current", 2))
             .Throws<InvalidOperationException>();
-        fixture.Clock.Now = ring.ObservedAt.AddTicks(-1);
+        fixture.Clock.AdjustTime(ring.ObservedAt.AddTicks(-1));
         await Assert.That(() => ring.BorrowReadableKey(fixture.TrustDomainId, "previous", 1))
             .Throws<InvalidOperationException>();
     }
@@ -197,11 +198,11 @@ public sealed class ModerationRecognitionKeyRingTests
     public async Task AlreadyStaleOrFutureAuthorityObservationCannotRefreshSnapshot()
     {
         using var fixture = new Fixture();
-        await Reject(fixture, resolvedAt: fixture.Clock.Now.AddMinutes(-5));
-        await Reject(fixture, resolvedAt: fixture.Clock.Now.AddTicks(1));
-        fixture.Payload["issuedAt"] = Fixture.Timestamp(fixture.Clock.Now.AddMinutes(-10));
-        using var ring = fixture.Parse(resolvedAt: fixture.Clock.Now.AddMinutes(-4));
-        await Assert.That(ring.CurrentUntil).IsEqualTo(fixture.Clock.Now.AddMinutes(1));
+        await Reject(fixture, resolvedAt: fixture.Now.AddMinutes(-5));
+        await Reject(fixture, resolvedAt: fixture.Now.AddTicks(1));
+        fixture.Payload["issuedAt"] = Fixture.Timestamp(fixture.Now.AddMinutes(-10));
+        using var ring = fixture.Parse(resolvedAt: fixture.Now.AddMinutes(-4));
+        await Assert.That(ring.CurrentUntil).IsEqualTo(fixture.Now.AddMinutes(1));
     }
 
     [Test]
@@ -274,19 +275,14 @@ public sealed class ModerationRecognitionKeyRingTests
             .WithMessage("moderation_recognition_ring_invalid");
     }
 
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = new(2026, 10, 10, 12, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     private sealed class Fixture : IDisposable
     {
         public Guid TrustDomainId { get; } = Guid.CreateVersion7();
         public string Revision { get; } = Guid.CreateVersion7().ToString("N");
         public byte[] Current { get; } = RandomNumberGenerator.GetBytes(32);
         private byte[] Previous { get; } = RandomNumberGenerator.GetBytes(32);
-        public Clock Clock { get; } = new();
+        public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        public DateTimeOffset Now => Clock.GetUtcNow();
         public JsonObject Payload { get; }
 
         public Fixture()
@@ -296,15 +292,15 @@ public sealed class ModerationRecognitionKeyRingTests
                 ["version"] = 1,
                 ["trustDomainId"] = TrustDomainId.ToString("D"),
                 ["ringGeneration"] = 3,
-                ["issuedAt"] = Timestamp(Clock.Now.AddMinutes(-1)),
-                ["validUntil"] = Timestamp(Clock.Now.AddMinutes(10)),
+                ["issuedAt"] = Timestamp(Now.AddMinutes(-1)),
+                ["validUntil"] = Timestamp(Now.AddMinutes(10)),
                 ["keys"] = new JsonArray(Key("current", 2, Current, "active"), Key("previous", 1, Previous, "readable"))
             };
         }
 
         public ResolvedSecret Secret(string? payload = null, DateTimeOffset? resolvedAt = null) =>
             new(ModerationRecognitionKeyRing.SecretSettingKey, payload ?? Payload.ToJsonString(),
-                SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, resolvedAt ?? Clock.Now, Revision);
+                SecretSourceType.EnvironmentVariable, SecretScope.Instance, null, resolvedAt ?? Now, Revision);
 
         public ModerationRecognitionKeyRing Parse(string? payload = null, DateTimeOffset? resolvedAt = null) =>
             ModerationRecognitionKeyRing.Parse(Secret(payload, resolvedAt), TrustDomainId, Clock);

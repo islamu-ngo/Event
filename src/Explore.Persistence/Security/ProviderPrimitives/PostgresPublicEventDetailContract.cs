@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,11 +24,14 @@ public static partial class PostgresPublicEventDetailContract
     public const string RuntimeRole = "event_public_detail_runtime";
     private const string Routine = "public_event_detail";
     private const string Signature = "uuid,uuid,text";
+    private const string ProgramRoutine = "public_event_program_locations";
+    private const string ProgramSignature = "uuid,uuid[],uuid[],uuid[]";
     private const string Policy = "public_event_detail_read";
     private const string Stamp = "public-event-detail:v1:";
     private static readonly string[] Roles = [OwnerRole, MigratorRole, RuntimeRole];
 
     public static string FunctionSql(ExploreDbContext context) => new HumanPrincipalSourceSql(context).Name(Routine);
+    internal static string ProgramFunctionSql(ExploreDbContext context) => new HumanPrincipalSourceSql(context).Name(ProgramRoutine);
 
     public static async Task ApplyAsync(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
         CancellationToken cancellationToken = default)
@@ -55,18 +59,31 @@ public static partial class PostgresPublicEventDetailContract
     internal static async Task<Event?> ReadAsync(ExploreDbContext context, PublicEventDiscoveryReadBinding binding,
         Guid? id, string? code, CancellationToken token)
     {
+        if ((id is null) == (code is null) || id == Guid.Empty || code is { Length: 0 or > 128 })
+            throw new ArgumentException("Public detail requires one nonempty event ID or public code.");
+        string? payload = await ReadPayloadAsync(context, binding, $"{FunctionSql(context)}(@tenant,@id,@code)", parameters =>
+        {
+            parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)id ?? DBNull.Value });
+            parameters.Add(new NpgsqlParameter("code", NpgsqlDbType.Text) { Value = (object?)code ?? DBNull.Value });
+        }, token);
+        if (payload is null) return null;
+        using var document = JsonDocument.Parse(payload);
+        return Materialize(context, document.RootElement);
+    }
+
+    private static async Task<string?> ReadPayloadAsync(ExploreDbContext context, PublicEventDiscoveryReadBinding binding,
+        string invocation, Action<DbParameterCollection> configure, CancellationToken token)
+    {
         binding.RequireOriginalOwner(context);
         if (!context.Database.IsNpgsql() || System.Transactions.Transaction.Current is not null)
             throw new UnauthorizedAccessException("public_detail_original_postgresql_owner_required");
-        if ((id is null) == (code is null) || id == Guid.Empty || code is { Length: 0 or > 128 })
-            throw new ArgumentException("Public detail requires one nonempty event ID or public code.");
         if (context.Database.CurrentTransaction is null)
         {
             return await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
                 binding.RequireOriginalOwner(context);
                 await using var owned = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
-                var result = await ReadAsync(context, binding, id, code, token);
+                var result = await ReadPayloadAsync(context, binding, invocation, configure, token);
                 await owned.CommitAsync(token);
                 return result;
             });
@@ -77,21 +94,17 @@ public static partial class PostgresPublicEventDetailContract
         await using var command = context.Database.GetDbConnection().CreateCommand();
         command.Transaction = transaction;
         command.CommandTimeout = context.Database.GetCommandTimeout() ?? command.CommandTimeout;
-        command.CommandText = AdmissionSql(context, binding.Enrollment)
-            + $"\nSELECT {FunctionSql(context)}(@tenant,@id,@code)::text;";
+        command.CommandText = AdmissionSql(context, binding.Enrollment) + $"\nSELECT {invocation}::text;";
         command.Parameters.Add(new NpgsqlParameter("tenant", NpgsqlDbType.Uuid) { Value = context.TenantFilterTenantId!.Value });
-        command.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)id ?? DBNull.Value });
-        command.Parameters.Add(new NpgsqlParameter("code", NpgsqlDbType.Text) { Value = (object?)code ?? DBNull.Value });
+        configure(command.Parameters);
         string? payload = await command.ExecuteScalarAsync(token) as string;
         binding.RequireSerializableOwner(context);
         if (!ReferenceEquals(transaction, context.Database.CurrentTransaction!.GetDbTransaction()))
             throw new UnauthorizedAccessException("public_detail_transaction_substitution");
-        if (payload is null) return null;
-        using var document = JsonDocument.Parse(payload);
-        return Materialize(context, document.RootElement);
+        return payload;
     }
 
-    private static Event Materialize(ExploreDbContext context, JsonElement row)
+    internal static Event Materialize(ExploreDbContext context, JsonElement row)
     {
         var entity = PublicEventDiscoveryProviderOperations.Materialize<Event>(context, row);
         entity.EventType = Optional<EventType>(row, "EventType");
@@ -186,7 +199,7 @@ public static partial class PostgresPublicEventDetailContract
         return $"""
             DO $ready$ BEGIN
                 {definition.Guard}
-                {ExactBody(context, definition.Body)}
+                {ExactBodies(context, definition)}
                 {PostgresPrivilegeGuard.RestrictedCallerSql}
                 IF session_user <> {Text(enrollment.RuntimeLogin)} OR current_user <> session_user
                     OR pg_catalog.current_setting('role') NOT IN ('none',session_user::text)
@@ -197,17 +210,32 @@ public static partial class PostgresPublicEventDetailContract
             """;
     }
 
-    private static string ExactBody(ExploreDbContext context, string body) => $"""
-        IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc f
-            WHERE f.oid = pg_catalog.to_regprocedure({Text(FunctionSql(context) + "(" + Signature + ")")})
-                AND f.provolatile = 'v' AND f.proparallel = 'u' AND NOT f.proleakproof AND NOT f.proisstrict
-                AND f.prorettype = 'jsonb'::regtype AND NOT f.proretset
-                AND f.proargdefaults IS NULL AND f.provariadic = 0 AND f.proallargtypes IS NULL AND f.proargmodes IS NULL
-                AND f.proargnames = ARRAY['p_tenant','p_id','p_code']::text[]
-                AND f.prolang = (SELECT oid FROM pg_catalog.pg_language WHERE lanname = 'plpgsql')
-                AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(f.prosrc,'UTF8')),'hex') = {Text(Hash(body))})
+    private static string ExactBodies(ExploreDbContext context, Definition definition) =>
+        ExactBody(FunctionSql(context), Signature, ["p_tenant", "p_id", "p_code"], definition.Body)
+        + "\n" + ExactBody(ProgramFunctionSql(context), ProgramSignature,
+            ["p_tenant", "p_event_ids", "p_placement_ids", "p_room_ids"], definition.ProgramBody, ProgramResult)
+        + "\n" + ExactBody(TagFunctionSql(context), TagSignature, ["p_tenant", "p_tag_id"], definition.TagBody, TagResult);
+
+    private static string ExactBody(string function, string signature, string[] arguments, string body, string? tableResult = null) => $"""
+        IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc routine
+            WHERE routine.oid = pg_catalog.to_regprocedure({Text(function + "(" + signature + ")")})
+                AND routine.provolatile = 'v' AND routine.proparallel = 'u' AND NOT routine.proleakproof AND NOT routine.proisstrict
+                AND {ResultShape(tableResult)}
+                AND routine.proargdefaults IS NULL AND routine.provariadic = 0
+                AND routine.proargnames = ARRAY[{string.Join(",", arguments.Concat(OutputNames(tableResult)).Select(Text))}]::text[]
+                AND routine.prolang = (SELECT oid FROM pg_catalog.pg_language WHERE lanname = 'plpgsql')
+                AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(routine.prosrc,'UTF8')),'hex') = {Text(Hash(body))})
         THEN RAISE EXCEPTION 'public_detail_body_drift' USING ERRCODE = '55000'; END IF;
         """;
+
+    // PostgreSQL includes TABLE output parameters after the input parameters in proargnames.
+    private static IEnumerable<string> OutputNames(string? tableResult) => tableResult is null
+        ? []
+        : tableResult["TABLE(".Length..^1].Split(", ").Select(column => column[..column.IndexOf(' ', StringComparison.Ordinal)]);
+
+    private static string ResultShape(string? tableResult) => tableResult is null
+        ? "routine.prorettype = 'jsonb'::regtype AND NOT routine.proretset AND routine.proallargtypes IS NULL AND routine.proargmodes IS NULL"
+        : $"routine.prorettype = 'record'::regtype AND routine.proretset AND pg_catalog.pg_get_function_result(routine.oid) = {Text(tableResult)}";
 
     private static string Boolean(bool value) => value ? "true" : "false";
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));

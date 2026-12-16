@@ -1,10 +1,9 @@
-using Explore.Application.Contracts.Infrastructure;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
-using Explore.Persistence.Seed;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Event.Persistence.IntegrationTests.Repositories;
@@ -12,92 +11,73 @@ namespace Event.Persistence.IntegrationTests.Repositories;
 [NotInParallel("ExternalApiKeyQuotaSqlite")]
 public sealed class ExternalApiKeyQuotaRepositorySqliteTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task ConcurrentProvisionAndCreditConsumption_CreateOneQuotaAndRespectCreditLimit()
     {
-        string databasePath = Path.Combine(Path.GetTempPath(), $"external-api-key-quota-{Guid.CreateVersion7():N}.db");
+        await using var database = await DatabaseTemplate.CloneAsync();
+        Tenant tenant = await new TenantBuilder().WithFullName("SQLite quota tenant").SaveAsync(database);
         var periodStart = new DateOnly(2026, 8, 1);
+        Guid externalApiKeyId = await SeedTenantKeyAsync(database, tenant.Id);
+        ExternalApiKeyQuota[] provisioned = await ProvisionConcurrentlyAsync(
+            database, externalApiKeyId, tenant.Id, periodStart);
+        bool[] consumption = await ConsumeConcurrentlyAsync(database, tenant.Id, provisioned[0].Id);
 
-        try
-        {
-            (Guid externalApiKeyId, Guid tenantId) = await CreateDatabaseAndKeyAsync(databasePath);
-            ExternalApiKeyQuota[] provisioned = await ProvisionConcurrentlyAsync(
-                databasePath,
-                externalApiKeyId,
-                tenantId,
-                periodStart);
-            bool[] consumption = await ConsumeConcurrentlyAsync(databasePath, tenantId, provisioned[0].Id);
+        await Assert.That(provisioned.Select(quota => quota.Id).Distinct()).HasSingleItem();
+        await Assert.That(consumption.Count(consumed => consumed)).IsEqualTo(3);
 
-            await Assert.That(provisioned.Select(quota => quota.Id).Distinct()).HasSingleItem();
-            await Assert.That(consumption.Count(consumed => consumed)).IsEqualTo(3);
+        await using ExploreDbContext assertContext = await database.CreateTenantContextAsync(tenant.Id);
+        ExternalApiKeyQuota[] quotas = await assertContext.ExternalApiKeyQuotas
+            .AsNoTracking()
+            .Where(quota => quota.ExternalApiKeyId == externalApiKeyId && quota.PeriodStart == periodStart)
+            .ToArrayAsync();
 
-            await using ExploreDbContext assertContext = CreateContext(databasePath, tenantId);
-            ExternalApiKeyQuota[] quotas = await assertContext.ExternalApiKeyQuotas
-                .AsNoTracking()
-                .Where(quota => quota.ExternalApiKeyId == externalApiKeyId && quota.PeriodStart == periodStart)
-                .ToArrayAsync();
-
-            await Assert.That(quotas).HasSingleItem();
-            await Assert.That(quotas[0].CreditsUsed).IsEqualTo(3);
-            await Assert.That(quotas[0].RequestCount).IsEqualTo(3);
-        }
-        finally
-        {
-            SqliteConnection.ClearAllPools();
-            File.Delete(databasePath);
-            File.Delete(databasePath + "-shm");
-            File.Delete(databasePath + "-wal");
-        }
+        await Assert.That(quotas).HasSingleItem();
+        await Assert.That(quotas[0].CreditsUsed).IsEqualTo(3);
+        await Assert.That(quotas[0].RequestCount).IsEqualTo(3);
     }
 
-    private static async Task<(Guid ExternalApiKeyId, Guid TenantId)> CreateDatabaseAndKeyAsync(string databasePath)
+    private static async Task<Guid> SeedTenantKeyAsync(TestDatabase database, Guid tenantId)
     {
-        await using ExploreDbContext context = CreateContext(databasePath);
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context, CancellationToken.None);
-
-        var tenant = new Tenant
-        {
-            Id = Guid.CreateVersion7(),
-            FullName = "SQLite quota tenant",
-            Slug = $"sqlite-quota-{Guid.CreateVersion7():N}",
-            TenantStatusId = (int)TenantStatusEnum.Active,
-            TenantStatus = null!,
-        };
+        await using ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
         var apiKey = new ExternalApiKey
         {
             Id = Guid.CreateVersion7(),
-            TenantId = tenant.Id,
-            Tenant = tenant,
+            TenantId = tenantId,
+            Tenant = null!,
             Name = "SQLite quota key",
             KeyId = $"sqlite-quota-{Guid.CreateVersion7():N}",
             SecretHash = "sqlite-quota-hash",
             Scopes = "events:read",
             OwnerType = ExternalApiKeyOwnerType.Tenant,
-            OwnerId = Guid.CreateVersion7(),
+            OwnerId = tenantId,
             ExternalApiKeyStatusId = (int)ExternalApiKeyStatusEnum.Active,
             ExternalApiKeyStatus = null!,
             ExternalApiKeyCreditPeriodId = (int)ExternalApiKeyCreditPeriodEnum.Monthly,
             ExternalApiKeyCreditPeriod = null!,
             CreditLimit = 3,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = database.Time.GetUtcNow().UtcDateTime,
         };
         context.ExternalApiKeys.Add(apiKey);
         await context.SaveChangesAsync();
-        return (apiKey.Id, tenant.Id);
+        return apiKey.Id;
     }
 
     private static async Task<ExternalApiKeyQuota[]> ProvisionConcurrentlyAsync(
-        string databasePath,
+        TestDatabase database,
         Guid externalApiKeyId,
         Guid tenantId,
         DateOnly periodStart)
     {
-        ExploreDbContext[] contexts = Enumerable.Range(0, 4).Select(_ => CreateContext(databasePath, tenantId)).ToArray();
+        var contexts = new List<ExploreDbContext>(4);
         try
         {
-            foreach (ExploreDbContext context in contexts)
+            for (int attempt = 0; attempt < 4; attempt++)
             {
+                ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+                contexts.Add(context);
                 await context.Database.OpenConnectionAsync();
                 await Assert.That(await context.ExternalApiKeys.AnyAsync(key => key.Id == externalApiKeyId)).IsTrue();
             }
@@ -128,13 +108,15 @@ public sealed class ExternalApiKeyQuotaRepositorySqliteTests
         }
     }
 
-    private static async Task<bool[]> ConsumeConcurrentlyAsync(string databasePath, Guid tenantId, Guid quotaId)
+    private static async Task<bool[]> ConsumeConcurrentlyAsync(TestDatabase database, Guid tenantId, Guid quotaId)
     {
-        ExploreDbContext[] contexts = Enumerable.Range(0, 8).Select(_ => CreateContext(databasePath, tenantId)).ToArray();
+        var contexts = new List<ExploreDbContext>(8);
         try
         {
-            foreach (ExploreDbContext context in contexts)
+            for (int attempt = 0; attempt < 8; attempt++)
             {
+                ExploreDbContext context = await database.CreateTenantContextAsync(tenantId);
+                contexts.Add(context);
                 await context.Database.OpenConnectionAsync();
                 await Assert.That(await context.Set<ExternalApiKeyQuota>().AnyAsync(quota => quota.Id == quotaId)).IsTrue();
             }
@@ -158,23 +140,4 @@ public sealed class ExternalApiKeyQuotaRepositorySqliteTests
             }
         }
     }
-
-    private static ExploreDbContext CreateContext(string databasePath, Guid? tenantId = null)
-    {
-        var connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath,
-            DefaultTimeout = 30,
-            Pooling = true,
-        }.ToString();
-
-        var context = new ExploreDbContext(TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connectionString)
-            .UseSnakeCaseNamingConvention()
-            .Options);
-        context.TenantContext = tenantId is null ? null : new TestTenantContext(tenantId.Value);
-        return context;
-    }
-
-    private sealed record TestTenantContext(Guid TenantId) : ITenantContext;
 }

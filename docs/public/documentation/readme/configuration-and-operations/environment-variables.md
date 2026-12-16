@@ -248,7 +248,63 @@ storage grants outside C# workflow rules, so restrict delivery of
 `DATABASE_TENANT_RETIREMENT_PASSWORD` strictly to the API or combined host and
 never to the migration service or BFF.
 
-Configured administrator completion uses its existing Global enrollment owner
+For first-time personal AT Protocol signup on PostgreSQL, provision a separate
+`NOINHERIT` login with no memberships, administrative rights, existing table
+grants or row-security bypass. Set `DATABASE_ATPROTO_ENROLLMENT_USERNAME`
+before migration. Supply `DATABASE_ATPROTO_ENROLLMENT_PASSWORD` only to the API
+or combined host. The password permits direct account and session inserts.
+Keep it separate from administrator setup and returning sign-in credentials.
+
+Pause registrations to rotate this password. Update the existing login and
+the secret provider, then restart all serving replicas. Verify new signup,
+closed registration and denial of direct session writes by Runtime. If a
+check fails, restore the previous password in both places and restart the
+replicas before resuming registration.
+
+For returning AT Protocol users on PostgreSQL, configure a distinct
+`DATABASE_ATPROTO_SIGN_IN_USERNAME` before migration. Give the login no
+administrative rights, memberships or row-security bypass. Migration installs
+the grants for personal sign-in. Supply `DATABASE_ATPROTO_SIGN_IN_PASSWORD`
+only to the API or combined host. The password permits direct writes to
+session and identity metadata, so keep it separate from setup and Runtime.
+
+For rotation, pause sign-ins, change the existing login password and update
+the secret provider. Restart serving replicas to clear connection pools.
+Verify that an existing user can sign in and that Runtime cannot update the
+session. If either check fails, restore the previous password in both places
+and restart the replicas before reopening sign-in.
+
+For private event tag operations on PostgreSQL, provision a separate login
+with no administrative privileges, row-security bypass, table grants or
+memberships. Set `DATABASE_EVENT_TAG_MUTATION_USERNAME` before migration.
+Supply `DATABASE_EVENT_TAG_MUTATION_PASSWORD` only to API or combined hosts.
+Migration uses the name to grant the columns needed for event tag changes
+and disclosure revision updates. Treat this as a write credential. Someone
+with the password can use those database permissions outside the API and
+bypass application authorization. Leaving both
+empty disables private tag operations. Public tag queries remain available.
+
+To rotate this credential, pause tag changes, change the existing login's
+password, update the selected secret provider and restart all API or combined
+replicas. Verify that an event owner can change a tag and that Runtime cannot.
+If verification fails, restore the previous password on the login and in the
+provider, then restart and verify again before resuming changes.
+
+For configured Keycloak or AT Protocol first sign-in on PostgreSQL, reserve a separate login named by
+`DATABASE_CONFIGURED_SETUP_USERNAME`. Supply `DATABASE_CONFIGURED_SETUP_PASSWORD`
+only to the API or combined host through the selected secret provider. The
+migration worker receives the name alone. Keep both fields empty when the profile
+is unused. Declaring a name does not authorize setup or grant any table rights.
+Keep this account separate from all other database roles, with no superuser,
+role administration, database creation, replication or row-security bypass rights.
+
+To rotate the password, pause first sign-ins, change the password on that same
+PostgreSQL login, update the selected secret provider, and restart all API or
+combined replicas to clear existing pools. Verify a fresh connection before
+resuming first sign-ins. If verification fails, keep setup closed while restoring
+the previous password in both places and restarting those replicas.
+
+Local administrator setup uses its existing Global enrollment owner
 to read only user existence and personal actor binding/state. It does not load
 private user or actor profiles. This fits the existing permission profile and
 does not require granting Global full user/actor table access. Receipt and
@@ -1431,6 +1487,14 @@ Defaults below are declared metadata, never values read from a deployment or sec
 | `DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_USERNAME` | database | public | None | required | process |
 | `DATABASE_TENANT_RETIREMENT_PASSWORD` | database | sensitive | None | required | process |
+| `DATABASE_ATPROTO_ENROLLMENT_USERNAME` | database | public | None | conditional | process |
+| `DATABASE_ATPROTO_ENROLLMENT_PASSWORD` | database | sensitive | None | conditional | process |
+| `DATABASE_ATPROTO_SIGN_IN_USERNAME` | database | public | None | conditional | process |
+| `DATABASE_ATPROTO_SIGN_IN_PASSWORD` | database | sensitive | None | conditional | process |
+| `DATABASE_EVENT_TAG_MUTATION_USERNAME` | database | public | None | conditional | process |
+| `DATABASE_EVENT_TAG_MUTATION_PASSWORD` | database | sensitive | None | conditional | process |
+| `DATABASE_CONFIGURED_SETUP_USERNAME` | database | public | None | conditional | process |
+| `DATABASE_CONFIGURED_SETUP_PASSWORD` | database | sensitive | None | conditional | process |
 | `DATABASE_MIGRATOR_USERNAME` | database | public | None | required | process |
 | `DATABASE_MIGRATOR_PASSWORD` | database | sensitive | None | required | process |
 | `DATABASE_TLS_MODE` | database | public | Prefer | defaulted | process |

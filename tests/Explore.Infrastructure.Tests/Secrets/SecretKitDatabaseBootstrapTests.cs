@@ -5,6 +5,7 @@ using Explore.Persistence.Privacy.ErasureAuthority;
 using Explore.ServiceDefaults.Secrets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Explore.Infrastructure.Tests.Secrets;
 
@@ -58,7 +59,11 @@ public sealed class SecretKitDatabaseBootstrapTests
             ["EmailPolicyInstanceMutation"] = "EMAIL_POLICY_INSTANCE_MUTATION",
             ["EmailPolicyTenantMutation"] = "EMAIL_POLICY_TENANT_MUTATION",
             ["LocalIdentityWriter"] = "LOCAL_IDENTITY_WRITER",
-            ["TenantRetirement"] = "TENANT_RETIREMENT"
+            ["TenantRetirement"] = "TENANT_RETIREMENT",
+            ["EventTagMutation"] = "EVENT_TAG_MUTATION",
+            ["AtprotoSignIn"] = "ATPROTO_SIGN_IN",
+            ["AtprotoEnrollment"] = "ATPROTO_ENROLLMENT",
+            ["ConfiguredSetup"] = "CONFIGURED_SETUP"
         };
         var usernames = roles.ToDictionary(pair => pair.Key, _ => Guid.NewGuid().ToString("N"));
         var values = new Dictionary<string, string?>
@@ -69,6 +74,14 @@ public sealed class SecretKitDatabaseBootstrapTests
         foreach (var role in roles)
             values[flatAliases ? $"DATABASE_{role.Value}_USERNAME" : $"Database:{role.Key}:Username"]
                 = usernames[role.Key];
+        values[flatAliases ? "DATABASE_EVENT_TAG_MUTATION_PASSWORD" : "Database:EventTagMutation:Password"]
+            = Guid.NewGuid().ToString("N");
+        values[flatAliases ? "DATABASE_ATPROTO_SIGN_IN_PASSWORD" : "Database:AtprotoSignIn:Password"]
+            = Guid.NewGuid().ToString("N");
+        values[flatAliases ? "DATABASE_ATPROTO_ENROLLMENT_PASSWORD" : "Database:AtprotoEnrollment:Password"]
+            = Guid.NewGuid().ToString("N");
+        values[flatAliases ? "DATABASE_CONFIGURED_SETUP_PASSWORD" : "Database:ConfiguredSetup:Password"]
+            = Guid.NewGuid().ToString("N");
         IConfiguration selected = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         IConfiguration bootstrap = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
@@ -83,6 +96,10 @@ public sealed class SecretKitDatabaseBootstrapTests
 
         await Assert.That(acquisition.Configuration["Database:Provider"]).IsEqualTo("Sqlite");
         await Assert.That(acquisition.Configuration["Database:Migrator:Password"]).IsNull();
+        await Assert.That(acquisition.Configuration["Database:EventTagMutation:Password"]).IsNull();
+        await Assert.That(acquisition.Configuration["Database:AtprotoSignIn:Password"]).IsNull();
+        await Assert.That(acquisition.Configuration["Database:AtprotoEnrollment:Password"]).IsNull();
+        await Assert.That(acquisition.Configuration["Database:ConfiguredSetup:Password"]).IsNull();
         foreach (string role in roles.Keys)
             await Assert.That(PrimaryDatabaseConfiguration.BindUsername(
                 acquisition.Configuration, Enum.Parse<PrimaryDatabaseRole>(role)))
@@ -90,6 +107,10 @@ public sealed class SecretKitDatabaseBootstrapTests
         IConfiguration overlaid = acquisition.ApplyTo(
             new ConfigurationBuilder().AddConfiguration(bootstrap)).Build();
         await Assert.That(overlaid["Database:Migrator:Password"]).IsNull();
+        await Assert.That(overlaid["Database:EventTagMutation:Password"]).IsNull();
+        await Assert.That(overlaid["Database:AtprotoSignIn:Password"]).IsNull();
+        await Assert.That(overlaid["Database:AtprotoEnrollment:Password"]).IsNull();
+        await Assert.That(overlaid["Database:ConfiguredSetup:Password"]).IsNull();
     }
 
     [Test]
@@ -193,6 +214,93 @@ public sealed class SecretKitDatabaseBootstrapTests
             await using var acquisition = await MigrationDatabaseAcquisition.OpenAsync(
                 bootstrap, "Testing", ["/database"], testingAuthority: selected);
         }).Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    [Arguments("Database:ServerFlavor")]
+    [Arguments("DATABASE_SERVER_VERSION")]
+    [Arguments("IdentityDatabase:Host")]
+    [Arguments("Database:InstanceKeyRead:Username")]
+    [Arguments("DATABASE_RUNTIME_PASSWORD")]
+    [Arguments("DATABASE_MIGRATOR_PASSWORD")]
+    public async Task MigrationAcquisitionTreatsABlankUnusedSettingAsUnset(string blankSetting)
+    {
+        IConfiguration bootstrap = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["SecretProvider:Provider"] = "Environment" }).Build();
+        IConfiguration selected = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["DATABASE_PROVIDER"] = "Sqlite",
+                ["DATABASE_NAME"] = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db"),
+                [blankSetting] = string.Empty
+            }).Build();
+
+        await using var acquisition = await MigrationDatabaseAcquisition.OpenAsync(
+            bootstrap, "Testing", ["/database", "/database/erasure", "/database/identity"],
+            testingAuthority: selected);
+
+        await Assert.That(PrimaryDatabaseConfiguration.BindMigrator(acquisition.Configuration).Provider)
+            .IsEqualTo(PrimaryDatabaseProvider.Sqlite);
+        var overlaid = acquisition.ApplyTo(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { [blankSetting] = Guid.NewGuid().ToString("N") })).Build();
+        await Assert.That(overlaid[blankSetting]).IsNull();
+    }
+
+    [Test]
+    [Arguments("DATABASE_PROVIDER", "")]
+    [Arguments("DATABASE_PROVIDER", "   ")]
+    [Arguments("DATABASE_PROVIDER", "SqlServer")]
+    [Arguments("Database:Database", "other.db")]
+    [Arguments("DATABASE_DATABASE", "")]
+    public async Task MigrationRejectsConflictingAliases(string alias, string value)
+    {
+        IConfiguration bootstrap = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["SecretProvider:Provider"] = "Environment" }).Build();
+        IConfiguration selected = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Database:Provider"] = "Sqlite",
+                ["DATABASE_NAME"] = "primary.db",
+                [alias] = value
+            }).Build();
+
+        await Assert.That(async () =>
+        {
+            await using var acquisition = await MigrationDatabaseAcquisition.OpenAsync(
+                bootstrap, "Testing", ["/database"], testingAuthority: selected);
+        }).Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    [Arguments("PostgreSql")]
+    [Arguments("SqlServer")]
+    [Arguments("MariaDb")]
+    [Arguments("MySql")]
+    public async Task MigrationCannotRecoverBlankRequiredPasswordFromHost(string provider)
+    {
+        IConfiguration bootstrap = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["SecretProvider:Provider"] = "Environment",
+                ["Database:Migrator:Password"] = Guid.NewGuid().ToString("N")
+            }).Build();
+        IConfiguration selected = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["DATABASE_PROVIDER"] = provider,
+                ["Database:Provider"] = provider,
+                ["DATABASE_HOST"] = "localhost",
+                ["DATABASE_NAME"] = "migration",
+                ["DATABASE_MIGRATOR_USERNAME"] = "migrator",
+                ["DATABASE_MIGRATOR_PASSWORD"] = "  "
+            }).Build();
+
+        await using var acquisition = await MigrationDatabaseAcquisition.OpenAsync(
+            bootstrap, "Testing", ["/database"], testingAuthority: selected);
+        var overlaid = acquisition.ApplyTo(new ConfigurationBuilder().AddConfiguration(bootstrap)).Build();
+        await Assert.That(overlaid["Database:Migrator:Password"]).IsNull();
+        var error = Assert.Throws<OptionsValidationException>(() => PrimaryDatabaseConfiguration.BindMigrator(overlaid));
+        await Assert.That(error!.Failures).Contains($"{provider} requires Password.");
     }
 
     [Test]

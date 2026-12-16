@@ -16,7 +16,7 @@ jobs:
   performance-smoke:
     name: Performance Smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
       TESTCONTAINERS_RYUK_DISABLED: "true"
@@ -69,10 +69,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker --host "$DOCKER_HOST" pull postgres:18-alpine > "$TMPDIR/postgres-provision.log" 2>&1
+          image="$(<eng/ci/postgresql-test-image.txt)"
+          if [[ ! "$image" =~ ^postgres:18-alpine@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid PostgreSQL 18 test image pin"
+            exit 1
+          fi
+          docker --host "$DOCKER_HOST" pull "$image" > "$TMPDIR/postgres-provision.log" 2>&1
 
       - name: Run BenchmarkDotNet dry smoke suite
         id: performance_smoke
+        timeout-minutes: 105
         shell: bash
         run: |
           set -euo pipefail
@@ -117,7 +123,7 @@ jobs:
             RUNTIME MIGRATOR GLOBAL INSTANCE_KEY_READ INSTANCE_KEY_WRITE \
             INSTANCE_KEY_ISSUANCE PLATFORM_KEY_REPORT \
             EMAIL_POLICY_INSTANCE_MUTATION EMAIL_POLICY_TENANT_MUTATION \
-            LOCAL_IDENTITY_WRITER; do
+            LOCAL_IDENTITY_WRITER TENANT_RETIREMENT CONFIGURED_SETUP EVENT_TAG_MUTATION ATPROTO_SIGN_IN ATPROTO_ENROLLMENT; do
             export_ephemeral_var "DATABASE_${purpose}_USERNAME" "bench_$(openssl rand -hex 12)"
             export_ephemeral_var "DATABASE_${purpose}_PASSWORD" "$(openssl rand -base64 48 | tr -d '\n')"
           done
@@ -131,6 +137,7 @@ jobs:
 
           dotnet run --project tests/Event.Benchmarks/Event.Benchmarks.csproj \
             --configuration Release --no-build -- \
+            --require-completed 9 \
             --filter "*ApiEndpointPostgreSqlBenchmarks*" "*EfCoreQueryBenchmarks*" \
             --job Dry --inProcess --stopOnFirstError \
             --exporters json markdown --artifacts "$TMPDIR/artifacts"
@@ -144,7 +151,7 @@ jobs:
           {
             echo "## Performance Smoke Evidence"
             echo
-            echo "Direct BenchmarkDotNet dry smoke execution: ${PERFORMANCE_OUTCOME}."
+            echo "Direct BenchmarkDotNet dry smoke (six PostgreSQL API cases and three EF query-construction cases): ${PERFORMANCE_OUTCOME}."
             echo "Dry execution validates benchmark wiring and functional execution; it is not a statistical capacity baseline."
           } >> "$GITHUB_STEP_SUMMARY"
 

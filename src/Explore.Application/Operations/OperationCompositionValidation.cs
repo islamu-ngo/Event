@@ -91,37 +91,38 @@ public static class OperationCompositionValidation
         await using var scope = provider.CreateAsyncScope();
         foreach (var entry in provider.GetRequiredService<NativeOperationCatalog>().Registrations)
         {
-            _ = scope.ServiceProvider.GetRequiredService(entry.Contract);
+            Resolve(scope.ServiceProvider, entry.Contract, entry.Implementation);
             if (PolicyMutationCommandScope.Handles(entry.Contract.GetGenericArguments()[0])
                 || ModerationMutationCommandScope.Handles(entry.Contract.GetGenericArguments()[0]))
             {
                 await using var policy = await scope.ServiceProvider.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
                     .CreateAsync(PolicyMutationScope.Instance, CancellationToken.None);
-                var guard = policy.Services.GetRequiredService<OperationConstructionGuard>();
-                guard.Enter(entry.Contract);
-                try
-                {
-                    _ = policy.Services.GetRequiredService(entry.Implementation);
-                }
-                finally
-                {
-                    guard.Exit(entry.Contract);
-                }
+                Construct(policy.Services, entry);
             }
             else if (entry.Constructors.SelectMany(constructor => constructor).Any(parameter =>
                          parameter.ParameterType == typeof(IInstanceAdministratorCommitAuthority)
-                         || parameter.ParameterType == typeof(ITenantAdministratorCommitAuthority)))
+                         || parameter.ParameterType == typeof(ITenantAdministratorCommitAuthority)
+                         || parameter.ParameterType == typeof(IHumanSubjectCommitAuthority)))
             {
-                var guard = scope.ServiceProvider.GetRequiredService<OperationConstructionGuard>();
-                guard.Enter(entry.Contract);
-                try
-                {
-                    _ = scope.ServiceProvider.GetRequiredService(entry.Implementation);
-                }
-                finally
-                {
-                    guard.Exit(entry.Contract);
-                }
+                Construct(scope.ServiceProvider, entry);
+            }
+        }
+
+        static void Construct(IServiceProvider services, NativeOperationRegistration entry)
+        {
+            var guard = services.GetRequiredService<OperationConstructionGuard>();
+            guard.Enter(entry.Contract);
+            try { Resolve(services, entry.Implementation, entry.Implementation); }
+            finally { guard.Exit(entry.Contract); }
+        }
+
+        static void Resolve(IServiceProvider services, Type service, Type handler)
+        {
+            try { _ = services.GetRequiredService(service); }
+            catch (InvalidOperationException failure)
+            {
+                throw new InvalidOperationException(
+                    $"Native operation composition failed while constructing {handler.FullName}.", failure);
             }
         }
     }

@@ -24,6 +24,7 @@ public sealed class KeycloakTokenContextHttpTests
 
     [Test]
     [Arguments("expired")]
+    [Arguments("overflow")]
     [Arguments("not-before")]
     [Arguments("wrong-key")]
     [Arguments("issuer")]
@@ -65,6 +66,7 @@ public sealed class KeycloakTokenContextHttpTests
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             switch (condition)
             {
+                case "overflow": payload["exp"] = long.MaxValue; break;
                 case "expired":
                     payload["iat"] = now - 7200;
                     payload["nbf"] = now - 7200;

@@ -4,6 +4,7 @@ using Explore.Blazor.Client.Models;
 using Explore.Blazor.Client.Services;
 using Explore.Blazor.Client.Services.Shell;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Blazor.Client.Tests.Services;
 
@@ -27,13 +28,14 @@ public sealed class RegistrationOrderServiceTests : IDisposable
         _ctx.Services.AddScoped<WorkspaceRouteClassifier>();
         _ctx.Services.AddScoped<UiShellState>();
         var shellState = _ctx.Services.GetRequiredService<UiShellState>();
+        var clock = new FakeTimeProvider(TestTime.UtcNow);
         var challengeClient = Substitute.For<IAnonymousRegistrationChallengeClient>();
         challengeClient.CreateAnonymousRegistrationChallengeAsync(Arg.Any<Guid>(),
             idempotency_Key: Arg.Any<string>(), body: Arg.Any<StartRegistrationOrderRequest>(),
             cancellationToken: Arg.Any<CancellationToken>()).Returns(new HalResourceOfAnonymousRegistrationChallengeDto
             {
                 ProtectedChallenge = Guid.NewGuid().ToString("N"),
-                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2),
+                ExpiresAt = clock.GetUtcNow().AddMinutes(2),
                 Difficulty = 18,
                 Version = 1
             });
@@ -51,7 +53,7 @@ public sealed class RegistrationOrderServiceTests : IDisposable
             challengeClient,
             solver,
             _ctx.Services.GetRequiredService<NavigationManager>(),
-            TimeProvider.System,
+            clock,
             _ctx.Services.GetRequiredService<AuthenticationStateProvider>(),
             Substitute.For<IGuestRegistrationStatusClient>());
     }

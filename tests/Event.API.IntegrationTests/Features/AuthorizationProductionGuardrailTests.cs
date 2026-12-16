@@ -1,22 +1,16 @@
 using System.Net.Security;
-using System.Net.Sockets;
-using System.Security.Cryptography;
 using Event.Api.IntegrationTests.Fixtures;
+using Event.Testing.DataProtection;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
-using Explore.Application.Contracts.Services;
 using Explore.Domain.Constants;
-using Explore.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.IdentityModel.Tokens;
 using TUnit.Core;
 
 namespace Event.Api.IntegrationTests.Features;
@@ -42,6 +36,8 @@ public class AuthorizationProductionGuardrailTests
         using var factory = new ProductionLikeWebApplicationFactory();
         using var scope = factory.Services.CreateScope();
 
+        await Assert.That(scope.ServiceProvider.GetRequiredService<IWebHostEnvironment>().EnvironmentName)
+            .IsEqualTo("ProductionGuardrail");
         var provider = scope.ServiceProvider.GetService<IAuthorizationProvider>();
 
         await Assert.That(provider).IsNotNull().Because("IAuthorizationProvider must always be registered");
@@ -69,7 +65,7 @@ public class AuthorizationProductionGuardrailTests
     [Test]
     public async Task MissingKeycloakAuthority_DoesNotAllowAnonymousSuccess()
     {
-        using var factory = new NoAuthConfigWebApplicationFactory();
+        using var factory = new ProductionLikeWebApplicationFactory();
         var client = factory.CreateClient();
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/event/my");
@@ -104,36 +100,33 @@ public class AuthorizationProductionGuardrailTests
     /// Uses a non-Development, non-Testing environment so development configuration
     /// providers and test-only application branches cannot affect the production proof.
     /// </summary>
-    private sealed class ProductionLikeWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class ProductionLikeWebApplicationFactory : MigratedSqliteWebApplicationFactory
     {
-        private readonly BootstrapAuthorityEnvironmentScope _bootstrapAuthority = new();
+        private BootstrapAuthorityEnvironmentScope? _bootstrapAuthority;
+        protected override string EnvironmentName => "ProductionGuardrail";
 
         protected override void Dispose(bool disposing)
         {
-            base.Dispose(disposing);
-
-            if (disposing)
+            try { base.Dispose(disposing); }
+            finally
             {
-                _bootstrapAuthority.Dispose();
+                if (disposing)
+                    _bootstrapAuthority?.Dispose();
             }
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("ProductionGuardrail");
+            base.ConfigureWebHost(builder);
+            _bootstrapAuthority ??= new BootstrapAuthorityEnvironmentScope(Database.DatabasePath);
             ConfigureEarlyHostSettings(builder);
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var testConfig = new Dictionary<string, string?>
                 {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_guardrails",
-                    ["SecretProvider:Provider"] = "Environment",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
+                    ["Keycloak:Authority"] = null,
+                    ["Keycloak:MetadataAddress"] = null,
                     ["S3Settings:Region"] = "us-east-1",
                     ["S3Settings:BucketName"] = "test-bucket",
                     ["S3Settings:Endpoint"] = "https://s3.example.com",
@@ -154,18 +147,12 @@ public class AuthorizationProductionGuardrailTests
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddInMemoryExploreDbContext($"GuardrailDb_{Guid.NewGuid():N}");
-
                 services.RemoveAll<IDistributedCache>();
                 services.AddDistributedMemoryCache();
             });
 
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveAll<IPrivacyErasureReplayService>();
-                services.AddScoped<IPrivacyErasureReplayService, SuccessfulPrivacyErasureReplay>();
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {
                     options.RequireHttpsMetadata = false;
@@ -179,97 +166,6 @@ public class AuthorizationProductionGuardrailTests
                     };
                 });
             });
-        }
-    }
-
-    /// <summary>
-    /// Factory with zero authentication/authorization configuration.
-    /// No Keycloak, no Cerbos, no test auth overrides.
-    /// </summary>
-    private sealed class NoAuthConfigWebApplicationFactory : WebApplicationFactory<Program>
-    {
-        private readonly BootstrapAuthorityEnvironmentScope _bootstrapAuthority = new();
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-
-            if (disposing)
-            {
-                _bootstrapAuthority.Dispose();
-            }
-        }
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            builder.UseEnvironment("ProductionGuardrail");
-            ConfigureEarlyHostSettings(builder);
-
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                var testConfig = new Dictionary<string, string?>
-                {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_no_auth",
-                    ["SecretProvider:Provider"] = "Environment",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
-                    ["S3Settings:Region"] = "us-east-1",
-                    ["S3Settings:BucketName"] = "test-bucket",
-                    ["S3Settings:Endpoint"] = "https://s3.example.com",
-                    ["Deployment:Mode"] = "SingleTenant",
-                    ["Deployment:DefaultTenantId"] = PlatformDefaults.DefaultTenantId.ToString(),
-                    ["Cerbos:GrpcEndpoint"] = "http://localhost:19999",
-                    ["Cerbos:PlaintextMode"] = "true",
-                    ["EmailDispatchProcessor:Enabled"] = "false",
-                    ["Scheduler:Quartz:Enabled"] = "false",
-                    ["WebhookDeliveryProcessor:Enabled"] = "false",
-                    ["IncomingWebhookProcessing:Enabled"] = "false",
-                    ["HttpsRedirection:Enabled"] = "false",
-                    ["Testing:SkipJwtAuthorityWarmup"] = "true",
-                };
-
-                config.AddInMemoryCollection(testConfig);
-            });
-
-            builder.ConfigureServices(services =>
-            {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddInMemoryExploreDbContext($"NoAuthDb_{Guid.NewGuid():N}");
-
-                services.RemoveAll<IDistributedCache>();
-                services.AddDistributedMemoryCache();
-            });
-
-            builder.ConfigureTestServices(services =>
-            {
-                services.RemoveAll<IPrivacyErasureReplayService>();
-                services.AddScoped<IPrivacyErasureReplayService, SuccessfulPrivacyErasureReplay>();
-                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
-                {
-                    options.RequireHttpsMetadata = false;
-                    options.BackchannelHttpHandler = new SocketsHttpHandler
-                    {
-                        SslOptions = new SslClientAuthenticationOptions
-                        {
-                            RemoteCertificateValidationCallback = (_, _, _, sslPolicyErrors) =>
-                                sslPolicyErrors == System.Net.Security.SslPolicyErrors.None
-                        }
-                    };
-                });
-            });
-        }
-    }
-
-    private sealed class SuccessfulPrivacyErasureReplay : IPrivacyErasureReplayService
-    {
-        public Task ReplayAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.CompletedTask;
         }
     }
 
@@ -281,24 +177,27 @@ public class AuthorizationProductionGuardrailTests
     /// </summary>
     private sealed class BootstrapAuthorityEnvironmentScope : IDisposable
     {
-        private readonly KeyValuePair<string, string?>[] Values =
-        [
-            new("SECRET_PROVIDER", "Environment"),
-            new("INSTANCE_BOOTSTRAP_MODE", "Interactive"),
-            new("Database__Provider", "PostgreSql"),
-            new("Database__Host", "localhost"),
-            new("Database__Database", "guardrail"),
-            new("Database__Runtime__Database", "guardrail"),
-            new("Database__Migrator__Database", "guardrail"),
-            new("Database__Runtime__Username", "postgres"),
-            new("Database__Runtime__Password", Convert.ToHexString(RandomNumberGenerator.GetBytes(32))),
-        ];
-
         private readonly List<KeyValuePair<string, string?>> _previous = [];
 
-        public BootstrapAuthorityEnvironmentScope()
+        public BootstrapAuthorityEnvironmentScope(string path)
         {
-            foreach (var value in Values)
+            var protection = new ExternalDataProtectionTestAuthority("api").Input;
+            KeyValuePair<string, string?>[] values =
+            [
+                new("SECRET_PROVIDER", "Environment"),
+                new("INSTANCE_BOOTSTRAP_MODE", "Interactive"),
+                new("EVENT_DP_API_RING", protection.Ring),
+                new("EVENT_DP_API_ADMISSION", protection.Admission),
+                new("EVENT_DP_API_ADMISSION_SHA256", protection.AdmissionSha256),
+                new("EVENT_DP_API_MINIMUM_GENERATION", protection.MinimumGeneration.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture)),
+                new("Database__Provider", "Sqlite"),
+                new("Database__Database", path),
+                new("Database__Runtime__Database", path),
+                new("Database__Global__Database", path),
+                new("Database__Migrator__Database", path)
+            ];
+            foreach (var value in values)
             {
                 _previous.Add(new(value.Key, Environment.GetEnvironmentVariable(value.Key)));
                 Environment.SetEnvironmentVariable(value.Key, value.Value);
@@ -319,12 +218,6 @@ public class AuthorizationProductionGuardrailTests
         // The secret authority is selected before application configuration sources are composed,
         // so the selection must be an early host setting rather than an in-memory entry.
         builder.UseSetting("SecretProvider:Provider", "Environment");
-        builder.UseSetting("Database:Provider", "PostgreSql");
-        builder.UseSetting("Database:Host", "localhost");
-        builder.UseSetting("Database:Port", "5432");
-        builder.UseSetting("Database:Database", "guardrail");
-        builder.UseSetting("Database:Runtime:TlsMode", "Prefer");
-        builder.UseSetting("Database:Runtime:TrustServerCertificate", "false");
         builder.UseSetting("EmailDispatchProcessor:Enabled", "false");
         builder.UseSetting("Scheduler:Quartz:Enabled", "false");
         builder.UseSetting("WebhookDeliveryProcessor:Enabled", "false");

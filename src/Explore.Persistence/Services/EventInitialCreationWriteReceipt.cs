@@ -1,5 +1,6 @@
 using System.Data;
 using Explore.Domain;
+using Explore.Domain.Ai;
 using Explore.Domain.Enums;
 using Explore.Persistence.QueryFilters;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,7 @@ internal sealed class EventInitialCreationWriteReceipt : IDisposable
     private static readonly HashSet<Type> EventGraphTypes =
     [
         typeof(Event), typeof(EventParticipationConfiguration), typeof(EventRoleAssignment), typeof(EventIslamicAspect),
-        typeof(EventDay), typeof(EventSession), typeof(EventLocation), typeof(EventAgendaItem),
+        typeof(EventDay), typeof(EventSession), typeof(EventLocation), typeof(EventLocationDisclosureAudit), typeof(EventAgendaItem),
         typeof(EventCategories), typeof(EventTags), typeof(EventCustomPropertyDefinition),
         typeof(EventCustomPropertyValue), typeof(EventCustomPropertyOption), typeof(EventCustomPropertyProjection),
         typeof(EventSessionIslamicAspect), typeof(EventSessionLanguage), typeof(EventSessionSpeaker),
@@ -33,6 +34,7 @@ internal sealed class EventInitialCreationWriteReceipt : IDisposable
     private readonly ExploreDbContext _context;
     private readonly Guid _tenantId;
     private readonly Guid _eventId;
+    private readonly Guid? _draftExecutionId;
     private readonly Guid[] _imageIds;
     private readonly List<Row> _rows = [];
     private Image? _beforeDisclosure;
@@ -44,15 +46,17 @@ internal sealed class EventInitialCreationWriteReceipt : IDisposable
     private bool _supported = true;
     private bool _completeAfter;
 
-    internal EventInitialCreationWriteReceipt(ExploreDbContext context, Guid tenantId, Guid eventId, Guid[] imageIds)
+    internal EventInitialCreationWriteReceipt(
+        ExploreDbContext context, Guid tenantId, Guid eventId, Guid[] imageIds, Guid? draftExecutionId = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(imageIds);
-        if (tenantId == Guid.Empty || eventId == Guid.Empty || imageIds.Contains(Guid.Empty))
+        if (tenantId == Guid.Empty || eventId == Guid.Empty || imageIds.Contains(Guid.Empty) || draftExecutionId == Guid.Empty)
             throw new ArgumentException("Creation evidence requires exact non-empty resource identities.");
         _context = context;
         _tenantId = tenantId;
         _eventId = eventId;
+        _draftExecutionId = draftExecutionId;
         _imageIds = imageIds.Distinct().ToArray();
     }
 
@@ -128,6 +132,7 @@ internal sealed class EventInitialCreationWriteReceipt : IDisposable
         _afterDisclosure = disclosure;
         HasWrites |= !Same(_beforeDisclosure, disclosure);
         _completeAfter = _supported && CompleteEventGraph(graph)
+            && (_draftExecutionId is null || _rows.Any(IsExactDraftLink))
             && _rows.All(row => row.Written
                 ? row.Deleted == (row.After is null) : row.Before is null || row.After is not null)
             && disclosure is not null
@@ -192,10 +197,45 @@ internal sealed class EventInitialCreationWriteReceipt : IDisposable
                 row = new(identity, before);
                 _rows.Add(row);
             }
+            if (identity.Type.ClrType == typeof(AiToolExecution))
+            {
+                if (row.Written || entry.State != EntityState.Modified || !IsExactDraftLink(row, identity))
+                    _supported = false;
+            }
+            else if (!SupportedWrite(identity) || (entry.Entity is EventLocationDisclosureAudit
+                && (row.Written || entry.State != EntityState.Added)))
+                _supported = false;
             row.Written = true;
             row.Deleted = entry.State == EntityState.Deleted;
-            if (!SupportedWrite(identity)) _supported = false;
         }
+    }
+
+    private bool IsExactDraftLink(Row row) => row.After is { } after && IsExactDraftLink(row, after);
+
+    private bool IsExactDraftLink(Row row, Image after)
+    {
+        // Verify the persisted transition owned by AiToolExecution.LinkPrimaryEvent.
+        // The execution ID identifies evidence to retain; it never grants admission.
+        if (_draftExecutionId is not { } expected || after.Type.ClrType != typeof(AiToolExecution)
+            || row.Before is not { } before || !SameKey(before, after)
+            || after.Values.GetValue<Guid>(nameof(AiToolExecution.Id)) != expected
+            || after.Values.GetValue<Guid>(nameof(AiToolExecution.TenantId)) != _tenantId
+            || after.Values.GetValue<Guid?>(nameof(AiToolExecution.ReservedEventId)) != _eventId
+            || before.Values.GetValue<DateTime?>(nameof(AiToolExecution.CompletedAt)) is not null
+            || before.Values.GetValue<Guid?>(nameof(AiToolExecution.PrimaryEventId)) is not null
+            || before.Values.GetValue<DateTime?>(nameof(AiToolExecution.PrimaryEffectLinkedAt)) is not null
+            || after.Values.GetValue<Guid?>(nameof(AiToolExecution.PrimaryEventId)) != _eventId
+            || after.Values.GetValue<DateTime?>(nameof(AiToolExecution.PrimaryEffectLinkedAt)) is not { } linkedAt
+            || !AiProposedAction.IsWithinLifetime(before.Values.GetValue<DateTime>(nameof(AiToolExecution.ActionCreatedAt)), linkedAt)
+            || after.Values.GetValue<Guid>(nameof(AiToolExecution.ConcurrencyStamp)) == Guid.Empty
+            || after.Values.GetValue<Guid>(nameof(AiToolExecution.ConcurrencyStamp))
+                == before.Values.GetValue<Guid>(nameof(AiToolExecution.ConcurrencyStamp)))
+            return false;
+
+        return before.Values.Properties.All(property =>
+            property.Name is nameof(AiToolExecution.PrimaryEventId) or nameof(AiToolExecution.PrimaryEffectLinkedAt)
+                or nameof(AiToolExecution.ConcurrencyStamp)
+            || Comparer(property).Equals(before.Values[property], after.Values[property]));
     }
 
     private bool SupportedWrite(Image image)
@@ -225,11 +265,36 @@ internal sealed class EventInitialCreationWriteReceipt : IDisposable
         if (root is null || participation is null
             || root.Values.GetValue<bool>(nameof(Event.IsDeleted))
             || participation.Values.GetValue<bool>(nameof(EventParticipationConfiguration.IsDeleted))) return false;
+        if (!HasInitialDisclosureAudits(graph, root.Values.GetValue<Guid?>(nameof(Event.CreatedBy)))) return false;
         var owners = graph.Where(row => row.Type.ClrType == typeof(EventRoleAssignment)
             && row.Values.GetValue<int>(nameof(EventRoleAssignment.RoleId)) == (int)RoleEnum.EventOwner
             && row.Values.GetValue<EventRoleAssignmentStatus>(nameof(EventRoleAssignment.Status)) == EventRoleAssignmentStatus.Active).ToArray();
         return root.Values.GetValue<int>(nameof(Event.EventProvenanceTypeId)) == (int)EventProvenanceTypeEnum.CommunityReported
             ? owners.Length == 0 : owners.Length == 1;
+    }
+
+    private static bool HasInitialDisclosureAudits(List<Image> graph, Guid? creator)
+    {
+        var audits = graph.Where(row => row.Type.ClrType == typeof(EventLocationDisclosureAudit))
+            .Select(row => (EventLocationDisclosureAudit)row.Values.ToObject())
+            .ToLookup(audit => audit.EventLocationId);
+        foreach (var row in graph.Where(row => row.Type.ClrType == typeof(EventLocation)))
+        {
+            var location = (EventLocation)row.Values.ToObject();
+            if (creator is null || creator == Guid.Empty || location.CreatedBy != creator
+                || location.LastPolicyActorUserId != creator || location.LastPolicyChangedAtUtc != location.CreatedAt
+                || location.IsDeleted || location.PolicyVersion != 1
+                || audits[location.Id].Count() != 1) return false;
+            var audit = audits[location.Id].Single();
+            if (audit.Reason != EventLocationDisclosureAuditReasonEnum.AssociationCreated
+                || audit.ActorUserId != location.LastPolicyActorUserId || audit.OccurredAtUtc != location.LastPolicyChangedAtUtc
+                || audit.PreviousPolicyVersion != 0 || audit.NewPolicyVersion != location.PolicyVersion
+                || audit.PreviousFields != EventLocationDisclosureFields.None || audit.NewFields != location.CaptureGovernanceState().Fields
+                || audit.PreviousAudienceId != (int)LocationDisclosureAudienceEnum.Never || audit.NewAudienceId != location.FullDetailsAudienceId
+                || audit.PreviousRevealFullDetailsFromUtc is not null || audit.NewRevealFullDetailsFromUtc != location.RevealFullDetailsFromUtc
+                || audit.CorrectionMessageId is not null) return false;
+        }
+        return true;
     }
 
     private async Task<List<Image>> ReadEventGraphAsync(CancellationToken token)
@@ -243,6 +308,7 @@ internal sealed class EventInitialCreationWriteReceipt : IDisposable
         await ReadAsync<EventDay>("EventId", root);
         await ReadAsync<EventSession>("EventId", root);
         await ReadAsync<EventLocation>("EventId", root);
+        await ReadAsync<EventLocationDisclosureAudit>(nameof(EventLocationDisclosureAudit.EventLocationId), Keys<EventLocation>());
         await ReadAsync<EventAgendaItem>("EventId", root);
         await ReadAsync<EventCategories>("EventId", root);
         await ReadAsync<EventTags>("EventId", root);

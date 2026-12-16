@@ -15,12 +15,15 @@ using Explore.Application.Specifications.Events;
 using Explore.Application.Settings;
 using Explore.Domain.Constants;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Explore.Application.UnitTests.Features.PublicExperience;
 
 public sealed class HomeDiscoveryAllocationTests
 {
+    private static readonly DateTimeOffset ScenarioStart = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
+
     [Test]
     public async Task ReviewedAliasesShareHomeOwnershipWithoutDisclosingThePrivatePrimaryKey()
     {
@@ -333,7 +336,7 @@ public sealed class HomeDiscoveryAllocationTests
     [Test]
     public async Task SectionDeadlineCancelsSubscribedReadWithoutLosingCompletedHero()
     {
-        var clock = new ControlledClock();
+        var clock = new FakeTimeProvider(ScenarioStart);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reader = new CandidateReader(Pool(10))
         {
@@ -350,7 +353,7 @@ public sealed class HomeDiscoveryAllocationTests
         };
         var pending = CreateHandler(reader, clock: clock).QueryAsync(new(), CancellationToken.None);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        clock.Fire(TimeSpan.FromSeconds(1));
+        clock.Advance(TimeSpan.FromSeconds(1));
         var home = await pending.WaitAsync(TimeSpan.FromSeconds(5));
 
         await Assert.That(home.Hero.Count).IsEqualTo(10);
@@ -361,7 +364,7 @@ public sealed class HomeDiscoveryAllocationTests
     [Test]
     public async Task CompositeDeadlineKeepsCompletedCuratedSections()
     {
-        var clock = new ControlledClock();
+        var clock = new FakeTimeProvider(ScenarioStart);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var lastActor = Guid.CreateVersion7();
         var presets = new PublicEventSectionPresetsConfig(Presets:
@@ -382,10 +385,13 @@ public sealed class HomeDiscoveryAllocationTests
                 token.ThrowIfCancellationRequested();
             }
         };
-        var pending = CreateHandler(reader, presets: presets, clock: clock)
+        // Consume part of the composite budget before any section starts, so the final section's
+        // own deadline is still in the future when the composite deadline fires.
+        var pending = CreateHandler(reader, presets: presets, clock: clock,
+                onResolveAreas: () => clock.Advance(TimeSpan.FromMilliseconds(2500)))
             .QueryAsync(new(), CancellationToken.None);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        clock.Fire(TimeSpan.FromSeconds(3));
+        clock.Advance(TimeSpan.FromMilliseconds(500));
         var home = await pending.WaitAsync(TimeSpan.FromSeconds(5));
 
         await Assert.That(home.CuratedSections.Count).IsEqualTo(1);
@@ -448,14 +454,19 @@ public sealed class HomeDiscoveryAllocationTests
         CandidateReader reader,
         PublicDiscoveryAreaConfig? area = null,
         PublicEventSectionPresetsConfig? presets = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Action? onResolveAreas = null)
     {
         var settings = Substitute.For<IHierarchicalSettingsResolver>();
-        if (area is not null)
+        if (area is not null || onResolveAreas is not null)
             settings.ResolveAsync<string>(
                     GovernanceSettingKeys.PublicExperience.DiscoveryAreas,
                     Arg.Any<SettingContext>(), Arg.Any<CancellationToken>())
-                .Returns(JsonSerializer.Serialize(new PublicDiscoveryAreasConfig(Areas: [area])));
+                .Returns(_ =>
+                {
+                    onResolveAreas?.Invoke();
+                    return area is null ? null : JsonSerializer.Serialize(new PublicDiscoveryAreasConfig(Areas: [area]));
+                });
         if (presets is not null)
             settings.ResolveAsync<string>(
                     GovernanceSettingKeys.PublicExperience.EventSectionPresets,
@@ -470,7 +481,7 @@ public sealed class HomeDiscoveryAllocationTests
                 .Returns(locationIds.ToArray());
         return new GetHomeDiscoveryQueryHandler(
             reader, new ShellReader(), tenant, settings, locations,
-            clock ?? TimeProvider.System, NullLogger<GetHomeDiscoveryQueryHandler>.Instance,
+            clock ?? new FakeTimeProvider(ScenarioStart), NullLogger<GetHomeDiscoveryQueryHandler>.Instance,
             new Event.Testing.Settings.VisitorReadPolicyTestAuthority(tenant.TenantId).Policy);
     }
 
@@ -508,38 +519,4 @@ public sealed class HomeDiscoveryAllocationTests
         }
     }
 
-    private sealed class ControlledClock : TimeProvider
-    {
-        private readonly Dictionary<TimeSpan, ControlledTimer> _timers = [];
-
-        public override DateTimeOffset GetUtcNow() => new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
-
-        public override ITimer CreateTimer(
-            TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new ControlledTimer(callback, state);
-            _timers[dueTime] = timer;
-            return timer;
-        }
-
-        public void Fire(TimeSpan deadline) => _timers[deadline].Fire();
-    }
-
-    private sealed class ControlledTimer(TimerCallback callback, object? state) : ITimer
-    {
-        private bool _disposed;
-        public void Fire()
-        {
-            if (!_disposed)
-                callback(state);
-        }
-
-        public bool Change(TimeSpan dueTime, TimeSpan period) => !_disposed;
-        public void Dispose() => _disposed = true;
-        public ValueTask DisposeAsync()
-        {
-            Dispose();
-            return ValueTask.CompletedTask;
-        }
-    }
 }

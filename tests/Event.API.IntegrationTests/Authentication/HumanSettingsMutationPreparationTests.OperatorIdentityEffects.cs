@@ -38,7 +38,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         var previous = CompleteOperatorIdentity() with { IsOfficialInstance = !import };
         string before = JsonSerializer.Serialize(previous, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             seed.SystemSettings.Add(new()
             {
@@ -129,7 +129,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(ReferenceEquals(probe.Captured!.OriginalCommand, import ? importCommand : saveCommand)).IsTrue();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             probe.Inner.ExecuteAsync(probe.Captured, CancellationToken.None));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var row = await observer.SystemSettings.AsNoTracking().SingleAsync(item =>
             item.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity);
         await Assert.That(row.Value).IsEqualTo(change == "unchanged" ? probe.Captured.After.Value : before);
@@ -158,12 +158,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
     public async Task OperatorIdentitySourceReplacementBeforeBeginPreservesTheWinningDocument()
     {
         var beforeOwner = new ConsumerBeforeOwnerTransaction();
-        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(interceptor: beforeOwner);
+        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await SeedPlatformAdministratorAsync(fixture);
         var original = CompleteOperatorIdentity();
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         string winner = JsonSerializer.Serialize(original with { PublicName = "Independent winner" }, options);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             seed.SystemSettings.Add(new()
             {
@@ -175,7 +175,11 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await seed.SaveChangesAsync();
         }
         await using var host = fixture.Host.WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(RegisterOperatorIdentityCustody));
+            builder.ConfigureTestServices(services =>
+            {
+                RegisterOperatorIdentityCustody(services);
+                ObserveOperatorOwner(services, beforeOwner);
+            }));
         await using var request = await OperatorIdentityRequestAsync(host.Services, await fixture.SignInAsync(), null);
         await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
             .CreateAsync(PolicyMutationScope.Instance, CancellationToken.None);
@@ -183,14 +187,14 @@ public sealed partial class HumanSettingsMutationPreparationTests
         beforeOwner.Owner = services.GetRequiredService<ExploreDbContext>();
         beforeOwner.BeforeStart = async token =>
         {
-            await using var independent = fixture.Native.CreateDatabase();
+            await using var independent = await fixture.CreateGlobalContextAsync();
             await independent.SystemSettings.Where(row => row.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Value, winner), token);
         };
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             ActivatorUtilities.CreateInstance<SaveInstanceOperatorIdentityCommandHandler>(services)
                 .ExecuteAsync(new() { Request = OperatorDraft() with { ExpectedRevision = original.Revision } }, CancellationToken.None));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row =>
             row.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity)
             .Select(row => row.Value).SingleAsync()).IsEqualTo(winner);
@@ -238,7 +242,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         public async Task HandleAsync(SettingChangedNotification notification, CancellationToken cancellationToken)
         {
             if (notification.Key != InstanceOperatorIdentitySettingKeys.OperatorIdentity) return;
-            await using var observer = fixture.Native.CreateDatabase();
+            await using var observer = await fixture.CreateGlobalContextAsync();
             var stored = await observer.SystemSettings.AsNoTracking().SingleAsync(row =>
                 row.SettingKey == notification.Key, cancellationToken);
             await Assert.That(stored.Value).IsEqualTo(notification.NewValue);

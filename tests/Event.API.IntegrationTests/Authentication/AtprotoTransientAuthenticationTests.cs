@@ -8,6 +8,7 @@ using Explore.Infrastructure;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -221,7 +222,7 @@ public sealed class AtprotoTransientAuthenticationTests(AtprotoTransientApiFixtu
     public async Task FastCleanupClock_CannotReopenReplayWithinMaximumReplicaDrift()
     {
         DateTimeOffset issuedAt = fixture.Clock.GetUtcNow();
-        var cleanupClock = new AtprotoTransientApiFixture.FrozenClock { Now = issuedAt };
+        var cleanupClock = new FakeTimeProvider(issuedAt);
         string assertionId = Guid.CreateVersion7().ToString("D");
         byte[] body = fixture.ReadBody();
         string assertion = fixture.Sign(body, mutate: claims => claims["jti"] = assertionId);
@@ -241,13 +242,13 @@ public sealed class AtprotoTransientAuthenticationTests(AtprotoTransientApiFixtu
                 .IsEqualTo(issuedAt.AddSeconds(35).ToUnixTimeMilliseconds());
 
             // Each host can differ from trusted UTC by five seconds, giving a ten-second pairwise spread.
-            cleanupClock.Now = issuedAt.AddSeconds(35);
-            fixture.Clock.Now = issuedAt.AddSeconds(25);
+            cleanupClock.AdjustTime(issuedAt.AddSeconds(35));
+            fixture.Clock.AdjustTime(issuedAt.AddSeconds(25));
             await cleanup.CleanupExpiredAsync();
             await RejectAsync(body, assertion);
 
-            cleanupClock.Now = issuedAt.AddMilliseconds(44_999);
-            fixture.Clock.Now = issuedAt.AddMilliseconds(34_999);
+            cleanupClock.AdjustTime(issuedAt.AddMilliseconds(44_999));
+            fixture.Clock.AdjustTime(issuedAt.AddMilliseconds(34_999));
             await cleanup.CleanupExpiredAsync();
             await RejectAsync(body, assertion);
             await Assert.That(await context.AtprotoTransientAssertionReplays.AsNoTracking()
@@ -264,15 +265,15 @@ public sealed class AtprotoTransientAuthenticationTests(AtprotoTransientApiFixtu
             using var liveResponse = await fixture.Client.SendAsync(liveRequest);
             await Assert.That(liveResponse.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
 
-            cleanupClock.Now = issuedAt.AddSeconds(45);
-            fixture.Clock.Now = issuedAt.AddSeconds(35);
+            cleanupClock.AdjustTime(issuedAt.AddSeconds(45));
+            fixture.Clock.AdjustTime(issuedAt.AddSeconds(35));
             await cleanup.CleanupExpiredAsync();
             await Assert.That(await context.AtprotoTransientAssertionReplays.AnyAsync(row => row.AssertionDigest == digest)).IsFalse();
             await RejectAsync(body, assertion);
         }
         finally
         {
-            fixture.Clock.Now = issuedAt;
+            fixture.Clock.AdjustTime(issuedAt);
         }
     }
 
@@ -295,7 +296,7 @@ public sealed class AtprotoTransientAuthenticationTests(AtprotoTransientApiFixtu
         {
             if (previouslyClaimed)
                 await Assert.That(await SendAsync()).IsEqualTo(HttpStatusCode.NotFound);
-            fixture.Clock.Now = issuedAt.AddMilliseconds(34_999);
+            fixture.Clock.AdjustTime(issuedAt.AddMilliseconds(34_999));
             int blockNext = 1;
             fixture.BeforeReplayInsert = async cancellationToken =>
             {
@@ -306,8 +307,8 @@ public sealed class AtprotoTransientAuthenticationTests(AtprotoTransientApiFixtu
             pending = SendAsync();
             await entered.Task.WaitAsync(deadline.Token);
 
-            fixture.Clock.Now = issuedAt.AddSeconds(35);
-            var cleanupClock = new AtprotoTransientApiFixture.FrozenClock { Now = issuedAt.AddSeconds(45) };
+            fixture.Clock.AdjustTime(issuedAt.AddSeconds(35));
+            var cleanupClock = new FakeTimeProvider(issuedAt.AddSeconds(45));
             await using var scope = fixture.Factory.Services.CreateAsyncScope();
             var context = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             await Assert.That(await context.AtprotoTransientAssertionReplays.AnyAsync(row => row.AssertionDigest == digest))
@@ -329,7 +330,7 @@ public sealed class AtprotoTransientAuthenticationTests(AtprotoTransientApiFixtu
             release.TrySetResult();
             fixture.BeforeReplayInsert = null;
             try { if (pending is not null) await pending; }
-            finally { fixture.Clock.Now = issuedAt; }
+            finally { fixture.Clock.AdjustTime(issuedAt); }
         }
 
         async Task<HttpStatusCode> SendAsync()

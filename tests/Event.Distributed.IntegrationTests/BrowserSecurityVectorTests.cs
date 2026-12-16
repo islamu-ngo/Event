@@ -350,7 +350,7 @@ public sealed class BrowserSecurityVectorTests
         {
             BrowserArtifactPolicy.AdmitDiagnostics(Environment.GetEnvironmentVariable("DEBUG"), Environment.GetEnvironmentVariable("PWDEBUG"));
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
-            deadline.CancelAfter(TimeSpan.FromMinutes(15));
+            deadline.CancelAfter(OwnedAppHostFixture.FullTopologyTimeout);
             await using var host = await OwnedAppHostFixture.CreateAsync("Split", deadline.Token,
                 configuredAdministrator: true, deploymentMode: "MultiTenant");
             await host.StartAsync(deadline.Token);

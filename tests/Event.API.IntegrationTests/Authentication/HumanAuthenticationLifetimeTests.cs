@@ -16,6 +16,7 @@ using Explore.Application.Contracts.PrivacyErasure;
 using Explore.Application.Contracts.Secrets;
 using Explore.Application.Features.Users.Requests.Queries;
 using Explore.Application.Features.Authentication.Atproto.Models;
+using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Domain.Secrets;
 using Explore.Domain.ValueObjects;
@@ -28,6 +29,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
@@ -66,13 +68,13 @@ public sealed class HumanAuthenticationLifetimeTests
         identity.RemoveClaim(identity.FindFirst("exp")!);
         identity.AddClaim(new Claim("exp", authority.ExpiresAt.AddYears(1).ToUnixTimeSeconds().ToString()));
         await Assert.That(await request.ObserveAsync()).IsSameReferenceAs(lifetime);
-        authority.Clock.Now = authority.ExpiresAt.AddMinutes(5);
-        await Assert.That(lifetime.IsValidAt(authority.Clock.Now)).IsTrue();
-        authority.Clock.Now = authority.Clock.Now.AddTicks(1);
-        await Assert.That(lifetime.IsValidAt(authority.Clock.Now)).IsFalse();
+        authority.Clock.AdjustTime(authority.ExpiresAt.AddMinutes(5));
+        await Assert.That(lifetime.IsValidAt(authority.Clock.GetUtcNow())).IsTrue();
+        authority.Clock.AdjustTime(authority.Clock.GetUtcNow().AddTicks(1));
+        await Assert.That(lifetime.IsValidAt(authority.Clock.GetUtcNow())).IsFalse();
         await Assert.That(await request.ObserveAsync()).IsNull();
 
-        authority.Clock.Now = authority.InitialTime;
+        authority.Clock.AdjustTime(authority.InitialTime);
         var original = request.Context.User;
         request.Context.User = new ClaimsPrincipal(original.Identities.Select(value => new ClaimsIdentity(value)));
         await Assert.That(await request.ObserveAsync()).IsNull();
@@ -119,7 +121,7 @@ public sealed class HumanAuthenticationLifetimeTests
                 await rejected.AuthenticateAsync(authority.SignJson(json, condition == "wrong-key"));
                 await Assert.That(await rejected.ObserveAsync()).IsNull();
                 if (condition is "expired" or "missing" or "overflow" or "wrong-key" or "wrong-purpose" or "not-before")
-                    await Assert.That(rejected.Result.Succeeded).IsFalse();
+                    await Assert.That(rejected.Result.Succeeded).IsFalse().Because(condition);
             }
             await using var control = new AuthenticatedRequest(authority.Services);
             await control.AuthenticateAsync(authority.Sign(authority.Payload()));
@@ -212,9 +214,12 @@ public sealed class HumanAuthenticationLifetimeTests
         identity.AddClaim(new Claim(LocalSessionToken.SecurityStampClaim, Guid.NewGuid().ToString("N")));
         await Assert.That(await request.ObserveAsync()).IsSameReferenceAs(lifetime);
         await Assert.That(lifetime.LocalSession.SecurityStamp).IsEqualTo(originalSession.SecurityStamp);
-        var services = request.Context.RequestServices;
+        await using var selection = await request.Context.RequestServices.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         await services.GetRequiredService<IHumanCommitScopePreparation>().PrepareAsync(CancellationToken.None);
         var principalSource = services.GetRequiredService<IHumanPrincipalSourceFence>();
+        var sourceSet = services.GetRequiredService<IPolicySourceSetFence>();
         var facts = await principalSource.ObserveAsync();
         await Assert.That(facts.PrincipalId).IsEqualTo(fixture.Binding.LocalSubjectId);
         await Assert.That(facts.LocalSession!.Accounts.Single().StampMatches).IsTrue();
@@ -229,7 +234,7 @@ public sealed class HumanAuthenticationLifetimeTests
         IHumanAuthorizationRouteLease? heldRoute = null;
         await services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
         {
-            var exclusion = await services.GetRequiredService<IPolicySourceSetFence>().AcquireAsync(token);
+            var exclusion = await sourceSet.AcquireAsync(token);
             heldRoute = await routeSource.AcquireAsync(exclusion, token);
             var heldPrincipal = await principalSource.AcquireAsync(exclusion, token);
             await heldPrincipal.ValidateAsync(token);
@@ -252,10 +257,13 @@ public sealed class HumanAuthenticationLifetimeTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = new AuthenticatedRequest(fixture.Host.Services);
         await request.AuthenticateAsync(await fixture.SignInAsync());
-        var services = request.Context.RequestServices;
+        await using var selection = await request.Context.RequestServices.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         await services.GetRequiredService<IHumanCommitScopePreparation>().PrepareAsync(CancellationToken.None);
         var lifetime = (await request.ObserveAsync())!;
         var principalSource = services.GetRequiredService<IHumanPrincipalSourceFence>();
+        var sourceSet = services.GetRequiredService<IPolicySourceSetFence>();
         var routeSource = services.GetRequiredService<IHumanAuthorizationRouteSource>();
         var finalizer = services.GetRequiredService<IHumanActionCommitFinalizer>();
         var context = services.GetRequiredService<ExploreDbContext>();
@@ -280,7 +288,7 @@ public sealed class HumanAuthenticationLifetimeTests
         string key = $"selected-human-finalizer-{Guid.NewGuid():N}";
         var execution = services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
         {
-            var exclusion = await services.GetRequiredService<IPolicySourceSetFence>().AcquireAsync(token);
+            var exclusion = await sourceSet.AcquireAsync(token);
             var principal = await principalSource.AcquireAsync(exclusion, token);
             var route = await routeSource.AcquireAsync(exclusion, token);
             var assignment = await assignments.AcquireAsync(exclusion, token);
@@ -315,7 +323,7 @@ public sealed class HumanAuthenticationLifetimeTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
         else
             await execution;
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(setting => setting.SettingKey == key)).IsEqualTo(!expire);
     }
 
@@ -325,18 +333,21 @@ public sealed class HumanAuthenticationLifetimeTests
     [Arguments("own_final_write")]
     [Arguments("callback-skips-acquisition")]
     [Arguments("forged-rollback")]
-    [Arguments("genuine-conflict")]
+    [Arguments("domain-conflict")]
+    [Arguments("sqlite-busy")]
     [Arguments("expired_before_acquisition")]
     public async Task PreparedTenantActionCannotCarryRevokedPrincipalInputsIntoCommit(string change)
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = new AuthenticatedRequest(fixture.Host.Services);
         await request.AuthenticateAsync(await fixture.SignInAsync());
-        var services = request.Context.RequestServices;
+        await using var selection = await request.Context.RequestServices.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         await services.GetRequiredService<IHumanCommitScopePreparation>().PrepareAsync(CancellationToken.None);
         var subject = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
         Guid grantId = Guid.CreateVersion7();
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             int roleId = await seed.Roles.Where(role => role.MasterCode == "platform.admin"
                 && role.RoleScopeId == (int)RoleScopeEnum.Platform).Select(role => role.Id).SingleAsync();
@@ -373,7 +384,7 @@ public sealed class HumanAuthenticationLifetimeTests
         var prepared = await preparation.PrepareAsync(HumanTenantMutationKind.RegistrationProviderConnections, target);
         if (change == "before_acquisition")
         {
-            await using var revoke = fixture.Native.CreateDatabase();
+            await using var revoke = await fixture.CreateGlobalContextAsync();
             await revoke.PlatformUserRoles.Where(grant => grant.Id == grantId).ExecuteDeleteAsync();
         }
         if (change == "expired_before_acquisition")
@@ -396,10 +407,12 @@ public sealed class HumanAuthenticationLifetimeTests
             if (change == "forged-rollback")
                 throw new Explore.Application.Exceptions.HumanMutationAttemptRolledBackException(
                     new InvalidOperationException("Callback did not observe physical rollback."));
-            if (change == "genuine-conflict")
+            if (change == "sqlite-busy")
+                throw new Microsoft.Data.Sqlite.SqliteException("Injected SQLITE_BUSY after the original write.", 5);
+            if (change == "domain-conflict")
                 throw new Explore.Application.Exceptions.ConcurrencyConflictException(
                     Explore.Application.Exceptions.ConcurrencyConflictException.ConcurrentUpdate,
-                    "A real single-attempt owner must settle this conflict.");
+                    "A domain conflict cannot certify a provider retry.");
             return true;
         });
         bool committed = change is "unchanged" or "callback-skips-acquisition";
@@ -407,15 +420,17 @@ public sealed class HumanAuthenticationLifetimeTests
             await execution;
         else if (change == "forged-rollback")
             await Assert.ThrowsAsync<InvalidOperationException>(() => execution);
-        else if (change == "genuine-conflict")
+        else if (change == "domain-conflict")
+            await Assert.ThrowsAsync<Explore.Application.Exceptions.ConcurrencyConflictException>(() => execution);
+        else if (change == "sqlite-busy")
             await Assert.ThrowsAsync<Explore.Application.Exceptions.HumanMutationAttemptRolledBackException>(() => execution);
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(setting => setting.SettingKey == key))
             .IsEqualTo(committed);
         await Assert.That(bodyCalls).IsEqualTo(change is "unchanged" or "callback-skips-acquisition"
-            or "own_final_write" or "forged-rollback" or "genuine-conflict" ? 1 : 0);
+            or "own_final_write" or "forged-rollback" or "domain-conflict" or "sqlite-busy" ? 1 : 0);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(
             prepared, target, HumanTenantMutationKind.RegistrationProviderConnections));
         await Assert.ThrowsAsync<InvalidOperationException>(() => preparation.ExecutePreparedAsync(
@@ -445,14 +460,18 @@ public sealed class HumanAuthenticationLifetimeTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = new AuthenticatedRequest(fixture.Host.Services);
         await request.AuthenticateAsync(await fixture.SignInAsync());
-        var services = request.Context.RequestServices;
+        await using var selection = await request.Context.RequestServices.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         await services.GetRequiredService<IHumanCommitScopePreparation>().PrepareAsync(CancellationToken.None);
         var subject = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
         var context = services.GetRequiredService<ExploreDbContext>();
-        Guid tenantId = context.TenantFilterTenantId ?? Guid.CreateVersion7();
+        Guid tenantId = context.TenantFilterTenantId ?? throw new InvalidOperationException("Missing provider tenant.");
         Guid grantId = Guid.CreateVersion7();
         Guid connectionId;
-        await using (var seed = fixture.Native.CreateDatabase())
+        var binding = SecretBinding.CreateEnvironmentVariable(SecretDefinitionRegistry.Keys.RegistrationProviders.ApiToken,
+            SecretScope.Tenant, tenantId, "REGISTRATION_PROVIDER_API_TOKEN", qualifier: Guid.CreateVersion7().ToString("N"));
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             if (!await seed.Tenants.AnyAsync(tenant => tenant.Id == tenantId))
                 seed.Tenants.Add(new Explore.Domain.Tenant
@@ -480,6 +499,7 @@ public sealed class HumanAuthenticationLifetimeTests
                 "prepared", "hosted", "v1", "policy", "evidence",
                 "https://forms.example.org/api", "https://forms.example.org", "workspace", null, null,
                 fixture.Clock.GetUtcNow().UtcDateTime);
+            seed.SecretBindings.Add(binding);
             seed.RegistrationProviderConnections.Add(connection);
             connectionId = connection.Id;
             await seed.SaveChangesAsync();
@@ -520,7 +540,7 @@ public sealed class HumanAuthenticationLifetimeTests
             ManagementApiBaseUrl = "https://forms.example.org/api",
             PublicBaseUrl = "https://forms.example.org",
             ProviderWorkspaceId = "workspace",
-            ApiTokenSecretBindingId = Guid.CreateVersion7()
+            ApiTokenSecretBindingId = binding.Id
         };
         Guid eventId = Guid.CreateVersion7();
         Task<Explore.Application.Responses.BaseCommandResponse<Guid>> Invoke() => operation switch
@@ -568,9 +588,9 @@ public sealed class HumanAuthenticationLifetimeTests
             await Assert.That((await Invoke()).IsSuccess).IsTrue();
         await Assert.That(bodyObserved).IsEqualTo(outcome is "expired" or "revoked-after-body");
         await Assert.That(context.Database.CurrentTransaction).IsNull();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync(tenantId);
         var persisted = await observer.RegistrationProviderConnections.IgnoreQueryFilters().AsNoTracking()
-            .SingleAsync(connection => connection.Id == connectionId);
+            .SingleAsync(connection => connection.TenantId == tenantId && connection.Id == connectionId);
         bool accepted = outcome == "allowed";
         await Assert.That(persisted.IsDeleted).IsEqualTo(accepted && operation == "delete");
         await Assert.That(persisted.Name).IsEqualTo(accepted && operation == "update" ? "Updated provider" : "Prepared provider");
@@ -598,7 +618,7 @@ public sealed class HumanAuthenticationLifetimeTests
             request.Context.RequestServices.GetRequiredService<IInternalEmailDeliverySettingsWriter>()
                 .ApplyInternalAsync([new(null, Explore.Domain.Constants.GovernanceSettingKeys.Email.FromName,
                     EmailDeliverySettingMutationKind.SetValue, value)], null));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AsNoTracking().AnyAsync(
             setting => setting.SettingKey == Explore.Domain.Constants.GovernanceSettingKeys.Email.FromName
                 && setting.Value == value)).IsFalse();
@@ -618,7 +638,7 @@ public sealed class HumanAuthenticationLifetimeTests
             request.Context.RequestServices.GetRequiredService<IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?>>(),
             CancellationToken.None))!;
         await Assert.That(subject.AccountKey).IsEqualTo(lifetime.AccountKey);
-        await using var owner = fixture.Native.CreateDatabase();
+        await using var owner = await fixture.CreateGlobalContextAsync();
         ISerializableAttemptOwner attempt = new EfCoreUnitOfWork(owner);
         string key = $"human-lifetime-final-{Guid.NewGuid():N}";
         var action = attempt.ExecuteAsync(async token =>
@@ -637,7 +657,7 @@ public sealed class HumanAuthenticationLifetimeTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => action);
         else
             await Assert.That(await action).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AsNoTracking().AnyAsync(row => row.SettingKey == key))
             .IsEqualTo(!expireDuringAdmission);
     }
@@ -656,7 +676,7 @@ public sealed class HumanAuthenticationLifetimeTests
             other.Context.RequestServices.GetRequiredService<IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?>>(),
             CancellationToken.None))!;
         await Assert.That(foreignSubject.AccountKey).IsNotEqualTo(lifetime.AccountKey);
-        await using var owner = fixture.Native.CreateDatabase();
+        await using var owner = await fixture.CreateGlobalContextAsync();
         ISerializableAttemptOwner attempt = new EfCoreUnitOfWork(owner);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => attempt.ExecuteAsync(token =>
         {
@@ -689,7 +709,7 @@ public sealed class HumanAuthenticationLifetimeTests
             await using (var rejected = new AuthenticatedRequest(fixture.Host.Services))
             {
                 await rejected.AuthenticateAsync(candidate);
-                await Assert.That(rejected.Result.Succeeded).IsFalse();
+                await Assert.That(rejected.Result.Succeeded).IsFalse().Because(condition);
                 await Assert.That(await rejected.ObserveAsync()).IsNull();
             }
             await using var control = new AuthenticatedRequest(fixture.Host.Services);
@@ -756,7 +776,7 @@ public sealed class HumanAuthenticationLifetimeTests
             await using (var rejected = new AuthenticatedRequest(fixture.Services))
             {
                 await rejected.AuthenticateAsync(candidate);
-                await Assert.That(rejected.Result.Succeeded).IsFalse();
+                await Assert.That(rejected.Result.Succeeded).IsFalse().Because(condition);
                 await Assert.That(await rejected.ObserveAsync()).IsNull();
             }
             await using var control = new AuthenticatedRequest(fixture.Services);
@@ -813,9 +833,15 @@ public sealed class HumanAuthenticationLifetimeTests
             _accessor = _scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
         }
 
-        internal async Task AuthenticateAsync(string? token = null)
+        internal Task AuthenticateAsync(string? token = null)
         {
+            // Install the AsyncLocal in the caller so authorization sees the same request after await.
             _accessor.HttpContext = Context;
+            return AuthenticateCoreAsync(token);
+        }
+
+        private async Task AuthenticateCoreAsync(string? token)
+        {
             if (token is not null)
                 Context.Request.Headers.Authorization = "Bearer " + token;
             Result = await Context.AuthenticateAsync();
@@ -836,11 +862,6 @@ public sealed class HumanAuthenticationLifetimeTests
         }
     }
 
-    private sealed class ObservationClock(DateTimeOffset now) : TimeProvider
-    {
-        internal DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     private sealed class BearerAuthority : IAsyncDisposable
     {
@@ -849,7 +870,7 @@ public sealed class HumanAuthenticationLifetimeTests
         private readonly string _issuer = $"https://lifetime-{Guid.NewGuid():N}.invalid/realms/event";
         internal DateTimeOffset InitialTime { get; } = DateTimeOffset.UtcNow;
         internal DateTimeOffset ExpiresAt { get; }
-        internal ObservationClock Clock { get; }
+        internal FakeTimeProvider Clock { get; }
         internal ServiceProvider Services { get; }
 
         internal BearerAuthority(bool legacy, Action<TokenValidatedContext>? afterValidation = null)

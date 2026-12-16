@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.CodeDom.Compiler;
 using System.Net;
 using System.Net.Http.Headers;
@@ -29,10 +30,14 @@ namespace Event.Standalone.IntegrationTests;
 
 public sealed class StandaloneHostGraphTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task EndpointGraphMapsEachOwnedSurfaceOnceWithoutYarp()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         _ = factory.CreateClient();
         var endpoints = factory.Services.GetServices<EndpointDataSource>()
             .SelectMany(source => source.Endpoints)
@@ -68,7 +73,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task RealHostServesApiBffStaticAssetAndHealth()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -94,7 +100,8 @@ public sealed class StandaloneHostGraphTests
     public async Task TenantManifestStartupCompletesBeforeTheHostAcceptsTraffic()
     {
         var startup = new ConfigurationManifestStartupProbe();
-        await using var factory = new StandaloneWebApplicationFactory(
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database,
             startupRunner: startup);
 
         using var client = factory.CreateClient();
@@ -107,7 +114,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task UnknownApiRouteStaysInApiPipeline()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -130,7 +138,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task ApiBridgeRunsBeforeApiAuthenticationConflictMiddleware()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -148,7 +157,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task ApiRouteClassifierCoversEveryCurrentApiControllerActionRoute()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         _ = factory.CreateClient();
         var classifier = new ApiHostRouteClassifier(
             factory.Services.GetServices<EndpointDataSource>(),
@@ -172,7 +182,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task TrustedForwardedHeadersReachUiAccessControlAndCookieBackedApiBridge()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
@@ -183,7 +194,7 @@ public sealed class StandaloneHostGraphTests
         var ticket = new AuthenticationTicket(
             new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", Guid.NewGuid().ToString())],
                 CookieAuthenticationDefaults.AuthenticationScheme)),
-            CreateTokenProperties(),
+            CreateTokenProperties(factory.Services.GetRequiredService<TimeProvider>()),
             CookieAuthenticationDefaults.AuthenticationScheme);
         var cookie = await TestBffSessionAuthorityRegistration.IssueFreshCookieAsync(factory.Services, ticket);
 
@@ -212,7 +223,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task CombinedApiClientsUseTheExistingApiPipelineWithoutAnyListener()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var publicClient = factory.CreateClient();
         await factory.SeedDefaultTenantAsync(TenantStatusEnum.Active);
         await using var scope = factory.Services.CreateAsyncScope();
@@ -236,7 +248,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task CombinedHostResolvesEveryPerTagClientWithTheSharedInProcessTransport()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var publicClient = factory.CreateClient();
         await factory.SeedDefaultTenantAsync(TenantStatusEnum.Active);
         await using var scope = factory.Services.CreateAsyncScope();
@@ -271,7 +284,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task CombinedInternalApiMutationIsNotRejectedByBrowserAntiforgery()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var publicClient = factory.CreateClient();
         var clientFactory = factory.Services.GetRequiredService<IHttpClientFactory>();
         using var internalClient = clientFactory.CreateClient("AdminAuthority");
@@ -286,7 +300,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task InternalProtectedRequestUsesBearerPipelineAndReturnsProblemDetails()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var publicClient = factory.CreateClient();
         await factory.SeedDefaultTenantAsync(TenantStatusEnum.Active);
         var clientFactory = factory.Services.GetRequiredService<IHttpClientFactory>();
@@ -302,7 +317,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task InternalApiResponseRunsRealPipelineStartingHeaders()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var publicClient = factory.CreateClient();
         await factory.SeedDefaultTenantAsync(TenantStatusEnum.Active);
         var clientFactory = factory.Services.GetRequiredService<IHttpClientFactory>();
@@ -324,7 +340,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task ConcurrentColdRequestsInitializeDynamicSchemesOnceWithoutRecursion()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var client = factory.CreateClient();
         await factory.SeedDefaultTenantAsync(TenantStatusEnum.Active);
 
@@ -343,7 +360,8 @@ public sealed class StandaloneHostGraphTests
     [Test]
     public async Task HealthBypassesDeferredDynamicSchemeInitialization()
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync("/alive");
@@ -359,7 +377,8 @@ public sealed class StandaloneHostGraphTests
     [Arguments(TenantStatusEnum.Active, HttpStatusCode.OK)]
     public async Task PublicApiRequiresExplicitActiveLifecycleFacts(TenantStatusEnum? status, HttpStatusCode expected)
     {
-        await using var factory = new StandaloneWebApplicationFactory();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        await using var factory = new StandaloneWebApplicationFactory(database);
         using var publicClient = factory.CreateClient();
         if (status is { } seededStatus)
             await factory.SeedDefaultTenantAsync(seededStatus);
@@ -376,9 +395,9 @@ public sealed class StandaloneHostGraphTests
         }
     }
 
-    private static AuthenticationProperties CreateTokenProperties()
+    private static AuthenticationProperties CreateTokenProperties(TimeProvider clock)
     {
-        var properties = new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(10) };
+        var properties = new AuthenticationProperties { ExpiresUtc = clock.GetUtcNow().AddMinutes(10) };
         string token = new JwtSecurityTokenHandler().WriteToken(
             new JwtSecurityToken(
                 expires: new DateTime(

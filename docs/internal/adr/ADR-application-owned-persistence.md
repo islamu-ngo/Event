@@ -54,6 +54,43 @@ transaction; handle retries, idempotency and uncertain commits explicitly in C#.
 Controllers, repositories and provider adapters do not acquire business-rule
 ownership merely because they can execute a statement.
 
+## Choosing a persistence path
+
+Apply `INV-PERSIST-002` when designing the operation and when reviewing its diff.
+The persistence owner reviews handwritten SQL separately from SQL that EF Core
+generates from a LINQ expression or a tracked change.
+
+1. Write down what the authenticated caller may see or change. Keep authorization,
+   validation, publication rules, privacy decisions and response shaping in C#.
+2. Express the read with LINQ over mapped entities or views. Project the necessary
+   fields before materializing rows. For writes, use tracked changes and
+   `SaveChangesAsync`, or a conditional set-based update or delete when its affected
+   row count can prove the result. Keep dependent writes and revision updates in
+   the original transaction. Check concurrency tokens and revalidate the caller
+   after blocking work and before commit.
+3. Run under the actual application login. PostgreSQL `42501` means insufficient
+   privilege. Check the connection purpose, effective grants, RLS policies and
+   selected tenant. A dedicated login with narrow column grants or a restricted
+   view mapped in EF Core may supply the missing access. Preserve direct-access
+   denials for other roles. Verify what the selected login can do outside the
+   application, including attempts to read foreign rows or change unrelated data.
+4. If EF Core cannot express a required storage operation, check supported
+   provider APIs. Identify the missing capability, the smallest remaining
+   provider-specific statement, and the test that proves it is needed. Isolate
+   it in the existing infrastructure primitive. Role and grant provisioning,
+   RLS policy definitions and fresh PostgreSQL catalogue checks are examples.
+5. In review, trace one successful operation, one denied operation and a
+   rollback through the real provider. Check that the denial leaves rows,
+   revisions and caches unchanged. Reject SQL-based CRUD dispatch, JSON response
+   assembly and duplicated business predicates when the application can perform
+   them. Evaluate existing functions against the same criteria before reusing them.
+
+For example, when moving a tag, the handler authorizes the persisted source
+and requested destination. A LINQ query finds the tenant's assignment, EF Core
+checks the original concurrency token, and the transaction includes the change
+to the same tenant's discovery revision. A failed authorization or a stale
+token cannot publish a cache invalidation.
+
 ## Permissions and the credential-only compromise scenario
 
 An application purpose needs storage permission to perform the work it is

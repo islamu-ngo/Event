@@ -7,13 +7,12 @@ namespace Explore.Persistence.Security;
 public static partial class PostgresPublicEventDetailContract
 {
     private sealed record Definition(SourceSql Sql, PostgresPrivilegeGuard.Contract Privileges,
-        IReadOnlyDictionary<Type, string> Policies, string Guard, string Body);
+        IReadOnlyDictionary<Type, string> Policies, string Guard, string Body, string ProgramBody, string TagBody);
 
     private static Definition Define(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
     {
         enrollment.Validate();
-        if (new[] { enrollment.MigratorLogin, enrollment.RuntimeLogin, enrollment.GlobalLogin,
-                enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin }.Any(Roles.Contains))
+        if (enrollment.AllLogins.Any(Roles.Contains))
             throw new InvalidOperationException("public_detail_enrollment_collision");
         var sql = new SourceSql(context);
         string query = $"""
@@ -21,9 +20,12 @@ public static partial class PostgresPublicEventDetailContract
                 AND (p_id IS NOT NULL AND {sql.Column<Event>("e", "Id")} = p_id
                     OR p_code IS NOT NULL AND {sql.Column<Event>("e", "PublicCode")} = p_code)
             """;
+        string programQuery = ProgramLocations(sql);
+        string tagQuery = TagQuerySql(sql);
         var policies = sql.Policies();
         var privileges = new PostgresPrivilegeGuard.Contract(sql.Names.Schema, Roles,
-            [new(Routine, Signature, OwnerRole, [RuntimeRole])],
+            [new(Routine, Signature, OwnerRole, [RuntimeRole]), new(ProgramRoutine, ProgramSignature, OwnerRole, [RuntimeRole]),
+                new(TagRoutine, TagSignature, OwnerRole, [RuntimeRole])],
             sql.Sources.Select(source => new PostgresPrivilegeGuard.Relation(
                 context.Model.FindEntityType(source.Key)!.GetTableName()!, OwnerRole, [],
                 source.Value.Order(StringComparer.Ordinal).Select(property => new PostgresPrivilegeGuard.Column(
@@ -33,7 +35,7 @@ public static partial class PostgresPublicEventDetailContract
                 new(RuntimeRole, enrollment.RuntimeLogin, true, false, false)]);
         string guard = PostgresPrivilegeGuard.BuildAssertSql(privileges)
             + SourceGuard(context, sql, enrollment) + PolicyGuard(sql, policies) + CallerPrivilegeGuard(context, sql, enrollment);
-        string body = $"""
+        string admission = $"""
             BEGIN
                 {guard}
                 {PostgresPrivilegeGuard.RestrictedCallerSql}
@@ -44,13 +46,30 @@ public static partial class PostgresPublicEventDetailContract
                     OR p_tenant IS NULL OR p_tenant = '00000000-0000-0000-0000-000000000000'::uuid
                     OR NULLIF(pg_catalog.current_setting('app.current_tenant_id',true),'')::uuid IS DISTINCT FROM p_tenant
                 THEN RAISE EXCEPTION 'public_detail_caller_mismatch' USING ERRCODE = '42501'; END IF;
+            """;
+        string body = $"""
+            {admission}
                 IF (p_id IS NULL) = (p_code IS NULL) OR p_id = '00000000-0000-0000-0000-000000000000'::uuid
                     OR p_code IS NOT NULL AND (length(p_code) = 0 OR length(p_code) > 128)
                 THEN RAISE EXCEPTION 'public_detail_selector_invalid' USING ERRCODE = '22023'; END IF;
                 RETURN ({query});
             END;
             """;
-        return new(sql, privileges, policies, guard, body);
+        string programBody = $"""
+            {admission}
+                IF p_event_ids IS NULL OR cardinality(p_event_ids) NOT BETWEEN 1 AND {Explore.Application.Contracts.Persistence.IEventLocationRepository.MaximumBatchSize}
+                    OR cardinality(p_placement_ids) IS DISTINCT FROM cardinality(p_event_ids)
+                    OR cardinality(p_room_ids) IS DISTINCT FROM cardinality(p_event_ids)
+                THEN RAISE EXCEPTION 'public_program_selector_invalid' USING ERRCODE = '22023'; END IF;
+                RETURN QUERY {programQuery};
+            END;
+            """;
+        string tagBody = $"""
+            {admission}
+                RETURN QUERY {tagQuery};
+            END;
+            """;
+        return new(sql, privileges, policies, guard, body, programBody, tagBody);
     }
 
     /// <summary>Install after the model, lookup seed and tenant RLS, under declared Migrator only.</summary>
@@ -89,7 +108,7 @@ public static partial class PostgresPublicEventDetailContract
                 SELECT count(*) INTO existing FROM pg_catalog.pg_roles WHERE rolname IN ({roles});
                 IF existing = 0 THEN
                     IF EXISTS (SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-                        WHERE n.nspname = {Text(names.Schema)} AND p.proname = '{Routine}')
+                        WHERE n.nspname = {Text(names.Schema)} AND p.proname IN ('{Routine}','{ProgramRoutine}','{TagRoutine}'))
                         OR EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid IN ({sources})
                             AND p.polname IN ('{Policy}','{Policy}_allow'))
                     THEN RAISE EXCEPTION 'public_detail_partial_installation' USING ERRCODE = '55000'; END IF;
@@ -106,7 +125,7 @@ public static partial class PostgresPublicEventDetailContract
                 ELSE
                     IF existing <> 3 THEN RAISE EXCEPTION 'public_detail_partial_roles' USING ERRCODE = '55000'; END IF;
                     {definition.Guard}
-                    {ExactBody(context, definition.Body)}
+                    {ExactBodies(context, definition)}
                 END IF;
             END $bootstrap$;
             GRANT USAGE ON SCHEMA {names.Quote(names.Schema)} TO {string.Join(",", Roles)};
@@ -122,11 +141,21 @@ public static partial class PostgresPublicEventDetailContract
                         AS $body${definition.Body}$body$;
                     REVOKE ALL ON FUNCTION {FunctionSql(context)}({Signature}) FROM PUBLIC;
                     GRANT EXECUTE ON FUNCTION {FunctionSql(context)}({Signature}) TO {RuntimeRole};
+                    CREATE OR REPLACE FUNCTION {ProgramFunctionSql(context)}(p_tenant uuid,p_event_ids uuid[],p_placement_ids uuid[],p_room_ids uuid[])
+                        RETURNS {ProgramResult} LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog
+                        AS $body${definition.ProgramBody}$body$;
+                    REVOKE ALL ON FUNCTION {ProgramFunctionSql(context)}({ProgramSignature}) FROM PUBLIC;
+                    GRANT EXECUTE ON FUNCTION {ProgramFunctionSql(context)}({ProgramSignature}) TO {RuntimeRole};
+                    CREATE OR REPLACE FUNCTION {TagFunctionSql(context)}(p_tenant uuid,p_tag_id uuid)
+                        RETURNS {TagResult} LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog
+                        AS $body${definition.TagBody}$body$;
+                    REVOKE ALL ON FUNCTION {TagFunctionSql(context)}({TagSignature}) FROM PUBLIC;
+                    GRANT EXECUTE ON FUNCTION {TagFunctionSql(context)}({TagSignature}) TO {RuntimeRole};
                 $ddl$;
                 PERFORM pg_catalog.set_config('role',previous_role,true);
             END $install$;
             REVOKE CREATE ON SCHEMA {names.Quote(names.Schema)} FROM {OwnerRole};
-            DO $installed$ BEGIN {definition.Guard} {ExactBody(context, definition.Body)} END $installed$;
+            DO $installed$ BEGIN {definition.Guard} {ExactBodies(context, definition)} END $installed$;
             """;
     }
 

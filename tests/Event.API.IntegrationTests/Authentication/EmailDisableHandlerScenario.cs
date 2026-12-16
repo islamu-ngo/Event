@@ -110,7 +110,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
             tokenScope = Host.Services.CreateAsyncScope();
         }
 
-        internal ExploreDbContext CreateIndependentContext() => local.Native.CreateDatabase();
+        internal Task<ExploreDbContext> CreateGlobalContextAsync() => local.CreateGlobalContextAsync();
 
         internal static async Task<Scenario> CreateAsync()
         {
@@ -124,7 +124,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
                 scenario.OtherPlatformActorId = await scenario.AddAuthenticatedAccountAsync();
                 scenario.TenantActorId = await scenario.AddAuthenticatedAccountAsync();
 
-                await using var context = scenario.CreateIndependentContext();
+                await using var context = await scenario.CreateGlobalContextAsync();
                 foreach (Guid actor in new[] { scenario.PlatformActorId, scenario.OtherPlatformActorId })
                 {
                     var grant = new PlatformUserRole
@@ -215,7 +215,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         {
             LocalAuthRequestDto login = await local.Native.SeedLocalUserAsync(emailConfirmed: true);
             string token = await local.SignInAsync(login);
-            await using var context = CreateIndependentContext();
+            await using var context = await CreateGlobalContextAsync();
             Guid actor = await context.Users.Where(user => user.Pii.Email == login.Identifier)
                 .Select(user => user.Id).SingleAsync();
             accessTokens.Add(actor, token);
@@ -233,7 +233,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
 
         internal async Task RevokeAsync(bool tenantActor)
         {
-            await using var context = CreateIndependentContext();
+            await using var context = await CreateGlobalContextAsync();
             if (tenantActor)
                 await context.TenantUserRoleGrants.IgnoreTenantFilter(TenantFilterBypassReasons.EmailDeliveryPolicyReconciliation)
                     .Where(row => row.TenantId == TenantId).ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAt, DateTime.UtcNow));
@@ -243,7 +243,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
 
         internal async Task RestoreAsync(bool tenantActor)
         {
-            await using var context = CreateIndependentContext();
+            await using var context = await CreateGlobalContextAsync();
             if (tenantActor)
                 await context.TenantUserRoleGrants.IgnoreTenantFilter(TenantFilterBypassReasons.EmailDeliveryPolicyReconciliation)
                     .Where(row => row.TenantId == TenantId).ExecuteUpdateAsync(update => update.SetProperty(row => row.RevokedAt, (DateTime?)null));
@@ -264,7 +264,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
 
         internal async Task<string> StateAsync()
         {
-            await using var context = CreateIndependentContext();
+            await using var context = await CreateGlobalContextAsync();
             // Detached persisted scalars include policy values, revisions, suppression, locks, and actor/timestamp metadata.
             var system = await context.SystemSettings.AsNoTracking().OrderBy(row => row.SettingKey)
                 .Select(row => new { row.Id, row.SettingKey, row.Value, row.IsLocked, row.CreatedAt, row.CreatedBy, row.UpdatedAt, row.UpdatedBy }).ToArrayAsync();

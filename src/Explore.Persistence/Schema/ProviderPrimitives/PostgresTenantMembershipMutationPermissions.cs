@@ -32,7 +32,7 @@ public static partial class PostgresTenantMembershipMutationPermissions
         string? externalCataloguePredicate = null) =>
         PostgresExternalTenantEnrollmentPermissions.ComposeCataloguePredicate(context, enrollment,
             externalCataloguePredicate, reference =>
-                $"(({Catalogue(context, enrollment, false, reference)}) AND (({Absent(context, enrollment)}) OR ({CompleteRequirements(context, enrollment)})))");
+                $"(({Catalogue(context, enrollment, false, reference)}) AND (({CompleteRequirements(context, enrollment)}) OR ({Absent(context, enrollment)})))");
 
     private static string CompleteRequirements(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
         string.Join(" AND ", Sources(context, enrollment).Select(source =>
@@ -225,8 +225,13 @@ public static partial class PostgresTenantMembershipMutationPermissions
                 """;
         }));
         return $"""
-            (WITH expected(column_name,privilege) AS (VALUES {expected}),
-            members AS (SELECT r.* FROM pg_catalog.pg_roles r WHERE pg_catalog.pg_has_role({Role(source.Login)},r.oid,'MEMBER'))
+            (WITH RECURSIVE expected(column_name,privilege) AS (VALUES {expected}),
+            member_oids(oid) AS (
+                SELECT principal.oid FROM pg_catalog.pg_roles principal WHERE principal.oid={Role(source.Login)}
+                UNION
+                SELECT edge.roleid FROM member_oids current_member
+                JOIN pg_catalog.pg_auth_members edge ON edge.member=current_member.oid),
+            members AS MATERIALIZED (SELECT r.* FROM member_oids m JOIN pg_catalog.pg_roles r ON r.oid=m.oid)
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE oid={Role(source.Login)} AND rolcanlogin)
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE roleid={Role(source.Login)})
                 AND EXISTS (SELECT 1 FROM pg_catalog.pg_class t WHERE t.oid=pg_catalog.to_regclass({Text(source.Table)})
@@ -235,21 +240,19 @@ public static partial class PostgresTenantMembershipMutationPermissions
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits WHERE inhrelid=t.oid OR inhparent=t.oid)
                     AND NOT EXISTS (SELECT 1 FROM members r WHERE r.oid=t.relowner OR r.rolsuper OR r.rolbypassrls
                         OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
+                        OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                            WHERE pin.classid='pg_catalog.pg_authid'::regclass AND pin.objid=r.oid AND pin.deptype='p')
                         OR pg_catalog.has_schema_privilege(r.oid,pg_catalog.to_regnamespace({Text(source.Schema)}),'CREATE')
                         OR (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER')
                             OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)})
-                        OR (pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE') AND NOT ({delete}))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                            CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                            WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
-                                AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                                    OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege) AND NOT (
-                                        r.oid={Role(source.Login)} AND a.attnum>0
-                                        AND EXISTS (SELECT 1 FROM expected e WHERE e.column_name=a.attname AND e.privilege=permission.privilege)
-                                        AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl
-                                            WHERE acl.grantee=r.oid AND acl.grantor=t.relowner AND acl.privilege_type=permission.privilege AND NOT acl.is_grantable)
-                                        AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl
-                                            WHERE acl.grantee=0 AND acl.privilege_type=permission.privilege))))))
+                        OR (pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE') AND NOT ({delete})))
+                    AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                        CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                        WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                            AND (acl.grantee=0 OR acl.grantee IN (SELECT m.oid FROM members m))
+                            AND NOT (acl.grantee={Role(source.Login)} AND acl.grantor=t.relowner
+                                AND NOT acl.is_grantable AND a.attnum>0
+                                AND EXISTS (SELECT 1 FROM expected e WHERE e.column_name=a.attname AND e.privilege=acl.privilege_type)))
                     {(complete ? $"AND pg_catalog.has_schema_privilege({Role(source.Login)},pg_catalog.to_regnamespace({Text(source.Schema)}),'USAGE')" : "")}
                     {(complete && source.Delete ? $"AND ({RuntimeDeletePredicate(context, enrollment, Role(source.Login), "t.oid")})" : "")})
                 AND ({required}))

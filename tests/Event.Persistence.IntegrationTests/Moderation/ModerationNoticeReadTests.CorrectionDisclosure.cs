@@ -26,7 +26,7 @@ public sealed partial class ModerationNoticeReadTests
     {
         await using var fixture = await NoticeDatabase.CreateAsync();
         await using var reader = fixture.Database.Context();
-        await using var colocatedPrivacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(reader) : null;
+        await using var colocatedPrivacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(reader) : null;
         var (pending, grant) = await ApprovedCorrectionPreparationAsync(fixture, colocatedPrivacy);
         var before = await CorrectionPreparationLedgerAsync(fixture, pending);
         var privacy = (colocatedPrivacy ?? fixture.Privacy).Authority(reader, fixture.Clock);
@@ -169,7 +169,7 @@ public sealed partial class ModerationNoticeReadTests
     {
         await using var fixture = await NoticeDatabase.CreateAsync();
         await using var reader = fixture.Database.Context();
-        await using var colocatedPrivacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(reader) : null;
+        await using var colocatedPrivacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(reader) : null;
         var (pending, grant) = await ApprovedCorrectionPreparationAsync(fixture, colocatedPrivacy);
         var before = await CorrectionPreparationLedgerAsync(fixture, pending);
         var privacy = (colocatedPrivacy ?? fixture.Privacy).Authority(reader, fixture.Clock);
@@ -223,7 +223,7 @@ public sealed partial class ModerationNoticeReadTests
             .AddInterceptors(probe).ReplaceService<IExecutionStrategyFactory, CorrectionDisclosureRetryStrategyFactory>().Options)
         { TenantContext = fixture.Database };
         await using var colocatedPrivacy = colocatedLostCommit
-            ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(reader, probe) : null;
+            ? ModerationNoticePrivacyFixture.ReuseColocated(reader, probe) : null;
         var (pending, grant) = await ApprovedCorrectionPreparationAsync(fixture, colocatedPrivacy);
         var before = await CorrectionPreparationLedgerAsync(fixture, pending);
         var privacy = (colocatedPrivacy ?? fixture.Privacy).Authority(reader, fixture.Clock);

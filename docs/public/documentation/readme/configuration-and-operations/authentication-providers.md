@@ -90,12 +90,32 @@ trusted daemon administrators.
 
 ## Configuration authority
 
+On PostgreSQL, first-time personal AT Protocol signup uses a separate
+[enrollment login](environment-variables.md). The tenant must be active and
+offer registration through AT Protocol. The server verifies the DID and saves
+the account, membership and first session together. The signup login cannot
+grant administrator access. If the moderation system holds recognition
+captures, this path stops new registrations because it cannot evaluate
+those records. Returning users use a separate sign-in login.
+
 Authentication and authorization configuration keep setup and administrator
 authority separate. During setup, the server requires the accepted setup-secret
 session and the same pending setup state throughout the operation. An
 administrator cannot use the setup path as a substitute for sign-in.
 
-After setup, the server checks the original administrator's current credentials,
+With AT Protocol as the only sign-in provider, the configured administrator
+can finish setup while the default tenant is still provisioning. The private
+bridge requires a signed request for that tenant and the exact configured DID.
+Setup creates no Local password and leaves visitor registration closed.
+The setup route closes on completion. Publish the tenant separately to make
+its regular sign-in route available.
+
+After setup, rotating the AT Protocol administrator selector does not transfer
+the administrator role or revoke the original account's linked sign-in.
+The original owner can still sign in with the same verified DID under the
+ordinary access rules.
+
+When changing configuration, the server checks the original administrator's current credentials,
 grants and any forwarded support-session deadline through database settlement.
 A revoked grant, expired credential or changed setup state rejects the whole
 configuration group, including its locks. Notifications and configuration cache

@@ -4,13 +4,12 @@ using System.Net.Security;
 using System.Net.Sockets;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
+using Event.Testing.DataProtection;
 using Explore.Domain.Constants;
-using Explore.Persistence;
+using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,14 +37,6 @@ public class NoKeycloakAuthenticationTests : IAsyncDisposable
     {
         _factory = new NoKeycloakWebApplicationFactory();
         _client = _factory.CreateClient();
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        var tenant = db.Tenants.Find(PlatformDefaults.DefaultTenantId);
-        if (tenant is null)
-            db.Tenants.Add(new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).Build());
-        else
-            tenant.TenantStatusId = (int)Explore.Domain.Enums.TenantStatusEnum.Active;
-        db.SaveChanges();
     }
 
     public async ValueTask DisposeAsync()
@@ -163,22 +154,22 @@ public class NoKeycloakAuthenticationTests : IAsyncDisposable
     /// WebApplicationFactory with NO Keycloak configuration at all.
     /// Simulates a fresh deployment where OIDC has not been configured yet.
     /// </summary>
-    private sealed class NoKeycloakWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class NoKeycloakWebApplicationFactory : MigratedSqliteWebApplicationFactory
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            base.ConfigureWebHost(builder);
+            TestInstanceOperatorIdentityConfiguration.Apply(builder);
+            using var db = Database.CreateGlobalContextAsync().GetAwaiter().GetResult();
+            db.Tenants.Add(new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).Build());
+            db.SaveChanges();
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var testConfig = new Dictionary<string, string?>
                 {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_no_keycloak",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
+                    ["Keycloak:Authority"] = null,
+                    ["Keycloak:MetadataAddress"] = null,
                     ["S3Settings:Region"] = "us-east-1",
                     ["S3Settings:BucketName"] = "test-bucket",
                     ["S3Settings:Endpoint"] = "https://s3.example.com",
@@ -194,16 +185,14 @@ public class NoKeycloakAuthenticationTests : IAsyncDisposable
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddInMemoryExploreDbContext($"NoKeycloakDb_{Guid.NewGuid():N}");
-
                 services.RemoveAll<IDistributedCache>();
                 services.AddDistributedMemoryCache();
             });
 
             builder.ConfigureTestServices(services =>
             {
+                services.RemoveAll<IExternalDataProtectionSource>();
+                services.AddSingleton<IExternalDataProtectionSource>(new ExternalDataProtectionTestAuthority("api"));
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {
                     options.RequireHttpsMetadata = false;

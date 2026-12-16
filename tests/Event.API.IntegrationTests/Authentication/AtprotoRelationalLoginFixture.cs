@@ -58,12 +58,12 @@ public sealed class AtprotoRelationalLoginFixture : IAsyncInitializer, IAsyncDis
     {
         await database.InitializeAsync();
         TenantId = await database.SeedTenantAsync();
-        await using (var db = database.Database.CreateDbContext())
+        await using (var db = database.Database.CreateMigratorContext())
         {
             if (!ConfiguredOnboarding)
             {
                 Guid administratorId = Guid.CreateVersion7();
-                var now = DateTime.UtcNow;
+                var now = Clock.GetUtcNow().UtcDateTime;
                 db.Users.Add(new User
                 {
                     Id = administratorId,
@@ -110,7 +110,7 @@ public sealed class AtprotoRelationalLoginFixture : IAsyncInitializer, IAsyncDis
                 return SecretResolutionResult.Unconfigured;
             return material.TryGetValue(name, out string? value)
                 ? SecretResolutionResult.Resolved(new ResolvedSecret(name, value, SecretSourceType.Infisical,
-                    SecretScope.Instance, null, DateTimeOffset.UtcNow))
+                    SecretScope.Instance, null, Clock.GetUtcNow()))
                 : await database.Secrets.ResolveAsync(name, call.ArgAt<Guid?>(1), call.ArgAt<CancellationToken>(2));
         });
         var apiConfiguration = new Dictionary<string, string?>

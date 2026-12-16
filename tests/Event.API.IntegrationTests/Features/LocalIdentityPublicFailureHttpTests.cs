@@ -102,7 +102,7 @@ public sealed class LocalIdentityPublicFailureHttpTests
             await AssertAcceptedAsync(initial);
         await using DbContext identity = fixture.Native.CreateIdentityDatabase();
         var original = await identity.Set<LocalIdentityLifecycleOperation>().AsNoTracking().SingleAsync(CancellationToken);
-        await using (var read = fixture.Native.CreateDatabase())
+        await using (var read = await fixture.CreateGlobalContextAsync())
             failure.Table = read.Model.FindEntityType(typeof(UserExternalLogin))!.GetTableName();
         using (HttpResponseMessage target = await RequestAsync(fixture, fixture.Login.Identifier))
             await AssertAcceptedAsync(target);
@@ -121,9 +121,8 @@ public sealed class LocalIdentityPublicFailureHttpTests
     public async Task MissingSmtpConfigurationPreservesLocalSignInAndCommittedPendingRecovery()
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await using (var configure = fixture.Native.CreateDatabase())
+        await using (var configure = await fixture.CreateGlobalContextAsync())
         {
-            configure.BindTenantLease();
             var host = await configure.SystemSettings.SingleAsync(row => row.SettingKey == GovernanceSettingKeys.Email.SmtpHost, CancellationToken);
             host.Value = "\"\"";
             await configure.SaveChangesAsync(CancellationToken);

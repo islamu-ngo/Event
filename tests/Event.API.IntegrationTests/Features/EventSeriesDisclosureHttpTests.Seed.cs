@@ -19,8 +19,7 @@ public sealed partial class EventSeriesDisclosureHttpTests
     private static async Task<SeedData> SeedAsync(NativeEventSeriesFactory factory)
     {
         using var client = factory.CreateClient();
-        using var scope = Scope(factory);
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         var tenant = new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).WithSlug("series-disclosure").Build();
         var foreignTenant = new TenantBuilder().WithSlug("foreign-series").Build();
         var owner = new UserBuilder().WithEmail($"series-{Guid.CreateVersion7():N}@example.test").Build();

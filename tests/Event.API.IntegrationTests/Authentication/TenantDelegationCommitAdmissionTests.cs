@@ -82,10 +82,10 @@ public sealed class TenantDelegationCommitAdmissionTests
         if (smtp)
         {
             await using var fixture = await SmtpAuthenticatedFixture.CreateAsync(configureServices: Configure);
-            await using (var seed = fixture.CreateIndependentContext())
+            await using (var seed = await fixture.CreateIndependentContextAsync())
                 await SeedAsync(seed);
             await fixture.ExecuteAsync(tenantOwner: false, PatchAsync);
-            await using var observer = fixture.CreateIndependentContext();
+            await using var observer = await fixture.CreateIndependentContextAsync();
             await CheckAsync(observer, fixture.Subject.PrincipalId);
         }
         else

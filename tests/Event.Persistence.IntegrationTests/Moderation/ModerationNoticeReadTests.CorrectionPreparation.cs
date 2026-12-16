@@ -51,7 +51,7 @@ public sealed partial class ModerationNoticeReadTests
     {
         await using var fixture = await NoticeDatabase.CreateAsync();
         await using var primary = fixture.Database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary) : null;
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(primary) : null;
         var (pending, grant) = await ApprovedCorrectionPreparationAsync(fixture, privacy);
         var replacement = grant with
         {
@@ -225,7 +225,7 @@ public sealed partial class ModerationNoticeReadTests
     {
         await using var fixture = await NoticeDatabase.CreateAsync();
         await using var primary = fixture.Database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary) : null;
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(primary) : null;
         var (pending, grant) = await ApprovedCorrectionPreparationAsync(fixture, privacy);
         var before = await CorrectionPreparationLedgerAsync(fixture, pending);
         var probe = new ExpirePreparationDuringAudienceRequalification(fixture, pending);

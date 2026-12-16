@@ -10,6 +10,22 @@ ISLAMU Event uses **TUnit** as its primary, modern test runner. We prioritize st
 
 ## 1. Focused Developer Loop
 
+Both required CI workflows allow 40 minutes for the 41 serial SetupLive
+authority cases, including cold PostgreSQL startup. Build & Test reserves 55
+minutes for the job. Security allows 110 minutes because it also runs the
+general security and policy selections. A fixture checkpoint helps diagnose
+a timeout. Only a completed test run establishes a pass.
+
+Distributed security runs serially with a 345-minute job limit. A full topology
+scenario allows 30 minutes including cold migration. Peer rejection cases allow
+15 minutes and must observe the expected rejection and process exit.
+These deadlines leave the load profile and credential lifetimes unchanged.
+
+The Coverage Evidence workflow allows 330 minutes for the serial integration
+job covering issuance, Persistence, API, email and RabbitMQ. Each database
+provider has a separate 45-minute job. A cancelled job leaves any remaining
+selections unverified.
+
 During active development, build the affected test project after source changes,
 then run one target class using a **TUnit tree-node filter**. Keep pure Domain
 checks in memory, without containers or network services:
@@ -51,6 +67,58 @@ Domain state test establishes deterministic transition/replay behaviour; real
 database races, authentication and external effects need their owning integration
 lanes. A test-only relocation does not require unrelated provider or browser suites.
 
+The full `Event.Standalone.IntegrationTests` suite needs Docker for PostgreSQL
+replica and administrator startup checks. The fixture provisions the database
+before the host starts and supplies only serving credentials. Combined-host
+transport cases use isolated SQLite files.
+
+Use `ProviderModel.Create` in architecture tests for provider metadata or
+migration SQL. The design-time model needs no credentials. Keep a live
+provider test for privileges, actual migration execution and locking.
+
+For relational scenarios that can use SQLite, share `TestDatabaseTemplate` per
+TUnit session and call `await using var database = await DatabaseTemplate.CloneAsync();`
+inside each test. Each clone owns its file and clock. Use
+`database.CreateTenantContextAsync(tenantId)` for tenant work and advance
+`database.Time` to test expiry. Keep PostgreSQL privileges, row-level security
+and provider-specific locking in the PostgreSQL lane.
+
+Moderation tests use a second clone for a separate privacy authority. Co-located
+tests reuse the schema in the primary clone. To inject a save or transaction
+failure, pass the interceptor to `database.CreateTenantContext(tenantId, interceptor)`.
+That context has an isolated pool and applies the same tenant checks.
+
+The ordinary, security and external API test hosts inherit
+`MigratedSqliteWebApplicationFactory`. Dispose the host after each scenario
+to release its private SQLite clone. Seed tenant data through the clone's
+tenant factory and leave the application's request and global registrations
+in place.
+
+Keycloak scenarios use `KeycloakSecuritySeed` with the disposable realm's
+token client and the scenario's tenant ID. The seed stores the issuer and
+subject binding, never the token. Production authorization guardrails use
+their own environment so test-only authorization cannot affect the result.
+
+For tenant storage rollback tests, register the fault interceptor on the
+tenant factory's pool. The initial HTTP request context and the transaction
+that commits the storage settings have separate owners. For a native handler
+construction failure, check the named handler and its inner exception.
+
+Keep the clients for different users on one host when testing a stateful
+authorization decision such as the safe-mode latch. Give each user a separate
+client and token. A new host starts with independent state.
+
+SMTP tests use a signed Local request. Select the instance or tenant owner
+before resolving the writer, and use an independent context to verify the
+committed settings or rollback. The fixture isolates injected failures from
+the other scenarios.
+
+For PostgreSQL tenant reads, use
+`await using var context = await fixture.TenantFactory.CreateDbContextAsync(tenantId);`.
+It opens connections as the restricted Runtime account. Use the fixture's
+migrator context for setup and a separate Runtime context for assertions so
+the test exercises the permissions that the application actually receives.
+
 The security workflow also checks named execution witnesses declared in the
 repository's existing security register. A passing count cannot stand in for a
 missing method or variant. Those API test-host results do not attest a database
@@ -88,6 +156,57 @@ Author tests that guard real platform invariants:
 > * Tautological mock mirroring (e.g. asserting `repository.Received(1)` without verifying state).
 > * Scraping raw source code or CSS class text.
 > * Testing underlying third-party framework behavior (e.g. testing whether EF Core honors cancellation tokens).
+
+### PostgreSQL catalogue checks
+
+When changing a database guard, check both the decision and its cost.
+`ExternalTenantEnrollmentPermissionTests` verifies that the installer
+accepts the expected schema but rejects a required provider key made
+nullable, without repairing the schema or changing grants. The test rolls
+back its change on a disposable database. Run `PostgresGuardCostBudgetTests`
+separately from diagnostic profiling: it measures each guard against its
+own ceiling. A faster write does not establish that the refusal still works.
+
+Keep the PostgreSQL image, fixture, catalogue size and test selection comparable
+when reporting a speedup. Report the full setup run separately from the median
+for each trigger: nested timings overlap. A missed limit needs investigation,
+not a longer timeout or fewer checks.
+
+For `SetupLiveAuthoritySecurityTests`, compare the same case names, not
+just the count. Record host startup and the first fixture arrangement
+separately. Later `fixture-ready` times include database restore and cache
+refresh. They are already part of the test durations. A completed local
+run without coverage cannot establish the hosted coverage result.
+
+`PostgresGuardEquivalenceControlTests` checks both owners when assignment
+or mixed settings shares a catalogue scan with provisioning. It removes
+one required read at a time, then checks that a missing provisioning
+writer still takes priority over a missing sibling read. Each case restores
+the original state and repeats the write on the same connection.
+
+For tenant creation, run `TenantCreationPermissionsNativeTests` as well.
+The membership baseline case distinguishes the permitted tenant status update
+from an unrelated slug update. It verifies that reinstalling refuses the
+extra permission without changing it and that removing it restores admission.
+
+When changing the shared Global read checks, run `PostgresAdministrativeAuthorityTests`
+and `UserTenantMembershipReadEnrollmentTests` for the expected reads. Also run
+`AdministrativeStorageEnrollmentRejectsDriftWithoutRepair` in
+`PostgresAuthenticationLookupAuthorityTests` and the full `UserMembershipReadPortTests`.
+These cover cases a successful read alone cannot prove: a grant to `PUBLIC`,
+a grant option, access through a non-inheriting role and a system-column grant.
+The installer must refuse drift without silently repairing it.
+
+For trusted setup settings, use `PostgresBootstrapStartupStorageTests` →
+`GlobalSetupSettingsRetainPrivateRowIsolationAndOriginalTransaction`.
+It checks access to allowed settings on the original connection, denial of
+private rows, and refusal of a changed read policy on admission and reinstall.
+
+For bootstrap permissions, run `HumanProvisioningSharedWriterCompositionTests` →
+`ProvisioningRejectsChangesToInstalledBootstrapRights`. Check all three cases:
+a missing update right, an extra right and a grant option. Each starts from
+a valid installation and verifies readiness again after rollback. A refusal
+before the test changes anything means the starting installation is broken.
 
 ---
 
@@ -152,6 +271,11 @@ checks actual image/container identities and cleanup of known selected resources
 missing observations or cleanup failures reject admission. These are bounded
 snapshots, not authenticated creation or continuous daemon-lifecycle proof.
 Ordinary tests without ownership context keep their existing fixture behavior.
+
+When updating the PostgreSQL 18 image, change the digest in
+`eng/ci/postgresql-test-image.txt` and the `postgres-image` anchor in
+`.github/workflows/_build-test.yml` together. CI checks that both pins match
+before running the database jobs.
 
 The bare migration fixture keeps PostgreSQL 18 as its ordinary default and offers
 one fixed, pinned PostgreSQL 16 prerequisite profile. That profile requires the

@@ -5,6 +5,7 @@ using Explore.Application.Contracts.Services;
 using Explore.Application.Settings;
 using Explore.Domain;
 using Explore.Domain.Settings;
+using Explore.Domain.Settings.Definitions;
 using Explore.Persistence.QueryFilters;
 using Explore.Persistence.Security;
 using Explore.Persistence.Services;
@@ -122,6 +123,32 @@ public class TenantSettingRepository : ITenantSettingRepository
             .AsNoTracking()
             .Where(s => s.TenantId == tenantId)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<SystemSetting> Instance, IReadOnlyList<TenantSetting> Overrides)> ReadLocationPrivacyAsync(
+        Guid tenantId, CancellationToken cancellationToken)
+    {
+        const string category = "LocationPrivacy";
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Location privacy requires a selected tenant.", nameof(tenantId));
+        var settingKeys = LocationPrivacySettingDefinitions.All.Select(definition => definition.Key).ToArray();
+
+        if (_dbContext.Database.IsNpgsql() && !_dbContext.IsConfigurationInstanceImportOwner)
+        {
+            // Both levels come from the same revision-checked image. Keep the entire
+            // instance category so the evaluator still rejects unknown policy keys.
+            var settings = await PostgresOrdinarySettingsContract.ReadHierarchyAsync(
+                _dbContext, _enrollment ?? throw new UnauthorizedAccessException("Location privacy requires settings enrollment."),
+                tenantId, settingKeys, cancellationToken);
+            return (settings.System.Where(setting => setting.Category == category).ToArray(),
+                settings.Tenant.Where(setting => setting.TenantId == tenantId
+                    && settingKeys.Contains(setting.SettingKey, StringComparer.Ordinal)).ToArray());
+        }
+
+        var instance = await _dbContext.SystemSettings.AsNoTracking()
+            .Where(setting => setting.Category == category).ToListAsync(cancellationToken);
+        var overrides = await GetByTenantAndKeys(tenantId, settingKeys, cancellationToken);
+        return (instance, overrides);
     }
 
     public async Task<List<TenantSetting>> GetByTenantAndKeys(

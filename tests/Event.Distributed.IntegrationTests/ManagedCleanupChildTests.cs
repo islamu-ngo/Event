@@ -12,7 +12,7 @@ public sealed class ManagedCleanupChildTests
     [Explicit]
     public async Task OwnedFixtureRemainsLiveUntilItsNativeOwnerStopsIt()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        using var timeout = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         await using var fixture = await OwnedAppHostFixture.CreateAsync("Split", timeout.Token);
         await fixture.StartAsync(timeout.Token);
         var lifetime = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

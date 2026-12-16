@@ -34,6 +34,23 @@
       ]
     },
     {
+      "laneId": "setup-live-security",
+      "project": "tests/Event.API.IntegrationTests/Event.API.IntegrationTests.csproj",
+      "hostProfile": "dedicated-api-test-host",
+      "requiredTests": [
+        {
+          "className": "Event.Api.IntegrationTests.Features.SetupLiveAuthoritySecurityTests",
+          "methodName": "AnonymousCreateRequiresAuthenticationAndPrivateNoStore",
+          "testName": "AnonymousCreateRequiresAuthenticationAndPrivateNoStore"
+        },
+        {
+          "className": "Event.Api.IntegrationTests.Features.SetupLiveAuthoritySecurityTests",
+          "methodName": "ResetRestoresArrangedPrincipalsMembershipsAndLookupScalars",
+          "testName": "ResetRestoresArrangedPrincipalsMembershipsAndLookupScalars"
+        }
+      ]
+    },
+    {
       "laneId": "owned-runtime",
       "project": "tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj",
       "hostProfile": "owned-apphost-assurance",

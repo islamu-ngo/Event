@@ -5,6 +5,16 @@ PostgreSQL, Redis, RabbitMQ, Mailpit, Keycloak, Cerbos, and object storage. It
 requires a Docker-compatible runtime and sufficient memory for that graph.
 Fast ownership tests and discovery require no containers.
 
+The OpenAPI document checks run the API against a migrated SQLite database.
+They request the runtime document over HTTP, including the variants with
+different authentication settings. The SetupLive authority checks and
+PostgreSQL provider tests still require a Docker-compatible runtime.
+
+If SetupLive times out in the security workflow, open the **Write Security
+Test Evidence Summary** step. The last `[setup-security]` line shows the
+latest fixture phase and elapsed time. Check the TRX report for completed
+test results. A fixture checkpoint alone does not confirm a test passed.
+
 ```bash
 dotnet test --project tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj -c Release -- --treenode-filter '/*/*/AppHostOwnershipTests/*' --minimum-expected-tests 30
 dotnet test --project tests/Event.Distributed.IntegrationTests/Event.Distributed.IntegrationTests.csproj -c Release -- --treenode-filter '/*/*/AppHostRuntimeTests/*' --minimum-expected-tests 7 --maximum-parallel-tests 1
@@ -22,6 +32,12 @@ The daemon control client does not forward ambient tracing headers or baggage.
 This does not disable application tracing, change credentials or extend request
 deadlines. A successful read-only daemon probe proves transport only, not that
 the application graph started or that owned cleanup completed.
+
+The distributed CI job checks that Split and Standalone use the same local
+container images, then downloads the images before starting either topology.
+The test host only starts images already present on the selected Docker
+endpoint. If startup reports an image inspection failure, check the image
+inventory and the selected endpoint before retrying.
 
 Ensure the selected engine is actually running before starting assurance tests.
 Docker Desktop can answer version, info and container-list requests from cache

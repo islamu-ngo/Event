@@ -116,7 +116,7 @@ public sealed class DeleteUserTokenVisibilityCharacterizationTests(DeleteUserTok
 public sealed class DeleteUserTokenVisibilityPostgreSqlFixture : IAsyncInitializer, IAsyncDisposable
 {
     private readonly PostgreSqlContainer _container =
-        new PostgreSqlBuilder("postgres:18-alpine")
+        new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
             .WithDatabase("delete_user_token_visibility")
             .WithUsername("postgres")
             .WithPassword(global::Event.Testing.PostgreSql.PostgresTestRoleBootstrap.ReadBootstrapPassword())

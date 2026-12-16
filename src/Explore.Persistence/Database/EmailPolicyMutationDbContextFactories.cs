@@ -3,6 +3,7 @@ using Explore.Application.Contracts.Operations;
 using Explore.Persistence.Security;
 using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace Explore.Persistence.Database;
@@ -17,7 +18,8 @@ public sealed class EmailPolicyMutationDbContextFactories
         PrimaryDatabaseConnectionOptions runtime,
         PrimaryDatabaseConnectionOptions global,
         PrimaryDatabaseConnectionOptions instanceMutation,
-        PrimaryDatabaseConnectionOptions tenantMutation)
+        PrimaryDatabaseConnectionOptions tenantMutation,
+        params IInterceptor[] interceptors)
     {
         if (runtime.Role != PrimaryDatabaseRole.Runtime || global.Role != PrimaryDatabaseRole.Global
             || instanceMutation.Role != PrimaryDatabaseRole.EmailPolicyInstanceMutation
@@ -40,8 +42,8 @@ public sealed class EmailPolicyMutationDbContextFactories
                 || authorities.Select(options => options.Password).Distinct(StringComparer.Ordinal).Count() != authorities.Length))
             throw new InvalidOperationException("email_policy_mutation_credentials_must_be_distinct");
 
-        _instance = CreatePool(instanceMutation);
-        _tenant = CreatePool(tenantMutation);
+        _instance = CreatePool(instanceMutation, interceptors);
+        _tenant = CreatePool(tenantMutation, interceptors);
     }
 
     internal async Task<ExploreDbContext> CreateAsync(PolicyMutationScope selection, CancellationToken cancellationToken)
@@ -70,12 +72,15 @@ public sealed class EmailPolicyMutationDbContextFactories
         }
     }
 
-    private static PooledDbContextFactory<ExploreDbContext> CreatePool(PrimaryDatabaseConnectionOptions options)
+    private static PooledDbContextFactory<ExploreDbContext> CreatePool(PrimaryDatabaseConnectionOptions options,
+        IInterceptor[] interceptors)
     {
         var builder = new DbContextOptionsBuilder<ExploreDbContext>();
         PrimaryDatabaseProviderComposition.ConfigureApplication(builder, options);
         if (options.Provider == PrimaryDatabaseProvider.PostgreSql)
             builder.AddInterceptors(PostgresTenantSessionInterceptor.RuntimeInstance);
+        if (interceptors.Length != 0)
+            builder.AddInterceptors(interceptors);
         return new PooledDbContextFactory<ExploreDbContext>(builder.Options, 32);
     }
 

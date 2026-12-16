@@ -76,7 +76,7 @@ public class UserControllerTests
     [Test]
     public async Task GetUserOrganizations_WhenRequestedUserDiffersFromCurrentUser_ShouldReturnForbiddenProblemDetails()
     {
-        await using var factory = new AuthenticatedWebApplicationFactory { SeedActiveDefaultTenant = true };
+        await using var factory = new UserEnrollmentFactory { SeedActiveDefaultTenant = true };
         using var client = factory.CreateClient();
         var currentUserId = Guid.NewGuid();
         var requestedUserId = Guid.NewGuid();
@@ -120,8 +120,7 @@ public class UserControllerTests
         using HttpResponseMessage response = await client.SendAsync(request);
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        using var scope = factory.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var dbContext = await factory.CreateSeedContextAsync();
         UserExternalLogin login = await dbContext.UserExternalLogins.SingleAsync(x =>
             x.AuthenticationProviderId == (int)AuthenticationProviderKind.Keycloak);
         await Assert.That(login.ProviderKey).IsEqualTo(expected.Value);
@@ -146,8 +145,7 @@ public class UserControllerTests
         BaseCommandResponse<Guid>? body = await response.Content.ReadFromJsonAsync<BaseCommandResponse<Guid>>();
         await Assert.That(body).IsNotNull();
         await Assert.That(body!.Id).IsNotEqualTo(legacyUserId);
-        using var scope = factory.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var dbContext = await factory.CreateSeedContextAsync();
         await Assert.That(await dbContext.UserExternalLogins.CountAsync(x =>
             x.AuthenticationProviderId == (int)AuthenticationProviderKind.Keycloak)).IsEqualTo(2);
         await Assert.That(await dbContext.UserExternalLogins.AnyAsync(x =>
@@ -191,7 +189,7 @@ public class UserControllerTests
     [Category(TestCategories.Fast)]
     public async Task SyncUser_WithAmbientAtprotoClaimsWithoutEmailVerification_ShouldReturnUnauthorized()
     {
-        await using var factory = new AuthenticatedWebApplicationFactory { SeedActiveDefaultTenant = true };
+        await using var factory = new UserEnrollmentFactory { SeedActiveDefaultTenant = true };
         using var client = factory.CreateClient();
         var authUserId = Guid.NewGuid();
         var did = $"did:plc:{Guid.NewGuid():N}";
@@ -207,7 +205,7 @@ public class UserControllerTests
     [Category(TestCategories.Fast)]
     public async Task SyncUser_WithAmbientAtprotoClaimsAndEmailVerification_ShouldReturnUnauthorized()
     {
-        await using var factory = new AuthenticatedWebApplicationFactory { SeedActiveDefaultTenant = true };
+        await using var factory = new UserEnrollmentFactory { SeedActiveDefaultTenant = true };
         using var client = factory.CreateClient();
         var authUserId = Guid.NewGuid();
         var did = $"did:plc:{Guid.NewGuid():N}";
@@ -269,7 +267,7 @@ public class UserControllerTests
     public async Task UpdateUserPatch_WhenAuthenticatedWithoutIfMatch_ShouldReturnBadRequest()
     {
         // Arrange
-        await using var factory = new AuthenticatedWebApplicationFactory { SeedActiveDefaultTenant = true };
+        await using var factory = new UserEnrollmentFactory { SeedActiveDefaultTenant = true };
         using var client = factory.CreateClient();
         var userId = Guid.NewGuid();
         var updateDto = new UpdateUserDto
@@ -315,9 +313,9 @@ public class UserControllerTests
         Guid erasedUserId = initial!.Id;
         Guid erasedActorId;
 
-        using (var scope = factory.Services.CreateScope())
+        var now = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+        await using (var database = await factory.CreateTenantContextAsync())
         {
-            var database = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             User user = await database.Users.Include(x => x.Pii).SingleAsync(x => x.Id == erasedUserId);
             erasedActorId = await database.Actors.Where(x => x.UserId == erasedUserId).Select(x => x.Id).SingleAsync();
             user.Pii.FirstName = "Erased";
@@ -330,7 +328,7 @@ public class UserControllerTests
                 User = user,
                 RoleId = (int)RoleEnum.Admin,
                 Role = null!,
-                GrantedAt = DateTime.UtcNow
+                GrantedAt = now.UtcDateTime
             });
             database.TenantUsers.Add(new TenantUser
             {
@@ -341,8 +339,8 @@ public class UserControllerTests
                 User = user,
                 ActorId = erasedActorId,
                 StatusId = (int)TenantUserStatusEnum.Active,
-                JoinedAt = DateTime.UtcNow,
-                CreatedAt = DateTime.UtcNow,
+                JoinedAt = now.UtcDateTime,
+                CreatedAt = now.UtcDateTime,
                 CreatedBy = erasedUserId
             });
             database.AiConsentGrants.Add(new AiConsentGrant
@@ -355,8 +353,8 @@ public class UserControllerTests
                 FieldName = nameof(UserPii.Email),
                 ProviderTrustTierId = (int)AiProviderTrustTierEnum.LocalInProcessOrSameNetworkModel,
                 StatusId = (int)AiConsentGrantStatusEnum.Granted,
-                GrantedAtUtc = DateTimeOffset.UtcNow,
-                CreatedAt = DateTime.UtcNow,
+                GrantedAtUtc = now,
+                CreatedAt = now.UtcDateTime,
                 CreatedBy = erasedUserId
             });
             await database.SaveChangesAsync();
@@ -374,9 +372,8 @@ public class UserControllerTests
         await Assert.That(receipt).IsNotNull();
         await Assert.That(receipt!.Status).IsNotEqualTo("fenced");
 
-        using (var scope = factory.Services.CreateScope())
+        await using (var database = await factory.CreateTenantContextAsync())
         {
-            var database = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             await Assert.That(await database.UserPii.AnyAsync(x => x.UserId == erasedUserId)).IsFalse();
             await Assert.That(await database.UserExternalLogins.AnyAsync(x => x.UserId == erasedUserId)).IsFalse();
             await Assert.That(await database.UserIdentityEmailClaims.AnyAsync(x => x.NormalizedEmail == email)).IsFalse();
@@ -412,8 +409,7 @@ public class UserControllerTests
         var authority = await authorityResponse.Content.ReadFromJsonAsync<AdminAuthorityDto>();
         await Assert.That(authority!.HasAnyAuthority).IsFalse();
 
-        using var verificationScope = factory.Services.CreateScope();
-        var verification = verificationScope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var verification = await factory.CreateTenantContextAsync();
         User fresh = await verification.Users.Include(x => x.Pii).SingleAsync(x => x.Id == reenrolled.Id);
         await Assert.That(fresh.Pii.Email).IsEqualTo(email);
         await Assert.That(fresh.Pii.FirstName).IsEqualTo("OIDC");
@@ -441,7 +437,7 @@ public class UserControllerTests
     [Test]
     public async Task DeleteUser_WithUuidV7Idempotency_ReturnsAcceptedReceiptContract()
     {
-        using var identity = new IdentityQueryTestScope();
+        await using var identity = _fixture.Factory.Services.CreateAsyncScope();
         Guid userId = Guid.Parse("018e4e5c-7f00-7000-8000-000000000081");
         Guid intentId = Guid.Parse("018e4e5c-7f00-7000-8000-000000000082");
         var expected = new PrivacyErasureStartDto(
@@ -464,7 +460,7 @@ public class UserControllerTests
             Substitute.For<IQueryHandler<GetUserOrganizationsRequest, List<OrganizationListDto>>>(),
             Substitute.For<ICommandHandler<UpdateUserCommand, BaseCommandResponse<Guid>>>(),
             deleteUserCommandHandler,
-            identity.Query,
+            identity.ServiceProvider.GetRequiredService<IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?>>(),
             resourceAssembler)
         {
             ControllerContext = new ControllerContext
@@ -496,46 +492,22 @@ public class UserControllerTests
     private sealed class UserEnrollmentFactory : AuthenticatedWebApplicationFactory
     {
         private readonly TestPrivacyIdentityFenceKeyProvider _keys = new();
-        private readonly string _databasePath = Path.Join(
-            Path.GetTempPath(), $"user-enrollment-{Guid.CreateVersion7():N}.db");
+        protected override bool UsesPostgreSqlContainer => false;
+
+        public Task<ExploreDbContext> CreateTenantContextAsync() =>
+            Services.GetRequiredService<ITenantExploreDbContextFactory>().CreateDbContextAsync(PlatformDefaults.DefaultTenantId);
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            AdditionalConfiguration["Testing:UseRealDatabase"] = "true";
             AdditionalConfiguration["PrivacyErasure:Authority:Topology"] = "EmbeddedSqlite";
             AdditionalConfiguration["PrivacyErasureAuthorityEmbedded:Path"] = _keys.AuthorityPath;
-            builder.UseSetting("PrivacyErasure:Authority:Topology", "EmbeddedSqlite");
-            builder.UseSetting("PrivacyErasureAuthorityEmbedded:Path", _keys.AuthorityPath);
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IPrivacyIdentityFenceKeyProvider>();
                 services.AddSingleton<IPrivacyIdentityFenceKeyProvider>(_keys);
-                services.RemoveExploreDbContextRegistrations();
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                ConfigureDatabase(options);
-                using (var context = new ExploreDbContext(options.Options))
-                    context.Database.EnsureCreated();
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-                services.AddScoped(provider =>
-                {
-                    var context = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    context.TenantContext = provider.GetRequiredService<Explore.Application.Contracts.Infrastructure.ITenantContext>();
-                    context.CurrentUserService = provider.GetRequiredService<Explore.Application.Contracts.Infrastructure.ICurrentUserService>();
-                    context.ClearTenantFilterBypass();
-                    return context;
-                });
             });
-        }
-
-        private void ConfigureDatabase(DbContextOptionsBuilder options)
-        {
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = _databasePath
-            });
-            options.UseSnakeCaseNamingConvention();
         }
 
         protected override IHost CreateHost(IHostBuilder builder)
@@ -552,16 +524,8 @@ public class UserControllerTests
 
         public override async ValueTask DisposeAsync()
         {
-            await base.DisposeAsync();
-            _keys.Dispose();
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            ConfigureDatabase(options);
-            await using var context = new ExploreDbContext(options.Options);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearPool(
-                (Microsoft.Data.Sqlite.SqliteConnection)context.Database.GetDbConnection());
-            File.Delete(_databasePath);
-            File.Delete(_databasePath + "-wal");
-            File.Delete(_databasePath + "-shm");
+            try { await base.DisposeAsync(); }
+            finally { _keys.Dispose(); }
         }
     }
 
@@ -583,8 +547,8 @@ public class UserControllerTests
         string providerKey,
         string email)
     {
-        using var scope = factory.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var dbContext = await factory.CreateSeedContextAsync();
+        var now = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
 
         if (!await dbContext.Users.AnyAsync(x => x.Id == userId))
         {
@@ -592,7 +556,7 @@ public class UserControllerTests
             {
                 Id = userId,
                 EmailVerified = true,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = now,
                 CreatedBy = userId,
                 Pii = new UserPii
                 {
@@ -618,7 +582,7 @@ public class UserControllerTests
                 AuthenticationProvider = null!,
                 ProviderKey = providerKey,
                 ProviderDisplayName = provider,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = now,
                 CreatedBy = userId
             });
         }

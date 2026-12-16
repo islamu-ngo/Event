@@ -8,8 +8,10 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
+using Explore.Persistence.Privacy.ErasureAuthority;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Features;
@@ -21,7 +23,7 @@ public sealed partial class NativeEventProgramHttpTests
     [Arguments(true)]
     public async Task SqliteCreationGraph_OmittedScheduleAndMixedDraftRetainNullsWithoutInferredDays(bool mixed)
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         using var anonymous = factory.CreateClient();
         var title = $"Unscheduled graph {Guid.CreateVersion7():N}";
@@ -65,7 +67,7 @@ public sealed partial class NativeEventProgramHttpTests
         await Assert.That(await scope.ServiceProvider.GetRequiredService<IEventSessionRepository>()
             .GetPublicSessionsByEventAsync(id, default)).IsEmpty();
 
-        var managed = await SummaryAsync(owner, Managed(id));
+        var managed = await factory.SummaryAsync(owner, Managed(id));
         var item = Items(managed).Single(item => item.GetProperty("sessionId").GetGuid() == prepared.Id);
         await Assert.That(item.GetProperty("title").GetString()).IsEqualTo("Prepared discussion");
         foreach (var field in new[] { "startsAtUtc", "endsAtUtc", "localDate", "localStartTime", "localEndTime" })
@@ -78,7 +80,7 @@ public sealed partial class NativeEventProgramHttpTests
     [Test]
     public async Task SqliteCreationGraph_UnscheduledDraftPreservesExplicitDayRoomAndVenueReferences()
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         var session = GraphSession("Referenced prepared discussion");
         session["locationId"] = factory.LocationId;
@@ -126,7 +128,7 @@ public sealed partial class NativeEventProgramHttpTests
     [Test]
     public async Task SqliteCreationGraph_DuplicateLocalDayDatesRejectBeforeAnyGraphWrite()
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         var before = await GraphStorageAsync(factory);
         var session = GraphSession("Prepared second-day discussion");
@@ -145,7 +147,7 @@ public sealed partial class NativeEventProgramHttpTests
     [Test]
     public async Task SqliteCreationGraph_ChangedImportedVenuePersistsSelectedLocationWithoutOriginalRoom()
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         var selectedLocationId = Guid.CreateVersion7();
         using (var setup = factory.Services.CreateScope())
@@ -196,7 +198,7 @@ public sealed partial class NativeEventProgramHttpTests
     [Test]
     public async Task SqliteCreationGraph_PublicationWithUnscheduledChildRejectsBeforeAnyGraphWrite()
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         var before = await GraphStorageAsync(factory);
         var request = GraphRequest($"Rejected publication {Guid.CreateVersion7():N}",
@@ -213,7 +215,7 @@ public sealed partial class NativeEventProgramHttpTests
     public async Task SqliteCreationGraph_ValidFixedAndStartOnlyOpenEndedSchedulesPreserveNativeInstants(
         SessionEndTimeType endTimeType)
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         var session = GraphSession("Scheduled native bounds");
         session["startTime"] = "2040-07-21T23:30:00+02:00";
@@ -244,7 +246,7 @@ public sealed partial class NativeEventProgramHttpTests
             await Assert.That(stored.LocalEndTime).IsNull();
             await Assert.That(stored.LocalEndMinuteOfDay).IsNull();
         }
-        var managed = Items(await SummaryAsync(owner, Managed(id))).Single();
+        var managed = Items(await factory.SummaryAsync(owner, Managed(id))).Single();
         await Assert.That(managed.GetProperty("startsAtUtc").GetDateTimeOffset())
             .IsEqualTo(new DateTimeOffset(2040, 7, 21, 21, 30, 0, TimeSpan.Zero));
         await Assert.That(AbsentOrNull(managed, "endsAtUtc")).IsEqualTo(endTimeType == SessionEndTimeType.OpenEnded);
@@ -262,7 +264,7 @@ public sealed partial class NativeEventProgramHttpTests
     public async Task SqliteCreationGraph_InvalidScheduleTruthTableReturnsFieldErrorsWithoutWrites(
         string scenario, string field)
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         var before = await GraphStorageAsync(factory);
         var session = GraphSession("Invalid native bounds");
@@ -315,7 +317,7 @@ public sealed partial class NativeEventProgramHttpTests
     public async Task SqliteCreationGraph_InvalidAndForeignReferencesFailClosedWithFieldErrors(
         string attack, string field)
     {
-        await using var factory = await ProgramFactory.CreateAsync(useSqlite: true);
+        await using var factory = await ProgramFactory.CreateAsync();
         using var owner = factory.Client(factory.OwnerId);
         var before = await GraphStorageAsync(factory);
         // A complete schedule prevents legacy schedule validation from masking reference failures.
@@ -347,7 +349,7 @@ public sealed partial class NativeEventProgramHttpTests
         var title = $"Interrupted native graph {Guid.CreateVersion7():N}";
         var failure = new CreationGraphChildFailure(title);
         await using var factory = await ProgramFactory.CreateAsync(
-            useSqlite: true, creationGraphInterceptor: failure, organizerPublisher: true);
+            creationGraphInterceptor: failure, organizerPublisher: true);
         using var owner = factory.Client(factory.OwnerId);
         var before = await GraphStorageAsync(factory);
         using var response = await owner.PostAsJsonAsync("/api/event", GraphRequest(title,
@@ -367,7 +369,7 @@ public sealed partial class NativeEventProgramHttpTests
         var title = $"Interrupted publication graph {Guid.CreateVersion7():N}";
         var failure = new CreationGraphCommitFailure(title);
         await using var factory = await ProgramFactory.CreateAsync(
-            useSqlite: true, creationGraphInterceptor: failure, organizerPublisher: true);
+            creationGraphInterceptor: failure, organizerPublisher: true);
         using var owner = factory.Client(factory.OwnerId);
         var before = await GraphStorageAsync(factory);
         using var response = await owner.PostAsJsonAsync("/api/event", GraphRequest(title,
@@ -476,16 +478,28 @@ public sealed partial class NativeEventProgramHttpTests
 
     private sealed class CreationGraphCommitFailure(string rootTitle) : DbTransactionInterceptor
     {
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DbTransaction, ExploreDbContext> _enlisted = new();
         public int ChildrenWritten { get; private set; }
         public bool OwnerWritten { get; private set; }
         public bool OutboxWritten { get; private set; }
         public bool Injected { get; private set; }
 
+        public override ValueTask<DbTransaction> TransactionUsedAsync(DbConnection connection,
+            TransactionEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context is ExploreDbContext application)
+                _enlisted.Add(result, application);
+            return ValueTask.FromResult(result);
+        }
+
         public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
             DbTransaction transaction, TransactionEventData eventData, InterceptionResult result,
             CancellationToken cancellationToken = default)
         {
-            if (Injected || eventData.Context is not ExploreDbContext db)
+            // The embedded privacy owner commits both contexts after enrollment.
+            if (Injected || eventData.Context is not EmbeddedPrivacyErasureAuthorityDbContext
+                || !_enlisted.TryGetValue(transaction, out var db)
+                || !ReferenceEquals(db.Database.CurrentTransaction?.GetDbTransaction(), transaction))
                 return result;
             var rootId = await db.Events.Where(root => root.Title == rootTitle)
                 .Select(root => (Guid?)root.Id).SingleOrDefaultAsync(cancellationToken);

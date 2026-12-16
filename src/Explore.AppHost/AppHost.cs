@@ -769,6 +769,10 @@ foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>()
                 "DATABASE_INSTANCE_KEY_WRITE_USERNAME", "DATABASE_INSTANCE_KEY_ISSUANCE_USERNAME",
                 "DATABASE_PLATFORM_KEY_REPORT_USERNAME", "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_USERNAME",
                 "DATABASE_EMAIL_POLICY_TENANT_MUTATION_USERNAME", "DATABASE_TENANT_RETIREMENT_USERNAME",
+                "DATABASE_CONFIGURED_SETUP_USERNAME",
+                "DATABASE_EVENT_TAG_MUTATION_USERNAME",
+                "DATABASE_ATPROTO_SIGN_IN_USERNAME",
+                "DATABASE_ATPROTO_ENROLLMENT_USERNAME",
                 "DATABASE_MIGRATOR_USERNAME", "DATABASE_TLS_MODE",
                 "AUTHENTICATION_CREDENTIAL_AUTHORITY", "AUTHENTICATION_CREDENTIAL_PROFILE_REVISION",
                 "IDENTITYCORRELATION__TRUSTEDISSUERS__0", "AUTHENTICATION_ATPROTO_ENABLED", "ATPROTO_PUBLIC_URL",
@@ -1076,7 +1080,9 @@ static LocalPlatformResources AddLocalPlatform(
         .WithHttpHealthCheck("/_cerbos/health", endpointName: "http")
         .WaitFor(cerbosDb);
 
-    var minio = builder.AddContainer("minio", "minio/minio", "latest")
+    // The mirror retains the original MinIO multi-architecture manifests after the Hub images were removed.
+    var minio = builder.AddContainer("minio", "ghcr.io/netvark/minio")
+        .WithImageSHA256("14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e")
         .WithArgs("server", "/data", "--console-address", ":9001")
         .WithEnvironment("MINIO_ROOT_USER", configuration["STORAGE_S3_ACCESS_KEY_ID"] ?? string.Empty)
         .WithEnvironment("MINIO_ROOT_PASSWORD", configuration["STORAGE_S3_SECRET_ACCESS_KEY"] ?? string.Empty)
@@ -1084,7 +1090,8 @@ static LocalPlatformResources AddLocalPlatform(
         .WithHttpEndpoint(targetPort: 9000, port: 9005, name: "api")
         .WithHttpEndpoint(targetPort: 9001, port: 9006, name: "console")
         .WithHttpHealthCheck("/minio/health/live", endpointName: "api");
-    var minioBootstrap = builder.AddContainer("minio-bootstrap", "minio/mc", "latest")
+    var minioBootstrap = builder.AddContainer("minio-bootstrap", "ghcr.io/netvark/mc")
+        .WithImageSHA256("a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727")
         .WithEnvironment("MINIO_ROOT_USER", configuration["STORAGE_S3_ACCESS_KEY_ID"] ?? string.Empty)
         .WithEnvironment("MINIO_ROOT_PASSWORD", configuration["STORAGE_S3_SECRET_ACCESS_KEY"] ?? string.Empty)
         .WithEnvironment("MINIO_BUCKET", configuration["STORAGE_S3_BUCKET_NAME"] ?? "explore")
@@ -1849,6 +1856,21 @@ static IResourceBuilder<ProjectResource> WithApplicationDatabaseCapabilities(
     foreach (var role in roles)
         project = WithSelectedPrimaryDatabaseCredentials(
             builder, project, PrimaryDatabaseConfiguration.Bind(builder.Configuration, role));
+    if (PrimaryDatabaseConfiguration.TryBindUsername(builder.Configuration, PrimaryDatabaseRole.ConfiguredSetup, out _))
+        project = WithSelectedPrimaryDatabaseCredentials(builder, project,
+            PrimaryDatabaseConfiguration.Bind(builder.Configuration, PrimaryDatabaseRole.ConfiguredSetup));
+
+    if (PrimaryDatabaseConfiguration.TryBindUsername(builder.Configuration, PrimaryDatabaseRole.EventTagMutation, out _))
+        project = WithSelectedPrimaryDatabaseCredentials(builder, project,
+            PrimaryDatabaseConfiguration.Bind(builder.Configuration, PrimaryDatabaseRole.EventTagMutation));
+
+    if (PrimaryDatabaseConfiguration.TryBindUsername(builder.Configuration, PrimaryDatabaseRole.AtprotoSignIn, out _))
+        project = WithSelectedPrimaryDatabaseCredentials(builder, project,
+            PrimaryDatabaseConfiguration.Bind(builder.Configuration, PrimaryDatabaseRole.AtprotoSignIn));
+
+    if (PrimaryDatabaseConfiguration.TryBindUsername(builder.Configuration, PrimaryDatabaseRole.AtprotoEnrollment, out _))
+        project = WithSelectedPrimaryDatabaseCredentials(builder, project,
+            PrimaryDatabaseConfiguration.Bind(builder.Configuration, PrimaryDatabaseRole.AtprotoEnrollment));
     return project;
 }
 

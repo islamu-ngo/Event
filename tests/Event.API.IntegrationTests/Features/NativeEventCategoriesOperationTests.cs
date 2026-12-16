@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Event.Api.IntegrationTests.Builders;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Authorization;
@@ -197,8 +196,9 @@ public sealed class NativeEventCategoriesOperationTests
         await Assert.That(created.IsSuccess).IsTrue();
         var original = await DetailAsync(factory, created.Id);
         var before = await ListAsync(factory);
-        using (var scope = Scope(factory, data.OwnerId))
+        using (var scope = factory.Services.CreateScope())
         {
+            await factory.AuthenticateScopeAsync(scope, data.OwnerId);
             var port = scope.ServiceProvider.GetRequiredService<ICommandHandler<UpdateEventCategoriesCommand, BaseCommandResponse<Guid>>>();
             var command = Update(original, new()
             {
@@ -323,8 +323,9 @@ public sealed class NativeEventCategoriesOperationTests
         ];
         foreach (var pair in invalid)
         {
-            using var scope = Scope(factory);
-            var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            // Exercise the database constraint itself. A tenant-scoped writer rejects
+            // the foreign key before the provider can execute these negative cases.
+            await using var db = await factory.CreateSeedContextAsync();
             db.EventCategories.Add(Assignment(pair.Event, pair.Category, PlatformDefaults.DefaultTenantId));
             await Assert.That(async () => await db.SaveChangesAsync()).Throws<DbUpdateException>();
         }
@@ -346,22 +347,21 @@ public sealed class NativeEventCategoriesOperationTests
         TenantId = row.TenantId
     };
 
-    private static IServiceScope Scope(NativeEventCategoriesFactory factory, Guid? userId = null, Guid? tenantId = null)
+    private static IServiceScope Scope(NativeEventCategoriesFactory factory, Guid? tenantId = null)
     {
         var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(tenantId ?? PlatformDefaults.DefaultTenantId);
         scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
         {
-            User = userId is { } id
-                ? new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", id.ToString())], "Test"))
-                : new ClaimsPrincipal(new ClaimsIdentity())
+            RequestServices = scope.ServiceProvider
         };
         return scope;
     }
 
     private static async Task<BaseCommandResponse<Guid>> CreateAsync(NativeEventCategoriesFactory factory, Guid userId, CreateEventCategoriesCommand command)
     {
-        using var scope = Scope(factory, userId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, userId);
         var port = scope.ServiceProvider.GetRequiredService<ICommandHandler<CreateEventCategoriesCommand, BaseCommandResponse<Guid>>>();
         await Assert.That(port).IsTypeOf<AuthorizationCommandHandlerDecorator<CreateEventCategoriesCommand, BaseCommandResponse<Guid>>>();
         return await port.ExecuteAsync(command, default);
@@ -369,7 +369,8 @@ public sealed class NativeEventCategoriesOperationTests
 
     private static async Task<BaseCommandResponse<Guid>> UpdateAsync(NativeEventCategoriesFactory factory, Guid userId, UpdateEventCategoriesCommand command)
     {
-        using var scope = Scope(factory, userId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, userId);
         var port = scope.ServiceProvider.GetRequiredService<ICommandHandler<UpdateEventCategoriesCommand, BaseCommandResponse<Guid>>>();
         await Assert.That(port).IsTypeOf<AuthorizationCommandHandlerDecorator<UpdateEventCategoriesCommand, BaseCommandResponse<Guid>>>();
         return await port.ExecuteAsync(command, default);
@@ -377,7 +378,8 @@ public sealed class NativeEventCategoriesOperationTests
 
     private static async Task<bool> DeleteAsync(NativeEventCategoriesFactory factory, Guid userId, Guid id)
     {
-        using var scope = Scope(factory, userId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, userId);
         var port = scope.ServiceProvider.GetRequiredService<ICommandHandler<DeleteEventCategoriesCommand, bool>>();
         await Assert.That(port).IsTypeOf<AuthorizationCommandHandlerDecorator<DeleteEventCategoriesCommand, bool>>();
         return await port.ExecuteAsync(new DeleteEventCategoriesCommand { Id = id }, default);
@@ -413,8 +415,7 @@ public sealed class NativeEventCategoriesOperationTests
 
     private static async Task<SeedData> SeedAsync(NativeEventCategoriesFactory factory)
     {
-        using var scope = Scope(factory);
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         var tenant = new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).WithSlug("event-categories").Build();
         var foreignTenant = new TenantBuilder().WithSlug("foreign-event-categories").Build();
         var owner = new UserBuilder().WithEmail($"category-owner-{Guid.CreateVersion7():N}@example.test").Build();
@@ -434,6 +435,7 @@ public sealed class NativeEventCategoriesOperationTests
         var category = new Category { Id = Guid.CreateVersion7(), FullName = "Lecture", MasterCode = "LECTURE", TenantId = tenant.Id, Tenant = tenant };
         var secondCategory = new Category { Id = Guid.CreateVersion7(), FullName = "Workshop", MasterCode = "WORKSHOP", TenantId = tenant.Id, Tenant = tenant };
         var foreignCategory = new Category { Id = Guid.CreateVersion7(), FullName = "Foreign", MasterCode = "FOREIGN", TenantId = foreignTenant.Id, Tenant = foreignTenant };
+        factory.BindAccounts(db, owner.Id, member.Id, otherOwner.Id);
         db.AddRange(tenant, foreignTenant, owner, member, otherOwner, ownerActor, otherActor,
             local, other, foreign, category, secondCategory, foreignCategory);
         var otherAssignment = Assignment(other.Id, category.Id, tenant.Id);

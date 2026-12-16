@@ -13,7 +13,7 @@ public sealed class DeleteEventTagsAuthorizationContextEnricher(
         DeleteEventTagsCommand request,
         CancellationToken cancellationToken)
     {
-        var assignment = await repository.GetById(request.Id);
+        var assignment = await repository.FindForMutationAsync(request.Id, cancellationToken);
         if (assignment is null)
         {
             throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);

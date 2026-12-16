@@ -65,10 +65,11 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
                 await PostgresManagedTenantWorkerCreationPermissions.RequireExternalEnrollmentSourcesAsync(
                     context, enrollment, identityTopology, cancellationToken);
                 RequireOriginal();
-                if (await Read(Absent(context, enrollment)))
+                var sources = Sources(context);
+                if (await Read(Absent(sources, enrollment)))
                 {
                     var names = context.GetService<ISqlGenerationHelper>();
-                    foreach (var source in Sources(context))
+                    foreach (var source in sources)
                     {
                         await ExecuteAsync(context,
                             $"GRANT USAGE ON SCHEMA {names.DelimitIdentifier(source.Schema)} TO {names.DelimitIdentifier(enrollment.RuntimeLogin)}",
@@ -86,7 +87,7 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
                         }
                     }
                 }
-                if (!await Read(Catalogue(context, enrollment, complete: true)))
+                if (!await Read(Catalogue(context, sources, enrollment, complete: true)))
                     throw new InvalidOperationException(Drift);
             }
             catch
@@ -148,7 +149,7 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
             if (!await IsTrueAsync(context, $"({Identity(enrollment.RuntimeLogin)}) AND NULLIF(pg_catalog.current_setting('app.current_tenant_id',true),'')={Text(tenant!.Value.ToString("D"))}", cancellationToken))
                 throw new UnauthorizedAccessException(NotReady);
             RequireOriginal();
-            if (!await IsTrueAsync(context, Catalogue(context, enrollment, complete: true), cancellationToken))
+            if (!await IsTrueAsync(context, Catalogue(context, Sources(context), enrollment, complete: true), cancellationToken))
                 throw new UnauthorizedAccessException(NotReady);
             RequireOriginal();
             await PostgresManagedTenantWorkerCreationPermissions.RequireExternalEnrollmentSourcesAsync(

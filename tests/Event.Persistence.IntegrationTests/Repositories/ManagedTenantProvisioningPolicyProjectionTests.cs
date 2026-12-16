@@ -1,5 +1,7 @@
 using System.Data.Common;
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Settings;
@@ -180,6 +182,26 @@ public sealed class ManagedTenantProvisioningPolicyProjectionTests
         var retained = await observed.Set<ManagedTenantProvisioningPolicySetting>().SingleAsync(row => row.SettingKey == Key);
         await Assert.That(retained.IsPresent).IsFalse();
         await Assert.That(retained.Revision).IsEqualTo(0);
+    }
+
+    [Test]
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public async Task OrdinaryTenantCannotWriteASetupProjectionEvenInsideSerializable(TestDatabaseTemplate template)
+    {
+        await using var database = await template.CloneAsync();
+        var tenant = await new TenantBuilder().SaveAsync(database);
+        const string key = GovernanceSettingKeys.Deployment.Mode;
+        await using var context = await database.CreateTenantContextAsync(tenant.Id);
+        await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var policy = context.Set<ManagedTenantProvisioningPolicySetting>().AsNoTracking()
+            .Where(item => item.SettingKey == key)
+            .Select(item => new { item.Id, item.Revision, item.IsPresent, item.IsLocked, item.Value });
+        var before = await policy.SingleAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ManagedTenantProvisioningPolicyProjection.RecordAsync(context, key, null, CancellationToken.None));
+        await Assert.That(context.Database.CurrentTransaction).IsSameReferenceAs(transaction);
+        await Assert.That(await policy.SingleAsync()).IsEqualTo(before);
+        await transaction.RollbackAsync();
     }
 
     [Test]

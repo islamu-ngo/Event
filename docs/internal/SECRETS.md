@@ -49,8 +49,12 @@ excludes `Database:LocalIdentityWriter:Password`,
 `IdentityDatabase:LocalIdentityWriter:Password` from acquisition. It still acquires
 those roles' usernames for enrollment. Canonical and environment password aliases
 remain masked when this projection overlays lower-priority host configuration.
-An explicitly empty required migrator credential still rejects acquisition
-rather than selecting another alias.
+For migration and EF tooling, an empty or whitespace-only local setting stays
+masked when all supplied aliases are blank. A blank alongside a populated alias,
+or two distinct populated aliases, fails acquisition. Within each primary role,
+`Name` and `Database` identify the same field. Required server credentials still
+fail provider validation when absent. Infisical failures and ordinary secret
+groups retain their strict validation.
 
 Native entrypoints require `SecretProvider:Infisical:TokenLifetime` to be
 `Finite` or `Periodic`. Periodic additionally requires `TokenPeriodSeconds` equal
@@ -2076,6 +2080,14 @@ Infisical uses `SCREAMING_SNAKE_CASE` with path-based sections. The provider map
 | `/database/DATABASE_LOCAL_IDENTITY_WRITER_USERNAME` | Dedicated application-side Local Identity workflow login; distinct from Runtime, Global and Migrator |
 | `/database/DATABASE_LOCAL_IDENTITY_WRITER_PASSWORD` | Dedicated Local Identity workflow password; never a sibling-role fallback |
 | `/database/DATABASE_TENANT_RETIREMENT_USERNAME` | Dedicated application-side human tenant-retirement login; distinct from Runtime, Global, Email mutation and Migrator |
+| `/database/DATABASE_ATPROTO_SIGN_IN_USERNAME` | Dedicated PostgreSQL login for returning AT Protocol accounts. Migration receives the name only. |
+| `/database/DATABASE_ATPROTO_SIGN_IN_PASSWORD` | API or combined host only. Drain sign-ins, rotate on the existing login and in the secret authority, restart serving replicas and verify renewal. |
+| `/database/DATABASE_ATPROTO_ENROLLMENT_USERNAME` | Separate PostgreSQL login for verified new personal accounts. Migration receives only this name. |
+| `/database/DATABASE_ATPROTO_ENROLLMENT_PASSWORD` | API or combined host only. Drain registrations, rotate on the existing login and in the secret authority, restart every serving replica and verify signup and denial. |
+| `/database/DATABASE_EVENT_TAG_MUTATION_USERNAME` | Dedicated PostgreSQL event tag login. The migration worker receives only this name. |
+| `/database/DATABASE_EVENT_TAG_MUTATION_PASSWORD` | API or combined host only. Drain writers, rotate the password on the same login and in the secret authority, and restart all serving replicas to discard their pools. |
+| `/database/DATABASE_CONFIGURED_SETUP_USERNAME` | Dedicated PostgreSQL login for configured administrator enrollment. Migration receives only the login name. |
+| `/database/DATABASE_CONFIGURED_SETUP_PASSWORD` | Rotate with the login and restart API or combined hosts to discard pooled sessions. Excluded from migration and BFF. |
 | `/database/DATABASE_TENANT_RETIREMENT_PASSWORD` | Dedicated tenant-retirement password; delivered only to API/Combined hosts, never MigrationService or BFF |
 | `/database/DATABASE_MIGRATOR_USERNAME` | Migrator database username |
 | `/database/DATABASE_MIGRATOR_PASSWORD` | Migrator database password |

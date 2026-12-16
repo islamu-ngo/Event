@@ -1,5 +1,6 @@
 using Explore.AppHost;
 using Aspire.Hosting.ApplicationModel;
+using Event.Testing.Persistence;
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
@@ -917,7 +918,7 @@ public sealed partial class AppHostRuntimeTests
     internal sealed class DirectContainerCreationObservation : IAsyncDisposable
     {
         private static readonly SemaphoreSlim Publication = new(1, 1);
-        internal const string ImageReference = "postgres:18-alpine";
+        internal static string ImageReference => PostgreSqlTestImage.Reference;
         private readonly Event.Testing.AssuranceOwnershipContext context;
         private readonly string resource;
         private readonly string creationId = Guid.CreateVersion7().ToString("N");
@@ -1282,7 +1283,7 @@ public sealed partial class AppHostRuntimeTests
     [Arguments("Standalone")]
     public async Task RealTopologyCompletesMigrationAndBecomesHealthy(string topology)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        using var deadline = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         await using var owner = await OwnedAppHostFixture.CreateAsync(topology, deadline.Token);
         Exception? failure = null;
         try
@@ -1429,7 +1430,7 @@ public sealed partial class AppHostRuntimeTests
     [Test]
     public async Task ConcurrentOwnersRemainHealthyWhenTheirNeighbourStops()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        using var deadline = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         await using var first = await OwnedAppHostFixture.CreateAsync("Split", deadline.Token, configuredAdministrator: true);
         await using var second = await OwnedAppHostFixture.CreateAsync("Standalone", deadline.Token, configuredAdministrator: true);
         await Task.WhenAll(first.StartAsync(deadline.Token), second.StartAsync(deadline.Token));

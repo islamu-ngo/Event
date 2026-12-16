@@ -19,7 +19,7 @@ public sealed class EventDiscoveryDisclosureRaceTests
     [Test]
     public async Task ConditionalImageExecutesNotModifiedOnlyWhileCurrentPublicAuthorityRemainsValid()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await SeedAsync(factory, $"image-{Guid.CreateVersion7():N}");
         string route;
@@ -67,7 +67,7 @@ public sealed class EventDiscoveryDisclosureRaceTests
     [Test]
     public async Task CommittedRestrictionPrecedesConditionalDiscoveryReadWithoutCachedMembership()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         string marker = $"disclosure-{Guid.CreateVersion7():N}";
         Guid eventId = (await SeedAsync(factory, marker)).EventId;
@@ -111,7 +111,7 @@ public sealed class EventDiscoveryDisclosureRaceTests
     [Test]
     public async Task UnknownGovernedAreaDoesNotBecomeAnUnfilteredSearch()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         string marker = $"area-{Guid.CreateVersion7():N}";
         Guid eventId = (await SeedAsync(factory, marker)).EventId;
@@ -133,7 +133,7 @@ public sealed class EventDiscoveryDisclosureRaceTests
     [Test]
     public async Task CommittedRedactionDoesNotReplayCachedPublicDetailFields()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         string marker = $"detail-{Guid.CreateVersion7():N}";
         string replacement = $"sanitized-{Guid.CreateVersion7():N}";
@@ -164,7 +164,7 @@ public sealed class EventDiscoveryDisclosureRaceTests
     [Test]
     public async Task HomeDoesNotReplayARegionalEventAfterCommittedRestriction()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         string marker = $"home-{Guid.CreateVersion7():N}";
         Guid areaId = Guid.CreateVersion7();
@@ -205,7 +205,7 @@ public sealed class EventDiscoveryDisclosureRaceTests
     [Test]
     public async Task RegionalMembershipAndCountDisappearAfterCityDisclosureIsRevoked()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         string marker = $"regional-{Guid.CreateVersion7():N}";
         Guid areaId = Guid.CreateVersion7();

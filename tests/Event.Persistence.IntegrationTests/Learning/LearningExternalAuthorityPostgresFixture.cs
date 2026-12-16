@@ -20,7 +20,7 @@ namespace Event.Persistence.IntegrationTests.Learning;
 public sealed class LearningExternalAuthorityPostgresFixture : IAsyncInitializer, IAsyncDisposable
 {
     internal PostgreSqlContainerFixture Application { get; } = new();
-    private readonly PostgreSqlContainer authorityContainer = new PostgreSqlBuilder("postgres:18-alpine")
+    private readonly PostgreSqlContainer authorityContainer = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
         .WithDatabase("learning_privacy_authority")
         .WithUsername("postgres")
         .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))

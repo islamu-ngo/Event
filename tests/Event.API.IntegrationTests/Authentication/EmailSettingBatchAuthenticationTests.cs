@@ -33,7 +33,7 @@ public sealed class EmailSettingBatchAuthenticationTests
     {
         var notifications = new List<SettingChangedNotification>();
         await using var fixture = await CreateFixtureAsync(notifications);
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
         {
             await SeedEmailAsync(seed, fixture.Subject.PrincipalId);
             if (rejectPort)
@@ -49,7 +49,7 @@ public sealed class EmailSettingBatchAuthenticationTests
                     """);
             }
         }
-        await using var verification = fixture.CreateIndependentContext();
+        await using var verification = await fixture.CreateIndependentContextAsync();
         long revision = await verification.EmailDispatchProcessorStates.AsNoTracking()
             .Select(row => row.DeliveryPolicyRevision).SingleAsync();
         var request = new UpdateSettingBatchCommand
@@ -104,7 +104,7 @@ public sealed class EmailSettingBatchAuthenticationTests
     {
         var notifications = new List<SettingChangedNotification>();
         await using var fixture = await CreateFixtureAsync(notifications);
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
             await SeedEmailAsync(seed, fixture.Subject.PrincipalId);
         await fixture.ExecuteAsync(tenantOwner: false, async services =>
         {
@@ -124,7 +124,7 @@ public sealed class EmailSettingBatchAuthenticationTests
             await Assert.That(result.Results.All(result => !result.Applied)).IsTrue();
             await Assert.That(services.GetRequiredService<ExploreDbContext>().Database.CurrentTransaction).IsNull();
         });
-        await using var verification = fixture.CreateIndependentContext();
+        await using var verification = await fixture.CreateIndependentContextAsync();
         string host = await verification.SystemSettings.AsNoTracking()
             .Where(setting => setting.SettingKey == GovernanceSettingKeys.Email.SmtpHost)
             .Select(setting => setting.Value).SingleAsync();

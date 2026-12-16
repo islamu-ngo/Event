@@ -25,7 +25,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         const string key = "event_list.page_size";
         Guid originalId = Guid.CreateVersion7();
         var originalCreated = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await seed.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
             if (!insert)
@@ -74,7 +74,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             }, token);
             return true;
         });
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var actual = await observer.SystemSettings.AsNoTracking().SingleAsync(row => row.SettingKey == key);
         await Assert.That(actual.Value).IsEqualTo("12");
         await Assert.That(actual.ValueType).IsEqualTo(SettingValueType.Integer);
@@ -112,7 +112,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         if (changed == "ceiling-absence") await SeedMixedTenantAdministratorAsync(fixture);
         string key = changed == "ceiling-absence"
             ? GovernanceSettingKeys.Organizations.VerificationRequired : "event_list.page_size";
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await seed.SystemSettings.Where(row => row.SettingKey == key
                 || row.SettingKey == GovernanceSettingKeys.Organizations.TenantCanOmitVerification).ExecuteDeleteAsync();
@@ -138,7 +138,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             { Key = key, Scope = SettingScope.Tenant, Value = "false" }, "false")
             : await preparation.PrepareAsync(
                 new UpdateSettingCommand { Key = key, Value = "12", Scope = SettingScope.Instance }, "12");
-        await using (var independent = fixture.Native.CreateDatabase())
+        await using (var independent = await fixture.CreateGlobalContextAsync())
         {
             if (changed is "absence" or "ceiling-absence")
             {
@@ -175,7 +175,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             return true;
         }));
         await Assert.That(callbacks).IsEqualTo(0);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == key && row.Value == "12")).IsFalse();
     }
 
@@ -187,7 +187,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await CreateOrdinaryCustodyFixtureAsync();
         await SeedPlatformAdministratorAsync(fixture);
         const string key = "event_list.page_size";
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await seed.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
             seed.SystemSettings.Add(new SystemSetting
@@ -229,7 +229,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             return true;
         }));
         await Assert.That(callbacks).IsEqualTo(1);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var actual = await observer.SystemSettings.AsNoTracking().SingleAsync(row => row.SettingKey == key);
         await Assert.That(actual.Value).IsEqualTo("24");
         await Assert.That(actual.Description).IsEqualTo("Preserved");
@@ -246,7 +246,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var originalCreated = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         if (!insert)
         {
-            await using var seed = fixture.Native.CreateDatabase();
+            await using var seed = await fixture.CreateTenantContextAsync();
             seed.UserPreferences.Add(new UserPreference
             {
                 Id = originalId,
@@ -286,7 +286,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             else await repository.Update(candidate);
             return true;
         });
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         var actual = await observer.UserPreferences.AsNoTracking().SingleAsync(row =>
             row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == fixture.Binding.LocalSubjectId
             && row.SettingKey == key);
@@ -353,11 +353,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 context.ChangeTracker.Clear();
                 return true;
             }));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AnyAsync(row =>
             row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == fixture.Binding.LocalSubjectId
             && (row.SettingKey == "event_list.page_size" || row.SettingKey == "event_list.browse_mode"))).IsFalse();
-        await Assert.That(await observer.SystemSettings.AnyAsync(row => row.SettingKey == sibling)).IsFalse();
+        await using var global = await fixture.CreateGlobalContextAsync();
+        await Assert.That(await global.SystemSettings.AnyAsync(row => row.SettingKey == sibling)).IsFalse();
     }
 
     [Test]
@@ -379,7 +380,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.PrepareAsync(new UpdateSettingCommand
             { Key = "event_list.page_size", Scope = SettingScope.User, Value = "12" }, "13"));
         await Assert.That(preparation.CurrentOrdinarySource).IsNull();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AnyAsync(row => row.TenantId == PlatformDefaults.DefaultTenantId
             && row.UserId == fixture.Binding.LocalSubjectId && row.SettingKey == "event_list.page_size")).IsFalse();
     }

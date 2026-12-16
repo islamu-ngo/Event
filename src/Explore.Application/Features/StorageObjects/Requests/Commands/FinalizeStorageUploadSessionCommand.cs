@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Explore.Application.Authorization;
 using Explore.Application.Models.Storage;
 using Explore.Application.Contracts.Operations;
@@ -12,6 +13,9 @@ public sealed record FinalizeStorageUploadSessionCommand : ICommand<StorageUploa
     public string? ContentType { get; init; }
     public long? ContentLength { get; init; }
     public Guid? TenantId { get; init; }
+
+    [JsonIgnore]
+    internal AiDraftUploadOrigin? DraftOrigin { get; init; }
 
     string? ISecureRequest.ResourceId => UploadSessionId == Guid.Empty ? null : UploadSessionId.ToString();
 

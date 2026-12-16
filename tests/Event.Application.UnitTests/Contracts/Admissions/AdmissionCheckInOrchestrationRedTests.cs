@@ -5,6 +5,7 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Application.Services.Registration;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -536,7 +537,7 @@ internal sealed class CheckInScenario
 {
     internal CheckInScenario(DateTime utcNow)
     {
-        Clock = new CheckInTimeProvider(utcNow);
+        Clock = new FakeTimeProvider(new DateTimeOffset(utcNow));
         UnitOfWork = new CheckInUnitOfWork();
         CredentialStates[Digest(Credential)] = "Active";
         ScannerActor = new ActorOwnershipFacts(StaffActorId, StaffUserId, null, null);
@@ -551,7 +552,7 @@ internal sealed class CheckInScenario
     internal ActorOwnershipFacts? ScannerActor { get; set; }
     internal Guid ScannerCapabilityIssueRequestId { get; } = Guid.CreateVersion7();
     internal string Credential { get; } = RuntimeCapability.New();
-    internal CheckInTimeProvider Clock { get; }
+    internal FakeTimeProvider Clock { get; }
     internal CheckInUnitOfWork UnitOfWork { get; }
     internal Dictionary<string, string> CredentialStates { get; } = new(StringComparer.Ordinal);
     internal HashSet<string> UnavailableCredentialDigests { get; } = new(StringComparer.Ordinal);
@@ -587,12 +588,6 @@ internal sealed class CheckInScenario
 }
 
 internal sealed record CheckInFact(Guid Id, int Sequence, string Action, string CredentialDigest);
-internal sealed class CheckInTimeProvider(DateTime utcNow) : TimeProvider
-{
-    private DateTimeOffset now = new(utcNow);
-    public override DateTimeOffset GetUtcNow() => now;
-    internal void Advance(TimeSpan duration) => now = now.Add(duration);
-}
 
 internal sealed class CheckInUnitOfWork : IUnitOfWork
 {

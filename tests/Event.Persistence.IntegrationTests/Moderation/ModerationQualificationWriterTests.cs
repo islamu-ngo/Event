@@ -838,7 +838,7 @@ public sealed partial class ModerationQualificationWriterTests
         {
             await using var context = Context(interceptor);
             var identity = Identity(context, actor, machineCaller);
-            var clock = new SourceClock(this);
+            var clock = _database.Time;
             var publications = new ModerationPolicyPublicationRepository(context, identity.Admin, identity.Machine, Inventory, null, clock);
             var governance = GovernanceOwnerAvailable ? new ControlledGovernance(context, this) : null;
             var activation = new ModerationNativeActivationQualification(
@@ -900,11 +900,6 @@ public sealed partial class ModerationQualificationWriterTests
                     : null);
         }
 
-    }
-
-    private sealed class SourceClock(SourceDatabase database) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => database.EvaluationTime;
     }
 
     // Controlled external governance supplies procedural evidence only. It does not supply

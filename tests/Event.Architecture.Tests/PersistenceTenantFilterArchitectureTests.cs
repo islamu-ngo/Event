@@ -2,6 +2,7 @@ namespace Event.Architecture.Tests;
 
 using System.Text.RegularExpressions;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Explore.Persistence.QueryFilters;
 using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
@@ -146,11 +147,7 @@ public class PersistenceTenantFilterArchitectureTests
     [DisplayName("PostgreSQL RLS model must discover all tenant-scoped tables with valid column or parent join")]
     public async Task PostgresTenantRowLevelSecurityModel_MustDiscoverAllTenantTables()
     {
-        var options = new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseSqlite("DataSource=:memory:")
-            .Options;
-
-        await using var context = new ExploreDbContext(options);
+        await using var context = ProviderModel.Create(PrimaryDatabaseProvider.PostgreSql);
         var model = context.Model;
 
         var tenantTables = PostgresTenantRowLevelSecurityModel.GetTenantTables(model);

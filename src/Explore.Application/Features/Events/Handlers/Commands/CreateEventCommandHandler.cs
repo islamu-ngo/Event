@@ -295,7 +295,10 @@ public class CreateEventCommandHandler : ICommandHandler<CreateEventCommand, Bas
             currentUserId, actorResult.ActorId, dto.OrganizationId, dto.GroupId,
             actorResult.IsCommunitySubmission, createdAt.UtcDateTime,
             imageIds.Where(id => id.HasValue).Select(id => id!.Value).Distinct().Order().ToArray(),
-            (EventStatusEnum)requestedStatusId);
+            (EventStatusEnum)requestedStatusId)
+        {
+            DraftOrigin = aiOrigin
+        };
         var federationOutboxId = Guid.CreateVersion7();
         var notificationFanoutOutboxId = Guid.CreateVersion7();
         var federationCreatedAt = occurredAt;
@@ -312,16 +315,6 @@ public class CreateEventCommandHandler : ICommandHandler<CreateEventCommand, Bas
             {
                 var eventEntity = BuildEventEntity(dto, actorResult, timezoneId, creator, createdAt,
                     publishOnCreate, newEventId, publicCode);
-                if (aiOrigin is not null)
-                {
-                    var execution = await _aiDraftRecovery.ReadForPrimaryCreationAsync(
-                        aiOrigin.Identity, aiOrigin.ExecutionId, aiOrigin.ReservedEventId, ct);
-                    if (execution is null)
-                        return AiDraftAuthorityFailure();
-                    if (execution.PrimaryEventId is { } primaryEventId)
-                        return BaseCommandResponse.Success(primaryEventId, "Event created successfully.");
-                }
-
                 var capability = await _visitorCapabilities.ResolveAsync(eventEntity.TenantId, ct);
                 if (dto.ParticipationConfiguration.IdentityAccessModeId == (int)IdentityAccessModeEnum.AccountRequired
                     && !capability.AllowsAccountRequiredParticipation)
@@ -1013,7 +1006,7 @@ public class CreateEventCommandHandler : ICommandHandler<CreateEventCommand, Bas
 
         foreach (var tagId in dto.TagIds.Distinct())
         {
-            await _eventTagsRepository.Create(new Explore.Domain.EventTags
+            await _eventTagsRepository.AddToNewEventAsync(new Explore.Domain.EventTags
             {
                 EventId = eventEntity.Id,
                 Event = null!,
@@ -1021,7 +1014,7 @@ public class CreateEventCommandHandler : ICommandHandler<CreateEventCommand, Bas
                 Tag = null!,
                 TenantId = _tenantContext.TenantId,
                 Tenant = null!
-            });
+            }, ct);
         }
     }
 

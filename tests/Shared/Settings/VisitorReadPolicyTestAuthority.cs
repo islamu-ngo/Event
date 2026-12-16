@@ -59,6 +59,9 @@ internal sealed class VisitorReadPolicyTestAuthority :
     public Task<bool> CanAttemptConfiguredAdministratorSyncAsync(Guid? tenantId, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
 
+    public Task<bool> MatchesProvisioningDefaultAsync(string tenantSlug, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
+
     public Task<Guid?> ResolveConfiguredAdministratorTenantAsync(string tenantSlug, CancellationToken cancellationToken = default) =>
         Task.FromResult<Guid?>(null);
 }

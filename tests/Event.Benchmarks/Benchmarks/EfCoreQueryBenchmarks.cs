@@ -24,11 +24,8 @@ public class EfCoreQueryBenchmarks : IDisposable
     [GlobalSetup]
     public void GlobalSetup()
     {
-        var options = new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseNpgsql()
-            .Options;
-
-        _dbContext = new ExploreDbContext(options);
+        _dbContext = new ExploreDbContextFactory().CreateDbContext(
+            ["--DesignTime:ModelOnly=true", "--DOTNET_ENVIRONMENT=Testing", "--Database:Provider=PostgreSql"]);
         _tenantId = Guid.NewGuid();
     }
 

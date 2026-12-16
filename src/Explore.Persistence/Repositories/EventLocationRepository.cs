@@ -1,5 +1,6 @@
 using Explore.Application.Contracts.Persistence;
 using Explore.Domain;
+using Explore.Domain.ValueObjects;
 using Explore.Persistence.Database;
 using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.QueryFilters;
@@ -13,8 +14,43 @@ using Npgsql;
 
 namespace Explore.Persistence.Repositories;
 
-public sealed class EventLocationRepository(ExploreDbContext dbContext) : IEventLocationRepository
+public sealed class EventLocationRepository(ExploreDbContext dbContext,
+    PublicEventDiscoveryReadBindingFactory? publicDiscoveryBindings = null,
+    PostgresNativeQueueEnrollment? nativeEnrollment = null) : IEventLocationRepository
 {
+    private PublicEventDiscoveryReadBinding? _programBinding;
+
+    public async Task<(IReadOnlyList<EventLocation> Placements, IReadOnlyList<LocationRoom> Rooms,
+        IReadOnlyDictionary<Guid, LocationDisclosureSourcePresence> Sources)> GetPublicProgramLocationsAsync(
+        Guid tenantId,
+        IReadOnlyCollection<(Guid EventId, Guid EventLocationId, Guid? RoomId)> placements,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+        if (tenantId == Guid.Empty || dbContext.IsTenantFilterBypassed || dbContext.TenantFilterTenantId != tenantId)
+            throw new UnauthorizedAccessException("public_program_original_tenant_required");
+        if (placements.Count > IEventLocationRepository.MaximumBatchSize
+            || placements.Any(item => item.EventId == Guid.Empty || item.EventLocationId == Guid.Empty || item.RoomId == Guid.Empty))
+            throw new ArgumentException("Invalid public program location batch.", nameof(placements));
+        if (placements.Count == 0) return ([], [], new Dictionary<Guid, LocationDisclosureSourcePresence>());
+        if (dbContext.Database.IsNpgsql())
+        {
+            _programBinding ??= publicDiscoveryBindings?.Create(dbContext)
+                ?? throw new UnauthorizedAccessException("public_program_binding_required");
+            if (nativeEnrollment is null || nativeEnrollment != _programBinding.Enrollment)
+                throw new UnauthorizedAccessException("public_detail_original_enrollment_required");
+            return await PublicProgramLocationQuery.ReadAsync(
+                dbContext, _programBinding, placements, cancellationToken);
+        }
+
+        var ids = placements.Select(item => item.EventLocationId).ToArray();
+        var locations = await GetByIdsAsync(ids, cancellationToken);
+        var roomIds = placements.Where(item => item.RoomId.HasValue).Select(item => item.RoomId!.Value).Distinct().ToArray();
+        var rooms = roomIds.Length == 0 ? [] : await dbContext.LocationRooms.AsNoTracking()
+            .Where(room => roomIds.Contains(room.Id)).ToListAsync(cancellationToken);
+        return (locations, rooms, new Dictionary<Guid, LocationDisclosureSourcePresence>());
+    }
+
     public async Task<EventLocation> AddAsync(
         EventLocation eventLocation,
         CancellationToken cancellationToken)

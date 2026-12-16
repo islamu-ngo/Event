@@ -20,7 +20,7 @@ public class GetTagsByEventRequestHandler : IQueryHandler<GetTagsByEventRequest,
 
     public async Task<List<TagListDto>> QueryAsync(GetTagsByEventRequest request, CancellationToken cancellationToken)
     {
-        var tags = await _eventTagsRepository.GetTagsByEvent(request.EventId);
+        var tags = await _eventTagsRepository.GetPublicTagsByEventAsync(request.EventId, cancellationToken);
         return tags.Select(TagMapper.ToListItem).ToList();
     }
 }

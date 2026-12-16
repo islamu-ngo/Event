@@ -94,7 +94,7 @@ try
     await using var recoveryContext =
         new ExploreDbContext(recoveryOptionsBuilder.Options);
     var operation =
-        new EmergencyAdminProvisioningOperation(recoveryContext);
+        new EmergencyAdminProvisioningOperation(recoveryContext, TimeProvider.System);
     EmergencyAdminProvisioningOutcome outcome =
         await operation.GrantAsync(
             did,

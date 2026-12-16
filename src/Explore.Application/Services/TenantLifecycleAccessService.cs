@@ -20,15 +20,23 @@ public sealed class TenantLifecycleAccessService(ITenantRepository tenants, IAdm
         return activeTenants.Any(tenant => tenant.TenantId == id);
     }
 
-    public async Task<bool> CanAttemptConfiguredAdministratorSyncAsync(Guid? tenantId, CancellationToken cancellationToken = default)
+    public async Task<bool> CanAttemptConfiguredAdministratorSyncAsync(Guid? tenantId, CancellationToken cancellationToken = default) =>
+        tenantId == PlatformDefaults.DefaultTenantId
+        && await IsProvisioningDefaultAsync(null, cancellationToken)
+        && await HasConfiguredAdministratorAsync(cancellationToken);
+
+    public Task<bool> MatchesProvisioningDefaultAsync(string tenantSlug, CancellationToken cancellationToken = default) =>
+        IsProvisioningDefaultAsync(tenantSlug.Trim(), cancellationToken);
+
+    private async Task<bool> IsProvisioningDefaultAsync(string? slug, CancellationToken cancellationToken)
     {
-        if (tenantId != PlatformDefaults.DefaultTenantId)
-            return false;
-
         var tenant = await tenants.GetByIdAsNoTrackingAsync(PlatformDefaults.DefaultTenantId, cancellationToken);
-        if (tenant?.TenantStatusId != (int)TenantStatusEnum.Provisioning)
-            return false;
+        return tenant?.TenantStatusId == (int)TenantStatusEnum.Provisioning
+            && (slug is null || string.Equals(tenant.Slug, slug, StringComparison.OrdinalIgnoreCase));
+    }
 
+    private async Task<bool> HasConfiguredAdministratorAsync(CancellationToken cancellationToken)
+    {
         var bootstrap = await bootstrapReader.GetCurrent(cancellationToken);
         return bootstrap is
         {
@@ -39,12 +47,9 @@ public sealed class TenantLifecycleAccessService(ITenantRepository tenants, IAdm
 
     public async Task<Guid?> ResolveConfiguredAdministratorTenantAsync(string tenantSlug, CancellationToken cancellationToken = default)
     {
-        if (!await CanAttemptConfiguredAdministratorSyncAsync(PlatformDefaults.DefaultTenantId, cancellationToken))
-            return null;
-
-        var tenant = await tenants.GetByIdAsNoTrackingAsync(PlatformDefaults.DefaultTenantId, cancellationToken);
-        return tenant is not null && string.Equals(tenant.Slug, tenantSlug.Trim(), StringComparison.OrdinalIgnoreCase)
-            ? tenant.Id : null;
+        return await MatchesProvisioningDefaultAsync(tenantSlug, cancellationToken)
+            && await HasConfiguredAdministratorAsync(cancellationToken)
+            ? PlatformDefaults.DefaultTenantId : null;
     }
 
     public async Task<bool> CanManageAsync(Guid? tenantId, CancellationToken cancellationToken = default)

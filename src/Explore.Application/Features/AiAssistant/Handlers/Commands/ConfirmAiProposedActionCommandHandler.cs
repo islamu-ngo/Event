@@ -331,6 +331,7 @@ public sealed class ConfirmAiProposedActionCommandHandler(
         var uploadSession = await createUpload.ExecuteAsync(new CreateStorageUploadSessionCommand
         {
             TenantId = action.TenantId,
+            DraftOrigin = new(identity, execution.Id, execution.ConcurrencyStamp),
             UploadSessionDto = new CreateStorageUploadSessionDto
             {
                 ExpectedSizeBytes = imageBytes.LongLength,
@@ -340,6 +341,8 @@ public sealed class ConfirmAiProposedActionCommandHandler(
                 Extension = extension,
                 Purpose = StorageObjectPurposes.EventImage,
                 Visibility = StorageObjectVisibilities.PublicImage,
+                OwningResourceKind = StorageOwningResourceKinds.AiEventDraft,
+                OwningResourceId = execution.PrimaryEventId,
                 IdempotencyKey = execution.ImageUploadOperationKey
             }
         }, cancellationToken);
@@ -376,6 +379,7 @@ public sealed class ConfirmAiProposedActionCommandHandler(
             await using var finalized = await finalizeUpload.ExecuteAsync(new FinalizeStorageUploadSessionCommand
             {
                 UploadSessionId = sessionId,
+                DraftOrigin = new(identity, execution.Id, execution.ConcurrencyStamp),
                 Content = content,
                 ContentType = mediaType,
                 ContentLength = imageBytes.LongLength,

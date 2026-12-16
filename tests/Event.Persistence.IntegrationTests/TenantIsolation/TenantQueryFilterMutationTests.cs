@@ -1,48 +1,42 @@
-using Explore.Application.Contracts.Infrastructure;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Domain;
-using Explore.Domain.Enums;
-using Explore.Persistence;
 using Explore.Persistence.QueryFilters;
-using Explore.Persistence.Seed;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using TUnit.Core;
 
 namespace Event.Persistence.IntegrationTests.TenantIsolation;
 
+[NotInParallel("PersistenceSqlite")]
 public sealed class TenantQueryFilterMutationTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task RemovingNamedFilterOrExactPredicateExposesCrossTenantRow()
     {
-        await using SqliteConnection connection = new("Data Source=:memory:");
-        await connection.OpenAsync();
-        Guid tenantAId = Guid.CreateVersion7();
-        Guid tenantBId = Guid.CreateVersion7();
-        await using (ExploreDbContext seedContext = CreateContext(connection, tenantAId))
-        {
-            seedContext.EnableTenantFilterBypass("Adversarial tenant-isolation fixture setup.");
-            await seedContext.Database.EnsureCreatedAsync();
-            await LookupTableSeeder.SeedAsync(seedContext);
-            var tenantA = CreateTenant(tenantAId, "tenant-filter-a");
-            var tenantB = CreateTenant(tenantBId, "tenant-filter-b");
-            seedContext.Tenants.AddRange(tenantA, tenantB);
-            seedContext.TenantSettingOverrides.AddRange(
-                CreateSetting(tenantAId, "tenant.mutation.a"),
-                CreateSetting(tenantBId, "tenant.mutation.b"));
-            await seedContext.SaveChangesAsync();
-        }
+        await using var database = await DatabaseTemplate.CloneAsync();
+        var tenantA = await new TenantBuilder().WithSlug("tenant-filter-a").SaveAsync(database);
+        var tenantB = await new TenantBuilder().WithSlug("tenant-filter-b").SaveAsync(database);
+        Guid tenantAId = tenantA.Id;
+        Guid tenantBId = tenantB.Id;
+        const string firstKey = "tenant.mutation.a";
+        const string secondKey = "tenant.mutation.b";
+        await SeedSettingAsync(tenantAId, firstKey);
+        await SeedSettingAsync(tenantBId, secondKey);
 
-        await using ExploreDbContext tenantAContext = CreateContext(connection, tenantAId);
-        List<Guid> namedFilterResult = await tenantAContext.TenantSettingOverrides
+        await using var tenantAContext = await database.CreateTenantContextAsync(tenantAId);
+        var witnessRows = tenantAContext.TenantSettingOverrides
+            .Where(setting => setting.SettingKey == firstKey || setting.SettingKey == secondKey);
+        List<Guid> namedFilterResult = await witnessRows
             .Select(setting => setting.TenantId)
             .ToListAsync();
-        List<Guid> exactPredicateResult = await tenantAContext.TenantSettingOverrides
+        List<Guid> exactPredicateResult = await witnessRows
             .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate)
             .Where(setting => setting.TenantId == tenantAId)
             .Select(setting => setting.TenantId)
             .ToListAsync();
-        List<Guid> predicateRemovedMutant = await tenantAContext.TenantSettingOverrides
+        List<Guid> predicateRemovedMutant = await witnessRows
             .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate)
             .Select(setting => setting.TenantId)
             .ToListAsync();
@@ -51,49 +45,20 @@ public sealed class TenantQueryFilterMutationTests
         await Assert.That(exactPredicateResult).IsEquivalentTo([tenantAId]);
         await Assert.That(predicateRemovedMutant).Contains(tenantBId);
         await Assert.That(predicateRemovedMutant.All(id => id == tenantAId)).IsFalse();
-    }
 
-    private static ExploreDbContext CreateContext(SqliteConnection connection, Guid tenantId)
-    {
-        var options = TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        return new ExploreDbContext(options)
+        async Task SeedSettingAsync(Guid tenantId, string key)
         {
-            TenantContext = new FixedTenantContext(tenantId),
-            CurrentUserService = new FixedCurrentUser()
-        };
-    }
-
-    private static Tenant CreateTenant(Guid tenantId, string slug)
-    {
-        return new Tenant
-        {
-            Id = tenantId,
-            FullName = slug,
-            Slug = slug,
-            TenantStatusId = (int)TenantStatusEnum.Active,
-            TenantStatus = null!
-        };
-    }
-
-    private static TenantSetting CreateSetting(Guid tenantId, string key)
-    {
-        return new TenantSetting
-        {
-            TenantId = tenantId,
-            Tenant = null!,
-            SettingKey = key,
-            Value = "{}"
-        };
-    }
-
-    private sealed record FixedTenantContext(Guid TenantId) : ITenantContext;
-
-    private sealed class FixedCurrentUser : ICurrentUserService
-    {
-        public Guid? UserId => null;
-        public bool IsAuthenticated => false;
+            await using var context = await database.CreateTenantContextAsync(tenantId);
+            context.TenantSettingOverrides.Add(new TenantSetting
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                Tenant = null!,
+                SettingKey = key,
+                Value = "{}",
+                CreatedAt = database.Time.GetUtcNow().UtcDateTime,
+            });
+            await context.SaveChangesAsync();
+        }
     }
 }

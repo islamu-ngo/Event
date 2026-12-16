@@ -24,7 +24,7 @@ public sealed class MinioSampleBucketPostureTests
         await File.WriteAllTextAsync(overridePath, """
             services:
               minio:
-                image: minio/minio:latest
+                image: ghcr.io/netvark/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
                 pull_policy: never
               minio-init:
                 pull_policy: never

@@ -84,9 +84,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
             if (change is "secret-lock" or "request-secret")
                 await controls.Resume.Task.WaitAsync(TimeSpan.FromSeconds(30), token);
         };
+        await using var independent = await native.CreateGlobalContextAsync();
         observer.ObserveCommitted = () =>
         {
-            using var independent = native.CreateDatabase();
             return observer.Context!.Database.CurrentTransaction is null
                 && independent.SystemSettings.Count(row => keys.Contains(row.SettingKey) && row.UpdatedBy == null
                     && (row.SettingKey == keys[0] && row.Value == "\"local\""
@@ -140,7 +140,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That(HumanSecuritySourceGate.TryRequireCurrent(observer.Context)).IsFalse();
             await Assert.That(EventDiscoveryEnrollmentGate.TryRequireCurrent(observer.Context)).IsFalse();
             await Assert.That(observer.ActivatedAfterCommit).IsEqualTo(change == "unchanged" ? true : (bool?)null);
-            await using var final = native.CreateDatabase();
+            await using var final = await native.CreateGlobalContextAsync();
             foreach (var effect in observation.Effects)
             {
                 var row = await final.SystemSettings.AsNoTracking().SingleOrDefaultAsync(row => row.SettingKey == effect.Key);

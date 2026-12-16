@@ -11,6 +11,7 @@ using Explore.Application.Models;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Persistence;
+using Explore.ServiceDefaults.Configuration;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -54,18 +55,13 @@ public class SafeModeLatchTests : IAsyncDisposable
 {
     private readonly KeycloakOnlyFixture _keycloak;
 
-    private readonly SafeModeWebApplicationFactory _instanceAdminFactory;
+    private readonly SafeModeWebApplicationFactory _factory;
     private readonly HttpClient _instanceAdminClient;
 
-    private readonly WebApplicationFactory<Program> _regularUserFactory;
     private readonly HttpClient _regularUserClient;
 
-    private readonly WebApplicationFactory<Program> _tenantAdminFactory;
     private readonly HttpClient _tenantAdminClient;
 
-    private readonly IAdminContext _instanceAdminContext;
-    private readonly IAdminContext _regularUserContext;
-    private readonly IAdminContext _tenantAdminContext;
     private readonly ITenantContext _tenantContext;
 
     private const string UnreachableByoEndpoint = "http://localhost:19998";
@@ -76,27 +72,18 @@ public class SafeModeLatchTests : IAsyncDisposable
     {
         _keycloak = keycloak;
 
-        _instanceAdminContext = CreateInstanceAdminContext();
-        _regularUserContext = CreateRegularUserContext();
-        _tenantAdminContext = CreateTenantAdminContext();
         _tenantContext = CreateTenantContext();
 
         var byoConfig = CreateByoCerbosConfig();
 
-        _instanceAdminFactory = new SafeModeWebApplicationFactory(
+        _factory = new SafeModeWebApplicationFactory(
             keycloak.Authority, keycloak.MetadataAddress, keycloak.TokenClient,
-            _instanceAdminContext, _tenantContext, byoConfig);
-        _instanceAdminClient = _instanceAdminFactory.CreateClient();
+            _tenantContext, byoConfig);
+        _instanceAdminClient = _factory.CreateClient();
 
-        _regularUserFactory = new SafeModeWebApplicationFactory(
-            keycloak.Authority, keycloak.MetadataAddress, keycloak.TokenClient,
-            _regularUserContext, _tenantContext, byoConfig);
-        _regularUserClient = _regularUserFactory.CreateClient();
+        _regularUserClient = _factory.CreateClient();
 
-        _tenantAdminFactory = new SafeModeWebApplicationFactory(
-            keycloak.Authority, keycloak.MetadataAddress, keycloak.TokenClient,
-            _tenantAdminContext, _tenantContext, byoConfig);
-        _tenantAdminClient = _tenantAdminFactory.CreateClient();
+        _tenantAdminClient = _factory.CreateClient();
 
     }
 
@@ -105,9 +92,7 @@ public class SafeModeLatchTests : IAsyncDisposable
         _instanceAdminClient.Dispose();
         _regularUserClient.Dispose();
         _tenantAdminClient.Dispose();
-        await _instanceAdminFactory.DisposeAsync();
-        await _regularUserFactory.DisposeAsync();
-        await _tenantAdminFactory.DisposeAsync();
+        await _factory.DisposeAsync();
     }
 
     #region Instance Admin — Emergency Access Preserved
@@ -132,7 +117,7 @@ public class SafeModeLatchTests : IAsyncDisposable
         var response = await _instanceAdminClient.SendAsync(request);
 
         await Assert.That([HttpStatusCode.OK, HttpStatusCode.BadRequest]).Contains(response.StatusCode).Because(
-            "instance admin can still manage tenant resources during safe-mode; " + _instanceAdminFactory.RequestFailure);
+            "instance admin can still manage tenant resources during safe-mode; " + _factory.RequestFailure);
     }
 
     #endregion
@@ -246,55 +231,6 @@ public class SafeModeLatchTests : IAsyncDisposable
         return request;
     }
 
-    private static IAdminContext CreateInstanceAdminContext()
-    {
-        var ctx = Substitute.For<IAdminContext>();
-        ctx.UserId.Returns(Guid.NewGuid());
-        ctx.ResolveUserIdAsync(Arg.Any<CancellationToken>()).Returns(Guid.NewGuid());
-        ctx.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(true);
-        ctx.IsInstanceAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        ctx.IsTenantAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        ctx.IsOrganizationAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        ctx.GetAdminTenantIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid> { DefaultTenantId }.AsReadOnly());
-        ctx.GetAdminOrganizationIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid>().AsReadOnly());
-        return ctx;
-    }
-
-    private static IAdminContext CreateRegularUserContext()
-    {
-        var ctx = Substitute.For<IAdminContext>();
-        ctx.UserId.Returns(Guid.NewGuid());
-        ctx.ResolveUserIdAsync(Arg.Any<CancellationToken>()).Returns(Guid.NewGuid());
-        ctx.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsInstanceAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsTenantAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsOrganizationAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.GetAdminTenantIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid>().AsReadOnly());
-        ctx.GetAdminOrganizationIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid>().AsReadOnly());
-        return ctx;
-    }
-
-    private static IAdminContext CreateTenantAdminContext()
-    {
-        var ctx = Substitute.For<IAdminContext>();
-        ctx.UserId.Returns(Guid.NewGuid());
-        ctx.ResolveUserIdAsync(Arg.Any<CancellationToken>()).Returns(Guid.NewGuid());
-        ctx.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsInstanceAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsTenantAdminAsync(DefaultTenantId, Arg.Any<CancellationToken>()).Returns(true);
-        ctx.IsTenantAdminAsync(Arg.Is<Guid>(id => id != DefaultTenantId), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.IsOrganizationAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        ctx.GetAdminTenantIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid> { DefaultTenantId }.AsReadOnly());
-        ctx.GetAdminOrganizationIdsAsync(Arg.Any<CancellationToken>()).Returns(
-            new List<Guid>().AsReadOnly());
-        return ctx;
-    }
-
     private static ITenantContext CreateTenantContext()
     {
         var ctx = Substitute.For<ITenantContext>();
@@ -322,15 +258,14 @@ public class SafeModeLatchTests : IAsyncDisposable
     /// WebApplicationFactory configured with a BYO Cerbos endpoint that is unreachable,
     /// with failure_mode=closed. This triggers the safe-mode latch in FallbackAuthorizationService.
     /// Uses real Keycloak JWTs for authentication and NSubstitute mocks for
-    /// IAdminContext/ITenantContext/ICerbosConfigResolver.
+    /// ITenantContext and ICerbosConfigResolver.
     /// </summary>
-    private sealed class SafeModeWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class SafeModeWebApplicationFactory : MigratedSqliteWebApplicationFactory
     {
         private readonly KeycloakTokenClient _keycloakTokens;
         private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("api");
         private readonly string _keycloakAuthority;
         private readonly string _keycloakMetadataAddress;
-        private readonly IAdminContext _adminContext;
         private readonly ITenantContext _tenantContext;
         private readonly ICerbosConfigResolver _cerbosConfigResolver;
         private readonly RequestFailureMetadata _requestFailures = new();
@@ -341,32 +276,26 @@ public class SafeModeLatchTests : IAsyncDisposable
             string keycloakAuthority,
             string keycloakMetadataAddress,
             KeycloakTokenClient keycloakTokens,
-            IAdminContext adminContext,
             ITenantContext tenantContext,
             ICerbosConfigResolver cerbosConfigResolver)
         {
             _keycloakTokens = keycloakTokens;
             _keycloakAuthority = keycloakAuthority;
             _keycloakMetadataAddress = keycloakMetadataAddress;
-            _adminContext = adminContext;
             _tenantContext = tenantContext;
             _cerbosConfigResolver = cerbosConfigResolver;
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            base.ConfigureWebHost(builder);
+            KeycloakSecuritySeed.ApplyAsync(Database, _keycloakTokens, _tenantContext.TenantId).GetAwaiter().GetResult();
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var testConfig = new Dictionary<string, string?>
                 {
-                    ["Database:Provider"] = "PostgreSql",
-                    ["Database:Host"] = "localhost",
-                    ["Database:Port"] = "5432",
-                    ["Database:Database"] = "test_safe_mode",
-                    ["Database:Runtime:TlsMode"] = "Prefer",
-                    ["Database:Runtime:TrustServerCertificate"] = "false",
+                    [AuthenticationDeploymentOptions.CredentialAuthorityKey] = "keycloak",
                     ["Keycloak:Authority"] = _keycloakAuthority,
                     ["Keycloak:Realm"] = KeycloakContainerFixture.RealmName,
                     ["Keycloak:Audience"] = "islamu-event-api",
@@ -387,15 +316,8 @@ public class SafeModeLatchTests : IAsyncDisposable
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-
-                services.AddKeycloakSecurityDbContext($"SafeModeDb_{Guid.NewGuid():N}", _keycloakTokens, _tenantContext.TenantId);
-
                 services.RemoveAll<IDistributedCache>();
                 services.AddDistributedMemoryCache();
-
-                services.RemoveAll<IAdminContext>();
-                services.AddScoped(_ => _adminContext);
 
                 services.RemoveAll<ITenantContext>();
                 services.AddScoped(_ => _tenantContext);

@@ -13,7 +13,7 @@ namespace Explore.Application.Features.EventAgendaItems.Handlers.Commands;
 public class DeleteEventAgendaItemCommandHandler : ICommandHandler<DeleteEventAgendaItemCommand, BaseCommandResponse<Guid>>
 {
     private readonly IEventAgendaItemRepository _eventAgendaItemRepository;
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly IDisclosureMutationAttempt _attempt;
     private readonly EventLocationAttachmentService _eventLocationAttachmentService;
     private readonly ITenantContext _tenantContext;
     private readonly ICurrentUserService _currentUser;
@@ -22,7 +22,7 @@ public class DeleteEventAgendaItemCommandHandler : ICommandHandler<DeleteEventAg
 
     public DeleteEventAgendaItemCommandHandler(
         IEventAgendaItemRepository eventAgendaItemRepository,
-        IUnitOfWork unitOfWork,
+        IDisclosureMutationAttempt attempt,
         EventLocationAttachmentService eventLocationAttachmentService,
         ITenantContext tenantContext,
         ICurrentUserService currentUser,
@@ -30,7 +30,7 @@ public class DeleteEventAgendaItemCommandHandler : ICommandHandler<DeleteEventAg
         ILogger<DeleteEventAgendaItemCommandHandler> logger)
     {
         _eventAgendaItemRepository = eventAgendaItemRepository;
-        _unitOfWork = unitOfWork;
+        _attempt = attempt;
         _eventLocationAttachmentService = eventLocationAttachmentService;
         _tenantContext = tenantContext;
         _currentUser = currentUser;
@@ -42,7 +42,7 @@ public class DeleteEventAgendaItemCommandHandler : ICommandHandler<DeleteEventAg
     {
         if (!_currentUser.IsAuthenticated || _currentUser.UserId is not { } userId)
             return BaseCommandResponse.Authentication<Guid>();
-        return await _unitOfWork.ExecuteSerializableAsync(async token =>
+        return await _attempt.ExecuteAsync(async token =>
         {
             var candidate = await _eventAgendaItemRepository.GetById(request.Id);
             if (candidate is null)

@@ -41,7 +41,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             services.Configure<AuthorizationProviderDeploymentOptions>(options => options.Provider = null);
         });
         await SeedPlatformAdministratorAsync(fixture);
-        await using (var configure = fixture.Native.CreateDatabase())
+        await using (var configure = await fixture.CreateGlobalContextAsync())
             await SetProviderAsync(configure, "cerbos");
         await using var request = await Request.CreateAsync(fixture);
         await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
@@ -60,7 +60,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             var proof = await preparationTask;
             if (change == "route-changed-before-acquisition")
             {
-                await using var revoke = fixture.Native.CreateDatabase();
+                await using var revoke = await fixture.CreateGlobalContextAsync();
                 await SetProviderAsync(revoke, "local");
             }
             var execution = preparation.ExecutePreparedAsync(proof, async (admitted, token) =>
@@ -75,17 +75,18 @@ public sealed partial class HumanSettingsMutationPreparationTests
             });
             if (change == "allow") await Assert.That(await execution).IsTrue();
             else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-            await using var observer = fixture.Native.CreateDatabase();
+            await using var observer = await fixture.CreateTenantContextAsync(command.TenantId);
             await Assert.That(await observer.Set<TenantSetting>().AsNoTracking()
                 .Where(row => row.TenantId == command.TenantId && row.SettingKey == command.Key)
                 .Select(row => row.Value).SingleOrDefaultAsync()).IsEqualTo(change == "allow" ? "12" : null);
         }
-        await using (var observer = fixture.Native.CreateDatabase())
+        await using (var observer = await fixture.CreateTenantContextAsync(command.TenantId))
         {
             if (change == "deny")
                 await Assert.That(await observer.Set<TenantSetting>().AnyAsync(row =>
                     row.TenantId == command.TenantId && row.SettingKey == command.Key)).IsFalse();
-            await Assert.That(await observer.SystemSettings.Where(row =>
+            await using var global = await fixture.CreateGlobalContextAsync();
+            await Assert.That(await global.SystemSettings.Where(row =>
                 row.SettingKey == GovernanceSettingKeys.Security.AuthorizationProvider)
                 .Select(row => row.Value).SingleAsync())
                 .IsEqualTo(change == "route-changed-before-acquisition" ? "\"local\"" : "\"cerbos\"");
@@ -143,7 +144,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         });
         if (revokeInOwner) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
         else await Assert.That(await execution).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AsNoTracking().Where(row => row.SettingKey == command.Key)
             .Select(row => row.Value).SingleOrDefaultAsync()).IsEqualTo(revokeInOwner ? originalValue : "12");
         await Assert.That(await observer.PlatformUserRoles.AnyAsync(row => row.Id == grant)).IsTrue();
@@ -182,7 +183,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var request = await Request.CreateAsync(fixture);
         var expiry = fixture.Clock.GetUtcNow().AddMinutes(5);
         Guid sessionId;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (string settingKey in new[] { GovernanceSettingKeys.SupportAccess.Enabled, GovernanceSettingKeys.SupportAccess.AllowWriteMode })
             {
@@ -190,6 +191,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 if (setting is null) seed.SystemSettings.Add(new SystemSetting { SettingKey = settingKey, Value = "true" });
                 else setting.Value = "true";
             }
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             var session = SupportAccessSession.Start(fixture.Binding.LocalSubjectId, PlatformDefaults.DefaultTenantId,
                 SupportAccessModeEnum.Write, "maintenance", "Settings administration", "fixture-ticket",
                 fixture.Clock.GetUtcNow().AddMinutes(-1), expiry);
@@ -234,7 +239,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         });
         if (change == "active") await Assert.That(await execution).IsTrue();
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AsNoTracking()
             .Where(row => row.TenantId == context.TenantFilterTenantId && row.UserId == subject.PrincipalId
                 && row.SettingKey == command.Key).Select(row => row.Value).SingleOrDefaultAsync())
@@ -247,8 +252,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
     private static async Task<Guid> SeedPlatformAdministratorAsync(LocalIdentityLifecycleHttpFixture fixture)
     {
-        await using var seed = fixture.Native.CreateDatabase();
-        seed.BindTenantLease();
+        await using var seed = await fixture.CreateGlobalContextAsync();
         int roleId = await seed.Roles.Where(role => role.MasterCode == "platform.admin"
             && role.RoleScopeId == (int)RoleScopeEnum.Platform).Select(role => role.Id).SingleAsync();
         var grant = new PlatformUserRole

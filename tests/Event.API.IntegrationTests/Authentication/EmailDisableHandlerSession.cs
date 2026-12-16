@@ -22,7 +22,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -65,18 +64,6 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
 
         internal static void ConfigureServices(IServiceCollection services)
         {
-            // The shared Local HTTP fixture installs a runtime context. As in the authentic SMTP
-            // fixture, restore execution-lease adoption so every DI collaborator uses this owner.
-            services.AddScoped(provider =>
-            {
-                if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
-                    return selected;
-                var context = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                context.TenantContext = provider.GetService<ITenantContext>();
-                context.CurrentUserService = provider.GetService<ICurrentUserService>();
-                context.ClearTenantFilterBypass();
-                return context;
-            });
             services.AddScoped<SessionObservations>();
             services.AddScoped<ISettingMutationLock>(provider =>
             {
@@ -155,25 +142,17 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
 
                 var services = selectedScope.ServiceProvider;
                 services.GetRequiredService<ITenantContextAccessor>().BindExecutionTenant(currentTenant);
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                PrimaryDatabaseProviderComposition.ConfigureApplication(options,
-                    PrimaryDatabaseConfiguration.Bind(services.GetRequiredService<IConfiguration>(),
-                        ownerTenant.HasValue ? PrimaryDatabaseRole.EmailPolicyTenantMutation
-                            : PrimaryDatabaseRole.EmailPolicyInstanceMutation));
-                options.UseSnakeCaseNamingConvention();
-                options.AddInterceptors(Transactions);
-                Context = new ExploreDbContext(options.Options)
-                {
-                    TenantContext = ownerTenant is Guid tenant ? new SelectedTenant(tenant) : null,
-                    CurrentUserService = requestScope.ServiceProvider.GetRequiredService<ICurrentUserService>()
-                };
-                Context.ClearTenantFilterBypass();
-                await Context.Database.OpenConnectionAsync();
+                Context = await SmtpAuthenticatedFixture.CreateOwnerAsync(scenario.Host.Services, ownerTenant,
+                    planAssignment: false, interceptors: [Transactions]);
+                Context.CurrentUserService = requestScope.ServiceProvider.GetRequiredService<ICurrentUserService>();
                 var lease = services.GetRequiredService<ExploreDbContextExecutionLease>();
                 lease.Bind(Context, ownerTenant, PolicyMutationPurpose.EmailDelivery);
                 if (subject is not null)
+                {
                     lease.BindHuman(subject, ownerTenant.HasValue ? HumanAdministratorCommitPurpose.EmailTenant
                         : HumanAdministratorCommitPurpose.EmailInstance, enrollment: null, lifetime);
+                    lease.BindOriginalCredential(request);
+                }
                 await Assert.That(ReferenceEquals(services.GetRequiredService<ExploreDbContext>(), Context)).IsTrue();
                 var preparation = services.GetRequiredService<IHumanCommitScopePreparation>();
                 await preparation.PrepareAsync(CancellationToken.None);
@@ -222,9 +201,13 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
             return result.Id;
         }
 
-        internal async Task<string?> FailureAsync(bool preview, DisableEmailDeliveryCommand command, CancellationToken token = default) =>
-            preview ? (await PreviewCommandAsync(new(command.TenantId), token)).FailureCode
-                : (await DisableCommandAsync(command, token)).FailureCode;
+        internal async Task AssertDeniedAsync(bool preview, DisableEmailDeliveryCommand command, CancellationToken token = default)
+        {
+            if (preview)
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => PreviewCommandAsync(new(command.TenantId), token));
+            else
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => DisableCommandAsync(command, token));
+        }
 
         internal Task<bool> CurrentAdminAsync(bool tenantTarget) => InOriginalRequestAsync(() =>
         {
@@ -239,7 +222,7 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
         internal async Task PrimeStaleCacheAsync()
         {
             await Assert.That(await CachedSentinelAsync()).IsTrue();
-            await using var writer = scenario.CreateIndependentContext();
+            await using var writer = await scenario.CreateGlobalContextAsync();
             await writer.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.EventReporting.IntakeEnabled)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Value, "false"));
             await Assert.That(await CachedSentinelAsync()).IsTrue();
@@ -327,6 +310,4 @@ public sealed partial class EmailDisableHandlerAuthenticationTests
             if (Failure is not null) throw Failure;
         }
     }
-
-    private sealed record SelectedTenant(Guid TenantId) : ITenantContext;
 }

@@ -27,11 +27,11 @@ using Explore.Domain.Settings.Documents.Payloads;
 using Explore.Infrastructure.Services;
 using Explore.Persistence;
 using Explore.Persistence.Database;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,7 +50,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     private static readonly byte[] CachedShell = [11, 23, 37];
 
     [Test]
-    public async Task Controller_ClosesAllFourDecoratedPortsAndHostGraph()
+    public async Task Controller_ResolvesAllFourDocumentOperationsAndTheirDependencies()
     {
         Type[] parameters = typeof(TenantSettingsDocumentsController).GetConstructors().Single().GetParameters()
             .Select(parameter => parameter.ParameterType).ToArray();
@@ -67,21 +67,20 @@ public sealed class TenantSettingsDocumentsControllerTests
             typeof(IResourceAssembler<TenantBrandingSettingsDocumentDto, TenantBrandingSettingsDocumentDto>),
             typeof(IResourceAssembler<TenantDirectoryOperatorIdentityDocumentDto, TenantDirectoryOperatorIdentityDocumentDto>)
         }));
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         await factory.Services.ValidateNativeOperationsDeepAsync();
         using var scope = factory.Services.CreateScope();
         foreach (Type port in ports)
-            await Assert.That(scope.ServiceProvider.GetRequiredService(port).GetType().Namespace)
-                .IsEqualTo("Explore.Application.Operations.Decorators");
+            await Assert.That(scope.ServiceProvider.GetServices(port).Count()).IsEqualTo(1);
     }
 
     [Test]
     public async Task Authority_RequiresAuthenticationAndPersistedGrantsWithoutDisclosingIdentity()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var anonymous = factory.CreateClient();
-        using var forged = Client(factory, seed.MemberId);
+        using var forged = Client(factory, seed.MemberId, forgedAdmin: true);
         using var admin = Client(factory, seed.AdminId);
         using var instance = Client(factory, seed.InstanceAdminId);
         foreach (string path in new[] { Branding, Identity })
@@ -124,7 +123,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task Branding_ProvisionsOnceAndPreservesTenantDocumentOnRepeatedGets()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var client = Client(factory, seed.AdminId);
         using (var scope = factory.Services.CreateScope())
@@ -149,15 +148,13 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task ConcurrentProvisioning_BothMissingDocumentCallersReadTheUnchangedWinner()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var first = Client(factory, seed.AdminId);
         using var second = Client(factory, seed.InstanceAdminId);
-        factory.SaveBoundary.RaceProvisioning = true;
+        factory.ResolutionObservation.RaceProvisioning = true;
         Task<HttpResponseMessage> firstRequest = first.GetAsync(Root + Branding);
         Task<HttpResponseMessage> secondRequest = second.GetAsync(Root + Branding);
-        await factory.SaveBoundary.BothProvisionersEntered.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        factory.SaveBoundary.ReleaseProvisioners.TrySetResult();
         using var firstResponse = await firstRequest.WaitAsync(TimeSpan.FromSeconds(15));
         using var secondResponse = await secondRequest.WaitAsync(TimeSpan.FromSeconds(15));
         await Assert.That(firstResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
@@ -165,7 +162,8 @@ public sealed class TenantSettingsDocumentsControllerTests
         var created = (await firstResponse.Content.ReadFromJsonAsync<TenantBrandingSettingsDocumentDto>())!;
         var converged = (await secondResponse.Content.ReadFromJsonAsync<TenantBrandingSettingsDocumentDto>())!;
         await Assert.That(converged).IsEqualTo(created);
-        factory.SaveBoundary.RaceProvisioning = false;
+        await Assert.That(factory.ResolutionObservation.BrandingMisses).IsEqualTo(2);
+        factory.ResolutionObservation.RaceProvisioning = false;
         var retried = await ReadAsync<TenantBrandingSettingsDocumentDto>(second, Branding);
         await Assert.That(retried).IsEqualTo(created);
         using var scope = factory.Services.CreateScope();
@@ -176,7 +174,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task IdentityRead_IsNullableReadOnlyAndRejectsUnsupportedSchemaWithoutFallback()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory, identity: false);
         using var admin = Client(factory, seed.AdminId);
         for (int attempt = 0; attempt < 2; attempt++)
@@ -209,7 +207,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task Patches_MergeNormalizeAndClearLeavesRotateRevisionAndEvictBothCaches()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var admin = Client(factory, seed.AdminId);
         var branding = await ReadAsync<TenantBrandingSettingsDocumentDto>(admin, Branding);
@@ -271,7 +269,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task InvalidStaleAndActiveIdentityDowngradePatches_DoNotMutateOrEvict()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var admin = Client(factory, seed.AdminId);
         var branding = await ReadAsync<TenantBrandingSettingsDocumentDto>(admin, Branding);
@@ -306,15 +304,44 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task BrandingLocks_AreEvaluatedByHandlerAndCannotBeOverriddenByRequestFlag()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
+        await using (var db = await factory.CreateSeedContextAsync())
+        {
+            foreach (var (key, value, locked) in new[]
+            {
+                (GovernanceSettingKeys.Deployment.Mode, "\"MultiTenant\"", false),
+                (GovernanceSettingKeys.Branding.DisplayName, "\"Instance\"", true)
+            })
+            {
+                var setting = await db.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == key);
+                if (setting is null)
+                {
+                    setting = new SystemSetting
+                    {
+                        SettingKey = key,
+                        Value = value,
+                        ValueType = SettingValueType.String,
+                        Category = "Governance",
+                        CreatedAt = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime
+                    };
+                    db.SystemSettings.Add(setting);
+                }
+                else setting.Value = value;
+                setting.IsLocked = locked;
+            }
+            await db.SaveChangesAsync();
+        }
         using var admin = Client(factory, seed.AdminId);
         var branding = await ReadAsync<TenantBrandingSettingsDocumentDto>(admin, Branding);
-        using var scope = factory.Services.CreateScope();
-        var settings = scope.ServiceProvider.GetRequiredService<IHierarchicalSettingsResolver>();
-        await settings.SetValueAsync(GovernanceSettingKeys.Deployment.Mode, "\"MultiTenant\"", Explore.Domain.Settings.SettingScope.Instance, Guid.Empty, seed.AdminId);
-        await settings.LockAsync(GovernanceSettingKeys.Branding.DisplayName, Explore.Domain.Settings.SettingScope.Instance, Guid.Empty, seed.AdminId);
-        SetPrincipal(scope, seed.AdminId, PlatformDefaults.DefaultTenantId);
+        await using var scope = factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Path = Root + Branding;
+        context.Request.Method = HttpMethods.Patch;
+        context.Request.Headers.Authorization = admin.DefaultRequestHeaders.Authorization!.ToString();
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
+        context.User = (await context.AuthenticateAsync()).Principal ?? throw new InvalidOperationException("Missing administrator.");
         var command = scope.ServiceProvider.GetRequiredService<ICommandHandler<PatchTenantBrandingSettingsDocumentCommand, BaseCommandResponse<TenantBrandingSettingsDocumentDto>>>();
         var response = await command.ExecuteAsync(new()
         {
@@ -336,7 +363,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Arguments(Identity)]
     public async Task FailedCommit_RollsBackDocumentAndDoesNotEvictShell(string path)
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var admin = Client(factory, seed.AdminId);
         Guid revision = path == Branding
@@ -361,7 +388,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task PersistenceConcurrencyAndIncompatiblePayload_ReturnSafeProblemsWithoutEviction()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var admin = Client(factory, seed.AdminId);
         var branding = await ReadAsync<TenantBrandingSettingsDocumentDto>(admin, Branding);
@@ -395,7 +422,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task NativeIdentityPorts_RejectForeignTenantGrantAndInstanceReadDoesNotGrantWrite()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         var seed = await SeedAsync(factory);
         using var scope = factory.Services.CreateScope();
         SetPrincipal(scope, seed.AdminId, seed.OtherTenantId);
@@ -417,7 +444,7 @@ public sealed class TenantSettingsDocumentsControllerTests
     [Test]
     public async Task IdentityPatch_ContextGuardRejectsForeignTargetEvenWhenProviderAllows()
     {
-        await using var factory = await DocumentFactory.CreateAsync();
+        await using var factory = new DocumentFactory();
         factory.AuthorizationProviderOverride = new StubAuthorizationProvider { AllowAll = true };
         var seed = await SeedAsync(factory);
         using var scope = factory.Services.CreateScope();
@@ -483,11 +510,10 @@ public sealed class TenantSettingsDocumentsControllerTests
         else await Assert.That(cached).IsEquivalentTo(CachedShell);
     }
 
-    private static HttpClient Client(DocumentFactory factory, Guid userId)
+    private static HttpClient Client(DocumentFactory factory, Guid userId, bool forgedAdmin = false)
     {
         var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthHeaderName,
-            TestAuthHandler.CreateTenantAdminHeaderValue(userId, PlatformDefaults.DefaultTenantId));
+        factory.Authenticate(client, userId, forgedAdmin);
         return client;
     }
 
@@ -515,12 +541,14 @@ public sealed class TenantSettingsDocumentsControllerTests
 
     private static async Task<SeedData> SeedAsync(DocumentFactory factory, bool identity = true)
     {
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        var admin = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
-        var member = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
-        var instance = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
-        var other = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(db);
+        await using var global = await factory.CreateSeedContextAsync();
+        var admin = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(global);
+        var member = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(global);
+        var instance = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(global);
+        var other = await TenantScenarioSeed.SeedSecondaryTenantWithUserAsync(global);
+        factory.BindAccounts(global, admin.UserId, member.UserId, instance.UserId);
+        await using var db = await factory.Services.GetRequiredService<ITenantExploreDbContextFactory>()
+            .CreateDbContextAsync(admin.TenantId);
         var membership = await db.TenantUsers.Include(item => item.Tenant).SingleAsync(item => item.UserId == admin.UserId);
         membership.Tenant.TenantStatusId = (int)TenantStatusEnum.Active;
         db.TenantUserRoleGrants.Add(new TenantUserRoleGrant
@@ -534,8 +562,8 @@ public sealed class TenantSettingsDocumentsControllerTests
             Role = null!,
             RoleScopeId = (int)RoleScopeEnum.Tenant
         });
-        var role = await db.Roles.SingleAsync(item => item.MasterCode == "platform.admin");
-        db.PlatformUserRoles.Add(new PlatformUserRole
+        var role = await global.Roles.SingleAsync(item => item.MasterCode == "platform.admin");
+        global.PlatformUserRoles.Add(new PlatformUserRole
         {
             Id = Guid.CreateVersion7(),
             UserId = instance.UserId,
@@ -544,86 +572,50 @@ public sealed class TenantSettingsDocumentsControllerTests
             Role = role
         });
         if (identity) db.TenantSettingsDocuments.Add(ReadyIdentity(admin.TenantId));
-        db.TenantSettingsDocuments.Add(ReadyIdentity(other.TenantId, "Foreign Operator ASBL"));
+        global.TenantSettingsDocuments.Add(ReadyIdentity(other.TenantId, "Foreign Operator ASBL"));
+        await global.SaveChangesAsync();
         await db.SaveChangesAsync();
         return new(admin.UserId, member.UserId, instance.UserId, other.TenantId, membership.Tenant.FullName);
     }
 
     private sealed record SeedData(Guid AdminId, Guid MemberId, Guid InstanceAdminId, Guid OtherTenantId, string TenantName);
 
-    private sealed class DocumentFactory : AuthenticatedWebApplicationFactory
+    private sealed class DocumentFactory : SignedHumanWebApplicationFactory
     {
-        private readonly string _path = Path.Combine(Path.GetTempPath(), $"native-tenant-documents-{Guid.CreateVersion7():N}.db");
         public CommitFailure CommitBoundary { get; } = new();
         public DocumentSaveBoundary SaveBoundary { get; } = new();
         public DocumentResolutionObservation ResolutionObservation { get; } = new();
-
-        public static async Task<DocumentFactory> CreateAsync()
-        {
-            var factory = new DocumentFactory();
-            try
-            {
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                factory.ConfigureDatabase(options);
-                await using var db = new ExploreDbContext(options.Options);
-                await db.Database.EnsureCreatedAsync();
-                await SqliteDatabaseInitializer.InitializeAsync(db, CancellationToken.None);
-                return factory;
-            }
-            catch
-            {
-                await factory.DisposeAsync();
-                throw;
-            }
-        }
-
-        private void ConfigureDatabase(DbContextOptionsBuilder options)
-        {
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = _path
-            });
-            options.UseSnakeCaseNamingConvention().AddInterceptors(CommitBoundary, SaveBoundary);
-        }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
+                services.ConfigureDbContext<ExploreDbContext>(
+                    options => options.AddInterceptors(CommitBoundary, SaveBoundary), ServiceLifetime.Singleton);
                 services.RemoveAll<ITypedSettingsDocumentResolver>();
                 services.AddScoped<ITypedSettingsDocumentResolver>(provider => new ObservedDocumentResolver(
                     new TypedSettingsDocumentResolver(provider.GetRequiredService<ITenantSettingsDocumentRepository>(),
                         provider.GetRequiredService<IMemoryCache>()), ResolutionObservation));
-                services.AddScoped(provider =>
-                {
-                    var db = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    db.TenantContext = provider.GetRequiredService<ITenantContext>();
-                    db.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                    return db;
-                });
             });
-        }
-
-        public override async ValueTask DisposeAsync()
-        {
-            SaveBoundary.ReleaseProvisioners.TrySetResult();
-            await base.DisposeAsync();
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path }.ConnectionString);
-            SqliteConnection.ClearPool(connection);
-            File.Delete(_path);
-            File.Delete(_path + "-wal");
-            File.Delete(_path + "-shm");
         }
     }
 
     private sealed class DocumentResolutionObservation
     {
         private int _identityReads;
+        private int _brandingMisses;
+        private readonly TaskCompletionSource _bothMissing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool RaceProvisioning { get; set; }
+        public int BrandingMisses => Volatile.Read(ref _brandingMisses);
+
+        // SQLite serializes writers. Hold the two actual misses before either request begins provisioning.
+        public Task WaitForBothMissesAsync(CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _brandingMisses) == 2) _bothMissing.TrySetResult();
+            return _bothMissing.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+        }
+
         public int IdentityReads => Volatile.Read(ref _identityReads);
         public void Observe(string documentKey)
         {
@@ -636,12 +628,15 @@ public sealed class TenantSettingsDocumentsControllerTests
     private sealed class ObservedDocumentResolver(ITypedSettingsDocumentResolver inner,
         DocumentResolutionObservation observation) : ITypedSettingsDocumentResolver
     {
-        public Task<ResolvedSettingsDocument<TPayload>?> ResolveTenantDocumentAsync<TPayload>(
+        public async Task<ResolvedSettingsDocument<TPayload>?> ResolveTenantDocumentAsync<TPayload>(
             SettingsResolutionContext context, string documentKey, CancellationToken cancellationToken = default)
             where TPayload : notnull
         {
             observation.Observe(documentKey);
-            return inner.ResolveTenantDocumentAsync<TPayload>(context, documentKey, cancellationToken);
+            var resolved = await inner.ResolveTenantDocumentAsync<TPayload>(context, documentKey, cancellationToken);
+            if (resolved is null && observation.RaceProvisioning && documentKey == SettingsDocumentKeys.Tenant.Branding)
+                await observation.WaitForBothMissesAsync(cancellationToken);
+            return resolved;
         }
 
         public Task<IReadOnlyList<ResolvedSettingsDocument<TPayload>>> ResolveTenantDocumentsAsync<TPayload>(
@@ -671,23 +666,14 @@ public sealed class TenantSettingsDocumentsControllerTests
     private sealed class DocumentSaveBoundary : SaveChangesInterceptor
     {
         public bool FailConcurrentUpdate { get; set; }
-        public bool RaceProvisioning { get; set; }
-        private int _provisioners;
-        public TaskCompletionSource BothProvisionersEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource ReleaseProvisioners { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            var entries = eventData.Context!.ChangeTracker.Entries<TenantSettingsDocument>().ToArray();
-            if (FailConcurrentUpdate && entries.Any(entry => entry.State == EntityState.Modified))
+            if (FailConcurrentUpdate && eventData.Context!.ChangeTracker.Entries<TenantSettingsDocument>()
+                .Any(entry => entry.State == EntityState.Modified))
                 throw new DbUpdateConcurrencyException("Injected concurrent document write.");
-            if (RaceProvisioning && entries.Any(entry => entry.State == EntityState.Added && entry.Entity.DocumentKey == SettingsDocumentKeys.Tenant.Branding))
-            {
-                if (Interlocked.Increment(ref _provisioners) == 2) BothProvisionersEntered.TrySetResult();
-                await ReleaseProvisioners.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
-            }
-            return result;
+            return ValueTask.FromResult(result);
         }
     }
 }

@@ -20,6 +20,13 @@ public partial class ExploreDbContext : DbContext
     internal PostgresTenantCreationPermissions.SourceProgram? TenantCreationSources { get; set; }
     internal bool IsConfigurationInstanceImportOwner { get; private set; }
     internal bool IsTenantRetirementOwner { get; private set; }
+    internal bool IsEventTagMutationOwner { get; init; }
+    internal Database.AtprotoSessionOwner? AtprotoOwner { get; set; }
+    internal Database.LinkedAtprotoSignIn? LinkedSignIn => AtprotoOwner as Database.LinkedAtprotoSignIn;
+    internal Database.AtprotoEnrollment? AtprotoEnrollment => AtprotoOwner as Database.AtprotoEnrollment;
+    internal bool IsFirstExternalAccount => SetupOwner is not null || AtprotoEnrollment is not null;
+    internal bool AdvancesExistingTenantRevision => IsEventTagMutationOwner || AtprotoEnrollment is not null;
+    internal Database.ConfiguredSetupOwner? SetupOwner { get; set; }
 
     /// <summary>Retains only validated immutable metadata for this context's exact initialized model.</summary>
     internal IReadOnlyList<TenantTableMetadata> GetTenantTableInventory()
@@ -138,6 +145,8 @@ public partial class ExploreDbContext : DbContext
         IsPostgresRuntimeReady = false;
         IsConfigurationInstanceImportOwner = false;
         IsTenantRetirementOwner = false;
+        SetupOwner = null;
+        AtprotoOwner = null;
         _tenantLeaseBound = false;
         _tenantLeaseId = null;
         _tenantLeaseIdentity = null;

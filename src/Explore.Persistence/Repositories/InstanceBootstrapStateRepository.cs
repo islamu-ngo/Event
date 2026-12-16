@@ -1,5 +1,6 @@
 using Explore.Application.Contracts.Persistence;
 using Explore.Domain;
+using Explore.Domain.Enums;
 using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +32,24 @@ public class InstanceBootstrapStateRepository : GenericRepository<InstanceBootst
         // Fence empty-state reads before acquiring provider row and gap locks.
         await using var lease = await RelationalNamedLock.AcquireTransactionAsync(
             _dbContext, "explore:instance-onboarding", cancellationToken);
-        return await RelationalInstanceBootstrapStateLock.LoadCurrentAsync(
+        var current = await RelationalInstanceBootstrapStateLock.LoadCurrentAsync(
             _dbContext, cancellationToken);
+        _dbContext.SetupOwner?.RequirePending(current);
+        return current;
+    }
+
+    public override Task Update(InstanceBootstrapState entity)
+    {
+        if (_dbContext.SetupOwner is not { } owner)
+            return base.Update(entity);
+
+        var entry = _dbContext.Entry(entity);
+        if (entry.State != EntityState.Modified || entity.Status != InstanceBootstrapStatus.Completed
+            || entry.Properties.Any(property => property.IsModified && property.Metadata.Name is not (
+                nameof(InstanceBootstrapState.Status) or nameof(InstanceBootstrapState.CompletedAt)
+                or nameof(InstanceBootstrapState.CompletedByUserId) or nameof(InstanceBootstrapState.CompletedIdentityFingerprint))))
+            throw new UnauthorizedAccessException("Only a tracked pending generation may complete configured setup.");
+        owner.RequirePending((InstanceBootstrapState)entry.OriginalValues.ToObject());
+        return _dbContext.SaveChangesAsync();
     }
 }

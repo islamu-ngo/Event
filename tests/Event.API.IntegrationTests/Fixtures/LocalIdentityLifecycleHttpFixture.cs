@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -8,7 +7,9 @@ using Event.Testing.DataProtection;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Features.Authentication.Local.Models;
 using Explore.Application.Models;
+using Explore.Domain;
 using Explore.Domain.Constants;
+using Explore.Domain.Enums;
 using Explore.Infrastructure.Authentication;
 using Explore.Persistence;
 using Explore.Persistence.Database;
@@ -17,7 +18,6 @@ using Explore.Persistence.Privacy.ErasureAuthority;
 using Explore.Persistence.Schema;
 using Explore.ServiceDefaults.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +40,40 @@ internal sealed class LocalIdentityLifecycleHttpFixture : IAsyncDisposable
     internal LocalAdmissionWebApplicationFactory Native { get; private set; } = null!;
     internal WebApplicationFactory<Program> Host { get; private set; } = null!;
     internal HttpClient Client { get; private set; } = null!;
+
+    internal Task<ExploreDbContext> CreateTenantContextAsync() => CreateTenantContextAsync(PlatformDefaults.DefaultTenantId);
+
+    internal Task<ExploreDbContext> CreateTenantContextAsync(Guid tenantId) =>
+        Host.Services.GetRequiredService<ITenantExploreDbContextFactory>()
+            .CreateDbContextAsync(tenantId, CancellationToken);
+
+    internal Task<ExploreDbContext> CreateGlobalContextAsync() =>
+        Host.Services.GetRequiredService<IGlobalExploreDbContextFactory>().CreateDbContextAsync(CancellationToken);
+
+    internal async Task JoinDefaultTenantAsync()
+    {
+        Guid userId = Binding.LocalSubjectId;
+        await using var global = await CreateGlobalContextAsync();
+        Guid actorId = await global.Actors.Where(actor => actor.UserId == userId)
+            .Select(actor => actor.Id).SingleAsync(CancellationToken);
+        await using var tenant = await CreateTenantContextAsync();
+        DateTime now = Clock.GetUtcNow().UtcDateTime;
+        tenant.TenantUsers.Add(new TenantUser
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = PlatformDefaults.DefaultTenantId,
+            Tenant = null!,
+            UserId = userId,
+            User = null!,
+            ActorId = actorId,
+            Actor = null!,
+            StatusId = (int)TenantUserStatusEnum.Active,
+            JoinedAt = now,
+            CreatedAt = now
+        });
+        await tenant.SaveChangesAsync(CancellationToken);
+    }
+
     internal LocalAuthRequestDto Login { get; private set; } = null!;
     internal LocalIdentityBinding Binding { get; private set; } = null!;
     internal RecordingSmtp Smtp { get; } = new();
@@ -65,9 +99,8 @@ internal sealed class LocalIdentityLifecycleHttpFixture : IAsyncDisposable
                 identityTopology: topology, persistenceInterceptor: interceptor, enableRateLimiting: rateLimiting,
                 timeProvider: fixture.Clock);
             await Assert.That(ReferenceEquals(fixture.Native.Services.GetRequiredService<TimeProvider>(), fixture.Clock)).IsTrue();
-            await using (ExploreDbContext seed = fixture.Native.CreateDatabase())
+            await using (ExploreDbContext seed = await fixture.Native.CreateGlobalContextAsync())
             {
-                seed.BindTenantLease();
                 var intent = await seed.SystemSettings.SingleAsync(row => row.SettingKey == GovernanceSettingKeys.Email.DeliveryEnabled, CancellationToken);
                 intent.Value = emailEnabled ? "true" : "false";
                 var host = await seed.SystemSettings.SingleAsync(row => row.SettingKey == GovernanceSettingKeys.Email.SmtpHost, CancellationToken);
@@ -191,33 +224,6 @@ internal sealed class LocalIdentityLifecycleHttpFixture : IAsyncDisposable
         return body.RootElement.GetProperty("token").GetString()!;
     }
 
-    private sealed class RequestFailureMetadata : IExceptionHandler
-    {
-        private string metadata = "No request exception metadata was observed.";
-        internal Exception? Failure { get; private set; }
-
-        internal string Metadata => Volatile.Read(ref metadata);
-
-        public ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception,
-            CancellationToken cancellationToken)
-        {
-            Failure = exception;
-            Exception root = exception.GetBaseException();
-            string description = Describe(exception);
-            if (!ReferenceEquals(root, exception)) description += "; root=" + Describe(root);
-            Volatile.Write(ref metadata, description);
-            return ValueTask.FromResult(false);
-        }
-
-        private static string Describe(Exception exception)
-        {
-            var methods = new StackTrace(exception).GetFrames().Take(8)
-                .Select(frame => frame.GetMethod())
-                .Where(method => method is not null)
-                .Select(method => method!.DeclaringType?.FullName + "." + method.Name);
-            return exception.GetType().FullName + ": " + string.Join(" -> ", methods);
-        }
-    }
 
     internal async Task<LocalIdentityLifecycleTransport> DrainOneAsync()
     {
@@ -238,7 +244,7 @@ internal sealed class LocalIdentityLifecycleHttpFixture : IAsyncDisposable
 
     internal async Task<MirrorSnapshot> ReadMirrorAsync()
     {
-        await using ExploreDbContext database = Native.CreateDatabase();
+        await using ExploreDbContext database = await Native.CreateGlobalContextAsync();
         var user = await database.Users.Include(row => row.Pii).Include(row => row.Actor)
             .SingleAsync(row => row.Id == Binding.LocalSubjectId, CancellationToken);
         var login = await database.UserExternalLogins.SingleAsync(row => row.Id == Binding.ExternalLoginId, CancellationToken);

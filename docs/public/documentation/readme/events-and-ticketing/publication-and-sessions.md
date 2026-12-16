@@ -58,6 +58,16 @@ server offers for that event.
 
 ## What attendees see
 
+Public tag searches show only events currently eligible for public viewing. A draft can have tags while it is being prepared without appearing in those searches.
+
+To move a tag assignment, you need permission to edit both events. If someone
+else has changed the assignment, refresh the event before submitting your edit again.
+
+Organizers with management access can review draft sessions in the managed program.
+The attendee view applies the publication and location privacy settings separately.
+
+The program shows venue and room details only for published placements. A venue name can be visible while the street address, postcode and map coordinates remain hidden. A private home can appear as “Private venue” without identifying its owner or revealing the address. If an organizer withdraws the last published session, group or agenda item using a venue, its placement disappears from the public program.
+
 Discovery selects a session that matches the requested dates and area. If a program began in April but has a matching June session, its discovery card presents that June occurrence. The full program schedule remains available on the event.
 
 Dates use the event timezone. A finite session ending exactly at midnight does not occupy the following day. An explicitly open-ended session remains ongoing until it is closed; an unspecified end is not automatically an indefinite session.
@@ -166,6 +176,10 @@ Use the regenerated client contracts. This change needs no database migration,
 but older code that assumes all drafts have start times is unsafe after these
 drafts are saved. Preserve the program and use compatible code or a forward
 correction rather than deleting drafts to downgrade.
+
+Creating a session with a venue or a to-be-announced location records the
+initial visibility policy for that event. Recording this policy does not grant
+attendees permission to see the address.
 
 If a creation response is lost, the save outcome is unknown. Keep the prepared
 input and inspect your managed events before creating again; do not

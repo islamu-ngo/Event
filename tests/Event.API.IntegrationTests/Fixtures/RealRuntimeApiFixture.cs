@@ -15,7 +15,7 @@ public class RealRuntimeApiFixture : PostgreSqlApiFixtureBase
     public async Task ResetWithActiveDefaultTenantAsync()
     {
         await ResetDatabaseAsync();
-        await using var db = CreateSetupDbContext();
+        await using var db = Factory.CreateMigratorContext();
         db.Tenants.Add(new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).Build());
         await db.SaveChangesAsync();
     }

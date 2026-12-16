@@ -35,7 +35,7 @@ public sealed partial class PublicEventDetailNativeContractTests
             fixture.NativeQueueEnrollment);
         IReadOnlyCollection<EventLocationDisclosureRequest>? disclosureRequests = null;
         var disclosure = Substitute.For<IEventLocationDisclosureService>();
-        disclosure.ResolveManyAsync(Arg.Any<IReadOnlyCollection<EventLocationDisclosureRequest>>(), Arg.Any<CancellationToken>())
+        disclosure.ResolvePublicProgramAsync(Arg.Any<IReadOnlyCollection<EventLocationDisclosureRequest>>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 var requests = call.Arg<IReadOnlyCollection<EventLocationDisclosureRequest>>()
@@ -47,7 +47,7 @@ public sealed partial class PublicEventDetailNativeContractTests
                             EventLocationDisclosurePurpose.Public, EventLocationDisclosureState.ToBeAnnounced));
                 return Task.FromResult(results);
             });
-        var handler = ProgramHandler(context, events, sessions, disclosure);
+        var handler = ProgramHandler(events, sessions, disclosure);
         await using (var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable))
         {
             var detail = (await events.GetPublicEventWithDetailsByIdAsync(seeded.Event, default))!;
@@ -61,6 +61,18 @@ public sealed partial class PublicEventDetailNativeContractTests
             await Assert.That(session.EventLocationId).IsEqualTo(program.Placement);
             await Assert.That(session.Location).IsNull();
             await Assert.That(session.Room).IsNull();
+            var locations = new EventLocationRepository(context, bindingFactory, fixture.NativeQueueEnrollment);
+            var inputs = await locations.GetPublicProgramLocationsAsync(seeded.Tenant,
+                [(seeded.Event, program.Placement, null)], default);
+            await Assert.That(inputs.Placements.Single().IsToBeAnnounced).IsTrue();
+            await Assert.That(inputs.Rooms).IsEmpty();
+            var foreign = Guid.CreateVersion7();
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => locations.GetPublicProgramLocationsAsync(
+                foreign, [(seeded.Event, program.Placement, null)], default));
+            var unrelated = await locations.GetPublicProgramLocationsAsync(seeded.Tenant,
+                [(foreign, program.Placement, null), (seeded.Event, program.Placement, foreign)], default);
+            await Assert.That(unrelated.Placements).IsEmpty();
+            await Assert.That(unrelated.Rooms).IsEmpty();
             var summary = (await handler.QueryAsync(new GetEventProgramSummaryRequest(seeded.Event), default))!;
             var section = summary.Sections.Single().SessionGroups.Single();
             await Assert.That(section.Title).IsEqualTo("Public track");
@@ -77,12 +89,37 @@ public sealed partial class PublicEventDetailNativeContractTests
             await transaction.RollbackAsync();
         }
         foreach (var type in new[] { typeof(Explore.Domain.Event), typeof(EventSession),
-                     typeof(EventSessionGroup), typeof(EventSessionGroupSession), typeof(EventAgendaItem) })
+                     typeof(EventSessionGroup), typeof(EventSessionGroupSession), typeof(EventAgendaItem),
+                     typeof(EventLocation), typeof(Location), typeof(LocationPii), typeof(LocationRoom) })
         {
             var denied = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlRawAsync(
                 $"SELECT * FROM {new HumanPrincipalSourceSql(context).Table(type)} LIMIT 1"));
             await Assert.That(denied!.SqlState).IsEqualTo("42501");
         }
+    }
+
+    [Test]
+    public async Task ProgramLocationsDisappearWhenNoPublishedCarrierRemains()
+    {
+        var seeded = await SeedAsync();
+        var program = await SeedProgramAsync(seeded.Tenant, seeded.Event);
+        await using var context = Open(PrimaryDatabaseRole.Runtime, seeded.Tenant);
+        using var services = ProgramReaderServices(context);
+        var locations = new EventLocationRepository(context, new PublicEventDiscoveryReadBindingFactory(services),
+            fixture.NativeQueueEnrollment);
+        var visible = await locations.GetPublicProgramLocationsAsync(seeded.Tenant,
+            [(seeded.Event, program.Placement, null)], default);
+        await Assert.That(visible.Placements.Single().Id).IsEqualTo(program.Placement);
+        await using (var writer = fixture.CreateMigratorContext(new SelectedTenant(seeded.Tenant)))
+        {
+            (await writer.EventSessions.SingleAsync(row => row.Id == program.Session)).IsDeleted = true;
+            (await writer.EventSessionGroups.SingleAsync(row => row.Id == program.Group)).IsPublished = false;
+            await writer.SaveChangesAsync();
+        }
+        var hidden = await locations.GetPublicProgramLocationsAsync(seeded.Tenant,
+            [(seeded.Event, program.Placement, null)], default);
+        await Assert.That(hidden.Placements).IsEmpty();
+        await Assert.That(hidden.Rooms).IsEmpty();
     }
 
     [Test]
@@ -97,7 +134,7 @@ public sealed partial class PublicEventDetailNativeContractTests
         {
             await Assert.That((await ReadAsync(first, seeded.Event))!.Sessions.Count).IsEqualTo(1);
         }
-        await using (var writer = fixture.CreateDbContext())
+        await using (var writer = fixture.CreateMigratorContext(new SelectedTenant(seeded.Tenant)))
         {
             var entity = await writer.Events.SingleAsync(row => row.Id == seeded.Event);
             switch (withdrawal)
@@ -117,17 +154,17 @@ public sealed partial class PublicEventDetailNativeContractTests
         var events = new EventRepository(current, publicDiscoveryBindings: factory,
             nativeEnrollment: fixture.NativeQueueEnrollment);
         var sessions = new EventSessionRepository(current, new HttpContextAccessor(), factory, fixture.NativeQueueEnrollment);
-        await Assert.That(await ProgramHandler(current, events, sessions)
+        await Assert.That(await ProgramHandler(events, sessions)
             .QueryAsync(new GetEventProgramSummaryRequest(seeded.Event), default)).IsNull();
         await Assert.That((await sessions.GetPublicSessionsByEventAsync(seeded.Event, default)).Count).IsEqualTo(0);
         await Assert.That((await sessions.GetPublicSessionsByEventAsync(seeded.Hidden, default)).Count).IsEqualTo(0);
     }
 
     private static GetEventProgramSummaryRequestHandler ProgramHandler(
-        ExploreDbContext context, EventRepository events, EventSessionRepository sessions,
+        EventRepository events, EventSessionRepository sessions,
         IEventLocationDisclosureService? disclosure = null) =>
-        new(events, sessions, new EventSessionGroupRepository(context),
-            new EventAgendaItemRepository(context, new HttpContextAccessor()),
+        new(events, sessions,
+            () => throw new UnauthorizedAccessException("Public summaries cannot open the management reader."),
             disclosure ?? Substitute.For<IEventLocationDisclosureService>());
 
     private ServiceProvider ProgramReaderServices(ExploreDbContext context) => new ServiceCollection()
@@ -140,12 +177,16 @@ public sealed partial class PublicEventDetailNativeContractTests
             ["Database:Runtime:Username"] = fixture.NativeQueueEnrollment.RuntimeLogin,
             ["Database:EmailPolicyInstanceMutation:Username"] = fixture.NativeQueueEnrollment.EmailInstanceMutationLogin,
             ["Database:EmailPolicyTenantMutation:Username"] = fixture.NativeQueueEnrollment.EmailTenantMutationLogin,
+            ["Database:ConfiguredSetup:Username"] = fixture.NativeQueueEnrollment.ConfiguredSetupLogin,
+            ["Database:EventTagMutation:Username"] = fixture.NativeQueueEnrollment.EventTagMutationLogin,
+            ["Database:AtprotoSignIn:Username"] = fixture.NativeQueueEnrollment.AtprotoSignInLogin,
+            ["Database:AtprotoEnrollment:Username"] = fixture.NativeQueueEnrollment.AtprotoEnrollmentLogin,
             ["Database:TenantRetirement:Username"] = fixture.NativeQueueEnrollment.TenantRetirementLogin
         }).Build()).BuildServiceProvider();
 
     private async Task<(Guid Session, Guid Group, Guid Agenda, Guid Placement)> SeedProgramAsync(Guid tenantId, Guid eventId)
     {
-        await using var writer = fixture.CreateDbContext();
+        await using var writer = fixture.CreateMigratorContext(new SelectedTenant(tenantId));
         var parent = await writer.Events.SingleAsync(row => row.Id == eventId);
         var now = new DateTimeOffset(2028, 6, 15, 12, 0, 0, TimeSpan.Zero);
         var calculator = new EventScheduleProjectionCalculator();

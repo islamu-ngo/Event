@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Explore.Application.Contracts.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Database.ProviderPrimitives;
@@ -18,7 +19,21 @@ internal sealed class HumanEventAssignmentSourceQueries(
     ImmutableArray<Guid> _events, PolicySourceSetPurpose _purpose, PostgresNativeQueueEnrollment? _enrollment)
 {
     private readonly DbConnection _connection = connection.Connection;
-    private static readonly JsonSerializerOptions Json = new() { AllowDuplicateProperties = false };
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        AllowDuplicateProperties = false,
+        Converters = { new AssignmentInstantConverter() }
+    };
+
+    // PostgreSQL JSON timestamps carry an offset. Compare assignment windows with the UTC clock on every host.
+    private sealed class AssignmentInstantConverter : JsonConverter<DateTime>
+    {
+        public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.GetDateTimeOffset().UtcDateTime;
+
+        public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options) =>
+            throw new NotSupportedException("The assignment source is read-only.");
+    }
 
     private DbCommand Command(DbTransaction? transaction)
     {

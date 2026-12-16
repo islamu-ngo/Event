@@ -12,6 +12,7 @@ using Explore.Blazor.Client.Pages.Events.Components;
 using Explore.Blazor.Client.Services;
 using Explore.Blazor.Client.Shared;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Time.Testing;
 using MudBlazor;
 
 namespace Explore.Blazor.Client.Tests.Pages.Event;
@@ -23,7 +24,7 @@ public sealed class EventDetailTests : IDisposable
     public EventDetailTests()
     {
         _ctx.Services.AddSingleton<TimeProvider>(
-            new FixedTimeProvider(TestTime.UtcNow));
+            new FakeTimeProvider(TestTime.UtcNow));
     }
 
     [Test]

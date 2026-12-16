@@ -7,6 +7,7 @@ using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,11 +27,11 @@ public sealed class EventRoleAssignmentWindowMutationTests
         var context = fixture.Context;
         var assignment = EventRoleAssignment.Create(fixture.TenantId, fixture.EventId, fixture.Database.SubjectId,
             (int)RoleEnum.CheckInStaff, pending ? EventRoleAssignmentStatus.Pending : EventRoleAssignmentStatus.Active,
-            DateTime.UtcNow.AddHours(-1), DateTime.UtcNow.AddDays(1), fixture.UserId);
+            fixture.Clock.GetUtcNow().UtcDateTime.AddHours(-1), fixture.Clock.GetUtcNow().UtcDateTime.AddDays(1), fixture.UserId);
         context.EventRoleAssignments.Add(assignment);
         await context.SaveChangesAsync();
         long revision = await context.ModerationQualificationEpochs.Select(row => row.Revision).SingleAsync();
-        var starts = DateTime.UtcNow.AddDays(2);
+        var starts = fixture.Clock.GetUtcNow().UtcDateTime.AddDays(2);
         var expires = starts.AddHours(4);
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context);
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -62,19 +63,17 @@ public sealed class EventRoleAssignmentWindowMutationTests
     {
         await using var fixture = await Fixture.CreateAsync();
         var baseline = fixture.Context;
-        var until = DateTime.UtcNow.AddMinutes(1);
+        var until = fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(1);
         var owner = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
-        owner.Revoke(fixture.UserId, DateTime.UtcNow);
+        owner.Revoke(fixture.UserId, fixture.Clock.GetUtcNow().UtcDateTime);
         var manager = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventManager);
         manager.ExpiresAtUtc = until;
         await baseline.SaveChangesAsync();
         long revision = await baseline.ModerationQualificationEpochs.Select(row => row.Revision).SingleAsync();
-        var clock = new WindowClock { Now = new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero) };
+        var clock = new FakeTimeProvider(new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero));
         var checkpoint = new ExpireAuthorityOnEpochSave(clock, new DateTimeOffset(until, TimeSpan.Zero));
-        var options = TestDbContextOptions.Create<Explore.Persistence.ExploreDbContext>()
-            .UseSqlite(baseline.Database.GetDbConnection()).UseSnakeCaseNamingConvention().AddInterceptors(checkpoint).Options;
-        await using var context = new Explore.Persistence.ExploreDbContext(options) { TenantContext = fixture.Database };
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = fixture.Database.Context(checkpoint);
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context, clock, shared?.Authority(context, clock));
         checkpoint.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -108,20 +107,19 @@ public sealed class EventRoleAssignmentWindowMutationTests
         await using var fixture = await Fixture.CreateAsync();
         var baseline = fixture.Context;
         var assignment = EventRoleAssignment.Create(fixture.TenantId, fixture.EventId, fixture.Database.SubjectId,
-            (int)RoleEnum.CheckInStaff, EventRoleAssignmentStatus.Active, DateTime.UtcNow.AddHours(-1), null, fixture.UserId);
+            (int)RoleEnum.CheckInStaff, EventRoleAssignmentStatus.Active, fixture.Clock.GetUtcNow().UtcDateTime.AddHours(-1), null, fixture.UserId);
         baseline.EventRoleAssignments.Add(assignment);
         await baseline.SaveChangesAsync();
         long revision = await baseline.ModerationQualificationEpochs.Select(row => row.Revision).SingleAsync();
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, false) { Armed = false };
-        var options = TestDbContextOptions.Create<Explore.Persistence.ExploreDbContext>()
-            .UseSqlite(baseline.Database.GetDbConnection()).UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new Explore.Persistence.ExploreDbContext(options.Options) { TenantContext = fixture.Database };
+        await using var context = retry
+            ? fixture.Database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : fixture.Database.Context(fault);
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context);
         fault.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
-        var expires = DateTime.UtcNow.AddHours(3);
+        var expires = fixture.Clock.GetUtcNow().UtcDateTime.AddHours(3);
         var result = await Handler(fixture, context, session, metrics).ExecuteAsync(new()
         {
             TenantId = fixture.TenantId,
@@ -151,10 +149,9 @@ public sealed class EventRoleAssignmentWindowMutationTests
             && row.RoleId == (int)RoleEnum.EventOwner);
         long revision = await fixture.Context.ModerationQualificationEpochs.Select(row => row.Revision).SingleAsync();
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, false) { Armed = false };
-        var options = TestDbContextOptions.Create<Explore.Persistence.ExploreDbContext>()
-            .UseSqlite(fixture.Context.Database.GetDbConnection()).UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new Explore.Persistence.ExploreDbContext(options.Options) { TenantContext = fixture.Database };
+        await using var context = retry
+            ? fixture.Database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : fixture.Database.Context(fault);
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context);
         fault.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -165,7 +162,7 @@ public sealed class EventRoleAssignmentWindowMutationTests
             EventId = fixture.EventId,
             AssignmentId = assignment.Id,
             StartsAtUtc = assignment.StartsAtUtc,
-            ExpiresAtUtc = DateTime.UtcNow.AddHours(3)
+            ExpiresAtUtc = fixture.Clock.GetUtcNow().UtcDateTime.AddHours(3)
         });
         await Assert.That(result.IsSuccess).IsFalse();
         await Assert.That(fault.Injected).IsTrue();
@@ -184,24 +181,22 @@ public sealed class EventRoleAssignmentWindowMutationTests
         await using var fixture = await Fixture.CreateAsync();
         var baseline = fixture.Context;
         var owner = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
-        owner.Revoke(fixture.UserId, DateTime.UtcNow);
+        owner.Revoke(fixture.UserId, fixture.Clock.GetUtcNow().UtcDateTime);
         var manager = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventManager);
         manager.ExpiresAtUtc = null;
         await baseline.SaveChangesAsync();
         int management = await baseline.Permissions.Where(row => row.MasterCode == PermissionCodes.EventManageTeam).Select(row => row.Id).SingleAsync();
         await new RoleRepository(baseline).ReplacePermissionsAsync((int)RoleEnum.EventManager, [management], fixture.UserId);
-        var until = DateTime.UtcNow.AddMinutes(1);
+        var until = fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(1);
         var assignment = EventRoleAssignment.Create(fixture.TenantId, fixture.EventId, fixture.UserId,
-            (int)RoleEnum.CheckInStaff, EventRoleAssignmentStatus.Active, DateTime.UtcNow.AddHours(-1), until, fixture.UserId);
+            (int)RoleEnum.CheckInStaff, EventRoleAssignmentStatus.Active, fixture.Clock.GetUtcNow().UtcDateTime.AddHours(-1), until, fixture.UserId);
         baseline.EventRoleAssignments.Add(assignment);
         await baseline.SaveChangesAsync();
         long revision = await baseline.ModerationQualificationEpochs.Select(row => row.Revision).SingleAsync();
-        var clock = new WindowClock { Now = new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero) };
+        var clock = new FakeTimeProvider(new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero));
         var checkpoint = new ExpireAuthorityOnEpochSave(clock, new DateTimeOffset(until, TimeSpan.Zero));
-        var options = TestDbContextOptions.Create<Explore.Persistence.ExploreDbContext>()
-            .UseSqlite(baseline.Database.GetDbConnection()).UseSnakeCaseNamingConvention().AddInterceptors(checkpoint).Options;
-        await using var context = new Explore.Persistence.ExploreDbContext(options) { TenantContext = fixture.Database };
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = fixture.Database.Context(checkpoint);
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context, clock, shared?.Authority(context, clock));
         checkpoint.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -230,17 +225,13 @@ public sealed class EventRoleAssignmentWindowMutationTests
         EventOwnershipTransferMutationTests.Session session, BusinessMetrics metrics) => new(
             new EventRoleAssignmentRepository(context, session.PrivateManagement), new EventRepository(context),
             new Explore.Application.Authorization.EventRoleAuthorityCeilingService(
-                new Explore.Persistence.Services.EventAuthoritySnapshotService(context), new RoleRepository(context), new PermissionRepository(context)),
+            new Explore.Persistence.Services.EventAuthoritySnapshotService(context), new RoleRepository(context),
+            new PermissionRepository(context), session.Clock),
             new AuditLogRepository(context), metrics, NullLogger<UpdateEventRoleAssignmentWindowCommandHandler>.Instance,
-            session.Identity, session.Machine, fixture.Database, session.Provider, session.Boundary);
+            session.Identity, session.Machine, fixture.Database, session.Provider, session.Boundary, session.Clock);
 
-    internal sealed class WindowClock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; }
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
-    internal sealed class ExpireAuthorityOnEpochSave(WindowClock clock, DateTimeOffset until) : SaveChangesInterceptor
+    internal sealed class ExpireAuthorityOnEpochSave(FakeTimeProvider clock, DateTimeOffset until) : SaveChangesInterceptor
     {
         private bool _pending;
         public bool Armed { get; set; }
@@ -260,7 +251,7 @@ public sealed class EventRoleAssignmentWindowMutationTests
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
-            if (_pending) { _pending = false; Observed = true; clock.Now = until; }
+            if (_pending) { _pending = false; Observed = true; clock.SetUtcNow(until); }
             return ValueTask.FromResult(result);
         }
     }

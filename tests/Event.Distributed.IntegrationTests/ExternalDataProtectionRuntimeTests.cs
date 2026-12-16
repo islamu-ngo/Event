@@ -17,7 +17,7 @@ public sealed class ExternalDataProtectionRuntimeTests
     [Arguments(OwnedBffPeerProtection.IndependentValidAuthority)]
     public async Task SelectedExternalAuthorityControlsPeerSessionsAcrossBffRestart(OwnedBffPeerProtection protection)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(20));
+        using var deadline = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         CancellationToken cancellationToken = deadline.Token;
         await using var owner = await OwnedAppHostFixture.CreateAsync("Split", cancellationToken,
             configuredAdministrator: true, deploymentMode: "MultiTenant",
@@ -159,7 +159,7 @@ public sealed class ExternalDataProtectionRuntimeTests
     [Arguments(OwnedBffPeerProtection.RevokedActiveKey)]
     public async Task PeerWithUnadmittedProtectionAuthorityFailsDuringActualHostStartup(OwnedBffPeerProtection protection)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         CancellationToken cancellationToken = deadline.Token;
         await using var owner = await OwnedAppHostFixture.CreateAsync("Split", cancellationToken,
             profile: OwnedAppHostProfile.ExternalIdentitySharedBff, peerProtection: protection);

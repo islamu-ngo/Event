@@ -36,15 +36,18 @@ public sealed class EventRoleAuthorityCeilingService : IEventRoleAuthorityCeilin
     private readonly IEventAuthoritySnapshotService _authoritySnapshotService;
     private readonly IRoleRepository _roleRepository;
     private readonly IPermissionRepository _permissionRepository;
+    private readonly TimeProvider _clock;
 
     public EventRoleAuthorityCeilingService(
         IEventAuthoritySnapshotService authoritySnapshotService,
         IRoleRepository roleRepository,
-        IPermissionRepository permissionRepository)
+        IPermissionRepository permissionRepository,
+        TimeProvider clock)
     {
         _authoritySnapshotService = authoritySnapshotService;
         _roleRepository = roleRepository;
         _permissionRepository = permissionRepository;
+        _clock = clock;
     }
 
     public async Task<IReadOnlyList<EventRolePreset>> GetAssignableRolePresetsAsync(
@@ -153,7 +156,7 @@ public sealed class EventRoleAuthorityCeilingService : IEventRoleAuthorityCeilin
         CancellationToken cancellationToken)
     {
         var snapshot = await _authoritySnapshotService.GetForUserAndEventsAsync(
-            tenantId, assignerUserId, new[] { eventId }, DateTime.UtcNow, cancellationToken);
+            tenantId, assignerUserId, new[] { eventId }, _clock.GetUtcNow().UtcDateTime, cancellationToken);
 
         if (!snapshot.Events.TryGetValue(eventId, out var authority) ||
             !authority.PermissionCodes.Contains(PermissionCodes.EventManageTeam))

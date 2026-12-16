@@ -24,7 +24,7 @@ public sealed class QuartzPostgreSqlSchedulerFixture : IAsyncInitializer, IAsync
     /// <summary>Matches the platform default so the proof exercises the prefix deployments actually run.</summary>
     public const string TablePrefix = "QRTZ_";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine")
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
         .WithDatabase("quartz_scheduler_test")
         .WithUsername("postgres")
         .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))

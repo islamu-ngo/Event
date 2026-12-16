@@ -320,14 +320,13 @@ public sealed partial class PublicEventDetailNativeContractTests(PostgreSqlConta
         builder.AddInterceptors(role == PrimaryDatabaseRole.Runtime
             ? PostgresTenantSessionInterceptor.RuntimeInstance : PostgresTenantSessionInterceptor.Instance);
         builder.UseNpgsql(options => options.ExecutionStrategy(dependencies => new NonRetryingExecutionStrategy(dependencies)));
-        return new(builder.Options) { TenantContext = new SelectedTenant(tenant) };
+        var context = new ExploreDbContext(builder.Options) { TenantContext = new SelectedTenant(tenant) };
+        context.BindTenantLease();
+        return context;
     }
 
     private async Task<(Guid Tenant, Guid Event, Guid Hidden, string Code)> SeedAsync()
     {
-        await using var writer = fixture.CreateDbContext();
-        writer.BindTenantLease();
-        await PostgresPublicEventDetailContract.ApplyAsync(writer, fixture.NativeQueueEnrollment);
         var tenant = new Tenant
         {
             Id = Guid.CreateVersion7(),
@@ -336,6 +335,8 @@ public sealed partial class PublicEventDetailNativeContractTests(PostgreSqlConta
             TenantStatusId = (int)TenantStatusEnum.Active,
             TenantStatus = null!
         };
+        await using var writer = fixture.CreateMigratorContext(new SelectedTenant(tenant.Id));
+        await PostgresPublicEventDetailContract.ApplyAsync(writer, fixture.NativeQueueEnrollment);
         var user = new User { Id = Guid.CreateVersion7(), Pii = null! };
         var actor = new Actor
         {

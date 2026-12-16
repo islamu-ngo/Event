@@ -209,7 +209,7 @@ public sealed partial class LocalIdentitySynchronizationTests
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(90));
         CancellationToken token = timeout.Token;
-        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine")
+        await using var postgres = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
             .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)))
             .ApplyBoundedResourcePolicy(Event.Testing.ContainerServiceRole.PostgreSql)
             .Build();

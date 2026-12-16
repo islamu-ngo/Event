@@ -25,6 +25,7 @@ public sealed partial class HumanEventTeamActionPreparation
         internal Func<CancellationToken, Task> Acquire { private get; set; } = null!;
         internal Action RequireActiveOwner { private get; set; } = null!;
         public DateTime ChangedAt { get; } = changedAt;
+        public Guid? EmailCandidateId => operation is AssignEventRoleByEmailCommand ? policy.ResolvedUserId : null;
 
         public async Task AcquireAsync(object originalRequest, CancellationToken token)
         {

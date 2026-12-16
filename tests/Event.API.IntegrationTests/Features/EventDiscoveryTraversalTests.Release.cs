@@ -20,7 +20,7 @@ public sealed partial class EventDiscoveryTraversalTests
     public async Task SourceMutationAfterHalAssemblyCannotReleaseOldCursorPage()
     {
         var boundary = new HalAssemblyBoundary();
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IResourceAssembler<EventDiscoveryItemDto>>();

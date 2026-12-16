@@ -180,8 +180,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await PublicationFixture.CreateAsync();
         await SeedCoordinatedContractAsync(fixture);
         await fixture.SeedSystemAsync(ApprovalKey, "true");
-        await using (var seed = fixture.Identity.Native.CreateDatabase())
-            await seed.SystemSettings.Where(row => row.SettingKey == GroupSubmissionKey).ExecuteDeleteAsync();
+        await fixture.RemoveSystemAsync(GroupSubmissionKey);
         var absent = await ReadCoordinatedStateAsync(fixture);
         await fixture.ExecuteContractAsync(PolicyMutationScope.Instance,
             (services, token) => services.GetRequiredService<IHumanSettingsMutationPreparation>()
@@ -213,7 +212,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var after = await ReadCoordinatedStateAsync(fixture);
         await Assert.That(after.System.Where(row => row.Key != GroupSubmissionKey).SequenceEqual(absent.System)).IsTrue();
         await Assert.That(after.Tenant.SequenceEqual(absent.Tenant)).IsTrue();
-        await using var observer = fixture.Identity.Native.CreateDatabase();
+        await using var observer = await fixture.Identity.CreateGlobalContextAsync();
         var row = await observer.SystemSettings.AsNoTracking().SingleAsync(item => item.SettingKey == GroupSubmissionKey);
         var definition = SettingRegistry.Get(GroupSubmissionKey)!;
         await Assert.That(row.Id).IsEqualTo(Explore.Persistence.Seed.SeedIds.SystemSettingGroupSubmissionEnabledId);
@@ -244,8 +243,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(result.Success).IsTrue();
         await Assert.That(result.DeferredNotifications).IsEmpty();
         await AssertCoordinatedStateAsync(fixture, before);
-        await using (var seed = fixture.Identity.Native.CreateDatabase())
-            await seed.SystemSettings.Where(row => row.SettingKey == GroupSubmissionKey).ExecuteDeleteAsync();
+        await fixture.RemoveSystemAsync(GroupSubmissionKey);
         var absent = await ReadCoordinatedStateAsync(fixture);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             fixture.ExecuteContractAsync(PolicyMutationScope.Instance,
@@ -292,7 +290,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await PublicationFixture.CreateAsync();
         await SeedCoordinatedContractAsync(fixture);
         await fixture.SeedTenantAsync(GroupSubmissionKey, "true", ContractRequested);
-        await using (var seed = fixture.Identity.Native.CreateDatabase())
+        await using (var seed = await fixture.Identity.CreateGlobalContextAsync())
         {
             var sql = new HumanPrincipalSourceSql(seed);
             await seed.Database.ExecuteSqlRawAsync($"""
@@ -422,7 +420,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     private static async Task SeedCoordinatedContractAsync(PublicationFixture fixture)
     {
         await fixture.SeedSystemAsync(IntakeKey, " true \n");
-        await using (var seed = fixture.Identity.Native.CreateDatabase())
+        await using (var seed = await fixture.Identity.CreateGlobalContextAsync())
         {
             foreach (var (id, slug) in new[] { (ContractEarlier, "contract-earlier"),
                 (ContractRequested, "contract-requested"), (ContractLater, "contract-later") })
@@ -434,6 +432,20 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     TenantStatusId = (int)TenantStatusEnum.Active,
                     TenantStatus = null!
                 });
+            var provider = await seed.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == ContractProviderKey);
+            if (provider is null)
+                seed.SystemSettings.Add(new SystemSetting
+                {
+                    SettingKey = ContractProviderKey,
+                    Value = ContractProviderValue,
+                    ValueType = SettingValueType.String,
+                    IsLocked = true
+                });
+            else { provider.Value = ContractProviderValue; provider.IsLocked = true; }
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.Identity.CreateTenantContextAsync(ContractRequested))
+        {
             var member = new TenantUser
             {
                 Id = Guid.CreateVersion7(),
@@ -457,16 +469,6 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 RoleScopeId = (int)RoleScopeEnum.Tenant,
                 GrantedAt = fixture.Identity.Clock.GetUtcNow().UtcDateTime
             });
-            var provider = await seed.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == ContractProviderKey);
-            if (provider is null)
-                seed.SystemSettings.Add(new SystemSetting
-                {
-                    SettingKey = ContractProviderKey,
-                    Value = ContractProviderValue,
-                    ValueType = SettingValueType.String,
-                    IsLocked = true
-                });
-            else { provider.Value = ContractProviderValue; provider.IsLocked = true; }
             await seed.SaveChangesAsync();
         }
         await fixture.SeedTenantAsync(ApprovalKey, "false", ContractEarlier);
@@ -494,16 +496,21 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
     private static async Task<CoordinatedState> ReadCoordinatedStateAsync(PublicationFixture fixture)
     {
-        await using var observer = fixture.Identity.Native.CreateDatabase();
+        await using var observer = await fixture.Identity.CreateGlobalContextAsync();
         var systems = await observer.SystemSettings.AsNoTracking().OrderBy(row => row.SettingKey)
             .Select(row => new CoordinatedSystemRow(row.Id, row.SettingKey, row.Value, row.IsLocked, row.SettingValueTypeId,
                 row.AllowedValues, row.Description, row.Category, row.DisplayOrder, row.CreatedAt, row.CreatedBy,
                 row.UpdatedAt, row.UpdatedBy)).ToArrayAsync();
-        var tenants = await observer.TenantSettingOverrides.IgnoreQueryFilters().AsNoTracking()
-            .OrderBy(row => row.TenantId).ThenBy(row => row.SettingKey)
-            .Select(row => new CoordinatedTenantRow(row.Id, row.TenantId, row.SettingKey, row.Value, row.IsLocked,
-                row.CreatedAt, row.CreatedBy, row.UpdatedAt, row.UpdatedBy)).ToArrayAsync();
-        return new(systems, tenants);
+        var tenantIds = await observer.Tenants.OrderBy(row => row.Id).Select(row => row.Id).ToArrayAsync();
+        List<CoordinatedTenantRow> tenants = [];
+        foreach (var tenantId in tenantIds)
+        {
+            await using var tenant = await fixture.Identity.CreateTenantContextAsync(tenantId);
+            tenants.AddRange(await tenant.TenantSettingOverrides.AsNoTracking().OrderBy(row => row.SettingKey)
+                .Select(row => new CoordinatedTenantRow(row.Id, row.TenantId, row.SettingKey, row.Value, row.IsLocked,
+                    row.CreatedAt, row.CreatedBy, row.UpdatedAt, row.UpdatedBy)).ToArrayAsync());
+        }
+        return new(systems, tenants.ToArray());
     }
 
     private static async Task AssertCoordinatedStateAsync(PublicationFixture fixture, CoordinatedState before)

@@ -65,41 +65,20 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         Guid? placementId = null;
         int originalVersion = 0;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (string policyKey in PublicationPolicySettingKeys.All)
                 await SeedSpecializedSettingAsync(seed, policyKey, "true");
             await SeedSpecializedSettingAsync(seed, key, "true",
                 operation == "publication-unlock" || change == "locked-policy");
             await SeedSpecializedSettingAsync(seed, EventSettingDefinitions.MaxSessionsPerEvent.Key, "100");
+            await seed.SaveChangesAsync();
+        }
+        if (tenant) await SeedMixedTenantAdministratorAsync(fixture);
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             if (tenant)
             {
-                var member = await seed.TenantUsers.SingleOrDefaultAsync(row =>
-                    row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == fixture.Binding.LocalSubjectId);
-                if (member is null)
-                {
-                    member = new TenantUser
-                    {
-                        TenantId = PlatformDefaults.DefaultTenantId,
-                        Tenant = null!,
-                        UserId = fixture.Binding.LocalSubjectId,
-                        User = null!,
-                        StatusId = (int)TenantUserStatusEnum.Active,
-                        JoinedAt = fixture.Clock.GetUtcNow().UtcDateTime
-                    };
-                    seed.TenantUsers.Add(member);
-                }
-                seed.TenantUserRoleGrants.Add(new TenantUserRoleGrant
-                {
-                    TenantId = PlatformDefaults.DefaultTenantId,
-                    Tenant = null!,
-                    TenantUserId = member.Id,
-                    TenantUser = null!,
-                    RoleId = (int)RoleEnum.TenantAdmin,
-                    Role = null!,
-                    RoleScopeId = (int)RoleScopeEnum.Tenant,
-                    GrantedAt = fixture.Clock.GetUtcNow().UtcDateTime
-                });
                 seed.TenantSettingOverrides.Add(new TenantSetting
                 {
                     TenantId = PlatformDefaults.DefaultTenantId,
@@ -167,7 +146,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         before.BeforeStart = async token =>
         {
             if (change != "binding-revoked") return;
-            await using var revoker = fixture.Native.CreateDatabase();
+            await using var revoker = await fixture.CreateGlobalContextAsync();
             await revoker.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId).ExecuteDeleteAsync(token);
         };
         terminal.Owner = owner;
@@ -186,7 +165,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
         await Assert.That(change == "terminal-expiry" ? terminal.Observed : before.Observed).IsTrue();
 
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = tenant || placementId.HasValue
+            ? await fixture.CreateTenantContextAsync()
+            : await fixture.CreateGlobalContextAsync();
         string? stored = tenant ? await observer.TenantSettingOverrides.Where(row =>
             row.TenantId == PlatformDefaults.DefaultTenantId && row.SettingKey == key).Select(row => row.Value).SingleOrDefaultAsync()
             : await observer.SystemSettings.Where(row => row.SettingKey == key).Select(row => row.Value).SingleOrDefaultAsync();
@@ -242,7 +223,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(interceptor: before);
         await SeedPlatformAdministratorAsync(fixture);
         string key = GovernanceSettingKeys.LocationPrivacy.AllowPublicExactAddress;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, key, "true");
             await seed.SaveChangesAsync();
@@ -261,7 +242,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(before.Observed).IsFalse();
         await Assert.That(owner.Database.CurrentTransaction).IsNull();
         await Assert.That(notifications.Published.Count).IsEqualTo(0);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == key)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("true");
         await Assert.That(await observer.Set<LocationPrivacyCorrectionReceipt>().CountAsync()).IsEqualTo(0);
@@ -319,7 +300,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .Add(publication, "false").Add(location, "false").Add(resource, "400")
             .Add(visitor, "\"DirectoryListingOnly\"").Add(ordinary, "55");
         var baseline = new Dictionary<string, string>();
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (string key in PublicationPolicySettingKeys.All)
                 await SeedSpecializedSettingAsync(seed, key, "true");
@@ -392,7 +373,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             }, token), CancellationToken.None);
         if (expireAtSettlement) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
         else await Assert.That(await execution).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         foreach (var (key, value) in values)
             await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == key).Select(row => row.Value).SingleAsync())
                 .IsEqualTo(expireAtSettlement ? baseline[key] : value);
@@ -404,7 +385,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await SeedPlatformAdministratorAsync(fixture);
         string key = GovernanceSettingKeys.LocationPrivacy.AllowPublicExactAddress;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, key, "true");
             await seed.SaveChangesAsync();
@@ -424,7 +405,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             (_, token) => services.GetRequiredService<ILocationPrivacyGovernanceMutationService>().ExecuteAsync(
                 key, "false", SettingScope.Instance, null, fixture.Binding.LocalSubjectId,
                 _ => Task.FromResult<string?>("true"), token)));
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == key).Select(row => row.Value).SingleAsync())
             .IsEqualTo("true");
         await Assert.That(await observer.Set<LocationPrivacyCorrectionReceipt>().AnyAsync()).IsFalse();
@@ -439,7 +420,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         string key = tenantCeiling ? GovernanceSettingKeys.LocationPrivacy.AllowPublicExactAddress
             : EventSettingDefinitions.RequireApproval.Key;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (string publicationKey in PublicationPolicySettingKeys.All)
                 await SeedSpecializedSettingAsync(seed, publicationKey, "true");
@@ -467,7 +448,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 }, CancellationToken.None)).Success;
         await Assert.That(accepted).IsFalse();
         await Assert.That(notifications.Published.Count).IsEqualTo(0);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == key).Select(row => row.Value).SingleAsync())
             .IsEqualTo(tenantCeiling ? "false" : "true");
         await Assert.That(await observer.TenantSettingOverrides.AnyAsync(row =>

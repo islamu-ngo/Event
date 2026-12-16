@@ -160,14 +160,15 @@ public sealed class ProvisioningSharedWriterAssertionTests(PostgreSqlContainerFi
     public async Task AnyPartialFootprintRejectsEvenTheEnrolledMigrator()
     {
         // Exercise each independent Presence branch: no complete installation is required
-        // for an orphan role, anchor, routine or name-only trigger to fail closed.
-        foreach (string footprint in new[] { "role", "anchor", "routine", "trigger" })
+        // for an orphan role, anchor, attempt table, routine or name-only trigger to fail closed.
+        foreach (string footprint in new[] { "role", "anchor", "attempt", "routine", "trigger" })
         {
             await using var database = await WriterDatabase.CreateAsync(fixture);
             string ddl = footprint switch
             {
                 "role" => $"CREATE ROLE {WriterDatabase.Quote(database.Owner)} NOLOGIN NOINHERIT",
                 "anchor" => $"CREATE TABLE {database.Sql.Name(WriterDatabase.Anchor)} (id integer)",
+                "attempt" => $"CREATE TABLE {database.Sql.Name(WriterDatabase.Attempt)} (id integer)",
                 "routine" => $"""
                     CREATE FUNCTION {database.Function}() RETURNS trigger LANGUAGE plpgsql
                         AS $body$BEGIN RETURN NEW; END;$body$
@@ -182,10 +183,50 @@ public sealed class ProvisioningSharedWriterAssertionTests(PostgreSqlContainerFi
             };
             await WriterDatabase.ExecuteAsync(database.Migration, ddl);
             await Assert.That(await WriterDatabase.ScalarAsync<bool>(database.Migration,
-                $"SELECT ({database.Writer.Presence(database.Migration)})")).IsTrue();
+                $"SELECT ({database.Writer.Presence(database.Migration)})")).IsTrue().Because(footprint);
 
             await database.RejectWithoutRepairAsync("native_privilege_guard_not_ready",
                 PrimaryDatabaseRole.Migrator, allowMigrationAbsence: true);
+        }
+    }
+
+    [Test]
+    public async Task EveryAttemptTableSharedWriterDeclaresItsAttemptTableInPresence()
+    {
+        // Production writer bodies require the fixture's canonical tenant table inventory.
+        await using var mapped = fixture.CreateTenantFilteredDbContext();
+        var inventory = ProvisioningSharedWriterAssertions.Inventory(mapped, fixture.NativeQueueEnrollment);
+        await using var database = await WriterDatabase.CreateAsync(fixture);
+        Dictionary<string, string> expectedAttempts = new(StringComparer.Ordinal)
+        {
+            ["local_administration_changed"] = "local_administration_attempt",
+            ["support_administration_changed"] = "support_administration_attempt",
+            ["mixed_settings_changed"] = "mixed_settings_attempt",
+            ["ordinary_settings_tenant_changed"] = "ordinary_settings_attempt",
+            ["ordinary_settings_tenant_truncated"] = "ordinary_settings_attempt",
+            ["human_provisioning_changed"] = "human_provisioning_attempt"
+        };
+
+        foreach (var (writerName, attemptTable) in expectedAttempts)
+        {
+            var writer = inventory.Single(candidate => candidate.Name == writerName);
+            await Assert.That(writer.AdditionalTables).Contains(attemptTable);
+            await Assert.That(writer.Presence(database.Migration))
+                .Contains(database.Sql.Name(attemptTable));
+
+            // Roles are cluster-wide. Use absent role names so only the orphan table
+            // can turn the production writer's presence predicate true in this schema.
+            var isolated = writer with
+            {
+                Privileges = writer.Privileges with { GuardedRoles = database.Writer.Privileges.GuardedRoles }
+            };
+            string probe = $"SELECT ({isolated.Presence(database.Migration)})";
+            await using var transaction = await database.Migration.Database.BeginTransactionAsync();
+            await Assert.That(await WriterDatabase.ScalarAsync<bool>(database.Migration, probe)).IsFalse().Because(writerName);
+            await WriterDatabase.ExecuteAsync(database.Migration,
+                $"CREATE TABLE {database.Sql.Name(attemptTable)} (id integer)");
+            await Assert.That(await WriterDatabase.ScalarAsync<bool>(database.Migration, probe)).IsTrue().Because(writerName);
+            await transaction.RollbackAsync();
         }
     }
 
@@ -193,6 +234,7 @@ public sealed class ProvisioningSharedWriterAssertionTests(PostgreSqlContainerFi
     {
         internal const string Trigger = "assertion_writer";
         internal const string Anchor = "assertion_anchor";
+        internal const string Attempt = "assertion_attempt";
         internal const string Stamp = "assertion-writer:v1:";
         private const string Routine = "assertion_write";
         private static readonly Type[] Sources = [typeof(SystemSetting), typeof(TenantSetting)];
@@ -226,7 +268,10 @@ public sealed class ProvisioningSharedWriterAssertionTests(PostgreSqlContainerFi
                 END;
                 """;
             Writer = new(Trigger, Routine, Anchor, Stamp,
-                [(typeof(SystemSetting), 7), (typeof(TenantSetting), 7)], privileges, body);
+                [(typeof(SystemSetting), 7), (typeof(TenantSetting), 7)], privileges, body)
+            {
+                AdditionalTables = [Attempt]
+            };
         }
 
         internal ExploreDbContext Migration { get; }

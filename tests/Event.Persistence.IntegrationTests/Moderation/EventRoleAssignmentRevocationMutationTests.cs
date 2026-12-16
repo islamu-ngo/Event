@@ -2,6 +2,7 @@ using Explore.Application.Authorization;
 using Explore.Application.Contracts.PrivacyErasure;
 using Explore.Application.Exceptions;
 using Explore.Application.Features.EventRoleAssignments.Handlers.Commands;
+using Explore.Application.Features.EventRoleAssignments.Requests.Commands;
 using Explore.Application.Telemetry;
 using Explore.Domain;
 using Explore.Domain.Constants;
@@ -9,6 +10,7 @@ using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,15 +59,14 @@ public sealed class EventRoleAssignmentRevocationMutationTests
         await using var fixture = await Fixture.CreateAsync();
         var baseline = fixture.Context;
         var owner = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
-        owner.Revoke(fixture.UserId, DateTime.UtcNow);
+        owner.Revoke(fixture.UserId, fixture.Clock.GetUtcNow().UtcDateTime);
         await baseline.SaveChangesAsync();
         var manager = await baseline.EventRoleAssignments.AsNoTracking().SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventManager);
         long revision = await EpochAsync(baseline);
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, false) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = fixture.Database };
+        await using var context = retry
+            ? fixture.Database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : fixture.Database.Context(fault);
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context);
         fault.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -97,10 +98,9 @@ public sealed class EventRoleAssignmentRevocationMutationTests
         var owner = await baseline.EventRoleAssignments.AsNoTracking().SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
         long revision = await EpochAsync(baseline);
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, false) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = fixture.Database };
+        await using var context = retry
+            ? fixture.Database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : fixture.Database.Context(fault);
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context);
         fault.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -130,7 +130,7 @@ public sealed class EventRoleAssignmentRevocationMutationTests
         var context = fixture.Context;
         var assignment = await AddTargetAsync(fixture, false);
         long revision = await EpochAsync(context);
-        await fixture.Database.Privacy.Authority(context, TimeProvider.System).AppendAsync(PrivacyErasureRequest.Create(
+        await fixture.Database.Privacy.Authority(context, fixture.Clock).AppendAsync(PrivacyErasureRequest.Create(
             Guid.CreateVersion7(), PrivacyErasureSubjectKind.User, actorErased ? fixture.UserId : fixture.Database.SubjectId,
             PrivacyErasureReasonCode.SubjectErasureRequest, 1));
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context);
@@ -162,18 +162,16 @@ public sealed class EventRoleAssignmentRevocationMutationTests
         await using var fixture = await Fixture.CreateAsync();
         var baseline = fixture.Context;
         var owner = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
-        owner.Revoke(fixture.UserId, DateTime.UtcNow);
+        owner.Revoke(fixture.UserId, fixture.Clock.GetUtcNow().UtcDateTime);
         var manager = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventManager);
-        var until = DateTime.UtcNow.AddMinutes(1);
+        var until = fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(1);
         manager.ExpiresAtUtc = until;
         await baseline.SaveChangesAsync();
         long revision = await EpochAsync(baseline);
-        var clock = new EventRoleAssignmentWindowMutationTests.WindowClock { Now = new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero) };
+        var clock = new FakeTimeProvider(new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero));
         var checkpoint = new EventRoleAssignmentWindowMutationTests.ExpireAuthorityOnEpochSave(clock, new DateTimeOffset(until, TimeSpan.Zero));
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(checkpoint).Options;
-        await using var context = new ExploreDbContext(options) { TenantContext = fixture.Database };
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = fixture.Database.Context(checkpoint);
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context, clock, shared?.Authority(context, clock));
         checkpoint.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -204,22 +202,20 @@ public sealed class EventRoleAssignmentRevocationMutationTests
         await using var fixture = await Fixture.CreateAsync();
         var baseline = fixture.Context;
         var owner = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
-        owner.Revoke(fixture.UserId, DateTime.UtcNow);
+        owner.Revoke(fixture.UserId, fixture.Clock.GetUtcNow().UtcDateTime);
         await baseline.SaveChangesAsync();
         int management = await baseline.Permissions.Where(row => row.MasterCode == PermissionCodes.EventManageTeam).Select(row => row.Id).SingleAsync();
         await new RoleRepository(baseline).ReplacePermissionsAsync((int)RoleEnum.EventManager, [management], fixture.UserId);
-        var until = DateTime.UtcNow.AddMinutes(1);
+        var until = fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(1);
         var target = EventRoleAssignment.Create(fixture.TenantId, fixture.EventId, fixture.UserId,
             (int)RoleEnum.CheckInStaff, EventRoleAssignmentStatus.Active, until.AddHours(-1), until, fixture.UserId);
         baseline.EventRoleAssignments.Add(target);
         await baseline.SaveChangesAsync();
         long revision = await EpochAsync(baseline);
-        var clock = new EventRoleAssignmentWindowMutationTests.WindowClock { Now = new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero) };
+        var clock = new FakeTimeProvider(new DateTimeOffset(until.AddSeconds(-1), TimeSpan.Zero));
         var checkpoint = new EventRoleAssignmentWindowMutationTests.ExpireAuthorityOnEpochSave(clock, new DateTimeOffset(until, TimeSpan.Zero));
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(checkpoint).Options;
-        await using var context = new ExploreDbContext(options) { TenantContext = fixture.Database };
-        await using var shared = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = fixture.Database.Context(checkpoint);
+        await using var shared = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context, clock, shared?.Authority(context, clock));
         checkpoint.Armed = true;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -250,21 +246,21 @@ public sealed class EventRoleAssignmentRevocationMutationTests
         var owner = await baseline.EventRoleAssignments.AsNoTracking().SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
         long revision = await EpochAsync(baseline);
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(true, true) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault)
-            .ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>().Options;
-        await using var context = new ExploreDbContext(options) { TenantContext = fixture.Database };
-        await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context);
-        fault.Armed = true;
+        await using var context = fixture.Database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault);
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
         var log = new DenialLog();
-        var result = await Handler(fixture, context, session, metrics, log).ExecuteAsync(new()
+        var request = new RevokeEventRoleAssignmentCommand { TenantId = fixture.TenantId, EventId = fixture.EventId, AssignmentId = owner.Id };
+        await using (var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context))
         {
-            TenantId = fixture.TenantId,
-            EventId = fixture.EventId,
-            AssignmentId = owner.Id
-        });
+            fault.Armed = true;
+            await Assert.ThrowsAsync<TenantUserRoleGrantMutationBoundaryTests.LostRoleCommitException>(() =>
+                Handler(fixture, context, session, metrics, log).ExecuteAsync(request));
+        }
+        await Assert.That(log.Denials).IsEqualTo(0);
+        await Assert.That(await context.AuditLogs.CountAsync(row => row.Action == "EventRoleAssignmentRevokeDenied")).IsEqualTo(0);
+        await using var retry = await EventOwnershipTransferMutationTests.CreateSession(fixture, baseline);
+        var result = await Handler(fixture, baseline, retry, metrics, log).ExecuteAsync(request);
         await Assert.That(result.FailureCode).IsEqualTo("event_owner_transfer_required");
         await Assert.That(fault.Injected).IsTrue();
         await Assert.That(log.Denials).IsEqualTo(1);
@@ -281,31 +277,21 @@ public sealed class EventRoleAssignmentRevocationMutationTests
         var owner = await baseline.EventRoleAssignments.AsNoTracking().SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
         long revision = await EpochAsync(baseline);
         var fault = new ConflictBeforeDenialSave();
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault).Options;
-        await using var context = new ExploreDbContext(options) { TenantContext = fixture.Database };
-        bool removed = false;
-        await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context,
-            beforeAuthorize: async token =>
-            {
-                if (fault.Injected && !removed)
-                {
-                    removed = true;
-                    await context.EventRoleAssignments.Where(row => row.Id == owner.Id).ExecuteDeleteAsync(token);
-                }
-            });
-        fault.Armed = true;
+        await using var context = fixture.Database.Context(fault);
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
         var log = new DenialLog();
-        var result = await Handler(fixture, context, session, metrics, log).ExecuteAsync(new()
+        var request = new RevokeEventRoleAssignmentCommand { TenantId = fixture.TenantId, EventId = fixture.EventId, AssignmentId = owner.Id };
+        await using (var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context))
         {
-            TenantId = fixture.TenantId,
-            EventId = fixture.EventId,
-            AssignmentId = owner.Id
-        });
+            fault.Armed = true;
+            await Assert.ThrowsAsync<ConcurrencyConflictException>(() => Handler(fixture, context, session, metrics, log).ExecuteAsync(request));
+        }
+        await Assert.That(fault.Injected).IsTrue();
+        await Assert.That(await baseline.EventRoleAssignments.Where(row => row.Id == owner.Id).ExecuteDeleteAsync()).IsEqualTo(1);
+        await using var retry = await EventOwnershipTransferMutationTests.CreateSession(fixture, baseline);
+        var result = await Handler(fixture, baseline, retry, metrics, log).ExecuteAsync(request);
         await Assert.That(result.FailureCode).IsEqualTo("event_role_assignment_not_found");
-        await Assert.That(removed).IsTrue();
         await Assert.That(log.Denials).IsEqualTo(0);
         await Assert.That(await context.AuditLogs.CountAsync(row => row.Action == "EventRoleAssignmentRevokeDenied")).IsEqualTo(0);
         await Assert.That(await EpochAsync(context)).IsEqualTo(revision);
@@ -344,7 +330,7 @@ public sealed class EventRoleAssignmentRevocationMutationTests
     {
         var assignment = EventRoleAssignment.Create(fixture.TenantId, fixture.EventId, fixture.Database.SubjectId,
             (int)RoleEnum.CheckInStaff, pending ? EventRoleAssignmentStatus.Pending : EventRoleAssignmentStatus.Active,
-            DateTime.UtcNow.AddHours(-1), null, fixture.UserId);
+            fixture.Clock.GetUtcNow().UtcDateTime.AddHours(-1), null, fixture.UserId);
         fixture.Context.EventRoleAssignments.Add(assignment);
         await fixture.Context.SaveChangesAsync();
         return assignment;
@@ -356,5 +342,5 @@ public sealed class EventRoleAssignmentRevocationMutationTests
             new EventRoleAssignmentRepository(context, session.PrivateManagement), new EventRepository(context),
             session.Preparation, new AuditLogRepository(context), metrics,
             logger ?? NullLogger<RevokeEventRoleAssignmentCommandHandler>.Instance, session.Identity, session.Machine,
-            fixture.Database, session.Provider, session.Boundary);
+            fixture.Database, session.Provider, session.Boundary, session.Clock);
 }

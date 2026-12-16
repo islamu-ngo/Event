@@ -3,6 +3,8 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence;
+using Explore.Persistence.Repositories;
+using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Event.Api.IntegrationTests.Seeds;
@@ -12,6 +14,14 @@ namespace Event.Api.IntegrationTests.Seeds;
 /// </summary>
 public static class TenantScenarioSeed
 {
+    internal static async Task RetireAsync(ExploreDbContext context, Tenant tenant)
+    {
+        // TenantRepository takes the enrollment gate next and removes dependent discovery rows.
+        await using var gate = new HumanSecuritySourceGate(context);
+        await using var lease = await gate.AcquireAsync(TestContext.Current!.Execution.CancellationToken);
+        await new TenantRepository(context).Delete(tenant);
+    }
+
     /// <summary>Carries the IDs of all entities created by a tenant scenario seed.</summary>
     public sealed record TenantScenarioResult(Guid TenantId, Guid UserId, Guid ActorId);
 

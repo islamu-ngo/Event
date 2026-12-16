@@ -3,6 +3,12 @@
 
 # Persistence & Database Knowledge Ledger
 
+- **16 December 2026 — Verify the read after commit.** Both local inputs committed the organizer's draft and session. Only the guard candidate returned the expected management summary before the deadline. The [matched setup comparison](../../../docs/internal/adr/ADR-catalogue-guard-attestation.md#16-december-2026-matched-setup-runs) separates host startup from later resets. Reset times already contribute to the case durations.
+
+- **15 December 2026 — Mixed settings.** Resolve tenant-creator source tables once per statement. Check table rights separately from live column grants to `PUBLIC` and all members, including non-inheriting parents. The [local comparison](../../../docs/internal/adr/ADR-catalogue-guard-attestation.md#15-december-2026-local-restoration-comparison) distinguishes the five-sample guard result from the signed organizer readback and from hosted acceptance.
+
+- **13 December 2026 — PostgreSQL write latency.** Profile each trigger with transaction-local function counters and nested execution plans. Compare declared column pairs against live relations and resolve role and routine identifiers once per statement. See the [catalogue checks decision](../../../docs/internal/adr/ADR-catalogue-guard-attestation.md) for measurements and warmed denial cases.
+
 > **Scope**: `Explore.Persistence`, EF Core configurations, migrations, query filters, PostgreSQL, SQLite, and Quartz schema.
 
 ---

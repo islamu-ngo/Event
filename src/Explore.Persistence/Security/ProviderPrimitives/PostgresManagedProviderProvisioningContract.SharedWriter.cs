@@ -84,7 +84,10 @@ public static partial class PostgresManagedProviderProvisioningContract
         ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
         new(Prefix + "changed", Prefix + "changed", SourceTable, Stamp,
             Sources.Select(source => (source.Type, 62)).ToArray(),
-            Privileges(context, enrollment), ChangedBody(context, enrollment));
+            Privileges(context, enrollment), ChangedBody(context, enrollment))
+        {
+            AdditionalTables = [AttemptTable]
+        };
 
     // This is a leaf: never call Guard, SourceCatalog, OriginalSources or another
     // owner's body builder here. Sibling writer bodies embed this exact assertion.
@@ -95,4 +98,40 @@ public static partial class PostgresManagedProviderProvisioningContract
             {WriterAssertionSql(context, enrollment)}
         END IF;
         """;
+
+    // Both owners normally enumerate the same schema. When provisioning is
+    // present, check their disjoint roles in one pass. On a refusal, preserve
+    // the original provisioning-first diagnostic even if both owners drifted.
+    internal static string AssertWithSiblingPrivileges(
+        ExploreDbContext context, PostgresNativeQueueEnrollment enrollment, PostgresPrivilegeGuard.Contract sibling)
+    {
+        var writer = ProvisioningSharedWriter(context, enrollment);
+        // A login in one graph must never become an internal NOLOGIN role in
+        // the other. Nor may a sibling supply an otherwise unexpected overload.
+        if (Overlaps(writer.Privileges, sibling) || Overlaps(sibling, writer.Privileges))
+            return SharedWriterAssertionSql(context, enrollment) + "\n" + PostgresPrivilegeGuard.BuildAssertSql(sibling);
+
+        var joint = writer with { AdmissionPrivileges = writer.Privileges.Combine(sibling) };
+        return $"""
+            IF {writer.Presence(context)} THEN
+                BEGIN
+                    {joint.AssertInstalled(context)}
+                EXCEPTION WHEN SQLSTATE '55000' THEN
+                    IF SQLERRM = 'native_privilege_guard_not_ready' THEN
+                        {writer.AssertInstalled(context)}
+                    END IF;
+                    RAISE;
+                END;
+            ELSE
+                {PostgresPrivilegeGuard.BuildAssertSql(sibling)}
+            END IF;
+            """;
+
+        static bool Overlaps(PostgresPrivilegeGuard.Contract left, PostgresPrivilegeGuard.Contract right) =>
+            left.GuardedRoles.Intersect(right.GuardedRoles, StringComparer.Ordinal).Any()
+            || left.Memberships.Any(edge => right.GuardedRoles.Contains(edge.Member, StringComparer.Ordinal)
+                || right.GuardedRoles.Contains(edge.Parent, StringComparer.Ordinal))
+            || left.Routines.Select(routine => routine.Name)
+                .Intersect(right.Routines.Select(routine => routine.Name), StringComparer.Ordinal).Any();
+    }
 }

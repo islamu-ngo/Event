@@ -22,7 +22,7 @@ public sealed partial class ModerationNoticeReadTests
         await using var fixture = await NoticeDatabase.CreateAsync();
         var pending = await PrepareCorrectionApprovalAsync(fixture);
         await using var primary = fixture.Database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary) : null;
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(primary) : null;
         var before = await CorrectionApprovalStateAsync(fixture, pending);
 
         var result = await WriteCorrectionApprovalAsync(fixture, pending.Request, privacy);
@@ -190,7 +190,7 @@ public sealed partial class ModerationNoticeReadTests
         await using var fixture = await NoticeDatabase.CreateAsync();
         var pending = await PrepareCorrectionApprovalAsync(fixture);
         await using var primary = fixture.Database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(primary) : null;
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(primary) : null;
         var before = await CorrectionApprovalStateAsync(fixture, pending);
         var probe = new InvalidateCorrectionApprovalAfterSave(fixture, pending.Request, boundary);
 

@@ -6,6 +6,7 @@ using Explore.Application.Features.InstanceOnboarding.Commands;
 using Explore.Application.Services;
 using Explore.Application.Settings;
 using Explore.Domain;
+using Explore.Domain.Enums;
 using Explore.Domain.Settings.Documents.Payloads;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     public async Task SaveAsync_PendingBootstrap_SavesNormalizedDraftWithFreshServerControlledFields()
     {
         await using var scenario = await OperatorCommandScenario.CreateAsync();
+        await scenario.StartInteractiveSetupAsync();
         var response = await scenario.SaveAsync(new() { PublicName = "  Independent Operator  " });
         await Assert.That(response.IsSuccess).IsTrue();
         var stored = await scenario.ReadStoredAsync();
@@ -184,9 +186,18 @@ public sealed partial class HumanSettingsMutationPreparationTests
             });
         }
 
+        internal async Task StartInteractiveSetupAsync()
+        {
+            await using var context = await fixture.CreateGlobalContextAsync();
+            await context.InstanceBootstrapStates.ExecuteDeleteAsync();
+            context.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateInteractivePending(
+                Guid.CreateVersion7(), DeploymentMode.SingleTenant, fixture.Clock.GetUtcNow().UtcDateTime));
+            await context.SaveChangesAsync();
+        }
+
         internal async Task SeedAsync(InstanceOperatorIdentitySettings payload, bool completed = false)
         {
-            await using var context = fixture.Native.CreateDatabase();
+            await using var context = await fixture.CreateGlobalContextAsync();
             context.SystemSettings.Add(new()
             {
                 Id = Guid.CreateVersion7(),
@@ -196,15 +207,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
             });
             if (completed)
             {
-                var bootstrap = await context.Set<InstanceBootstrapState>().SingleAsync();
-                _ = bootstrap.CompleteInteractive(fixture.Binding.LocalSubjectId, fixture.Clock.GetUtcNow().UtcDateTime);
+                var bootstrap = await context.InstanceBootstrapStates.SingleAsync();
+                await Assert.That(bootstrap.CompletedByUserId).IsNotNull();
             }
             await context.SaveChangesAsync();
         }
 
         internal async Task<SystemSetting?> ReadStoredAsync()
         {
-            await using var observer = fixture.Native.CreateDatabase();
+            await using var observer = await fixture.CreateGlobalContextAsync();
             return await observer.SystemSettings.AsNoTracking().SingleOrDefaultAsync(
                 row => row.SettingKey == InstanceOperatorIdentitySettingKeys.OperatorIdentity);
         }

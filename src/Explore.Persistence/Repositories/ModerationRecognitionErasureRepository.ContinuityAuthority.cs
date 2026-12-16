@@ -9,11 +9,15 @@ namespace Explore.Persistence.Repositories;
 
 public sealed partial class ModerationRecognitionErasureRepository
 {
+    private Task<AuthorityScope> ReadEnrollmentJurisdictionAsync(
+        ModerationHostBinding host, Guid? tenantId, CancellationToken token) =>
+        ReadEnrollmentJurisdictionAsync(host.TrustDomainId, host.SolutionId, host.InstanceId, tenantId, token);
+
     private async Task<AuthorityScope> ReadEnrollmentJurisdictionAsync(
-        ModerationHostBinding host, Guid? tenantId, CancellationToken token)
+        Guid trustDomainId, Guid solutionId, Guid instanceId, Guid? tenantId, CancellationToken token)
     {
         var instance = AuthorityScope.Instance(AuthorityScope.Solution(
-            AuthorityScope.TrustDomain(host.TrustDomainId), host.SolutionId), host.InstanceId);
+            AuthorityScope.TrustDomain(trustDomainId), solutionId), instanceId);
         if (tenantId is null) return instance;
         if (tenantId == Guid.Empty || context.TenantFilterTenantId != tenantId
             || !await Rows<Tenant>().AnyAsync(row => row.Id == tenantId && row.TenantStatus.IsActiveState, token))

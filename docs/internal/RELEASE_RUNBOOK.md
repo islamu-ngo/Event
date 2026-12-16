@@ -37,7 +37,7 @@ before relying on its rerun.
   and its dedicated committed lock without disturbing shared tool locks. See
   [security fixture prerequisites](CI_CD_GOVERNANCE.md#security-integration-fixture-execution).
   Only actual case execution satisfies the browser portion of candidate assurance.
-- **SDK and `.NET 10` container parity:** verify the official SDK (`global.json` `10.0.404`) and
+- **SDK and `.NET 10` container parity:** verify the official SDK (`global.json` `10.0.405`) and
   digest-pinned `.NET 10` base images across all four Dockerfiles (`Explore.API`, `Explore.Blazor`,
   `Event.Standalone`, `Event.MigrationService`). Follow
   [the servicing baseline](OPERATIONS.md#sdk-and-runtime-servicing) and

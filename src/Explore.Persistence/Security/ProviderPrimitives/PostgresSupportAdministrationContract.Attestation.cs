@@ -138,19 +138,31 @@ public static partial class PostgresSupportAdministrationContract
             if (source.Type == typeof(Explore.Domain.TenantUser))
             {
                 string actorScalarDenial = $"""
-                    EXISTS (SELECT 1 FROM pg_catalog.pg_class t CROSS JOIN pg_catalog.pg_roles r
+                    EXISTS (
+                        WITH RECURSIVE member_oids(oid) AS (
+                            SELECT principal.oid FROM pg_catalog.pg_roles principal
+                            WHERE principal.rolname={Text(enrollment.RuntimeLogin)}
+                            UNION
+                            SELECT edge.roleid FROM member_oids current_member
+                            JOIN pg_catalog.pg_auth_members edge ON edge.member=current_member.oid),
+                        members AS MATERIALIZED (
+                            SELECT r.oid, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb, r.rolreplication
+                            FROM member_oids m JOIN pg_catalog.pg_roles r ON r.oid=m.oid)
+                        SELECT 1 FROM pg_catalog.pg_class t
                         WHERE t.oid={Text(sql.Table(source.Type))}::regclass
-                            AND pg_catalog.pg_has_role({Text(enrollment.RuntimeLogin)},r.oid,'MEMBER')
-                            AND (r.oid=t.relowner OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
-                                OR (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                            AND (EXISTS (SELECT 1 FROM members r
+                                WHERE r.oid=t.relowner OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
+                                    OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                                        WHERE pin.classid='pg_catalog.pg_authid'::regclass AND pin.objid=r.oid AND pin.deptype='p')
+                                    OR pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
                                     OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)})
                                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                                    CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                                    WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
-                                        AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                                            OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege)
-                                                AND NOT COALESCE(({PostgresActorOwnershipReadPermissions.RuntimeReadPredicate(context, source.Type,
-                                                    enrollment.RuntimeLogin, "r.oid", "t.oid", "a.attname", "permission.privilege")}),false))))))
+                                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) attr_acl
+                                    WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                                        AND (attr_acl.grantee=0 OR attr_acl.grantee IN (SELECT m.oid FROM members m))
+                                        AND (attr_acl.is_grantable
+                                            OR NOT COALESCE(({PostgresActorOwnershipReadPermissions.RuntimeReadPredicate(context, source.Type,
+                                                enrollment.RuntimeLogin, "attr_acl.grantee", "t.oid", "a.attname", "attr_acl.privilege_type")}),false)))))
                     """;
                 scalarDenial = $"({scalarDenial}) AND ({actorScalarDenial})";
             }
@@ -164,7 +176,6 @@ public static partial class PostgresSupportAdministrationContract
         return $"""
             {SourceGuard(context, enrollment)}
             {OriginalSources(context, enrollment)}
-            {PostgresManagedProviderProvisioningContract.SharedWriterAssertionSql(context, enrollment)}
             {PostgresPrivilegeGuard.BuildAssertSql(Privileges(context, enrollment))}
             {routines}
             {policies}

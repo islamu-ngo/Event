@@ -28,7 +28,7 @@ internal sealed class DiscoveryMetadataEnrollmentPostgresFixture : IAsyncDisposa
         if (quotedRole is not (PrimaryDatabaseRole.Runtime or PrimaryDatabaseRole.Global))
             throw new ArgumentOutOfRangeException(nameof(quotedRole));
         _schema = schema ?? RelationalModelNamespace.DefaultSchema;
-        _container = new PostgreSqlBuilder("postgres:18-alpine")
+        _container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
             .WithDatabase("discovery_metadata_enrollment")
             .WithUsername("postgres")
             .WithPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(24)))

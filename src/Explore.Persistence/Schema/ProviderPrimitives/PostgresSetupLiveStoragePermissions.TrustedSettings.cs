@@ -88,10 +88,10 @@ public static partial class PostgresSetupLiveStoragePermissions
                     await context.Database.ExecuteSqlRawAsync(
                         $"GRANT SELECT ({all}), INSERT ({all}), UPDATE ({updates}) ON {table} TO {role}; ALTER TABLE {table} ENABLE ROW LEVEL SECURITY; ALTER TABLE {table} FORCE ROW LEVEL SECURITY",
                         cancellationToken);
+                    string condition = SettingsCondition(context, enrollment.GlobalLogin);
                     foreach (var operation in SettingOperations)
                         foreach (bool restrictive in new[] { false, true })
                         {
-                            string condition = SettingsCondition(context, enrollment.GlobalLogin);
                             string policy = names.DelimitIdentifier(SettingsPolicyName(operation.Operation, restrictive));
                             string clause = (operation.Operation != "INSERT" ? $"USING ({condition}) " : "")
                                 + (operation.Operation != "SELECT" ? $"WITH CHECK ({condition})" : "");
@@ -115,6 +115,7 @@ public static partial class PostgresSetupLiveStoragePermissions
                     if (await SettingsScalar(context, $"SELECT {GlobalSettingsCataloguePredicate(context, enrollment)}", cancellationToken) is not true)
                         throw new InvalidOperationException(SettingsDrift);
                 }
+                await InstallConfiguredSetupAsync(context, enrollment, RequireOriginal, cancellationToken);
                 RequireOriginal();
             }
             catch
@@ -183,11 +184,19 @@ public static partial class PostgresSetupLiveStoragePermissions
         string expected = "VALUES " + string.Join(',', SettingProperties.SelectMany(property =>
             (SettingUpdates.Contains(property, StringComparer.Ordinal) ? new[] { "SELECT", "INSERT", "UPDATE" } : ["SELECT", "INSERT"])
             .Select(privilege => $"({SettingText(columns[property])},{SettingText(privilege)})")));
-        string policies = string.Join(" OR ", SettingOperations.SelectMany(operation =>
-            new[] { false, true }.Select(restrictive => "(" + SettingsPolicyPredicate(context, globalLogin, operation.Operation, operation.Command, restrictive) + ")")));
-        string required = string.Join(" AND ", SettingOperations.SelectMany(operation =>
-            new[] { false, true }.Select(restrictive => "EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE "
-                + SettingsPolicyPredicate(context, globalLogin, operation.Operation, operation.Command, restrictive) + ")")));
+        var policies = complete
+            ? (from operation in SettingOperations
+               from restrictive in new[] { false, true }
+               select SettingsPolicyPredicate(table, globalLogin, operation.Operation, operation.Command, restrictive)).ToArray()
+            : Array.Empty<string>();
+        string required = string.Join(" AND ", policies.Select(predicate =>
+            $"EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE {predicate})"));
+        string allowed = complete ? string.Join(" OR ", policies.Select(predicate => $"({predicate})")) : "false";
+        // All six policies use the same key list and session condition. Resolve its
+        // catalogue spelling once in this statement, never across role or session changes.
+        string condition = complete
+            ? $", settings_condition AS MATERIALIZED (SELECT {SettingsPolicyExpression(columns["SettingKey"], globalLogin)} AS expression)"
+            : string.Empty;
         string rights = complete ? $"""
             AND NOT EXISTS (SELECT 1 FROM expected e WHERE NOT EXISTS (
                 SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
@@ -196,8 +205,13 @@ public static partial class PostgresSetupLiveStoragePermissions
                     AND acl.grantor=t.relowner AND NOT acl.is_grantable))
             """ : "";
         return $"""
-            (WITH expected(column_name,privilege) AS ({expected}),
-            members AS (SELECT r.* FROM pg_catalog.pg_roles r WHERE pg_catalog.pg_has_role({global},r.oid,'MEMBER'))
+            (WITH RECURSIVE expected(column_name,privilege) AS ({expected}),
+            member_oids(oid) AS (
+                SELECT principal.oid FROM pg_catalog.pg_roles principal WHERE principal.rolname={global}
+                UNION
+                SELECT edge.roleid FROM member_oids current_member
+                JOIN pg_catalog.pg_auth_members edge ON edge.member=current_member.oid),
+            members AS MATERIALIZED (SELECT r.* FROM member_oids m JOIN pg_catalog.pg_roles r ON r.oid=m.oid){condition}
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class t WHERE t.oid=pg_catalog.to_regclass({SettingText(table)})
                 AND t.relkind='r' AND t.relpersistence='p' AND NOT t.relispartition
                 AND t.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={SettingText(migratorLogin)})
@@ -206,32 +220,33 @@ public static partial class PostgresSetupLiveStoragePermissions
                 AND ({shape})
                 AND NOT EXISTS (SELECT 1 FROM members r WHERE r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole
                     OR r.rolreplication OR r.oid=t.relowner
+                    OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                        WHERE pin.classid='pg_catalog.pg_authid'::regclass AND pin.objid=r.oid AND pin.deptype='p')
                     OR pg_catalog.has_schema_privilege(r.oid,t.relnamespace,'CREATE')
                     OR pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
                     OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)})
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=0)
-                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl WHERE a.attrelid=t.oid AND acl.grantee=0)
                 AND ({(complete ? SettingsDisclosureBinding(globalLogin, migratorLogin) : $"(NOT pg_catalog.pg_has_role({global},{SettingText(PostgresDiscoveryDisclosureContract.RuntimeRole)},'MEMBER') OR ({SettingsDisclosureBinding(globalLogin, migratorLogin)}))")})
                 {rights}
-                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN members r
-                    CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                    WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
-                        AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                            OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege)
-                                AND NOT ({(complete ? $"r.rolname={global} AND a.attnum>0 AND EXISTS (SELECT 1 FROM expected e WHERE e.column_name=a.attname AND e.privilege=permission.privilege)" : "false")}))))
+                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                        AND (acl.grantee=0 OR acl.grantee IN (SELECT m.oid FROM members m))
+                        AND NOT ({(complete
+                            ? $"a.attnum>0 AND acl.grantee=(SELECT m.oid FROM members m WHERE m.rolname={global}) AND acl.grantor=t.relowner AND NOT acl.is_grantable AND EXISTS (SELECT 1 FROM expected e WHERE e.column_name=a.attname AND e.privilege=acl.privilege_type)"
+                            : "false")}))
                 AND ({PostgresLocalIdentitySystemSettingPolicies.CompleteExistingSources("t.oid")})
                 AND {(complete ? $"t.relrowsecurity AND t.relforcerowsecurity AND ({required}) AND ({PostgresLocalIdentitySystemSettingPolicies.Complete(table, migratorLogin)})" : $"((NOT t.relrowsecurity AND NOT t.relforcerowsecurity AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=t.oid AND NOT ({PostgresLocalIdentitySystemSettingPolicies.ExistingSourcePolicyPredicate("t.oid")}))) OR (t.relrowsecurity AND t.relforcerowsecurity AND ({PostgresLocalIdentitySystemSettingPolicies.Complete(table, migratorLogin)})))")}
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=t.oid
                     AND (0::oid=ANY(p.polroles) OR EXISTS (SELECT 1 FROM members r WHERE r.oid=ANY(p.polroles))
                         OR p.polname LIKE 'trusted_setup_settings_%')
-                    AND NOT ({(complete ? policies : "false")}))))
+                    AND NOT ({allowed}))))
             """;
     }
 
-    private static string SettingsPolicyPredicate(ExploreDbContext context, string login, string operation, char command, bool restrictive)
+    private static string SettingsPolicyExpression(string keyColumn, string login)
     {
-        var (table, columns) = SettingsSource(context);
-        string key = $"pg_catalog.quote_ident({SettingText(columns["SettingKey"])})";
+        string key = $"pg_catalog.quote_ident({SettingText(keyColumn)})";
         string comparisons = string.Join(" || ' OR ' || ", TrustedSetupSettingsWriter.Keys.Select(value =>
             $"'(convert_to((' || {key} || ')::text, ''UTF8''::name) = convert_to(' || pg_catalog.quote_literal({SettingText(value)}) || '::text, ''UTF8''::name))'"));
         // pg_get_expr renders ordinary literals and doubles backslashes only when
@@ -243,11 +258,16 @@ public static partial class PostgresSetupLiveStoragePermissions
                     ELSE pg_catalog.replace({SettingText(login)}, E'\\', E'\\\\') END,
                 pg_catalog.chr(39), pg_catalog.chr(39) || pg_catalog.chr(39)) || pg_catalog.chr(39))
             """;
-        string expression = $"""
+        return $"""
             '((SESSION_USER = CURRENT_USER) AND (CURRENT_USER = ' || {identityLiteral}
             || '::name) AND (NULLIF(current_setting(''app.current_tenant_id''::text, true), ''''::text) IS NULL) AND ('
             || {comparisons} || '))'
             """;
+    }
+
+    private static string SettingsPolicyPredicate(string table, string login, string operation, char command, bool restrictive)
+    {
+        const string expression = "SELECT expression FROM settings_condition";
         return $"""
             p.polrelid=pg_catalog.to_regclass({SettingText(table)}) AND p.polname={SettingText(SettingsPolicyName(operation, restrictive))}
             AND p.polcmd='{command}' AND p.polpermissive={(restrictive ? "false" : "true")}

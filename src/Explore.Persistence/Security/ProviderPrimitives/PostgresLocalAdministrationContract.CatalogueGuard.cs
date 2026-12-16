@@ -89,7 +89,6 @@ public static partial class PostgresLocalAdministrationContract
         return $"""
             {SourceGuard(context, enrollment)}
             {OriginalSources(context, enrollment)}
-            {PostgresManagedProviderProvisioningContract.SharedWriterAssertionSql(context, enrollment)}
             {PostgresPrivilegeGuard.BuildAssertSql(Privileges(context, enrollment))}
             {routines}
             {policies}

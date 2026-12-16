@@ -79,6 +79,10 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.EmailPolicyTenantMutation => nameof(PrimaryDatabaseRole.EmailPolicyTenantMutation),
             PrimaryDatabaseRole.LocalIdentityWriter => nameof(PrimaryDatabaseRole.LocalIdentityWriter),
             PrimaryDatabaseRole.TenantRetirement => nameof(PrimaryDatabaseRole.TenantRetirement),
+            PrimaryDatabaseRole.ConfiguredSetup => nameof(PrimaryDatabaseRole.ConfiguredSetup),
+            PrimaryDatabaseRole.EventTagMutation => nameof(PrimaryDatabaseRole.EventTagMutation),
+            PrimaryDatabaseRole.AtprotoSignIn => nameof(PrimaryDatabaseRole.AtprotoSignIn),
+            PrimaryDatabaseRole.AtprotoEnrollment => nameof(PrimaryDatabaseRole.AtprotoEnrollment),
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, null)
         });
         var providerValue = ReadRequired(configuration, root, roleSection, "Provider", role);
@@ -530,6 +534,10 @@ public static partial class PrimaryDatabaseConfiguration
             PrimaryDatabaseRole.EmailPolicyTenantMutation => "EMAIL_POLICY_TENANT_MUTATION",
             PrimaryDatabaseRole.LocalIdentityWriter => "LOCAL_IDENTITY_WRITER",
             PrimaryDatabaseRole.TenantRetirement => "TENANT_RETIREMENT",
+            PrimaryDatabaseRole.ConfiguredSetup => "CONFIGURED_SETUP",
+            PrimaryDatabaseRole.EventTagMutation => "EVENT_TAG_MUTATION",
+            PrimaryDatabaseRole.AtprotoSignIn => "ATPROTO_SIGN_IN",
+            PrimaryDatabaseRole.AtprotoEnrollment => "ATPROTO_ENROLLMENT",
             _ => databaseRole.ToString().ToUpperInvariant()
         };
         return role[key] ?? configuration[$"DATABASE_{environmentRole}_{key.ToUpperInvariant()}"];

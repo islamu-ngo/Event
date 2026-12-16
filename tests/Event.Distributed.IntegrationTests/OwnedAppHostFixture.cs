@@ -23,11 +23,14 @@ namespace Event.Distributed.IntegrationTests;
 
 public sealed class OwnedAppHostFixture : IAsyncDisposable
 {
+    // Each scenario migrates a fresh database before it can observe application readiness.
+    internal static readonly TimeSpan FullTopologyTimeout = TimeSpan.FromMinutes(30);
+
     private static readonly string[] DatabasePurposes =
     [
         "RUNTIME", "GLOBAL", "LOCAL_IDENTITY_WRITER", "INSTANCE_KEY_READ", "INSTANCE_KEY_WRITE",
         "INSTANCE_KEY_ISSUANCE", "PLATFORM_KEY_REPORT", "EMAIL_POLICY_INSTANCE_MUTATION",
-        "EMAIL_POLICY_TENANT_MUTATION", "TENANT_RETIREMENT"
+        "EMAIL_POLICY_TENANT_MUTATION", "TENANT_RETIREMENT", "CONFIGURED_SETUP", "EVENT_TAG_MUTATION", "ATPROTO_SIGN_IN", "ATPROTO_ENROLLMENT"
     ];
     private readonly string topology;
     private readonly OwnedAppHostProfile profile;

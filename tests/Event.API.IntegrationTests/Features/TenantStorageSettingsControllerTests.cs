@@ -2,15 +2,6 @@ using System.Reflection;
 using System.Security.Claims;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Helpers;
-using Explore.Application;
-using Explore.Application.Contracts.Infrastructure;
-using Explore.Application.Contracts.Persistence;
-using Explore.Application.Features.Users.Handlers.Queries;
-using Explore.Application.Features.Users.Requests.Queries;
-using Explore.Persistence;
-using Explore.Persistence.Database;
-using Explore.Persistence.Repositories;
-using Microsoft.EntityFrameworkCore;
 using Explore.API.Controllers;
 using Explore.API.Hateoas;
 using Explore.Application.DTOs.Onboarding;
@@ -25,38 +16,15 @@ using Explore.Domain;
 using Explore.Application.Contracts.Operations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
 namespace Event.Api.IntegrationTests.Features;
 
 [Category(TestCategories.Fast)]
 [Category("TenantStorageSettings")]
-public sealed class TenantStorageSettingsControllerTests : IDisposable
+[ClassDataSource<IdentityQueryTestScope>]
+public sealed class TenantStorageSettingsControllerTests(IdentityQueryTestScope identity)
 {
-    private readonly ServiceProvider _provider;
-    private readonly IServiceScope _scope;
-
-    public TenantStorageSettingsControllerTests()
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        var options = new DbContextOptionsBuilder<ExploreDbContext>()
-            .UseInMemoryDatabase(Guid.CreateVersion7().ToString()).Options;
-        services.AddSingleton<IGlobalExploreDbContextFactory>(new IdentityQueryInMemoryContextFactory(options));
-        services.AddScoped<IExternalLoginAuthenticationRepository>(provider => new ExternalLoginAuthenticationRepository(
-            provider.GetRequiredService<IGlobalExploreDbContextFactory>(), null));
-        services.AddSingleton(Substitute.For<IAuthorizationProvider>());
-        services.AddNativeOperations([typeof(ResolveCurrentUserIdByIdentityRequest), typeof(ResolveCurrentUserIdByIdentityRequestHandler)]);
-        _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-        _scope = _provider.CreateScope();
-    }
-
-    public void Dispose()
-    {
-        _scope.Dispose();
-        _provider.Dispose();
-    }
     [Test]
     public async Task GetStorageSettings_ReturnsQuerySettings()
     {
@@ -194,7 +162,7 @@ public sealed class TenantStorageSettingsControllerTests : IDisposable
             settingsQuery ?? Substitute.For<IQueryHandler<GetTenantStorageSettingsQuery, TenantStorageSettingsDto>>(),
             patchSettings ?? Substitute.For<ICommandHandler<PatchTenantStorageSettingsCommand, BaseCommandResponse<Guid>>>(),
             testProvider ?? Substitute.For<ICommandHandler<TestTenantStorageProviderCommand, InstanceStorageProviderStatusDto>>(),
-            _scope.ServiceProvider.GetRequiredService<IQueryHandler<ResolveCurrentUserIdByIdentityRequest, Guid?>>(),
+            identity.Query,
             storageSettingsAssembler ?? Substitute.For<IResourceAssembler<TenantStorageSettingsDto, TenantStorageSettingsDto>>())
         {
             ControllerContext = new ControllerContext

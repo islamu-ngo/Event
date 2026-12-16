@@ -356,7 +356,7 @@ public sealed class PostgresHumanSupportAccessSourceContractTests(PostgreSqlCont
         {
             var original = fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator);
             // Native role custody is cluster-wide. Keep all DDL off the fixture's shared cluster.
-            var container = new PostgreSqlBuilder("postgres:18-alpine")
+            var container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
                 .WithDatabase("support_source_" + Guid.CreateVersion7().ToString("N"))
                 .WithUsername(original.Username!)
                 .WithPassword(original.Password!)

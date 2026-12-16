@@ -13,23 +13,36 @@ public partial class ExploreDbContext
     internal EventDiscoveryDisclosureMutationScope DisclosureMutations =>
         _disclosureMutations ??= new(this);
 
-    internal async Task<T> ExecuteDisclosureMutationAsync<T>(
+    internal Task<T> ExecuteDisclosureMutationAsync<T>(
+        Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken) =>
+        ExecuteWithDisclosureGatesAsync(token =>
+            !Database.IsRelational() || Database.CurrentTransaction is not null
+                ? operation(token)
+                : new EfCoreUnitOfWork(this).ExecuteSerializableAsync(async inner =>
+                {
+                    RequireDisclosureCustody();
+                    T changed = await operation(inner);
+                    RequireDisclosureCustody();
+                    return changed;
+                }, token), cancellationToken);
+
+    private void RequireDisclosureCustody()
+    {
+        HumanSecuritySourceGate.RequireCurrent(this);
+        EventDiscoveryEnrollmentGate.RequireCurrent(this);
+    }
+
+    internal async Task<T> ExecuteWithDisclosureGatesAsync<T>(
         Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
     {
         if (!Database.IsRelational())
             return await operation(cancellationToken);
 
-        void RequireCustody()
-        {
-            HumanSecuritySourceGate.RequireCurrent(this);
-            EventDiscoveryEnrollmentGate.RequireCurrent(this);
-        }
-
         if (Database.CurrentTransaction is not null)
         {
-            RequireCustody();
+            RequireDisclosureCustody();
             T nested = await operation(cancellationToken);
-            RequireCustody();
+            RequireDisclosureCustody();
             return nested;
         }
 
@@ -50,16 +63,10 @@ public partial class ExploreDbContext
             }
             if (!EventDiscoveryEnrollmentGate.TryRequireCurrent(this))
                 discovery = await new EventDiscoveryEnrollmentGate(this).AcquireAsync(cancellationToken);
-            RequireCustody();
-            result = await new EfCoreUnitOfWork(this).ExecuteSerializableAsync(async token =>
-            {
-                RequireCustody();
-                T changed = await operation(token);
-                RequireCustody();
-                return changed;
-            }, cancellationToken);
+            RequireDisclosureCustody();
+            result = await operation(cancellationToken);
             settled = true;
-            RequireCustody();
+            RequireDisclosureCustody();
         }
         catch (Exception exception)
         {
@@ -100,7 +107,7 @@ public partial class ExploreDbContext
         if (primary is TransactionCommittedCleanupException)
             return cleanup.Count == 0 ? primary : new TransactionCommittedCleanupException(failure!);
         if (failure is not null && settled)
-            return new InvalidOperationException("discovery_committed_gate_cleanup_failed", failure);
+            return new TransactionCommittedCleanupException(failure);
         return failure;
     }
 

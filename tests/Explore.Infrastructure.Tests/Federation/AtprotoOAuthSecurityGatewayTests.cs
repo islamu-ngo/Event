@@ -132,7 +132,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
         var handler = new BootstrapAtprotoSessionCommandHandler(
             fixture.Gateway,
             tokenIssuer,
-            claimAdministratorHandler,
+            async (command, token) => await claimAdministratorHandler.ExecuteAsync(command, token),
             externalLogins,
             Substitute.For<IInstanceBootstrapStateReader>(),
             settingsReader,
@@ -170,7 +170,7 @@ public sealed class AtprotoOAuthSecurityGatewayTests
                 Substitute.For<Explore.Application.Contracts.Moderation.IModerationRecognitionContinuity>(),
                 visitorSettings.Database.Time, externalLogins,
                 () => throw new InvalidOperationException("A rejected DID cannot settle human enrollment.")),
-            null!, Substitute.For<ITenantUserRepository>()); // DID mismatch fails before a native membership participant can be acquired.
+            Substitute.For<IAtprotoParticipationMutationFactory>(), Substitute.For<ITenantUserRepository>());
         var payload = JsonSerializer.SerializeToUtf8Bytes(CreateSession());
 
         var result = await handler.ExecuteAsync(new BootstrapAtprotoSessionCommand(

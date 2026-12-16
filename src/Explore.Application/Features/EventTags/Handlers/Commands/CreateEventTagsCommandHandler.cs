@@ -14,47 +14,46 @@ namespace Explore.Application.Features.EventTags.Handlers.Commands;
 public class CreateEventTagsCommandHandler : ICommandHandler<CreateEventTagsCommand, BaseCommandResponse<Guid>>
 {
     private readonly IEventTagsRepository _eventTagsRepository;
-    private readonly IEventRepository _eventRepository;
-    private readonly ITagRepository _tagRepository;
     private readonly ITenantContext _tenantContext;
+    private readonly IEventTagWriteAuthority _authority;
 
     public CreateEventTagsCommandHandler(
         IEventTagsRepository eventTagsRepository,
-        IEventRepository eventRepository,
-        ITagRepository tagRepository,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        IEventTagWriteAuthority authority)
     {
         _eventTagsRepository = eventTagsRepository;
-        _eventRepository = eventRepository;
-        _tagRepository = tagRepository;
         _tenantContext = tenantContext;
+        _authority = authority;
     }
 
-    public async Task<BaseCommandResponse<Guid>> ExecuteAsync(CreateEventTagsCommand request, CancellationToken cancellationToken)
+    public Task<BaseCommandResponse<Guid>> ExecuteAsync(CreateEventTagsCommand request, CancellationToken cancellationToken) =>
+        _eventTagsRepository.ExecuteMutationAsync(token => CreateAsync(request, token), cancellationToken);
+
+    private async Task<BaseCommandResponse<Guid>> CreateAsync(CreateEventTagsCommand request, CancellationToken cancellationToken)
     {
-        var validator = new CreateEventTagsDtoValidator(_eventRepository, _tagRepository, _eventTagsRepository);
+        await _authority.RequireAsync(request, request.EventTagsDto.EventId, cancellationToken);
+        var validator = new CreateEventTagsDtoValidator(_eventTagsRepository);
         var validationResult = await validator.ValidateAsync(request.EventTagsDto, cancellationToken);
 
         if (!validationResult.IsValid)
         {
             return BaseCommandResponse.Validation<Guid>(
-                validationResult.Errors.Select(e => e.ErrorMessage),
+                validationResult.Errors.Select(error => error.ErrorMessage),
                 "Event Tag assignment failed.");
         }
 
         var eventTags = new Domain.EventTags
         {
             EventId = request.EventTagsDto.EventId,
+            TenantId = _tenantContext.TenantId,
             TagId = request.EventTagsDto.TagId,
             Event = null!,
             Tag = null!,
             Tenant = null!
         };
 
-        // Set TenantId from the request context
-        eventTags.TenantId = _tenantContext.TenantId;
-
-        eventTags = await _eventTagsRepository.Create(eventTags);
+        eventTags = await _eventTagsRepository.CreateAsync(eventTags, cancellationToken);
 
         return BaseCommandResponse.Success(eventTags.Id, "Event Tag assigned successfully.");
     }

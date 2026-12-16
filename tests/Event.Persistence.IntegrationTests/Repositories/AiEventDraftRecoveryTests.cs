@@ -8,6 +8,8 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Authorization;
 using Explore.Application.Exceptions;
+using Explore.Application.DTOs.StorageObject;
+using Explore.Application.Features.StorageObjects.Requests.Commands;
 using Explore.Application.Models.Storage;
 using Explore.Application.Features.Events.Requests.Commands;
 using Explore.Application.Features.AiAssistant.Requests.Commands;
@@ -16,45 +18,46 @@ using Explore.Domain;
 using Explore.Domain.Ai;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
+using Explore.Infrastructure.Services;
 using Explore.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
 namespace Event.Persistence.IntegrationTests.Repositories;
 
-public sealed class AiEventDraftRecoveryTests
+public sealed partial class AiEventDraftRecoveryTests
 {
     // Existing project-native raster fixture from StorageContentSignaturePolicySecurityTests.
     private const string NativePng =
         "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEElEQVR4nGP8ywACLGCSAQANEQED1LYyQAAAAABJRU5ErkJggg==";
     private const string Payload = """
-        {"title":"Durable AI draft","participationConfiguration":{"participationHandlingModeId":1,"advanceRegistrationObligationId":1,"identityAccessModeId":1},"session":{"startTime":"2027-01-01T12:00:00Z","endTime":"2027-01-01T13:00:00Z"}}
+        {"title":"Durable AI draft","participationConfiguration":{"participationHandlingModeId":1,"advanceRegistrationObligationId":1},"session":{"startTime":"2027-01-01T12:00:00Z","endTime":"2027-01-01T13:00:00Z"}}
         """;
 
+    private static readonly DateTime ProposalCreatedAt = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
+
+    // The Local bearer validator checks wall time at login. Freeze one clock for the entire authenticated scenario.
+    private static FakeTimeProvider NewLocalLoginClock() => new(TimeProvider.System.GetUtcNow());
+
     private static Task<EventVisitorCapabilitySqliteFixture> CreateFixtureAsync(
-        Action<IServiceCollection>? configureServices = null) =>
+        Action<IServiceCollection>? configureServices = null, FakeTimeProvider? clock = null) =>
         EventVisitorCapabilitySqliteFixture.CreateAsync(services =>
         {
             services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(new ConfirmationClock(
-                new DateTime(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc)));
+            services.AddSingleton<TimeProvider>(clock ?? new FakeTimeProvider(ProposalCreatedAt));
             configureServices?.Invoke(services);
         });
 
     [Test]
     public async Task NativeConfirmationAndReplayUseTheSameCommittedPrimaryAndExecution()
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
-        var clock = new RecoveryClock(now);
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
-        {
-            services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(clock);
-        });
+        var clock = new FakeTimeProvider(ProposalCreatedAt);
+        await using var fixture = await CreateFixtureAsync(clock: clock);
         var identity = await SeedAsync(fixture);
         var handler = fixture.Services.GetRequiredService<ICommandHandler<ConfirmAiProposedActionCommand, BaseCommandResponse<Guid>>>();
         var request = new ConfirmAiProposedActionCommand
@@ -68,7 +71,7 @@ public sealed class AiEventDraftRecoveryTests
         await Assert.That(first.IsSuccess).IsTrue();
         await Assert.That(replay.IsSuccess).IsTrue();
         await Assert.That(replay.Id).IsEqualTo(first.Id);
-        clock.UtcNow = now.AddMinutes(30).AddTicks(1);
+        clock.Advance(TimeSpan.FromMinutes(30) + TimeSpan.FromTicks(1));
         var expiredReplay = await handler.ExecuteAsync(request, CancellationToken.None);
         await Assert.That(expiredReplay.IsSuccess).IsTrue();
         await Assert.That(expiredReplay.Id).IsEqualTo(first.Id);
@@ -87,18 +90,13 @@ public sealed class AiEventDraftRecoveryTests
     [Arguments("future")]
     public async Task NativeConfirmationRejectsWrongParentAndNonLiveProposalsBeforePrimary(string invalidity)
     {
-        DateTime seededAt = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
         DateTime now = invalidity switch
         {
-            "expired" => seededAt.AddMinutes(30).AddTicks(1),
-            "future" => seededAt.AddTicks(-1),
-            _ => seededAt
+            "expired" => ProposalCreatedAt.AddMinutes(30).AddTicks(1),
+            "future" => ProposalCreatedAt.AddTicks(-1),
+            _ => ProposalCreatedAt
         };
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
-        {
-            services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(new ConfirmationClock(now));
-        });
+        await using var fixture = await CreateFixtureAsync(clock: new FakeTimeProvider(now));
         var identity = await SeedAsync(fixture);
         var handler = fixture.Services.GetRequiredService<ICommandHandler<ConfirmAiProposedActionCommand, BaseCommandResponse<Guid>>>();
         var response = await handler.ExecuteAsync(new ConfirmAiProposedActionCommand
@@ -111,23 +109,13 @@ public sealed class AiEventDraftRecoveryTests
         await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(0);
         await Assert.That(await fixture.Context.AiToolExecutions.CountAsync()).IsEqualTo(0);
         await Assert.That(await fixture.Context.AiProposedActions
-            .AnyAsync(value => value.Status == AiProposedActionStatus.Executed)).IsFalse();
-    }
-
-    private sealed class ConfirmationClock(DateTime now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(now);
+            .AnyAsync(value => value.StatusId == (int)AiProposedActionStatus.Executed)).IsFalse();
     }
 
     [Test]
     public async Task InvalidImagePreservesTheCommittedPrimaryAndOriginalRecoveryWithoutAnUpload()
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
-        {
-            services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(new ConfirmationClock(now));
-        });
+        await using var fixture = await CreateFixtureAsync();
         var identity = await SeedAsync(fixture, withImage: true);
         var request = new ConfirmAiProposedActionCommand
         {
@@ -165,12 +153,7 @@ public sealed class AiEventDraftRecoveryTests
     [MethodDataSource(nameof(ProposalOnlyFamilies))]
     public async Task ProposalOnlyFamilyCannotAcquireExecutionOrCreatePrimary(AiProposedActionKind kind)
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
-        {
-            services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(new ConfirmationClock(now));
-        });
+        await using var fixture = await CreateFixtureAsync();
         var identity = await SeedAsync(fixture);
         var action = await fixture.Context.AiProposedActions.SingleAsync();
         action.Kind = kind;
@@ -203,36 +186,24 @@ public sealed class AiEventDraftRecoveryTests
     [Arguments(true)]
     public async Task ProposalPersistenceRequiresCurrentTargetAuthorityInsideCommitFence(bool revoke)
     {
-        EventVisitorCapabilitySqliteFixture? currentFixture = null;
-        bool observedCommitFence = false;
-        var provider = Substitute.For<IAuthorizationProvider>();
-        provider.AuthorizeAsync(Arg.Any<AuthorizationRequest>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                var request = call.Arg<AuthorizationRequest>()
-                    ?? throw new InvalidOperationException("The authorization request is required.");
-                bool insideFence = request.ResourceKind == ResourceKinds.Event
-                    && request.Action == AuthorizationActions.Create
-                    && currentFixture?.Context.Database.CurrentTransaction is not null;
-                observedCommitFence |= insideFence;
-                return insideFence && revoke
-                    ? AuthorizationDecision.Deny(AuthorizationProviderMetadata.Runtime)
-                    : AuthorizationDecision.Allow(AuthorizationProviderMetadata.Runtime);
-            });
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
+        var clock = NewLocalLoginClock();
+        var checkpoint = new ProposalSaveCheckpoint();
+        await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAuthenticatedAsync(services =>
         {
-            services.RemoveAll<IAuthorizationProvider>();
-            services.AddSingleton(provider);
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(clock);
+            services.ConfigureDbContext<ExploreDbContext>(options => options.AddInterceptors(checkpoint), ServiceLifetime.Singleton);
         });
-        currentFixture = fixture;
-        var identity = await SeedAsync(fixture);
+        var identity = await SeedAsync(fixture, createdAt: clock.GetUtcNow().UtcDateTime);
+        if (revoke)
+            checkpoint.SignOut = () => fixture.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!.User = new ClaimsPrincipal();
         var response = await fixture.ExecuteAsync<ProposeAiToolActionCommand, BaseCommandResponse<Guid>>(new()
         {
             ConversationId = identity.ConversationId,
             ToolName = nameof(AiProposedActionKind.CreateEventDraft),
             PayloadJson = Payload
         });
-        await Assert.That(observedCommitFence).IsTrue();
+        await Assert.That(checkpoint.Observed).IsTrue().Because(response.FailureCode ?? "Proposal did not reach its write transaction.");
         await Assert.That(response.IsSuccess).IsEqualTo(!revoke);
         if (revoke)
             await Assert.That(response.FailureCode).IsEqualTo("tool_authorization_denied");
@@ -254,12 +225,7 @@ public sealed class AiEventDraftRecoveryTests
     [Arguments("missing")]
     public async Task StaleOrMissingPreviewConsentCannotClaimOrCreateAnEffect(string changed)
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
-        {
-            services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(new ConfirmationClock(now));
-        });
+        await using var fixture = await CreateFixtureAsync();
         var identity = await SeedAsync(fixture);
         string displayedVersion = await ReadConsentVersionAsync(fixture, identity.ProposedActionId);
         var action = await fixture.Context.AiProposedActions.SingleAsync();
@@ -281,7 +247,7 @@ public sealed class AiEventDraftRecoveryTests
                 Role = AiMessageRole.Assistant,
                 Content = "Different proposal source",
                 Sequence = 1,
-                CreatedAt = now
+                CreatedAt = ProposalCreatedAt
             };
             fixture.Context.AiMessages.Add(message);
             action.MessageId = message.Id;
@@ -306,12 +272,16 @@ public sealed class AiEventDraftRecoveryTests
     [Arguments("success")]
     [Arguments("write-ack")]
     [Arguments("finalize-ack")]
+    [Arguments("drifted-session")]
+    [Arguments("expired-before-transfer")]
+    [Arguments("signed-out-before-transfer")]
     public async Task NativeConfirmationCreatesPrimaryBeforeImageAndRecoversWithoutRepeatingTransfer(string uncertainty)
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
-        var fault = new ImageFinalizationAcknowledgementFault(uncertainty == "finalize-ack");
+        var fault = new ImageFinalizationAcknowledgementFault(uncertainty is "finalize-ack" or "drifted-session");
         var bytesByKey = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         int writes = 0;
+        bool reachedHandoff = false;
+        var storageChecks = new List<AuthorizationRequest>();
         EventVisitorCapabilitySqliteFixture? activeFixture = null;
         var provider = Substitute.For<IFileStorageProvider>();
         provider.Provider.Returns(StorageProviders.Local);
@@ -332,10 +302,17 @@ public sealed class AiEventDraftRecoveryTests
             return new FileStorageWriteResult(StorageProviders.Local, input.ObjectKey!, bytes.Length,
                 input.ContentType, Convert.ToHexStringLower(SHA256.HashData(bytes)));
         });
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
+        var clock = NewLocalLoginClock();
+        await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAuthenticatedAsync(services =>
         {
+            if (uncertainty == "success")
+            {
+                services.RemoveAll<IAuthorizationProvider>();
+                services.AddScoped<IAuthorizationProvider>(provider => new StorageDecisionRecorder(
+                    provider.GetRequiredService<RuntimeAuthorizationProvider>(), storageChecks));
+            }
             services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(new ConfirmationClock(now));
+            services.AddSingleton<TimeProvider>(clock);
             services.ConfigureDbContext<ExploreDbContext>(options => options.AddInterceptors(fault), ServiceLifetime.Singleton);
             services.AddScoped<IStoragePolicyResolver>(_ =>
             {
@@ -363,13 +340,18 @@ public sealed class AiEventDraftRecoveryTests
                     var binding = await repository.GetByIdAsync(call.ArgAt<Guid>(0), call.ArgAt<CancellationToken>(1));
                     if (binding?.Provider != StorageProviders.Local)
                         throw new InvalidOperationException("The original captured target is unavailable.");
+                    reachedHandoff = true;
+                    if (uncertainty == "expired-before-transfer")
+                        clock.Advance(TimeSpan.FromMinutes(30) + TimeSpan.FromTicks(1));
+                    if (uncertainty == "signed-out-before-transfer")
+                        services.GetRequiredService<IHttpContextAccessor>().HttpContext!.User = new ClaimsPrincipal();
                     return provider;
                 });
                 return bindings;
             });
         });
         activeFixture = fixture;
-        var identity = await SeedAsync(fixture, withImage: true, imageData: NativePng);
+        var identity = await SeedAsync(fixture, withImage: true, imageData: NativePng, createdAt: clock.GetUtcNow().UtcDateTime);
         var handler = fixture.Services.GetRequiredService<ICommandHandler<ConfirmAiProposedActionCommand, BaseCommandResponse<Guid>>>();
         var request = new ConfirmAiProposedActionCommand
         {
@@ -378,32 +360,120 @@ public sealed class AiEventDraftRecoveryTests
             ExpectedVersion = await ReadConsentVersionAsync(fixture, identity.ProposedActionId)
         };
 
+        if (uncertainty == "signed-out-before-transfer")
+        {
+            await Assert.ThrowsAsync<AuthorizationException>(() => handler.ExecuteAsync(request, CancellationToken.None));
+            await Assert.That(reachedHandoff).IsTrue();
+            await Assert.That(writes).IsEqualTo(0);
+            fixture.Context.ChangeTracker.Clear();
+            var interrupted = await fixture.Context.AiToolExecutions.AsNoTracking().SingleAsync();
+            await Assert.That(interrupted.PrimaryEventId).IsNotNull();
+            await Assert.That(interrupted.CompletedAt).IsNull();
+            await AssertRetiredUploadAsync(fixture.Context, interrupted, StorageObjectDeletionState.Ready);
+            return;
+        }
         var first = await handler.ExecuteAsync(request, CancellationToken.None);
         fixture.Context.ChangeTracker.Clear();
         var afterFirst = await fixture.Context.AiToolExecutions.AsNoTracking().SingleAsync();
         await Assert.That(afterFirst.PrimaryEventId).IsNotNull();
         await Assert.That(first.Id).IsEqualTo(afterFirst.PrimaryEventId!.Value);
+        if (uncertainty == "expired-before-transfer")
+        {
+            await Assert.That(reachedHandoff).IsTrue();
+            await Assert.That(first.IsSuccess).IsFalse();
+            await Assert.That(writes).IsEqualTo(0);
+            await Assert.That(afterFirst.CompletedAt).IsNull();
+            await AssertRetiredUploadAsync(fixture.Context, afterFirst, StorageObjectDeletionState.Ready);
+            return;
+        }
         await Assert.That(first.IsSuccess).IsEqualTo(uncertainty == "success");
         if (uncertainty != "success")
             await Assert.That(first.FailureCode).IsEqualTo("ai_draft_recovery_required");
+        if (uncertainty == "drifted-session")
+        {
+            await Assert.That(fault.Fired).IsTrue();
+            var changed = await fixture.Context.StorageUploadSessions.Where(row => row.Id == afterFirst.ImageUploadSessionId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.IdempotencyKey, "drifted-upload-key"));
+            await Assert.That(changed).IsEqualTo(1);
+        }
         var replay = await handler.ExecuteAsync(request, CancellationToken.None);
 
-        await Assert.That(replay.IsSuccess).IsEqualTo(uncertainty != "write-ack");
+        await Assert.That(replay.IsSuccess).IsEqualTo(uncertainty is "success" or "finalize-ack");
         await Assert.That(replay.Id).IsEqualTo(first.Id);
         await Assert.That(writes).IsEqualTo(1);
         await Assert.That(bytesByKey.Single().Value.SequenceEqual(Convert.FromBase64String(NativePng))).IsTrue();
         fixture.Context.ChangeTracker.Clear();
         var execution = await fixture.Context.AiToolExecutions.AsNoTracking().SingleAsync();
-        var session = await fixture.Context.StorageUploadSessions.AsNoTracking().SingleAsync();
         var primary = await fixture.Context.Events.AsNoTracking().SingleAsync();
-        await Assert.That(execution.ImageUploadSessionId).IsEqualTo(session.Id);
-        await Assert.That(session.IdempotencyKey).IsEqualTo(execution.ImageUploadOperationKey);
         await Assert.That(execution.PrimaryEventId).IsEqualTo(primary.Id);
-        await Assert.That(execution.Succeeded).IsEqualTo(uncertainty != "write-ack");
-        await Assert.That(primary.FeaturedImageId).IsEqualTo(uncertainty == "write-ack" ? null : execution.ImageStorageObjectId);
-        await Assert.That(await fixture.Context.StorageObjects.CountAsync()).IsEqualTo(uncertainty == "write-ack" ? 0 : 1);
+        await Assert.That(execution.ImageUploadSessionId).IsEqualTo(afterFirst.ImageUploadSessionId);
+        if (uncertainty == "write-ack")
+        {
+            await Assert.That(execution.CompletedAt).IsNull();
+            await Assert.That(primary.FeaturedImageId).IsNull();
+            var retirement = await AssertRetiredUploadAsync(fixture.Context, execution, StorageObjectDeletionState.AwaitingProducer);
+            await Assert.That(retirement.ObjectKey).IsEqualTo(bytesByKey.Single().Key);
+            return;
+        }
+        var session = await fixture.Context.StorageUploadSessions.AsNoTracking().SingleAsync();
+        await Assert.That(execution.ImageUploadSessionId).IsEqualTo(session.Id);
+        if (uncertainty == "drifted-session")
+        {
+            await Assert.That(session.IdempotencyKey).IsEqualTo("drifted-upload-key");
+            await Assert.That(execution.CompletedAt).IsNull();
+            await Assert.That(primary.FeaturedImageId).IsNull();
+            await Assert.That((await fixture.Context.StorageUsageCounters.SingleAsync()).ReservedBytes).IsEqualTo(0L);
+            return;
+        }
+        await Assert.That(session.IdempotencyKey).IsEqualTo(execution.ImageUploadOperationKey);
+        await Assert.That(session.OwningResourceKind).IsEqualTo(StorageOwningResourceKinds.AiEventDraft);
+        await Assert.That(session.OwningResourceId).IsEqualTo(primary.Id);
+        await Assert.That(execution.Succeeded).IsTrue();
+        await Assert.That(primary.FeaturedImageId).IsEqualTo(execution.ImageStorageObjectId);
+        await Assert.That(await fixture.Context.StorageObjects.CountAsync()).IsEqualTo(1);
         if (uncertainty == "finalize-ack")
             await Assert.That(fault.Fired).IsTrue();
+        if (uncertainty == "success")
+        {
+            await Assert.That(storageChecks.Select(check => check.ResourceId))
+                .IsEquivalentTo([primary.Id.ToString("D"), session.Id.ToString("D")]);
+            var cerbos = fixture.Services.GetRequiredService<CerbosAuthorizationService>();
+            var local = fixture.Services.GetRequiredService<FallbackAuthorizationService>();
+            local.ActivateSafeMode();
+            foreach (var check in storageChecks)
+            {
+                await Assert.That((await cerbos.AuthorizeAsync(check)).IsAllowed).IsFalse();
+                await Assert.That((await local.AuthorizeAsync(check)).IsAllowed).IsFalse();
+            }
+        }
+    }
+
+    private static async Task<StorageObjectDeletionTombstone> AssertRetiredUploadAsync(
+        ExploreDbContext context, AiToolExecution execution, StorageObjectDeletionState expected)
+    {
+        await Assert.That(await context.StorageUploadSessions.AnyAsync()).IsFalse();
+        await Assert.That(await context.StorageObjects.AnyAsync()).IsFalse();
+        await Assert.That((await context.StorageUsageCounters.SingleAsync()).ReservedBytes).IsEqualTo(0L);
+        var retirement = await context.StorageObjectDeletionTombstones.SingleAsync(row => row.TenantId == execution.TenantId);
+        await Assert.That(execution.ImageUploadSessionId).IsEqualTo(retirement.Id);
+        await Assert.That(retirement.State).IsEqualTo(expected);
+        return retirement;
+    }
+
+    private sealed class StorageDecisionRecorder(RuntimeAuthorizationProvider provider, List<AuthorizationRequest> checks)
+        : IAuthorizationProvider
+    {
+        public async Task<AuthorizationDecision> AuthorizeAsync(AuthorizationRequest request, CancellationToken cancellationToken)
+        {
+            var decision = await provider.AuthorizeAsync(request, cancellationToken);
+            if (decision.IsAllowed && request.ResourceKind == ResourceKinds.StorageObject)
+                checks.Add(request);
+            return decision;
+        }
+
+        public Task<IReadOnlyList<AuthorizationDecision>> AuthorizeBatchAsync(
+            IReadOnlyList<AuthorizationRequest> requests, CancellationToken cancellationToken) =>
+            provider.AuthorizeBatchAsync(requests, cancellationToken);
     }
 
     private sealed class ImageFinalizationAcknowledgementFault(bool armed) : DbTransactionInterceptor
@@ -430,16 +500,17 @@ public sealed class AiEventDraftRecoveryTests
     public async Task NativeRejectionBindsConversationAndStopsBeforeMutationOnCancellation(string disposition)
     {
         await using var fixture = await CreateFixtureAsync();
+        DateTime proposedAt = fixture.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         var conversation = new AiConversation
         {
             Id = Guid.CreateVersion7(),
             TenantId = fixture.TenantId,
             UserId = fixture.UserId,
             ActorId = fixture.ActorId,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = proposedAt
         };
         var action = conversation.ProposeAction(
-            AiProposedActionKind.CreateEventDraft, Payload, null, fixture.UserId, DateTime.UtcNow);
+            AiProposedActionKind.CreateEventDraft, Payload, null, fixture.UserId, proposedAt);
         fixture.Context.AiConversations.Add(conversation);
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
@@ -478,22 +549,30 @@ public sealed class AiEventDraftRecoveryTests
     [Arguments("selected")]
     [Arguments("session-owner")]
     [Arguments("session-key")]
+    [Arguments("session-event")]
+    [Arguments("object-event")]
     [Arguments("object-owner")]
     [Arguments("object-key")]
     [Arguments("object-purpose")]
     [Arguments("same-image-ineligible")]
+    [Arguments("stamp-reverted")]
+    [Arguments("stamp-replaced")]
+    [Arguments("image-cleared")]
+    [Arguments("expired-after-save")]
     [Arguments("conversation")]
     [Arguments("expired")]
     public async Task NativeRetainedImageRequiresExactCurrentCustodyWithoutOverwritingASelectedImage(string drift)
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
-        var clock = new RecoveryClock(now);
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
+        var clock = NewLocalLoginClock();
+        DateTime now = clock.GetUtcNow().UtcDateTime;
+        var afterSave = new DraftImageDrift(drift, clock);
+        await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAuthenticatedAsync(services =>
         {
+            services.ConfigureDbContext<ExploreDbContext>(options => options.AddInterceptors(afterSave), ServiceLifetime.Singleton);
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(clock);
         });
-        var identity = await SeedAsync(fixture, withImage: true);
+        var identity = await SeedAsync(fixture, withImage: true, createdAt: now);
         var repository = fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>();
         var reserved = await repository.AcquireAsync(identity, CancellationToken.None);
         var created = await fixture.ExecuteAsync<CreateEventCommand, BaseCommandResponse<Guid>>(
@@ -517,6 +596,8 @@ public sealed class AiEventDraftRecoveryTests
             StorageProviderBindingId = binding.Id,
             ObjectKey = $"images/{imageId:N}.png",
             FullName = "draft.png",
+            OwningResourceKind = StorageOwningResourceKinds.AiEventDraft,
+            OwningResourceId = created.Id,
             SafeDisplayName = "draft.png",
             Extension = "png",
             ContentType = "image/png",
@@ -546,6 +627,8 @@ public sealed class AiEventDraftRecoveryTests
             ReservedBytes = image.Size,
             PolicyMaxUploadBytes = image.Size,
             IdempotencyKey = linked!.ImageUploadOperationKey,
+            OwningResourceKind = image.OwningResourceKind,
+            OwningResourceId = image.OwningResourceId,
             Status = StorageUploadSessionStates.Reserved,
             ExpiresAt = now.AddMinutes(15),
             CreatedAt = now,
@@ -603,17 +686,32 @@ public sealed class AiEventDraftRecoveryTests
                 .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.FeaturedImageId, selectedId));
             fixture.Context.ChangeTracker.Clear();
         }
-        if (drift is "session-owner" or "session-key")
+        if (drift is "session-owner" or "session-key" or "session-event")
         {
             var changed = await fixture.Context.StorageUploadSessions.SingleAsync();
             if (drift == "session-owner") changed.UserId = null;
+            else if (drift == "session-event") changed.OwningResourceId = Guid.CreateVersion7();
             else changed.IdempotencyKey = "another-image-operation";
         }
-        if (drift is "object-owner" or "object-key" or "object-purpose" or "same-image-ineligible")
+        if (drift == "object-event")
+        {
+            int changed = await fixture.Context.StorageObjects
+                .Where(value => value.TenantId == fixture.TenantId && value.Id == image.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.OwningResourceId, Guid.CreateVersion7()));
+            await Assert.That(changed).IsEqualTo(1);
+        }
+        if (drift == "object-key")
+        {
+            // Simulate persisted drift after native settlement; the entity cannot rename a managed object.
+            int changed = await fixture.Context.StorageObjects
+                .Where(value => value.TenantId == fixture.TenantId && value.Id == image.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.ObjectKey, $"images/{imageId:N}-different.png"));
+            await Assert.That(changed).IsEqualTo(1);
+        }
+        if (drift is "object-owner" or "object-purpose" or "same-image-ineligible")
         {
             var changed = await fixture.Context.StorageObjects.SingleAsync();
             if (drift == "object-owner") changed.CreatedBy = null;
-            else if (drift == "object-key") changed.ObjectKey = null;
             else changed.Purpose = StorageObjectPurposes.ProfileImage;
             if (drift == "same-image-ineligible")
             {
@@ -623,10 +721,35 @@ public sealed class AiEventDraftRecoveryTests
         }
         if (drift == "conversation")
             (await fixture.Context.AiConversations.SingleAsync()).Status = AiConversationStatus.Running;
-        if (drift == "expired") clock.UtcNow = now.AddMinutes(30).AddTicks(1);
+        if (drift == "expired") clock.Advance(TimeSpan.FromMinutes(30) + TimeSpan.FromTicks(1));
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
         var command = AttachAiDraftImageCommand.FromExecution(retained!);
+        if (drift is "expired" or "conversation" or "selected")
+            await Assert.That(await repository.ReadForImageUploadAsync(identity, CancellationToken.None)).IsNull();
+        if (drift == "none")
+        {
+            await Assert.That((await repository.ReadForImageUploadAsync(identity, CancellationToken.None))?.Id)
+                .IsEqualTo(linked.Id);
+            await AssertGenericUploadDeniedAsync(fixture, session);
+        }
+        var originalStamp = await fixture.Context.Events.Select(row => row.ConcurrencyStamp).SingleAsync();
+        if (drift is "stamp-reverted" or "stamp-replaced" or "image-cleared" or "expired-after-save")
+        {
+            afterSave.ImageId = image.Id;
+            afterSave.OriginalStamp = originalStamp;
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                fixture.ExecuteAsync<AttachAiDraftImageCommand, BaseCommandResponse<Guid>>(command));
+            await Assert.That(afterSave.Fired).IsTrue();
+            fixture.Context.ChangeTracker.Clear();
+            var rolledBack = await fixture.Context.Events.AsNoTracking().SingleAsync();
+            await Assert.That(rolledBack.FeaturedImageId).IsNull();
+            await Assert.That(rolledBack.ConcurrencyStamp).IsEqualTo(originalStamp);
+            await Assert.That((await fixture.Context.AiToolExecutions.SingleAsync()).CompletedAt).IsNull();
+            await Assert.That((await fixture.Context.AiProposedActions.SingleAsync()).Status)
+                .IsEqualTo(AiProposedActionStatus.Confirmed);
+            return;
+        }
         var response = await fixture.ExecuteAsync<AttachAiDraftImageCommand, BaseCommandResponse<Guid>>(command);
         await Assert.That(response.IsSuccess).IsEqualTo(drift == "none");
         if (drift != "none")
@@ -643,8 +766,12 @@ public sealed class AiEventDraftRecoveryTests
             .IsEqualTo(AiProposedActionStatus.Confirmed);
         if (drift == "none")
         {
+            var updatedStamp = await fixture.Context.Events.Select(row => row.ConcurrencyStamp).SingleAsync();
+            await Assert.That(updatedStamp).IsNotEqualTo(originalStamp);
             var replay = await fixture.ExecuteAsync<AttachAiDraftImageCommand, BaseCommandResponse<Guid>>(command);
             await Assert.That(replay.IsSuccess).IsTrue();
+            await Assert.That(await fixture.Context.Events.Select(row => row.ConcurrencyStamp).SingleAsync())
+                .IsEqualTo(updatedStamp);
             await unit.ExecuteSerializableAsync(async token =>
             {
                 var execution = await repository.ReadForSettlementAsync(
@@ -660,22 +787,13 @@ public sealed class AiEventDraftRecoveryTests
         await Assert.That(await fixture.Context.StorageUploadSessions.CountAsync()).IsEqualTo(1);
     }
 
-    private sealed class RecoveryClock(DateTime now) : TimeProvider
-    {
-        public DateTime UtcNow { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => new(UtcNow);
-    }
-
     [Test]
     public async Task ExpiryDuringNativePrimaryCreationRollsBackTheGraphAndRetainsItsReservation()
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
-        var clock = new RecoveryClock(now);
+        var clock = new FakeTimeProvider(ProposalCreatedAt);
         var boundary = new PrimaryAdmissionExpiry(clock);
-        await using var fixture = await CreateFixtureAsync(configureServices: services =>
+        await using var fixture = await CreateFixtureAsync(clock: clock, configureServices: services =>
         {
-            services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(clock);
             services.ConfigureDbContext<ExploreDbContext>(options => options.AddInterceptors(boundary), ServiceLifetime.Singleton);
         });
         var identity = await SeedAsync(fixture);
@@ -697,7 +815,98 @@ public sealed class AiEventDraftRecoveryTests
             .IsEqualTo(AiProposedActionStatus.Confirmed);
     }
 
-    private sealed class PrimaryAdmissionExpiry(RecoveryClock clock) : DbTransactionInterceptor
+    private static async Task AssertGenericUploadDeniedAsync(EventVisitorCapabilitySqliteFixture fixture, StorageUploadSession session)
+    {
+        // Even the original human cannot turn copied, client-visible metadata into execution authority.
+        var reservation = new CreateStorageUploadSessionCommand
+        {
+            TenantId = fixture.TenantId,
+            UploadSessionDto = new CreateStorageUploadSessionDto
+            {
+                ContentType = session.ContentType,
+                ExpectedSizeBytes = session.ExpectedSizeBytes,
+                Purpose = session.Purpose,
+                Visibility = session.Visibility,
+                OwningResourceId = session.OwningResourceId,
+                OwningResourceKind = session.OwningResourceKind,
+                IdempotencyKey = session.IdempotencyKey!
+            }
+        };
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            fixture.ExecuteAsync<CreateStorageUploadSessionCommand, BaseCommandResponse<StorageUploadSessionDto>>(reservation));
+        var resolver = fixture.Services.GetRequiredService<AuthorizationResourceContextResolver>();
+        var upload = reservation.UploadSessionDto;
+        foreach (var forgery in new[]
+        {
+            upload with { IdempotencyKey = "ordinary-upload", OwningResourceKind = $" {session.OwningResourceKind!.ToUpperInvariant()} " },
+            upload with { OwningResourceKind = null, OwningResourceId = null, IdempotencyKey = $" {session.IdempotencyKey!.ToUpperInvariant()} " }
+        })
+        {
+            await Assert.ThrowsAsync<AuthorizationException>(() => resolver.ResolveAsync(
+                reservation with { UploadSessionDto = forgery }, ResourceKinds.StorageObject,
+                AuthorizationActions.Create, string.Empty, null, CancellationToken.None));
+        }
+        await using var bytes = new MemoryStream(Convert.FromBase64String(NativePng));
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            fixture.ExecuteAsync<FinalizeStorageUploadSessionCommand, StorageUploadSessionResult>(new()
+            {
+                TenantId = fixture.TenantId,
+                UploadSessionId = session.Id,
+                ContentType = session.ContentType,
+                ContentLength = bytes.Length,
+                Content = bytes
+            }));
+        await Assert.That(bytes.Position).IsEqualTo(0L);
+    }
+
+    private sealed class ProposalSaveCheckpoint : SaveChangesInterceptor
+    {
+        internal Action? SignOut { get; set; }
+        internal bool Observed { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!Observed && eventData.Context is ExploreDbContext context && context.Database.CurrentTransaction is not null
+                && context.ChangeTracker.Entries<AiProposedAction>().Any(entry =>
+                    entry.State == EntityState.Added && entry.Entity.Status == AiProposedActionStatus.Proposed))
+            {
+                Observed = true;
+                SignOut?.Invoke();
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class DraftImageDrift(string drift, FakeTimeProvider clock) : SaveChangesInterceptor
+    {
+        internal Guid? ImageId { get; set; }
+        internal Guid OriginalStamp { get; set; }
+        internal bool Fired { get; private set; }
+
+        public override async ValueTask<int> SavedChangesAsync(
+            SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (Fired || ImageId is null || eventData.Context is not ExploreDbContext context
+                || context.Events.Local.SingleOrDefault(row => row.FeaturedImageId == ImageId) is not { } target)
+                return result;
+            Fired = true;
+            if (drift == "expired-after-save")
+                clock.Advance(TimeSpan.FromMinutes(30) + TimeSpan.FromTicks(1));
+            else
+            {
+                var stamp = drift == "stamp-reverted" ? OriginalStamp : Guid.CreateVersion7();
+                var draft = context.Events.Where(row => row.Id == target.Id && row.TenantId == target.TenantId);
+                int affected = drift == "image-cleared"
+                    ? await draft.ExecuteUpdateAsync(setters => setters.SetProperty(row => row.FeaturedImageId, (Guid?)null), cancellationToken)
+                    : await draft.ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ConcurrencyStamp, stamp), cancellationToken);
+                await Assert.That(affected).IsEqualTo(1);
+            }
+            return result;
+        }
+    }
+
+    private sealed class PrimaryAdmissionExpiry(FakeTimeProvider clock) : DbTransactionInterceptor
     {
         public bool Armed { get; set; }
         public bool Fired { get; private set; }
@@ -709,7 +918,7 @@ public sealed class AiEventDraftRecoveryTests
             {
                 Armed = false;
                 Fired = true;
-                clock.UtcNow = clock.UtcNow.AddMinutes(30).AddTicks(1);
+                clock.Advance(TimeSpan.FromMinutes(30) + TimeSpan.FromTicks(1));
             }
             return ValueTask.FromResult(result);
         }
@@ -730,9 +939,10 @@ public sealed class AiEventDraftRecoveryTests
         {
             if (!startConversation) return;
             await using var competing = fixture.CreateScope();
-            await competing.ServiceProvider.GetRequiredService<ExploreDbContext>().AiConversations
+            int affected = await competing.ServiceProvider.GetRequiredService<ExploreDbContext>().AiConversations
                 .Where(value => value.Id == identity.ConversationId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.Status, AiConversationStatus.Running), token);
+                .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.StatusId, (int)AiConversationStatus.Running), token);
+            await Assert.That(affected).IsEqualTo(1);
         };
         var response = await fixture.ExecuteAsync<CreateEventCommand, BaseCommandResponse<Guid>>(
             CreateEventCommand.FromAiDraft(execution!, Payload));
@@ -756,8 +966,9 @@ public sealed class AiEventDraftRecoveryTests
         await Assert.That(recovered.PrimaryEventId).IsEqualTo(preserved.PrimaryEventId);
         if (!startConversation)
         {
-            await fixture.Context.AiConversations.Where(value => value.Id == identity.ConversationId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.Status, AiConversationStatus.Running));
+            int affected = await fixture.Context.AiConversations.Where(value => value.Id == identity.ConversationId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.StatusId, (int)AiConversationStatus.Running));
+            await Assert.That(affected).IsEqualTo(1);
             await using var replay = fixture.CreateScope();
             var replayRepository = replay.ServiceProvider.GetRequiredService<IAiEventDraftRecoveryRepository>();
             var admitted = await replay.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteSerializableAsync(
@@ -792,7 +1003,6 @@ public sealed class AiEventDraftRecoveryTests
     [Arguments(true)]
     public async Task ConfirmationRechecksSelectedProviderInsideTheExactClaimFence(bool revoke)
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
         EventVisitorCapabilitySqliteFixture? currentFixture = null;
         bool sawClaimFence = false;
         var provider = Substitute.For<IAuthorizationProvider>();
@@ -810,8 +1020,6 @@ public sealed class AiEventDraftRecoveryTests
         });
         await using var fixture = await CreateFixtureAsync(configureServices: services =>
         {
-            services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(new ConfirmationClock(now));
             services.RemoveAll<IAuthorizationProvider>();
             services.AddSingleton(provider);
         });
@@ -844,369 +1052,6 @@ public sealed class AiEventDraftRecoveryTests
     }
 
     [Test]
-    public async Task AcquisitionReturnsTheOriginalExecutionAndReservedEvent()
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var repository = fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>();
-
-        var first = await repository.AcquireAsync(identity, CancellationToken.None);
-        var replay = await repository.AcquireAsync(identity, CancellationToken.None);
-
-        await Assert.That(first).IsNotNull();
-        await Assert.That(replay!.Id).IsEqualTo(first!.Id);
-        await Assert.That(replay.ReservedEventId).IsEqualTo(first.ReservedEventId);
-        await Assert.That(replay.PrimaryEventId).IsNull();
-        await Assert.That(await fixture.Context.AiToolExecutions.CountAsync()).IsEqualTo(1);
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(0);
-    }
-
-    [Test]
-    [Arguments("payload")]
-    [Arguments("principal")]
-    [Arguments("actor")]
-    [Arguments("action")]
-    [Arguments("conversation")]
-    [Arguments("confirmation")]
-    [Arguments("message")]
-    public async Task ChangedIdentityCannotAcquireOrRecoverExecution(string changed)
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var repository = fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>();
-        var first = await repository.AcquireAsync(identity, CancellationToken.None);
-        var altered = changed switch
-        {
-            "payload" => identity with { PayloadDigest = AiToolExecution.DigestPayload(Payload + " ") },
-            "principal" => identity with { PrincipalUserId = Guid.CreateVersion7() },
-            "actor" => identity with { ActingActorId = Guid.CreateVersion7() },
-            "action" => identity with { ProposedActionId = Guid.CreateVersion7() },
-            "conversation" => identity with { ConversationId = Guid.CreateVersion7() },
-            "message" => identity with { ActionMessageId = Guid.CreateVersion7() },
-            _ => identity with { ConfirmedAt = identity.ConfirmedAt.AddTicks(1) }
-        };
-
-        await Assert.That(await repository.AcquireAsync(altered, CancellationToken.None)).IsNull();
-        await Assert.That(await repository.ReadAsync(altered, CancellationToken.None)).IsNull();
-        await Assert.That((await repository.ReadAsync(identity, CancellationToken.None))!.Id).IsEqualTo(first!.Id);
-        await Assert.That(await fixture.Context.AiToolExecutions.CountAsync()).IsEqualTo(1);
-    }
-
-    [Test]
-    [Arguments("user")]
-    [Arguments("actor")]
-    [Arguments("conversation")]
-    [Arguments("payload")]
-    [Arguments("confirmation")]
-    [Arguments("tenant-membership")]
-    [Arguments("tenant")]
-    [Arguments("kind")]
-    public async Task ChangedPersistedAuthorityCannotRecoverOrCreatePrimary(string changed)
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var repository = fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>();
-        var execution = await repository.AcquireAsync(identity, CancellationToken.None);
-        switch (changed)
-        {
-            case "user":
-                await fixture.Context.Users.Where(value => value.Id == fixture.UserId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.IsDeleted, true));
-                break;
-            case "actor":
-                await fixture.Context.Actors.Where(value => value.Id == fixture.ActorId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.IsSuspended, true));
-                break;
-            case "conversation":
-                await fixture.Context.AiConversations.Where(value => value.Id == identity.ConversationId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.IsDeleted, true));
-                break;
-            case "payload":
-                await fixture.Context.AiProposedActions.Where(value => value.Id == identity.ProposedActionId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.PayloadJson, Payload + " "));
-                break;
-            case "tenant-membership":
-                await fixture.Context.TenantUsers.Where(value => value.UserId == fixture.UserId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.IsDeleted, true));
-                break;
-            case "tenant":
-                await fixture.Context.Tenants.Where(value => value.Id == fixture.TenantId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.TenantStatusId, (int)TenantStatusEnum.Suspended));
-                break;
-            case "kind":
-                await fixture.Context.AiProposedActions.Where(value => value.Id == identity.ProposedActionId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.KindId, (int)AiProposedActionKind.PublishEvent));
-                break;
-            default:
-                await fixture.Context.AiProposedActions.Where(value => value.Id == identity.ProposedActionId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.ConfirmedBy, (Guid?)null));
-                break;
-        }
-
-        await Assert.That(await repository.ReadAsync(identity, CancellationToken.None)).IsNull();
-        var admitted = await fixture.Services.GetRequiredService<IUnitOfWork>().ExecuteSerializableAsync(
-            token => repository.ReadForPrimaryCreationAsync(identity, execution!.Id, execution.ReservedEventId!.Value, token));
-        await Assert.That(admitted).IsNull();
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(0);
-    }
-
-    [Test]
-    public async Task PrimaryCommitReplayReturnsOneEventAndOneOwnershipGraph()
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var repository = fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>();
-        var execution = await repository.AcquireAsync(identity, CancellationToken.None);
-        var command = CreateEventCommand.FromAiDraft(execution!, Payload);
-        var first = await fixture.ExecuteAsync<CreateEventCommand, BaseCommandResponse<Guid>>(command);
-        await Assert.That(first.IsSuccess).IsTrue().Because(first.FailureCode ?? first.Message ?? "Native creation failed.");
-        fixture.Context.ChangeTracker.Clear();
-
-        // The acknowledgement is deliberately discarded. A fresh scope must recover the persisted effect.
-        await using var recovery = fixture.CreateScope();
-        var recovered = await recovery.ServiceProvider.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .ReadAsync(identity, CancellationToken.None);
-        var replay = await recovery.ServiceProvider.GetRequiredService<ICommandHandler<CreateEventCommand, BaseCommandResponse<Guid>>>()
-            .ExecuteAsync(CreateEventCommand.FromAiDraft(recovered!, Payload), CancellationToken.None);
-
-        await Assert.That(replay.IsSuccess).IsTrue();
-        await Assert.That(replay.Id).IsEqualTo(execution!.ReservedEventId);
-        await Assert.That(recovered!.PrimaryEventId).IsEqualTo(first.Id);
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(1);
-        await Assert.That(await fixture.Context.EventRoleAssignments.CountAsync()).IsEqualTo(0);
-        await Assert.That(await fixture.Context.EventParticipationConfigurations.CountAsync()).IsEqualTo(1);
-        await Assert.That(await fixture.Context.EventSessions.CountAsync()).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task JsonRoundTripCannotCarryServerOnlyRecoveryBinding()
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var execution = await fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .AcquireAsync(identity, CancellationToken.None);
-        var trusted = CreateEventCommand.FromAiDraft(execution!, Payload);
-        string json = JsonSerializer.Serialize(trusted);
-        // Even an explicitly posted property cannot populate the trusted internal binding.
-        using var document = JsonDocument.Parse(json);
-        json = JsonSerializer.Serialize(new
-        {
-            EventDto = document.RootElement.GetProperty("EventDto"),
-            AiDraftOrigin = new
-            {
-                Identity = identity,
-                ExecutionId = execution!.Id,
-                ReservedEventId = execution.ReservedEventId
-            }
-        });
-        var ordinary = JsonSerializer.Deserialize<CreateEventCommand>(json)!;
-
-        var first = await fixture.ExecuteAsync<CreateEventCommand, BaseCommandResponse<Guid>>(ordinary);
-        var second = await fixture.ExecuteAsync<CreateEventCommand, BaseCommandResponse<Guid>>(trusted);
-
-        await Assert.That(first.IsSuccess).IsTrue();
-        await Assert.That(second.IsSuccess).IsTrue();
-        await Assert.That(first.Id).IsNotEqualTo(execution!.ReservedEventId);
-        await Assert.That(second.Id).IsEqualTo(execution.ReservedEventId);
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(2);
-    }
-
-    [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task CommitBeforeLostAcknowledgementOrCancellationRetainsOnePrimary(bool cancel)
-    {
-        using var cancellation = new CancellationTokenSource();
-        var fault = new PrimaryCommitControl(cancellation) { CancelAfterCommit = cancel, FailAfterCommit = !cancel };
-        await using var fixture = await CreateFixtureAsync(
-            services => services.ConfigureDbContext<ExploreDbContext>(
-                options => options.AddInterceptors(fault), ServiceLifetime.Singleton));
-        var identity = await SeedAsync(fixture);
-        var execution = await fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .AcquireAsync(identity, CancellationToken.None);
-        fault.Target = execution!.ReservedEventId;
-        var handler = fixture.Services.GetRequiredService<ICommandHandler<CreateEventCommand, BaseCommandResponse<Guid>>>();
-        if (cancel)
-            await Assert.ThrowsAsync<OperationCanceledException>(() =>
-                handler.ExecuteAsync(CreateEventCommand.FromAiDraft(execution, Payload), cancellation.Token));
-        else
-            await Assert.ThrowsAsync<IOException>(() =>
-                handler.ExecuteAsync(CreateEventCommand.FromAiDraft(execution, Payload), cancellation.Token));
-
-        await using var scope = fixture.CreateScope();
-        var recovered = await scope.ServiceProvider.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .ReadAsync(identity, CancellationToken.None);
-        var replay = await scope.ServiceProvider.GetRequiredService<ICommandHandler<CreateEventCommand, BaseCommandResponse<Guid>>>()
-            .ExecuteAsync(CreateEventCommand.FromAiDraft(recovered!, Payload), CancellationToken.None);
-        await Assert.That(replay.IsSuccess).IsTrue();
-        await Assert.That(recovered!.PrimaryEventId).IsEqualTo(execution.ReservedEventId);
-        await Assert.That(replay.Id).IsEqualTo(execution.ReservedEventId);
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(1);
-        await Assert.That(await fixture.Context.EventSessions.CountAsync()).IsEqualTo(1);
-        await Assert.That(await fixture.Context.EventParticipationConfigurations.CountAsync()).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task CancellationBeforePrimaryCommitRollsBackGraphButRetainsOriginalReservation()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var fault = new PrimaryCommitControl(cancellation) { CancelBeforeCommit = true };
-        await using var fixture = await CreateFixtureAsync(
-            services => services.ConfigureDbContext<ExploreDbContext>(
-                options => options.AddInterceptors(fault), ServiceLifetime.Singleton));
-        var identity = await SeedAsync(fixture);
-        var execution = await fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .AcquireAsync(identity, CancellationToken.None);
-        fault.Target = execution!.ReservedEventId;
-        var handler = fixture.Services.GetRequiredService<ICommandHandler<CreateEventCommand, BaseCommandResponse<Guid>>>();
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            handler.ExecuteAsync(CreateEventCommand.FromAiDraft(execution, Payload), cancellation.Token));
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(0);
-        await Assert.That(await fixture.Context.EventSessions.CountAsync()).IsEqualTo(0);
-
-        await using var scope = fixture.CreateScope();
-        var recovered = await scope.ServiceProvider.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .AcquireAsync(identity, CancellationToken.None);
-        await Assert.That(recovered!.Id).IsEqualTo(execution.Id);
-        await Assert.That(recovered.ReservedEventId).IsEqualTo(execution.ReservedEventId);
-        await Assert.That(recovered.PrimaryEventId).IsNull();
-        var retry = await scope.ServiceProvider.GetRequiredService<ICommandHandler<CreateEventCommand, BaseCommandResponse<Guid>>>()
-            .ExecuteAsync(CreateEventCommand.FromAiDraft(recovered, Payload), CancellationToken.None);
-        await Assert.That(retry.IsSuccess).IsTrue();
-        await Assert.That(retry.Id).IsEqualTo(execution.ReservedEventId);
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task ConcurrentAcquisitionsConvergeOnOneReservation()
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        int arrived = 0;
-        async Task<AiToolExecution?> AcquireAsync()
-        {
-            await using var scope = fixture.CreateScope();
-            if (Interlocked.Increment(ref arrived) == 2) ready.TrySetResult();
-            await start.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            return await scope.ServiceProvider.GetRequiredService<IAiEventDraftRecoveryRepository>()
-                .AcquireAsync(identity, CancellationToken.None);
-        }
-        Task<AiToolExecution?> first = Task.Run(AcquireAsync);
-        Task<AiToolExecution?> second = Task.Run(AcquireAsync);
-        try
-        {
-            await ready.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        }
-        finally
-        {
-            start.TrySetResult();
-        }
-        var results = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(30));
-        await Assert.That(results[0]).IsNotNull();
-        await Assert.That(results[1]!.Id).IsEqualTo(results[0]!.Id);
-        await Assert.That(results[1]!.ReservedEventId).IsEqualTo(results[0]!.ReservedEventId);
-        await Assert.That(await fixture.Context.AiToolExecutions.CountAsync()).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task ContendingNativeCreatorsObserveTheCommittedPrimaryInsteadOfBuildingAnotherGraph()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var control = new PrimaryCommitControl(cancellation) { HoldBeforeCommit = true };
-        var contender = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var fixture = await CreateFixtureAsync(services =>
-        {
-            services.ConfigureDbContext<ExploreDbContext>(
-                options => options.AddInterceptors(control), ServiceLifetime.Singleton);
-            services.AddScoped<ISettingMutationLock>(provider => new RelationalSettingMutationLock(
-                provider.GetRequiredService<ExploreDbContext>(), provider.GetRequiredService<IUnitOfWork>(),
-                (_, _) =>
-                {
-                    if (control.Entered.Task.IsCompleted) contender.TrySetResult();
-                    return Task.CompletedTask;
-                }));
-        });
-        var identity = await SeedAsync(fixture);
-        var execution = await fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .AcquireAsync(identity, CancellationToken.None);
-        control.Target = execution!.ReservedEventId;
-        async Task<BaseCommandResponse<Guid>> CreateAsync()
-        {
-            await using var scope = fixture.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<ICommandHandler<CreateEventCommand, BaseCommandResponse<Guid>>>()
-                .ExecuteAsync(CreateEventCommand.FromAiDraft(execution, Payload), cancellation.Token);
-        }
-        Task<BaseCommandResponse<Guid>> first = Task.Run(CreateAsync);
-        Task<BaseCommandResponse<Guid>>? second = null;
-        try
-        {
-            await control.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            second = Task.Run(CreateAsync);
-            await contender.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        }
-        finally
-        {
-            control.Release.TrySetResult();
-        }
-        var created = await first.WaitAsync(TimeSpan.FromSeconds(30));
-        var replay = await second!.WaitAsync(TimeSpan.FromSeconds(30));
-        await Assert.That(created.IsSuccess).IsTrue();
-        await Assert.That(replay.IsSuccess).IsTrue();
-        await Assert.That(replay.Id).IsEqualTo(created.Id);
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(1);
-        await Assert.That(await fixture.Context.EventSessions.CountAsync()).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task ChangedAuthenticatedPrincipalAndForeignTenantCannotUseRetainedIdentity()
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var repository = fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>();
-        var execution = await repository.AcquireAsync(identity, CancellationToken.None);
-        var http = fixture.Services.GetRequiredService<IHttpContextAccessor>().HttpContext!;
-        var principal = http.User;
-        http.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, Guid.CreateVersion7().ToString())], "fixture"));
-        await Assert.That(await repository.ReadAsync(identity, CancellationToken.None)).IsNull();
-        http.User = principal;
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            repository.AcquireAsync(identity with { TenantId = Guid.CreateVersion7() }, CancellationToken.None));
-        await Assert.That((await repository.ReadAsync(identity, CancellationToken.None))!.Id).IsEqualTo(execution!.Id);
-    }
-
-    [Test]
-    public async Task PostedExecutionIdentityWithoutPersistedAcquisitionCannotBecomeProvenance()
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var action = await fixture.Context.AiProposedActions.AsNoTracking().SingleAsync(value => value.Id == identity.ProposedActionId);
-        var forged = AiToolExecution.ReserveEventDraft(Guid.CreateVersion7(), Guid.CreateVersion7(),
-            action, fixture.UserId, fixture.ActorId, null, null);
-        var result = await fixture.ExecuteAsync<CreateEventCommand, BaseCommandResponse<Guid>>(
-            CreateEventCommand.FromAiDraft(forged, Payload));
-        await Assert.That(result.IsSuccess).IsFalse();
-        await Assert.That(result.FailureCode).IsEqualTo("ai_event_draft_authority_changed");
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(0);
-    }
-
-    [Test]
-    public async Task MutationOfMappedPayloadCannotReuseConfirmedIdentity()
-    {
-        await using var fixture = await CreateFixtureAsync();
-        var identity = await SeedAsync(fixture);
-        var execution = await fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>()
-            .AcquireAsync(identity, CancellationToken.None);
-        var command = CreateEventCommand.FromAiDraft(execution!, Payload);
-        var changed = command with { EventDto = command.EventDto with { Title = "Different event" } };
-        var result = await fixture.ExecuteAsync<CreateEventCommand, BaseCommandResponse<Guid>>(changed);
-        await Assert.That(result.FailureCode).IsEqualTo("ai_event_draft_authority_changed");
-        await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(0);
-    }
-
-    [Test]
     public async Task SettlementRequiresSameTransactionAndRejectsStaleOrUnlinkedCompletion()
     {
         await using var fixture = await CreateFixtureAsync();
@@ -1223,7 +1068,7 @@ public sealed class AiEventDraftRecoveryTests
             var admitted = await repository.ReadForSettlementAsync(identity, execution.Id, execution.ConcurrencyStamp, token);
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
             {
-                admitted!.MarkSucceeded(DateTime.UtcNow);
+                admitted!.MarkSucceeded(fixture.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
                 return Task.CompletedTask;
             });
             return true;
@@ -1276,7 +1121,7 @@ public sealed class AiEventDraftRecoveryTests
                 var execution = await repository.ReadForSettlementAsync(
                     identity, linked!.Id, linked.ConcurrencyStamp, token);
                 if (complete)
-                    execution!.MarkSucceeded(DateTime.UtcNow);
+                    execution!.MarkSucceeded(fixture.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
                 else
                     execution!.BindImageUploadSession(execution.ImageSourceMessageId!.Value,
                         execution.ImageSourceDigest!, Guid.CreateVersion7());
@@ -1339,6 +1184,11 @@ public sealed class AiEventDraftRecoveryTests
         };
         fixture.Context.AddRange(organization, participation, member, actor);
         await fixture.Context.SaveChangesAsync();
+        var permissionId = await fixture.Context.Permissions
+            .Where(row => row.MasterCode == PermissionCodes.EventCreate && row.IsActive)
+            .Select(row => row.Id).SingleAsync();
+        await fixture.Services.GetRequiredService<IRoleRepository>()
+            .AssignPermissionsAsync(member.RoleId, [permissionId], fixture.UserId);
         fixture.Context.ChangeTracker.Clear();
         var identity = await SeedAsync(fixture, actingActorId: actor.Id);
         var repository = fixture.Services.GetRequiredService<IAiEventDraftRecoveryRepository>();
@@ -1351,8 +1201,9 @@ public sealed class AiEventDraftRecoveryTests
                     .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.IsDeleted, true));
                 break;
             case "permission":
-                await fixture.Context.Set<RolePermission>().Where(value => value.RoleId == (int)RoleEnum.OrgAdmin
-                    && value.Permission.MasterCode == PermissionCodes.EventCreate).ExecuteDeleteAsync();
+                var removed = await fixture.Context.RolePermissions.Where(value => value.RoleId == member.RoleId
+                    && value.PermissionId == permissionId).ExecuteDeleteAsync();
+                await Assert.That(removed).IsEqualTo(1);
                 break;
             case "participation":
                 await fixture.Context.OrganizationTenants.Where(value => value.Id == participation.Id)
@@ -1386,7 +1237,7 @@ public sealed class AiEventDraftRecoveryTests
             await Assert.That(await repository.ReadForSettlementAsync(
                 identity, reserved!.Id, reserved.ConcurrencyStamp, token)).IsNull();
             var execution = await repository.ReadForSettlementAsync(identity, linked!.Id, linked.ConcurrencyStamp, token);
-            execution!.MarkSucceeded(DateTime.UtcNow);
+            execution!.MarkSucceeded(fixture.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
             await repository.SaveSettlementAsync(identity, execution, token);
             return true;
         });
@@ -1399,7 +1250,7 @@ public sealed class AiEventDraftRecoveryTests
         await Assert.That(settled.PrimaryEventId).IsEqualTo(created.Id);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
         {
-            settled.MarkFailed("late_failure", null, DateTime.UtcNow);
+            settled.MarkFailed("late_failure", null, fixture.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
             return Task.CompletedTask;
         });
         await Assert.That(await fixture.Context.Events.CountAsync()).IsEqualTo(1);
@@ -1488,9 +1339,9 @@ public sealed class AiEventDraftRecoveryTests
 
     private static async Task<AiEventDraftRecoveryIdentity> SeedAsync(
         EventVisitorCapabilitySqliteFixture fixture, bool withImage = false, Guid? actingActorId = null,
-        string imageData = "fixture-only-not-decoded")
+        string imageData = "fixture-only-not-decoded", DateTime? createdAt = null)
     {
-        DateTime now = new(2026, 10, 10, 12, 0, 0, DateTimeKind.Utc);
+        DateTime now = createdAt ?? ProposalCreatedAt;
         var conversation = new AiConversation
         {
             Id = Guid.CreateVersion7(),

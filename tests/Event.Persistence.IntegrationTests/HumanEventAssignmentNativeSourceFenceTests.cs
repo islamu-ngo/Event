@@ -26,7 +26,9 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
     public async Task AssignmentPhantomCommittedAfterSnapshotCannotBeAcceptedByEpochAcquisition()
     {
         var rows = await SeedAsync();
-        await using var context = Open(rows.Tenant);
+        var startsAt = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var expiresAt = startsAt.AddHours(1);
+        await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
         var source = new HumanEventAssignmentSourceFence(context, await SubjectAsync(rows.User),
             PolicySourceSetPurpose.RuntimeTenant, rows.Tenant, [rows.Event], fixture.NativeQueueEnrollment);
         var prepared = await source.ObserveAsync();
@@ -35,11 +37,11 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
         await using (var owner = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable))
         {
             var setLease = await sets.AcquireAsync();
-            await using (var writer = fixture.CreateDbContext())
+            await using (var writer = fixture.CreateMigratorContext(new TenantIdentity(rows.Tenant)))
             {
                 writer.EventRoleAssignments.Add(EventRoleAssignment.Create(rows.Tenant, rows.Event, rows.User,
                     (int)RoleEnum.EventManager, EventRoleAssignmentStatus.Active,
-                    new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc), null, rows.User));
+                    startsAt, expiresAt, rows.User));
                 await writer.SaveChangesAsync();
             }
             var error = await Assert.ThrowsAsync<PostgresException>(() => source.AcquireAsync(setLease));
@@ -47,7 +49,11 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
             await owner.RollbackAsync();
         }
         // A new observation stands for whole-attempt reprepare, never old decision replay.
-        await Assert.That((await source.ObserveAsync()).Assignments.Length).IsEqualTo(1);
+        var observed = (await source.ObserveAsync()).Assignments.Single();
+        await Assert.That(observed.StartsAtUtc.Kind).IsEqualTo(DateTimeKind.Utc);
+        await Assert.That(observed.StartsAtUtc).IsEqualTo(startsAt);
+        await Assert.That(observed.ExpiresAtUtc?.Kind).IsEqualTo(DateTimeKind.Utc);
+        await Assert.That(observed.ExpiresAtUtc).IsEqualTo(expiresAt);
         await using var fresh = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var held = await source.AcquireAsync(await sets.AcquireAsync());
         await Assert.That(held.Facts.Assignments.Length).IsEqualTo(1);
@@ -68,7 +74,7 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
             $"GRANT SELECT (id), UPDATE (organizer_actor_id) ON {events} TO {runtime}");
         try
         {
-            await using var context = Open(rows.Tenant);
+            await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
             var subject = await SubjectAsync(rows.User);
             var principal = new HumanPrincipalSourceFence(context, subject, PolicySourceSetPurpose.RuntimeTenant,
                 enrollment: fixture.NativeQueueEnrollment);
@@ -163,7 +169,7 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
         await migration.Database.ExecuteSqlRawAsync(change);
         try
         {
-            await using var context = Open(rows.Tenant);
+            await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
             var source = new HumanEventAssignmentSourceFence(context, await SubjectAsync(rows.User),
                 PolicySourceSetPurpose.RuntimeTenant, rows.Tenant, [rows.Event], fixture.NativeQueueEnrollment);
             await Assert.ThrowsAsync<PostgresException>(() => source.ObserveAsync());
@@ -196,7 +202,7 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
                         FROM pg_catalog.pg_proc WHERE oid = pg_catalog.to_regprocedure({Text(signature)}));
                 END $restamp$;
                 """);
-            await using var context = Open(rows.Tenant);
+            await using var context = await fixture.TenantFactory.CreateDbContextAsync(rows.Tenant);
             var source = new HumanEventAssignmentSourceFence(context, await SubjectAsync(rows.User),
                 PolicySourceSetPurpose.RuntimeTenant, rows.Tenant, [rows.Event], fixture.NativeQueueEnrollment);
             await Assert.ThrowsAsync<PostgresException>(() => source.ObserveAsync());
@@ -210,10 +216,6 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
 
     private async Task<(Guid Tenant, Guid User, Guid Actor, Guid Event)> SeedAsync()
     {
-        await using var context = fixture.CreateDbContext();
-        await PostgresPolicySourceSetContract.ApplyAsync(context, fixture.NativeQueueEnrollment);
-        await PostgresHumanPrincipalSourceContract.ApplyAsync(context, fixture.NativeQueueEnrollment);
-        await PostgresHumanEventAssignmentSourceContract.ApplyAsync(context, fixture.NativeQueueEnrollment);
         var tenant = new Tenant
         {
             Id = Guid.CreateVersion7(),
@@ -222,6 +224,7 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
             TenantStatusId = (int)TenantStatusEnum.Active,
             TenantStatus = null!
         };
+        await using var context = fixture.CreateMigratorContext(new TenantIdentity(tenant.Id));
         var user = new User
         {
             Id = Guid.CreateVersion7(),
@@ -265,14 +268,6 @@ public sealed class HumanEventAssignmentNativeSourceFenceTests(PostgreSqlContain
             new ResolveCurrentUserIdByIdentityRequestHandler(new ExternalLoginAuthenticationRepository(
                 new GlobalExploreDbContextFactory(fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Global)), fixture.NativeQueueEnrollment)), default)
         ?? throw new InvalidOperationException("A resolved human is required.");
-
-    private ExploreDbContext Open(Guid tenant)
-    {
-        var options = TestDbContextOptions.Create<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(options, fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Runtime));
-        options.AddInterceptors(PostgresTenantSessionInterceptor.Instance);
-        return new ExploreDbContext(options.Options) { TenantContext = new TenantIdentity(tenant) };
-    }
 
     private static string Table(ExploreDbContext context, Type type)
     {

@@ -49,7 +49,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
         var scenario = await SeedPlanAsync(fixture, mixed: true);
         var transaction = new TransactionObserver();
         using var cancellation = new CancellationTokenSource();
-        await using var holderContext = fixture.CreateIndependentContext();
+        await using var holderContext = await fixture.CreateIndependentContextAsync();
         var holderReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var holderLock = new RelationalSettingMutationLock(holderContext, new EfCoreUnitOfWork(holderContext));
@@ -128,7 +128,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
         var notifications = new Notifications();
         await using var fixture = await CreateFixtureAsync(notifications);
         var scenario = await SeedPlanAsync(fixture, mixed: true, storageQuota: 2048);
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
         {
             var ceiling = await seed.SystemSettings.SingleOrDefaultAsync(row =>
                 row.SettingKey == GovernanceSettingKeys.Storage.DefaultTenantQuotaBytes);
@@ -173,7 +173,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
                 scenario.ActorId);
             await Assert.That(result.Status).IsEqualTo(EmailDeliverySettingsWriteStatus.Applied);
         });
-        await using var beforeContext = fixture.CreateIndependentContext();
+        await using var beforeContext = await fixture.CreateIndependentContextAsync();
         var before = await beforeContext.EmailDispatchTenantControls
             .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate).AsNoTracking()
             .SingleAsync(row => row.TenantId == scenario.TenantId);
@@ -186,7 +186,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
             await Assert.That(smtpWrite.SawProposedHostInsideTransaction).IsTrue();
         }, planAssignment: true);
 
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         var settings = await SettingsAsync(observer, scenario.TenantId);
         await Assert.That(settings.Count).IsEqualTo(2);
         await Assert.That(settings.Single(row => row.SettingKey == GovernanceSettingKeys.Email.SmtpHost).Value)

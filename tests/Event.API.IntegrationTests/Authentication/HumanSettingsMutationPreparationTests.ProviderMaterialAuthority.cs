@@ -97,9 +97,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 }
                 await Assert.That(database.Database.CurrentTransaction?.GetDbTransaction()).IsSameReferenceAs(writtenTransaction);
             };
+            await using var independent = await fixture.CreateGlobalContextAsync();
             observer.ObserveCommitted = () =>
             {
-                using var independent = fixture.Native.CreateDatabase();
                 return observer.Context!.Database.CurrentTransaction is null
                     && independent.SystemSettings.Any(row => row.SettingKey == GovernanceSettingKeys.Authentication.KeycloakPublicSignupUrl
                         && row.Value == "\"https://provider-native-after.example.test/signup\"");
@@ -112,7 +112,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That(changed).IsEqualTo(change != "unchanged");
             await Assert.That(observer.Context!.Database.CurrentTransaction).IsNull();
             await Assert.That(observer.ActivatedAfterCommit).IsNull();
-            await using var final = fixture.Native.CreateDatabase();
+            await using var final = await fixture.CreateGlobalContextAsync();
             foreach (var effect in original.Effects)
             {
                 var row = await final.SystemSettings.AsNoTracking().SingleOrDefaultAsync(row => row.SettingKey == effect.Key);
@@ -144,7 +144,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 string key = SecretDefinitionRegistry.Keys.Authentication.GoogleClientSecret;
                 retainedBinding = SecretBinding.CreateEnvironmentVariable(key, SecretScope.Instance, null,
                     SecretDefinitionRegistry.GetRequired(key).DefaultEnvironmentVariableName);
-                await using var seed = fixture.Native.CreateDatabase();
+                await using var seed = await fixture.CreateGlobalContextAsync();
                 await seed.SecretBindings.Where(row => row.SettingKey == key
                     && row.SettingScopeId == 1 && row.ScopeId == null && row.Qualifier == "").ExecuteDeleteAsync();
                 seed.SecretBindings.Add(retainedBinding);
@@ -152,7 +152,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             }
             await using var host = fixture.Host.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                { ["Authentication:Provider"] = "", ["AUTHENTICATION_PROVIDER"] = "" })));
+                { ["Authentication:CredentialAuthority"] = null, ["AUTHENTICATION_CREDENTIAL_AUTHORITY"] = null })));
             await using var request = await ProviderRequestAsync(host.Services, await fixture.SignInAsync(), null);
             await RequireApiCredentialBoundaryAsync(request.Services);
             var service = request.Services.GetRequiredService<IAuthProviderConfigurationService>();
@@ -177,7 +177,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That(observer.Applied).IsFalse();
             await Assert.That(observer.ActivatedAfterCommit).IsNull();
             await Assert.That(observer.Context!.Database.CurrentTransaction).IsNull();
-            await using var final = fixture.Native.CreateDatabase();
+            await using var final = await fixture.CreateGlobalContextAsync();
             if (retainedBinding is not null)
                 await Assert.That(await final.SecretBindings.AsNoTracking().AnyAsync(row => row.Id == retainedBinding.Id
                     && row.SettingKey == SecretDefinitionRegistry.Keys.Authentication.GoogleClientSecret)).IsTrue();

@@ -40,6 +40,7 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
     private readonly IVisitorAccessCapabilityResolver _visitorAccess;
     private readonly ISettingMutationLock _settingMutationLock;
     private readonly IIdentityEmailMirrorWriter _emailMirrorWriter;
+    private readonly ConfiguredSetupSelection? _setupSelection;
 
     public SyncUserCommandHandler(
         IUserRepository userRepository,
@@ -60,7 +61,8 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
         IHumanSecuritySourceGate humanGate,
         IVisitorAccessCapabilityResolver visitorAccess,
         ISettingMutationLock settingMutationLock,
-        IIdentityEmailMirrorWriter emailMirrorWriter)
+        IIdentityEmailMirrorWriter emailMirrorWriter,
+        ConfiguredSetupSelection? setupSelection = null)
     {
         _userRepository = userRepository;
         _userExternalLoginRepository = userExternalLoginRepository;
@@ -81,9 +83,23 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
         _visitorAccess = visitorAccess;
         _settingMutationLock = settingMutationLock;
         _emailMirrorWriter = emailMirrorWriter;
+        _setupSelection = setupSelection;
     }
 
     public async Task<BaseCommandResponse<Guid>> ExecuteAsync(SyncUserCommand request, CancellationToken cancellationToken = default)
+    {
+        if (_setupSelection is null || request.AccountKey.ProviderKind != AuthenticationProviderKind.Keycloak)
+            return await SynchronizeAsync(request, cancellationToken);
+        var tenantId = _tenantContext.TenantId;
+        await using var selected = await _setupSelection.SelectAsync(request.AccountKey,
+            tenantId.GetValueOrDefault(), request.EnrollmentPrincipal, cancellationToken);
+        var owner = selected?.Keycloak ?? this;
+        if (owner._tenantContext.TenantId != tenantId)
+            throw new UnauthorizedAccessException("The selected synchronization tenant changed.");
+        return await owner.SynchronizeAsync(request, cancellationToken);
+    }
+
+    private async Task<BaseCommandResponse<Guid>> SynchronizeAsync(SyncUserCommand request, CancellationToken cancellationToken)
     {
         IAsyncDisposable? human = null;
         IAsyncDisposable? enrollment = null;
@@ -194,6 +210,7 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
                     "tenant_lifecycle_unavailable", "Tenant is not available for user synchronization.");
             }
 
+            Guid? completedLoginId = null;
             bool completedLocalBinding = providerKind == AuthenticationProviderKind.Local
                 && bootstrap is
                 {
@@ -217,10 +234,13 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
 
                 Guid claimUserId = existingLogin?.UserId
                     ?? Guid.CreateVersion7();
-                BaseCommandResponse<Guid> claim = await _onboardingCompletion.ClaimConfiguredWithinEnrollmentAsync(
+                Guid? originalLoginId = existingLogin?.Id;
+                BaseCommandResponse<Guid>? claim = await _onboardingCompletion.ClaimConfiguredWithinEnrollmentAsync(
                     new ClaimConfiguredInstanceAdministratorCommand
                     {
                         AuthenticatedAccount = accountKey,
+                        EnrollmentTenantId = providerKind == AuthenticationProviderKind.Keycloak ? _tenantContext.TenantId : null,
+                        EnrollmentPrincipal = request.EnrollmentPrincipal,
                         AuthorityEvidence = request.AuthorityEvidence,
                         UserId = claimUserId,
                         Email = email,
@@ -228,16 +248,22 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
                         LastName = userDto.LastName,
                         EmailVerified = emailVerified
                     },
-                    cancellationToken);
-                if (bootstrap.Status == InstanceBootstrapStatus.Pending)
+                    _humanGate, cancellationToken);
+                if (claim is null)
+                {
+                    if (bootstrap.Status != InstanceBootstrapStatus.Completed
+                        || originalLoginId is null || claimUserId != bootstrap.CompletedByUserId)
+                        return BaseCommandResponse.Failure<Guid>(
+                            "configured_administrator_claim_mismatch",
+                            "Configured administrator claim did not match.");
+                    completedLoginId = originalLoginId;
+                }
+                else if (bootstrap.Status == InstanceBootstrapStatus.Pending)
                 {
                     // The onboarding operation returns its receipt ID; SyncUser returns the account ID.
                     return claim.IsSuccess ? BaseCommandResponse.Success(claimUserId, claim.Message) : claim;
                 }
-
-                if (!claim.IsSuccess
-                    && (existingLogin is null
-                        || bootstrap.CompletedByUserId != existingLogin.UserId))
+                else if (!claim.IsSuccess)
                 {
                     return claim;
                 }
@@ -258,7 +284,9 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
 
             IdentityAccountResolution resolution = await _identityAccountResolver.ResolveAsync(
                 accountKey, request.AuthorityEvidence, cancellationToken);
-            if (resolution.Decision == IdentityCorrelationDecision.RecoveryRequired)
+            if (resolution.Decision == IdentityCorrelationDecision.RecoveryRequired
+                || completedLoginId.HasValue && (resolution.Decision != IdentityCorrelationDecision.ExactBinding
+                    || resolution.UserId != bootstrap!.CompletedByUserId))
                 return ExplicitBindingRequired();
             Guid? userId = resolution.UserId;
 
@@ -283,6 +311,8 @@ public class SyncUserCommandHandler : ICommandHandler<SyncUserCommand, BaseComma
                 Guid? currentUserId = current.UserId;
 
                 UserExternalLogin? currentLogin = await _userExternalLoginRepository.GetByProviderAndKey(accountKey);
+                if (completedLoginId.HasValue && currentLogin?.Id != completedLoginId)
+                    return ExplicitBindingRequired();
                 var observation = new IdentityEmailObservation(
                     email, emailVerified == true,
                     providerKind == AuthenticationProviderKind.Local || current.CanClaimVerifiedEmail,

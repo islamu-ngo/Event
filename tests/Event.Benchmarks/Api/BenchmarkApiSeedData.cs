@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Event.Benchmarks.Benchmarks;
+using Explore.Application.Constants;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
@@ -64,7 +65,7 @@ internal static class BenchmarkApiSeedData
             tenantId = tenant.RootElement.GetProperty("id").GetGuid();
         if (tenantId == Guid.Empty)
             throw new InvalidOperationException("benchmark_native_tenant_missing");
-        client.DefaultRequestHeaders.Add("X-Tenant-Slug", slug);
+        client.DefaultRequestHeaders.Add(TenantHeaderNames.TenantSlug, slug);
         using (var tenant = await ReadNativeAsync(client, HttpMethod.Get, $"/api/Tenant/{tenantId:D}", null,
             session.Token, cancellationToken))
             if (!tenant.RootElement.GetProperty("isActive").GetBoolean()
@@ -212,7 +213,8 @@ internal static class BenchmarkApiSeedData
             request.Content = JsonContent.Create(body);
         if (token is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (method != HttpMethod.Get)
+        // The replay store belongs to a tenant. Instance bootstrap runs before one exists.
+        if (method != HttpMethod.Get && token is not null && client.DefaultRequestHeaders.Contains(TenantHeaderNames.TenantSlug))
             request.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString("N"));
         var response = await client.SendAsync(request, cancellationToken);
         if (response.StatusCode == expected)

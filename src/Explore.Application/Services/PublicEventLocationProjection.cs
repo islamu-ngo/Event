@@ -47,7 +47,7 @@ internal static class PublicEventLocationProjection
         }
 
         IReadOnlyDictionary<Guid, EventLocationDisclosureResult> results =
-            await disclosureService.ResolveManyAsync(requests, cancellationToken);
+            await disclosureService.ResolvePublicProgramAsync(requests, cancellationToken);
         return results.ToImmutableDictionary(
             pair => pair.Key,
             pair => EventLocationPublicDto.FromDisclosureResult(pair.Value));

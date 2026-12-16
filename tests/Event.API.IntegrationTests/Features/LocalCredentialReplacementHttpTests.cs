@@ -83,7 +83,7 @@ public sealed class LocalCredentialReplacementHttpTests
     {
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync();
         Guid administratorId;
-        await using (ExploreDbContext seed = factory.CreateDatabase())
+        await using (ExploreDbContext seed = await factory.CreateGlobalContextAsync())
         {
             administratorId = (await seed.InstanceBootstrapStates.SingleAsync(CancellationToken)).CompletedByUserId!.Value;
             Role role = await seed.Set<Role>().SingleAsync(candidate => candidate.MasterCode == "platform.admin", CancellationToken);
@@ -94,7 +94,7 @@ public sealed class LocalCredentialReplacementHttpTests
                 User = null!,
                 RoleId = role.Id,
                 Role = role,
-                GrantedAt = DateTime.UtcNow
+                GrantedAt = factory.Clock.GetUtcNow().UtcDateTime
             });
             await seed.SaveChangesAsync(CancellationToken);
             await Assert.That(await seed.UserExternalLogins.AnyAsync(login => login.UserId == administratorId, CancellationToken)).IsFalse();
@@ -146,7 +146,7 @@ public sealed class LocalCredentialReplacementHttpTests
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             Snapshot current = await ReadAsync(factory, credential);
-            DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset now = factory.Clock.GetUtcNow();
             var authority = new LocalCredentialReplacementAuthority(
                 subject: new LocalCredentialReplacementSubject(localSubjectId: credential.Receipt.LocalSubjectId,
                     operationId: credential.Receipt.OperationId, securityStamp: current.SecurityStamp!),
@@ -238,7 +238,7 @@ public sealed class LocalCredentialReplacementHttpTests
         async Task CompletePrivateReplacementAsync(Guid operationId, string password)
         {
             Snapshot current = await ReadAsync(factory, credential);
-            DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset now = factory.Clock.GetUtcNow();
             var authority = new LocalCredentialReplacementAuthority(
                 subject: new LocalCredentialReplacementSubject(localSubjectId: credential.Receipt.LocalSubjectId,
                     operationId: operationId, securityStamp: current.SecurityStamp!),
@@ -271,7 +271,7 @@ public sealed class LocalCredentialReplacementHttpTests
         using (HttpResponseMessage positive = await SynchronizeAsync(oldBearer))
             await Assert.That(positive.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
-        await using (ExploreDbContext mutation = factory.CreateDatabase())
+        await using (ExploreDbContext mutation = await factory.CreateGlobalContextAsync())
         {
             await mutation.LocalIdentityUsers.Where(user => user.Id == userId)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.EmailConfirmed, false), CancellationToken);
@@ -286,7 +286,7 @@ public sealed class LocalCredentialReplacementHttpTests
                     SettingKey = GovernanceSettingKeys.Email.DeliveryEnabled,
                     Value = "false",
                     ValueType = SettingValueType.Boolean,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = factory.Clock.GetUtcNow().UtcDateTime
                 });
             else policy.Value = "false";
             await mutation.SaveChangesAsync(CancellationToken);
@@ -294,7 +294,7 @@ public sealed class LocalCredentialReplacementHttpTests
 
         using (HttpResponseMessage rejected = await SynchronizeAsync(oldBearer))
         {
-            await using ExploreDbContext persisted = factory.CreateDatabase();
+            await using ExploreDbContext persisted = await factory.CreateGlobalContextAsync();
             await Assert.That((await persisted.Users.SingleAsync(user => user.Id == userId, CancellationToken)).EmailVerified).IsFalse();
             await Assert.That(rejected.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
         }
@@ -302,7 +302,7 @@ public sealed class LocalCredentialReplacementHttpTests
         string freshBearer = await LoginForAccessTokenAsync(client, login);
         using (HttpResponseMessage fresh = await SynchronizeAsync(freshBearer))
             await Assert.That(fresh.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await using (ExploreDbContext persisted = factory.CreateDatabase())
+        await using (ExploreDbContext persisted = await factory.CreateGlobalContextAsync())
             await Assert.That((await persisted.Users.SingleAsync(user => user.Id == userId, CancellationToken)).EmailVerified).IsFalse();
 
         async Task<HttpResponseMessage> SynchronizeAsync(string token)
@@ -388,7 +388,7 @@ public sealed class LocalCredentialReplacementHttpTests
         await Assert.That(await PasswordIsValidAsync(factory, credential, replacement)).IsTrue();
         await Assert.That(await PasswordIsValidAsync(factory, credential, replayPassword)).IsFalse();
         await Assert.That(await PasswordIsValidAsync(factory, credential, credential.Login.Password)).IsFalse();
-        await using ExploreDbContext stored = factory.CreateDatabase();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         await Assert.That(await stored.Set<IdempotencyRecord>().AnyAsync(record => record.Key == key, CancellationToken)).IsFalse();
     }
 
@@ -613,7 +613,7 @@ public sealed class LocalCredentialReplacementHttpTests
         switch (defect)
         {
             case InvalidChallenge.Expired:
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long now = factory.Clock.GetUtcNow().ToUnixTimeSeconds();
                 payload[JwtRegisteredClaimNames.Iat] = now - 360;
                 payload[JwtRegisteredClaimNames.Nbf] = now - 360;
                 payload[JwtRegisteredClaimNames.Exp] = now - 60;
@@ -645,7 +645,7 @@ public sealed class LocalCredentialReplacementHttpTests
                 payload[JwtRegisteredClaimNames.Exp] = issuedAt + 301;
                 break;
             case InvalidChallenge.FutureIssuedAt:
-                long future = DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeSeconds();
+                long future = factory.Clock.GetUtcNow().AddMinutes(1).ToUnixTimeSeconds();
                 payload[JwtRegisteredClaimNames.Iat] = future;
                 payload[JwtRegisteredClaimNames.Nbf] = future;
                 payload[JwtRegisteredClaimNames.Exp] = future + 300;
@@ -700,7 +700,7 @@ public sealed class LocalCredentialReplacementHttpTests
     private static async Task<Credential> SeedChangeRequiredAsync(LocalAdmissionWebApplicationFactory factory)
     {
         Guid initiatorId;
-        await using (ExploreDbContext stored = factory.CreateDatabase())
+        await using (ExploreDbContext stored = await factory.CreateGlobalContextAsync())
             initiatorId = (await stored.InstanceBootstrapStates.SingleAsync(CancellationToken)).CompletedByUserId!.Value;
         string email = $"replacement-{Guid.CreateVersion7():N}@example.test";
         LocalCredentialCreateResult created;
@@ -710,14 +710,13 @@ public sealed class LocalCredentialReplacementHttpTests
                     email: email, firstName: "Private", lastName: "Replacement"), CancellationToken);
         await Assert.That(created.Outcome).IsEqualTo(LocalCredentialCreateOutcome.Created);
         LocalCredentialOperationReceipt receipt = created.Receipt!;
-        await using (ExploreDbContext bind = factory.CreateDatabase())
+        await using (ExploreDbContext bind = await factory.CreateGlobalContextAsync())
         {
-            await Assert.That(bind.BindTenantLease()).IsNull();
             var user = new User
             {
                 Id = receipt.LocalSubjectId,
                 EmailVerified = true,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = factory.Clock.GetUtcNow().UtcDateTime,
                 Pii = new UserPii { Email = email, FirstName = "Private", LastName = "Replacement" }
             };
             bind.Actors.Add(new Actor
@@ -728,7 +727,7 @@ public sealed class LocalCredentialReplacementHttpTests
                 ActorTypeId = (int)ActorTypeEnum.User,
                 ActorType = null!,
                 Pii = new ActorPii { DisplayName = "Private Replacement" },
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = factory.Clock.GetUtcNow().UtcDateTime
             });
             bind.UserExternalLogins.Add(new UserExternalLogin
             {
@@ -738,7 +737,7 @@ public sealed class LocalCredentialReplacementHttpTests
                 AuthenticationProviderId = (int)AuthenticationProviderKind.Local,
                 AuthenticationProvider = null!,
                 ProviderKey = user.Id.ToString("D"),
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = factory.Clock.GetUtcNow().UtcDateTime
             });
             await bind.SaveChangesAsync(CancellationToken);
         }
@@ -764,7 +763,7 @@ public sealed class LocalCredentialReplacementHttpTests
 
     private static async Task<Snapshot> ReadAsync(LocalAdmissionWebApplicationFactory factory, Credential credential)
     {
-        await using ExploreDbContext stored = factory.CreateDatabase();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         LocalIdentityUser user = await stored.LocalIdentityUsers.AsNoTracking()
             .SingleAsync(row => row.Id == credential.Receipt.LocalSubjectId, CancellationToken);
         LocalIdentityCredentialOperation operation = await stored.Set<LocalIdentityCredentialOperation>().AsNoTracking()

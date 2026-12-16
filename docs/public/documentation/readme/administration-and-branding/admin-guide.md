@@ -393,6 +393,20 @@ An authorized self-revocation remains possible; unrelated new authority rejects
 the transaction. Existing role delegation limits and the separate ownership
 transfer requirement still apply.
 
+Team permissions expire at the end of the assignment window. If a change
+fails as your assignment expires, reload the team list and check your current
+permissions before retrying. The audit entry records the time of the change.
+
+Assigning by email requires an active team-management assignment, including
+for event creators. When that permission expires, the server also withholds
+whether the address belongs to an account.
+
+If another administrator changes the assignment first, reload the team list
+and apply your edit to the current assignment. If the server reports a cleanup
+failure after commit, the change has already taken effect. Check the audit
+entry and report the cleanup failure to the operator before submitting any
+further change.
+
 Thirty-eight genuine-login controls are authored but unrun. Production service
 composition and PostgreSQL contract source are integrated; installation and
 provider acceptance remain unverified. The changed contract requires explicit
@@ -804,6 +818,11 @@ retrying; a rejected move leaves the original placement intact.
 ---
 
 ## 4. Organization & Group Governance
+
+If you lose tenant administrator rights while creating an organization, the
+server rolls back the creation when its automatic approval would no longer be
+valid. Reload your permissions before trying again. An ordinary submission
+requires approval before the organization becomes visible.
 
 Organizers create Organizations and Groups to co-host events:
 - **Verification Badges**: Instance and tenant admins can mark verified organizations to give attendees trust.

@@ -25,8 +25,13 @@ using Microsoft.Extensions.Configuration;
 
 namespace Explore.Application.Features.InstanceOnboarding.Services;
 
+/// <summary>Returns null when no selector matches. Only an independently verified existing login can then continue.</summary>
+public delegate Task<BaseCommandResponse<Guid>?> ClaimConfiguredWithinEnrollment(
+    ClaimConfiguredInstanceAdministratorCommand command, CancellationToken cancellationToken);
+
 public sealed class InstanceOnboardingCompletionOperation(
     IInstanceBootstrapStateRepository bootstrapRepository,
+    IInstanceBootstrapStateReader bootstrapReader,
     IPlatformUserRoleRepository platformRoleRepository,
     IRoleRepository roleRepository,
     IUserRepository userRepository,
@@ -46,6 +51,7 @@ public sealed class InstanceOnboardingCompletionOperation(
     IInstanceOnboardingGenerationReader generationReader,
     IConfiguration configuration,
     Explore.Application.Services.PrivacyIdentityFenceOperation identityFence,
+    IHumanSecuritySourceGate sourceGate,
     IEventDiscoveryEnrollmentGate enrollmentGate,
     ILocalBootstrapReceiptSource receiptSource,
     IOptions<InstanceOperatorIdentityOptions>? operatorIdentityOptions = null,
@@ -65,10 +71,23 @@ public sealed class InstanceOnboardingCompletionOperation(
         CancellationToken cancellationToken) =>
         CompleteAsync(CompletionInput.Configured(command), cancellationToken);
 
-    internal Task<BaseCommandResponse<Guid>> ClaimConfiguredWithinEnrollmentAsync(
+    internal async Task<BaseCommandResponse<Guid>?> ClaimConfiguredWithinEnrollmentAsync(
         ClaimConfiguredInstanceAdministratorCommand command,
-        CancellationToken cancellationToken) =>
-        CompleteWithinEnrollmentAsync(CompletionInput.Configured(command), cancellationToken);
+        IHumanSecuritySourceGate humanGate,
+        CancellationToken cancellationToken)
+    {
+        humanGate.RequireCurrent();
+        enrollmentGate.RequireCurrent();
+        identityFence.EnsureCurrent();
+        if (command.UserId == Guid.Empty)
+            return IncompleteConfiguredIdentity();
+        return await CompleteWithinEnrollmentAsync(
+            CompletionInput.Configured(command) with { WithinEnrollment = true }, cancellationToken);
+    }
+
+    private static BaseCommandResponse<Guid> IncompleteConfiguredIdentity() =>
+        ConfiguredFailure("configured_administrator_identity_incomplete",
+            "Configured administrator identity is not ready.");
 
     internal Task<BaseCommandResponse<Guid>> CompleteLocalBootstrapAsync(
         ConfiguredAdministratorBootstrapBinding? binding,
@@ -77,7 +96,7 @@ public sealed class InstanceOnboardingCompletionOperation(
         CancellationToken cancellationToken) =>
         CompleteAsync(new CompletionInput(null, null, settings,
             InstanceOnboardingProfileSettingHelpers.Normalize(settings.SiteProfile, settings.InstanceName),
-            settings.DeploymentMode, DateTime.UtcNow, snapshot.Receipt.OperationId, snapshot.Receipt.ExternalLoginId,
+            settings.DeploymentMode, CompletionInstant(), snapshot.Receipt.OperationId, snapshot.Receipt.ExternalLoginId,
             snapshot, binding), cancellationToken);
 
     private async Task<BaseCommandResponse<Guid>> CompleteAsync(
@@ -85,32 +104,32 @@ public sealed class InstanceOnboardingCompletionOperation(
         CancellationToken cancellationToken)
     {
         if (input.IsConfigured && input.UserId == Guid.Empty)
-        {
-            return ConfiguredFailure(
-                "configured_administrator_identity_incomplete",
-                "Configured administrator identity is not ready.");
-        }
+            return IncompleteConfiguredIdentity();
 
         await using ILocalBootstrapReceiptLease? receipt = input.LocalCredential is { } local
             ? await receiptSource.AcquireAsync(local, cancellationToken) : null;
         input = input with { LocalReceiptLease = receipt };
+        // Local credential receipts already retain the original security source.
+        await using var human = receipt is null ? await sourceGate.AcquireAsync(cancellationToken) : null;
+        sourceGate.RequireCurrent();
         await using var enrollment = await enrollmentGate.AcquireAsync(cancellationToken);
-        return await CompleteWithinEnrollmentAsync(input, cancellationToken);
+        return await CompleteWithinEnrollmentAsync(input, cancellationToken)
+            ?? throw new InvalidOperationException("Standalone onboarding must produce a claim outcome.");
     }
 
-    private async Task<BaseCommandResponse<Guid>> CompleteWithinEnrollmentAsync(
+    private async Task<BaseCommandResponse<Guid>?> CompleteWithinEnrollmentAsync(
         CompletionInput input, CancellationToken cancellationToken)
     {
         enrollmentGate.RequireCurrent();
-        PersistenceOutcome outcome;
+        PersistenceOutcome? outcome;
         try
         {
             outcome = await identityFence.ExecuteEnrollmentAsync(input.AccountKey,
                 token => unitOfWork.ExecuteRecognitionEnrollmentAsync(
                     async inner =>
                     {
-                        PersistenceOutcome result = await PersistAsync(input, inner);
-                        if (!result.Response.IsSuccess)
+                        PersistenceOutcome? result = await PersistAsync(input, inner);
+                        if (result is not null && !result.Response.IsSuccess)
                             throw new EnrollmentRejected(result.Response);
                         return result;
                     }, identityFence.EnsureCurrentAsync, token),
@@ -129,6 +148,8 @@ public sealed class InstanceOnboardingCompletionOperation(
                 exception.ReasonCodes);
         }
 
+        if (outcome is null)
+            return null;
         if (!outcome.RequiresPostCommitReconciliation)
         {
             return outcome.Response;
@@ -154,21 +175,37 @@ public sealed class InstanceOnboardingCompletionOperation(
         public BaseCommandResponse<Guid> Response { get; } = response;
     }
 
-    private async Task<PersistenceOutcome> PersistAsync(
+    private async Task<PersistenceOutcome?> PersistAsync(
         CompletionInput input,
         CancellationToken cancellationToken)
     {
+        // A retired selector cannot claim setup. Check inside the same transaction before
+        // binding an identity so an ordinary linked login can continue without a failed write.
+        ConfiguredAdministratorBootstrapBinding? enrollmentBinding = null;
+        if (input.WithinEnrollment && configuredProviders.SingleOrDefault() is { } provider)
+        {
+            enrollmentBinding = await provider.GetVerifiedBindingAsync(input.AccountKey, cancellationToken);
+            if (enrollmentBinding is null)
+                return null;
+        }
         UserExternalLogin? recognitionLogin = await externalLoginRepository.GetByProviderAndKey(input.AccountKey);
         await identityFence.MatchAndBindAsync(input.AccountKey, input.UserId,
             recognitionLogin?.Id ?? input.LocalCredential?.Receipt.ExternalLoginId ?? input.ExternalLoginId, null,
             replacementProvisioning: recognitionLogin?.UserId != input.UserId, cancellationToken);
 
-        InstanceBootstrapState? bootstrap = input.IsConfigured
-            ? await bootstrapRepository.GetCurrentForUpdate(cancellationToken)
-            : await AdmitInteractiveGenerationAsync(input.Settings!, cancellationToken);
+        InstanceBootstrapState? bootstrap;
+        if (!input.IsConfigured)
+            bootstrap = await AdmitInteractiveGenerationAsync(input.Settings!, cancellationToken);
+        else
+        {
+            // Completed claims are final. A returning sign-in never acquires setup write authority.
+            bootstrap = input.WithinEnrollment ? await bootstrapReader.GetCurrent(cancellationToken) : null;
+            if (bootstrap?.Status != InstanceBootstrapStatus.Completed)
+                bootstrap = await bootstrapRepository.GetCurrentForUpdate(cancellationToken);
+        }
         Admission admission = !input.IsConfigured
             ? AdmitInteractive(input, bootstrap)
-            : await AdmitConfiguredAsync(input, bootstrap, cancellationToken);
+            : await AdmitConfiguredAsync(input, bootstrap, enrollmentBinding, cancellationToken);
 
         if (admission.Response is not null)
         {
@@ -270,15 +307,25 @@ public sealed class InstanceOnboardingCompletionOperation(
         AddDeploymentMode(writes, admission.DeploymentMode);
         AddSiteProfile(writes, admission.SiteProfile!, singleTenant);
         AddAdministrationAccess(writes, admission.Settings!, singleTenant);
-        var source = new TrustedSetupSettingsSource(input.AccountKey, admission.Binding, input.LocalCredential, input.LocalReceiptLease);
+        var source = new TrustedSetupSettingsSource(input.AccountKey, admission.Binding, input.LocalCredential, input.LocalReceiptLease)
+        {
+            EnrollmentTenantId = input.WithinEnrollment ? input.ConfiguredCommand?.EnrollmentTenantId : null,
+            EnrollmentPrincipal = input.WithinEnrollment ? input.ConfiguredCommand?.EnrollmentPrincipal : null
+        };
         Guid expectedBootstrapId = bootstrap?.Id ?? input.BootstrapId;
         long expectedGeneration = bootstrap?.Generation ?? 1;
+        string? configurationFingerprint = bootstrap?.ConfigurationFingerprint;
+        string? selectorFingerprint = bootstrap?.SelectorFingerprint;
         using var apply = new TrustedSetupSettingsApply<PersistenceOutcome>(unitOfWork, source, writes,
                 (effects, token) => PersistAdmittedAsync(input, admission, bootstrap, user, effects, token),
                 async token =>
                 {
-                    InstanceBootstrapState? completed = await bootstrapRepository.GetCurrentForUpdate(token);
+                    // The enrollment transaction still holds the admission lock. Read the stored
+                    // receipt without EF identity resolution returning our tracked assignment.
+                    InstanceBootstrapState? completed = await bootstrapRepository.GetCurrent(token);
                     if (completed?.Id != expectedBootstrapId
+                        || completed.ConfigurationFingerprint != configurationFingerprint
+                        || completed.SelectorFingerprint != selectorFingerprint
                         || completed.Status != InstanceBootstrapStatus.Completed
                         || completed.CompletedByUserId != input.UserId
                         || completed.CompletedAt != input.CompletedAt
@@ -404,19 +451,20 @@ public sealed class InstanceOnboardingCompletionOperation(
     private async Task<Admission> AdmitConfiguredAsync(
         CompletionInput input,
         InstanceBootstrapState? bootstrap,
+        ConfiguredAdministratorBootstrapBinding? enrollmentBinding,
         CancellationToken cancellationToken)
     {
-        IConfiguredAdministratorBootstrapProvider? provider = configuredProviders.SingleOrDefault();
-        if (provider is null)
-        {
-            return ConfiguredTerminal(
-                "configured_administrator_provider_unavailable",
-                "Configured administrator claim is unavailable.");
-        }
-
         ProviderAccountKey account = input.LocalBinding?.AccountKey ?? input.ConfiguredCommand!.AuthenticatedAccount;
-        ConfiguredAdministratorBootstrapBinding? binding =
-            await provider.GetVerifiedBindingAsync(account, cancellationToken);
+        ConfiguredAdministratorBootstrapBinding? binding = enrollmentBinding;
+        if (binding is null)
+        {
+            var provider = configuredProviders.SingleOrDefault();
+            if (provider is null)
+                return ConfiguredTerminal(
+                    "configured_administrator_provider_unavailable",
+                    "Configured administrator claim is unavailable.");
+            binding = await provider.GetVerifiedBindingAsync(account, cancellationToken);
+        }
         if (binding is null || binding.AccountKey != account)
         {
             return ConfiguredTerminal(
@@ -848,6 +896,13 @@ public sealed class InstanceOnboardingCompletionOperation(
             .ToLowerInvariant();
     }
 
+    // Both providers must round-trip the exact time in the persisted completion receipt.
+    private static DateTime CompletionInstant()
+    {
+        var now = DateTime.UtcNow;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+    }
+
     private sealed record CompletionInput(
         CompleteInstanceOnboardingCommand? InteractiveCommand,
         ClaimConfiguredInstanceAdministratorCommand? ConfiguredCommand,
@@ -861,6 +916,7 @@ public sealed class InstanceOnboardingCompletionOperation(
         ConfiguredAdministratorBootstrapBinding? LocalBinding = null)
     {
         public ILocalBootstrapReceiptLease? LocalReceiptLease { get; init; }
+        public bool WithinEnrollment { get; init; }
         public Guid PersonalActorId { get; } = Guid.CreateVersion7();
         public Guid IdentityClaimId { get; } = Guid.CreateVersion7();
         public Guid IdentityEvidenceId { get; } = Guid.CreateVersion7();
@@ -885,12 +941,12 @@ public sealed class InstanceOnboardingCompletionOperation(
             CompleteInstanceOnboardingCommand command,
             DeploymentMode mode,
             SelfHostOnboardingProfileDto profile) =>
-            new(command, null, command.Settings, profile, mode, DateTime.UtcNow,
+            new(command, null, command.Settings, profile, mode, CompletionInstant(),
                 Guid.CreateVersion7(), Guid.CreateVersion7());
 
         public static CompletionInput Configured(
             ClaimConfiguredInstanceAdministratorCommand command) =>
-            new(null, command, null, null, default, DateTime.UtcNow,
+            new(null, command, null, null, default, CompletionInstant(),
                 Guid.CreateVersion7(), Guid.CreateVersion7());
     }
 

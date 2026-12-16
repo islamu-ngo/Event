@@ -58,7 +58,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }, default);
         if (change == "source")
         {
-            await using var independent = fixture.Native.CreateDatabase();
+            await using var independent = await fixture.CreateGlobalContextAsync();
             const string key = GovernanceSettingKeys.Cerbos.CustomAdminEndpoint;
             await independent.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
             independent.SystemSettings.Add(new() { SettingKey = key, Value = "\"\"" });
@@ -73,7 +73,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => request.Services.GetRequiredService<IAuthProviderConfigurationService>()
                 .ApplyConfigurationAsync(original, default));
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ApplyConfigurationAsync(original, default));
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateGlobalContextAsync();
         foreach (var effect in original.Effects)
         {
             var row = await final.SystemSettings.AsNoTracking().SingleOrDefaultAsync(item => item.SettingKey == effect.Key);
@@ -101,7 +101,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }, default);
         await service.ApplyConfigurationAsync(original, default);
         await Assert.That(original.Source is IProviderConfigurationSetupSource).IsTrue();
-        await using var final = native.CreateDatabase();
+        await using var final = await native.CreateGlobalContextAsync();
         foreach (var effect in original.Effects)
             await Assert.That(ProviderConfigurationRow.From(await final.SystemSettings.AsNoTracking()
                 .SingleAsync(row => row.SettingKey == effect.Key))).IsEqualTo(effect);
@@ -118,7 +118,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             configureServices: services => RegisterNativeProvider(services, observer));
         await SeedPlatformAdministratorAsync(fixture);
         const string key = GovernanceSettingKeys.Authentication.KeycloakAuthority;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await seed.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
             if (replacement)
@@ -132,7 +132,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var service = new NativeProviderService(request.Services.GetRequiredService<IAuthProviderConfigurationService>(), async token =>
         {
             afterValidation = true;
-            await using var competing = fixture.Native.CreateDatabase();
+            await using var competing = await fixture.CreateGlobalContextAsync();
             await competing.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync(token);
             competing.SystemSettings.Add(new() { SettingKey = key, Value = "\"\"" });
             await competing.SaveChangesAsync(token);
@@ -141,7 +141,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(NativeProviderCommand(fixture), default));
         await Assert.That(afterValidation).IsTrue();
         await Assert.That(observer.Applied).IsFalse();
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateGlobalContextAsync();
         await Assert.That(await final.SystemSettings.AnyAsync(row => row.SettingKey == GovernanceSettingKeys.Authentication.KeycloakPublicSignupUrl
             && row.Value == "\"https://provider-native-after.example.test/signup\"")).IsFalse();
     }
@@ -162,7 +162,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
             configureServices: services => RegisterNativeProvider(services, observer));
         await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             const string key = GovernanceSettingKeys.Authentication.KeycloakPublicSignupUrl;
             await seed.SystemSettings.Where(row => row.SettingKey == key).ExecuteDeleteAsync();
@@ -184,8 +184,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var original = await service.ObserveConfigurationAsync(NativeProviderCommand(fixture), default);
         if (change == "credential")
         {
-            await using var competing = fixture.Native.CreateDatabase();
-            await competing.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId).ExecuteDeleteAsync();
+            await ReplaceLocalBindingAsync(fixture, TestContext.Current!.Execution.CancellationToken);
         }
         if (change == "request") request.Context.User = new System.Security.Claims.ClaimsPrincipal(request.Context.User);
         if (change == "connection")
@@ -204,7 +203,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         if (change == "unchanged")
         {
             await service.ApplyConfigurationAsync(original, default);
-            await using var settled = fixture.Native.CreateDatabase();
+            await using var settled = await fixture.CreateGlobalContextAsync();
             foreach (var effect in original.Effects)
                 await Assert.That(ProviderConfigurationRow.From(await settled.SystemSettings.AsNoTracking()
                     .SingleAsync(row => row.SettingKey == effect.Key))).IsEqualTo(effect);
@@ -214,7 +213,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         else
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ApplyConfigurationAsync(original, default));
-            await using var rolledBack = fixture.Native.CreateDatabase();
+            await using var rolledBack = await fixture.CreateGlobalContextAsync();
             foreach (var effect in original.Effects)
             {
                 var row = await rolledBack.SystemSettings.AsNoTracking().SingleOrDefaultAsync(item => item.SettingKey == effect.Key);
@@ -230,9 +229,16 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         var observer = new NativeProviderObserver();
         var interceptor = new ProviderValidationRace(observer);
-        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(interceptor: interceptor,
-            configureServices: services => RegisterNativeProvider(services, observer));
+        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(configureServices: services =>
+        {
+            RegisterNativeProvider(services, observer);
+            ObserveOperatorOwner(services, interceptor);
+        });
         await SeedPlatformAdministratorAsync(fixture);
+        // Local sign-in normally allows account participation. This test needs a policy
+        // under which switching a guest event to account-only makes the write invalid.
+        await SeedGovernanceSourceAsync(fixture, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
+            System.Text.Json.JsonSerializer.Serialize(VisitorAccessMode.AnonymousOnly.ToString()));
         interceptor.EventId = await SeedProviderParticipationAsync(fixture, !race);
         await using var request = await ProviderRequestAsync(fixture.Host.Services, await fixture.SignInAsync(), null);
         var service = request.Services.GetRequiredService<IAuthProviderConfigurationService>();
@@ -249,7 +255,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 service.ApplyConfigurationAsync(original, default));
             await Assert.That(failure!.Code).IsEqualTo("visitor_access_account_required_conflict");
         }
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateTenantContextAsync();
         var participation = await final.EventParticipationConfigurations.SingleAsync(row => row.Id == interceptor.EventId);
         await Assert.That(participation.IdentityAccessModeId).IsEqualTo((int)(race ? IdentityAccessModeEnum.GuestAllowed : IdentityAccessModeEnum.AccountRequired));
         foreach (var effect in original.Effects)
@@ -282,7 +288,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ApplyConfigurationAsync(original, default));
         else
             await service.ApplyConfigurationAsync(original, default);
-        await using var final = native.CreateDatabase();
+        await using var final = await native.CreateGlobalContextAsync();
         foreach (var effect in original.Effects)
         {
             var row = await final.SystemSettings.AsNoTracking().SingleOrDefaultAsync(item => item.SettingKey == effect.Key);
@@ -337,9 +343,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
         });
         await SeedPlatformAdministratorAsync(fixture);
         await using var request = await ProviderRequestAsync(fixture.Host.Services, await fixture.SignInAsync(), null);
+        await using var independent = await fixture.CreateGlobalContextAsync();
         observer.ObserveCommitted = () =>
         {
-            using var independent = fixture.Native.CreateDatabase();
             return observer.Context!.Database.CurrentTransaction is null
                 && independent.SystemSettings.Any(row => row.SettingKey == GovernanceSettingKeys.Authentication.KeycloakPublicSignupUrl
                     && row.Value == "\"https://provider-native-after.example.test/signup\"");
@@ -371,7 +377,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         };
         if (ticks > 0) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ApplyConfigurationAsync(original, default));
         else await service.ApplyConfigurationAsync(original, default);
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateGlobalContextAsync();
         foreach (var effect in original.Effects)
         {
             var row = await final.SystemSettings.AsNoTracking().SingleOrDefaultAsync(item => item.SettingKey == effect.Key);
@@ -389,7 +395,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         var deadline = fixture.Clock.GetUtcNow().AddMinutes(5).AddTicks(7);
         Guid sessionId;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (string key in new[] { GovernanceSettingKeys.SupportAccess.Enabled, GovernanceSettingKeys.SupportAccess.AllowWriteMode })
             {
@@ -416,7 +422,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         };
         if (expire) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ApplyConfigurationAsync(original, default));
         else await service.ApplyConfigurationAsync(original, default);
-        await using var final = fixture.Native.CreateDatabase();
+        await using var final = await fixture.CreateGlobalContextAsync();
         foreach (var effect in original.Effects)
         {
             var row = await final.SystemSettings.AsNoTracking().SingleOrDefaultAsync(item => item.SettingKey == effect.Key);
@@ -436,7 +442,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
     private static async Task<Guid> SeedProviderParticipationAsync(LocalIdentityLifecycleHttpFixture fixture, bool required)
     {
-        await using var seed = fixture.Native.CreateDatabase();
+        await using var seed = await fixture.CreateTenantContextAsync();
         Guid actor = await seed.Actors.Where(row => row.UserId == fixture.Binding.LocalSubjectId).Select(row => row.Id).SingleAsync();
         var entity = new Explore.Domain.Event(EventStatusEnum.Draft)
         {

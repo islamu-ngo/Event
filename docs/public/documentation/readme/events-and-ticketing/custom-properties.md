@@ -57,6 +57,10 @@ event does not clear the tenant backlog. Drain processes the selected event or
 session projection only. If a drain fails or is cancelled, pending work remains
 available for retry and its transaction does not leave partially replaced rows.
 
+The server checks administrator access again before writing event or session
+projections. If access changes while a rebuild waits, the request can be
+denied. Check your current tenant and permissions before retrying.
+
 Full session rebuild refreshes session values, drains only session work and records
 session status. Refreshing one session does not clear pending tenant work. Failed or
 cancelled session rebuilds roll back their transaction; retry after resolving the

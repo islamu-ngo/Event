@@ -21,7 +21,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Authentication;
@@ -49,17 +48,6 @@ internal sealed class EmailDisableCommitAuthenticatedFixture : IAsyncDisposable
         this.local = local;
         host = local.Host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            // Restore the production selected-lease adoption displaced by the HTTP fixture.
-            services.AddScoped(provider =>
-            {
-                if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
-                    return selected;
-                var context = provider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                context.TenantContext = provider.GetService<ITenantContext>();
-                context.CurrentUserService = provider.GetService<ICurrentUserService>();
-                context.ClearTenantFilterBypass();
-                return context;
-            });
             // Observe actual post-commit publication without replacing production subscribers.
             services.AddSingleton<INotificationHandler<SettingChangedNotification>>(Notifications);
         }));
@@ -136,7 +124,7 @@ internal sealed class EmailDisableCommitAuthenticatedFixture : IAsyncDisposable
         }
     }
 
-    internal ExploreDbContext CreateIndependentContext() => local.Native.CreateDatabase();
+    internal Task<ExploreDbContext> CreateGlobalContextAsync() => local.CreateGlobalContextAsync();
 
     internal async Task<TResult> ExecuteAsync<TResult>(Guid? selectedTenant,
         Func<IServiceProvider, Task<TResult>> operation, bool differentActor = false)
@@ -147,24 +135,17 @@ internal sealed class EmailDisableCommitAuthenticatedFixture : IAsyncDisposable
         original.Accessor.HttpContext = original.Request;
         try
         {
+            await using var context = await SmtpAuthenticatedFixture.CreateOwnerAsync(host.Services, selectedTenant,
+                planAssignment: false, interceptors: []);
             await using var selected = host.Services.CreateAsyncScope();
             var services = selected.ServiceProvider;
             services.GetRequiredService<ITenantContextAccessor>().BindExecutionTenant(selectedTenant ?? TenantId);
-            var options = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options,
-                PrimaryDatabaseConfiguration.Bind(services.GetRequiredService<IConfiguration>(),
-                    selectedTenant.HasValue ? PrimaryDatabaseRole.EmailPolicyTenantMutation
-                        : PrimaryDatabaseRole.EmailPolicyInstanceMutation));
-            options.UseSnakeCaseNamingConvention();
-            await using var context = new ExploreDbContext(options.Options);
-            context.TenantContext = selectedTenant is Guid tenant ? new SelectedTenant(tenant) : null;
             context.CurrentUserService = original.Scope.ServiceProvider.GetRequiredService<ICurrentUserService>();
-            context.ClearTenantFilterBypass();
-            await context.Database.OpenConnectionAsync();
             var lease = services.GetRequiredService<ExploreDbContextExecutionLease>();
             lease.Bind(context, selectedTenant, PolicyMutationPurpose.EmailDelivery);
             lease.BindHuman(original.Subject, selectedTenant.HasValue ? HumanAdministratorCommitPurpose.EmailTenant
                 : HumanAdministratorCommitPurpose.EmailInstance, enrollment: null, original.Lifetime);
+            lease.BindOriginalCredential(original.Request);
             await Assert.That(ReferenceEquals(services.GetRequiredService<ExploreDbContext>(), context)).IsTrue();
             var preparation = services.GetRequiredService<IHumanCommitScopePreparation>();
             await preparation.PrepareAsync(CancellationToken.None);
@@ -185,7 +166,7 @@ internal sealed class EmailDisableCommitAuthenticatedFixture : IAsyncDisposable
 
     private async Task SeedAsync(bool tenantAdministrator)
     {
-        await using var context = CreateIndependentContext();
+        await using var context = await CreateGlobalContextAsync();
         DateTime now = local.Clock.GetUtcNow().UtcDateTime;
         if (tenantAdministrator)
         {
@@ -318,7 +299,6 @@ internal sealed class EmailDisableCommitAuthenticatedFixture : IAsyncDisposable
         }
     }
 
-    private sealed record SelectedTenant(Guid TenantId) : ITenantContext;
     private sealed record AuthenticatedRequest(AsyncServiceScope Scope, DefaultHttpContext Request,
         IHttpContextAccessor Accessor, HumanCommitSubject Subject, HumanAuthenticationLifetime Lifetime);
 }

@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -41,8 +42,7 @@ public sealed class PrivateInstanceManagementHttpTests
             var credential = await factory.SeedLocalUserAsync(emailConfirmed: true);
             if (authority == "administrator")
             {
-                await using var database = factory.CreateDatabase();
-                database.BindTenantLease();
+                await using var database = await factory.CreateGlobalContextAsync();
                 var user = await database.Users.SingleAsync(user => user.Pii!.Email == credential.Identifier, token);
                 database.PlatformUserRoles.Add(new PlatformUserRole
                 {
@@ -51,7 +51,7 @@ public sealed class PrivateInstanceManagementHttpTests
                     User = user,
                     RoleId = (int)RoleEnum.Admin,
                     Role = null!,
-                    GrantedAt = DateTime.UtcNow,
+                    GrantedAt = TestDatabase.ClockStart.UtcDateTime,
                     GrantedBy = user.Id
                 });
                 await database.SaveChangesAsync(token);
@@ -62,9 +62,8 @@ public sealed class PrivateInstanceManagementHttpTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
                 "Bearer", body.RootElement.GetProperty("token").GetString());
         }
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             if (multiTenant)
             {
                 var bootstrap = await database.InstanceBootstrapStates.SingleOrDefaultAsync(token);
@@ -112,9 +111,8 @@ public sealed class PrivateInstanceManagementHttpTests
         if (authority is "administrator" or "ordinary" or "unrelated-tenant-admin")
         {
             var credential = await factory.SeedLocalUserAsync(emailConfirmed: true);
-            await using (var database = factory.CreateDatabase())
+            await using (var database = await factory.CreateGlobalContextAsync())
             {
-                database.BindTenantLease();
                 var user = await database.Users.SingleAsync(user => user.Pii!.Email == credential.Identifier, token);
                 if (authority == "administrator")
                     database.PlatformUserRoles.Add(new PlatformUserRole
@@ -124,7 +122,7 @@ public sealed class PrivateInstanceManagementHttpTests
                         User = user,
                         RoleId = (int)RoleEnum.Admin,
                         Role = null!,
-                        GrantedAt = DateTime.UtcNow,
+                        GrantedAt = TestDatabase.ClockStart.UtcDateTime,
                         GrantedBy = user.Id
                     });
                 if (authority == "unrelated-tenant-admin")
@@ -136,7 +134,7 @@ public sealed class PrivateInstanceManagementHttpTests
                         Slug = "other",
                         TenantStatusId = (int)TenantStatusEnum.Active,
                         TenantStatus = null!,
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = TestDatabase.ClockStart.UtcDateTime
                     };
                     var member = new TenantUser
                     {
@@ -146,7 +144,7 @@ public sealed class PrivateInstanceManagementHttpTests
                         UserId = user.Id,
                         User = user,
                         StatusId = (int)TenantUserStatusEnum.Active,
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = TestDatabase.ClockStart.UtcDateTime
                     };
                     database.Tenants.Add(other);
                     database.TenantUsers.Add(member);
@@ -160,7 +158,7 @@ public sealed class PrivateInstanceManagementHttpTests
                         RoleId = (int)RoleEnum.TenantAdmin,
                         Role = null!,
                         RoleScopeId = (int)RoleScopeEnum.Tenant,
-                        GrantedAt = DateTime.UtcNow
+                        GrantedAt = TestDatabase.ClockStart.UtcDateTime
                     });
                 }
                 await database.SaveChangesAsync(token);
@@ -172,9 +170,8 @@ public sealed class PrivateInstanceManagementHttpTests
         }
         if (authority is "setup" or "expired-setup")
             client.DefaultRequestHeaders.Add("X-Setup-Secret", factory.SetupSecret);
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             var bootstrap = await database.InstanceBootstrapStates.SingleOrDefaultAsync(token);
             if (multiTenant)
                 bootstrap?.TransitionDeploymentMode(DeploymentMode.MultiTenant);
@@ -219,8 +216,7 @@ public sealed class PrivateInstanceManagementHttpTests
             using var unrelated = await client.GetAsync(path, token);
             await Assert.That(unrelated.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
-        await using var persisted = factory.CreateDatabase();
-        persisted.BindTenantLease();
+        await using var persisted = await factory.CreateGlobalContextAsync();
         await Assert.That((await persisted.Tenants.SingleAsync(tenant => tenant.Id == PlatformDefaults.DefaultTenantId, token)).TenantStatusId)
             .IsEqualTo((int)TenantStatusEnum.Provisioning);
     }
@@ -247,8 +243,7 @@ public sealed class PrivateInstanceManagementHttpTests
             var credential = await factory.SeedLocalUserAsync(emailConfirmed: true);
             if (authority == "administrator")
             {
-                await using var database = factory.CreateDatabase();
-                database.BindTenantLease();
+                await using var database = await factory.CreateGlobalContextAsync();
                 var user = await database.Users.SingleAsync(user => user.Pii!.Email == credential.Identifier, token);
                 database.PlatformUserRoles.Add(new PlatformUserRole
                 {
@@ -257,7 +252,7 @@ public sealed class PrivateInstanceManagementHttpTests
                     User = user,
                     RoleId = (int)RoleEnum.Admin,
                     Role = null!,
-                    GrantedAt = DateTime.UtcNow,
+                    GrantedAt = TestDatabase.ClockStart.UtcDateTime,
                     GrantedBy = user.Id
                 });
                 await database.SaveChangesAsync(token);
@@ -268,9 +263,8 @@ public sealed class PrivateInstanceManagementHttpTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
                 "Bearer", body.RootElement.GetProperty("token").GetString());
         }
-        await using (var database = factory.CreateDatabase())
+        await using (var database = await factory.CreateGlobalContextAsync())
         {
-            database.BindTenantLease();
             if (multiTenant)
             {
                 var bootstrap = await database.InstanceBootstrapStates.SingleOrDefaultAsync(token);

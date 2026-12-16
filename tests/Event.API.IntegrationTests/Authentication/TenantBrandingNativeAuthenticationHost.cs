@@ -63,7 +63,7 @@ internal sealed class TenantBrandingNativeAuthenticationHost(
             ["SecretProvider:Provider"] = "Environment",
             ["PrivacyErasure:Authority:Topology"] = "CoLocated",
             ["IdentityDatabase:Topology"] = "Colocated",
-            ["Authentication:Provider"] = "local",
+            ["Authentication:CredentialAuthority"] = "local",
             ["Authorization:Provider"] = "local",
             ["Authentication:Local:PasswordBlocklistPath"] = passwordBlocklistPath,
             ["Authentication:Local:PasswordBlocklistSha256"] = Convert.ToHexString(SHA256.HashData(passwordPolicy))
@@ -84,8 +84,8 @@ internal sealed class TenantBrandingNativeAuthenticationHost(
             previousEnvironment.TryAdd(name, Environment.GetEnvironmentVariable(name));
             Environment.SetEnvironmentVariable(name, pair.Value);
         }
-        base.ConfigureWebHost(builder);
-        builder.UseSetting("Authentication:Provider", "local");
+        ConfigureHostDefaults(builder);
+        builder.UseSetting("Authentication:CredentialAuthority", "local");
         builder.UseSetting("IdentityDatabase:Topology", "colocated");
         builder.UseSetting("SecretProvider:Provider", "Environment");
         builder.UseSetting("Authentication:Local:JwtKey", secrets.Key);
@@ -94,7 +94,7 @@ internal sealed class TenantBrandingNativeAuthenticationHost(
         {
             var settings = new Dictionary<string, string?>
             {
-                ["Authentication:Provider"] = "local",
+                ["Authentication:CredentialAuthority"] = "local",
                 ["IdentityDatabase:Topology"] = "colocated",
                 ["Authorization:Provider"] = "local",
                 ["SecretProvider:Provider"] = "Environment",

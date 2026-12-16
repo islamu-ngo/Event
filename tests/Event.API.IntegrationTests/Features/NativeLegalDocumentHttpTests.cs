@@ -31,7 +31,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Features;
 
-[NotInParallel("ApiTestFixture")]
+[NotInParallel]
 public sealed class NativeLegalDocumentHttpTests
 {
     private static readonly DateTime OccurredAt = new(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -254,8 +254,7 @@ public sealed class NativeLegalDocumentHttpTests
     {
         // Strong document/tenant seeds exercise publication and public projection,
         // not legal-editor acceptance. Instance identity uses the authenticated PUT.
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.Local.CreateGlobalContextAsync();
         if (document.TenantId is { } tenantId)
         {
             var tenant = await db.Tenants.FindAsync(tenantId);

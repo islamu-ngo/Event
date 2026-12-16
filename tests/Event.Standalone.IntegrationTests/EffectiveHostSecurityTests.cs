@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using System.Globalization;
 using Event.Standalone.IntegrationTests.Fixtures;
@@ -208,9 +209,9 @@ public sealed class EffectiveHostSecurityTests
     [Test]
     public async Task NativeStagingCombinedHostEnforcesCurrentDomainOwnershipAndRevocation()
     {
-        using var deployment = new NativeEmailOptionalStandaloneFixture();
-        var now = TimeProvider.System.GetUtcNow();
-        var clock = new FixedTime(now);
+        var now = TestContext.Current!.Execution.TestStart ?? throw new InvalidOperationException("Missing test start.");
+        var clock = new FakeTimeProvider(now);
+        using var deployment = new NativeEmailOptionalStandaloneFixture(clock: clock);
         deployment.SetEnvironment("EffectiveHostAuthority__CanonicalOrigin", "https://events.example.test");
         deployment.SetEnvironment("EffectiveHostAuthority__SubdomainBaseDomains__0", "events.example.test");
         deployment.SetEnvironment("EffectiveHostAuthority__TenantDomains__0__Host", "community.example.test");
@@ -311,10 +312,10 @@ public sealed class EffectiveHostSecurityTests
             using var denied = await client.GetAsync(path);
             await Assert.That(denied.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
-        clock.UtcNow = now.AddHours(1);
+        clock.Advance(TimeSpan.FromHours(1));
         using (var expired = await client.GetAsync("https://community.example.test/alive"))
             await Assert.That(expired.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-        clock.UtcNow = now;
+        clock.AdjustTime(now);
 
         // A successful earlier request must not create positive-cache authority.
         await using (var scope = host.Services.CreateAsyncScope())
@@ -329,9 +330,4 @@ public sealed class EffectiveHostSecurityTests
         await Assert.That(revoked.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset UtcNow { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => UtcNow;
-    }
 }

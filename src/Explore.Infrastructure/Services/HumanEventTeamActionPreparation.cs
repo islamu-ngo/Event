@@ -102,9 +102,14 @@ public sealed partial class HumanEventTeamActionPreparation(
         DateTime evaluation = clock.GetUtcNow().UtcDateTime;
         var assignments = await assignmentSource.ObserveAsync(token);
         DateTime providerNow = clock.GetUtcNow().UtcDateTime;
-        var policy = await policySource.ObserveAsync(target, token);
         var resource = HumanEventAssignmentProjection.Resource(assignments, eventId)
             ?? throw new UnauthorizedAccessException("The original persisted Event is unavailable.");
+        // A missing address must require the same active delegation as a grant to an existing account.
+        if (operation is AssignEventRoleByEmailCommand
+            && !HumanEventAssignmentProjection.Authority(assignments, evaluation).Events[eventId]
+                .PermissionCodes.Contains(PermissionCodes.EventManageTeam))
+            throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Events.ManageTeam);
+        var policy = await policySource.ObserveAsync(target, token);
         var question = new AuthorizationRequest(ResourceKinds.Event, eventId.ToString("D"),
             AuthorizationActions.Events.ManageTeam, Facts: resource);
         var deployment = HumanAuthorizationRouteDeployment.Capture(authorizationOptions.Value, cerbosOptions.Value);

@@ -133,9 +133,15 @@ internal static class PostgresGlobalReadPermissionsHelper
             """ : string.Empty;
         string sourcePredicates = string.Join(" AND ", sources.Select(source =>
             BuildSourcePredicateSql(context, source, enrollment, policyName, complete, checkNotPartition)));
+        // Table rights are denied separately. For column-only rights, every granting
+        // path ends at PUBLIC or a member (including non-inheriting parents). Check
+        // that grantee directly rather than probing every permission for every role.
         return $"""
             (WITH expected(relation,column_name,privilege) AS ({expected}), members AS
-                (SELECT r.* FROM pg_catalog.pg_roles r WHERE pg_catalog.pg_has_role({global},r.oid,'MEMBER'))
+                (SELECT r.* FROM pg_catalog.pg_roles r WHERE pg_catalog.pg_has_role({global},r.oid,'MEMBER')),
+            read_sources AS MATERIALIZED (
+                SELECT source.relation, t.oid, t.relowner FROM unnest({tables}) source(relation)
+                JOIN pg_catalog.pg_class t ON t.oid=pg_catalog.to_regclass(source.relation))
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname={global} AND rolcanlogin)
                 AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname={runtime} AND rolcanlogin)
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE roleid=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={global}))
@@ -145,24 +151,22 @@ internal static class PostgresGlobalReadPermissionsHelper
                     WHERE r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication
                         OR EXISTS (SELECT 1 FROM unnest(ARRAY[{schemas}]::text[]) s(name)
                             WHERE pg_catalog.has_schema_privilege(r.oid,s.name,'CREATE')))
-                AND NOT EXISTS (SELECT 1 FROM unnest({tables}) source(relation)
-                    JOIN pg_catalog.pg_class t ON t.oid=pg_catalog.to_regclass(source.relation) CROSS JOIN members r
+                AND NOT EXISTS (SELECT 1 FROM read_sources t CROSS JOIN members r
                     WHERE r.oid=t.relowner
                         OR pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                        OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)}
-                        OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                            CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                            WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
-                                AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                                    OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege) AND NOT (
-                                        a.attnum>0 AND r.rolname={global}
-                                        AND EXISTS (SELECT 1 FROM expected e
-                                            WHERE e.relation=source.relation AND e.column_name=a.attname AND e.privilege=permission.privilege)
-                                        AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl
-                                            WHERE acl.grantee=r.oid AND acl.grantor=t.relowner
-                                                AND acl.privilege_type=permission.privilege AND NOT acl.is_grantable)
-                                        AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl
-                                            WHERE acl.grantee=0 AND acl.privilege_type=permission.privilege))))))
+                        OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)})
+                AND NOT EXISTS (SELECT 1 FROM read_sources t
+                    JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    LEFT JOIN members r ON r.oid=acl.grantee
+                    LEFT JOIN expected e ON e.relation=t.relation AND e.column_name=a.attname
+                        AND e.privilege=acl.privilege_type
+                    WHERE a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                        AND (acl.grantee=0 OR (r.oid IS NOT NULL AND (
+                            a.attnum<0 OR r.rolname<>{global} OR e.relation IS NULL OR acl.is_grantable
+                            OR NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) direct
+                                WHERE direct.grantee=r.oid AND direct.grantor=t.relowner
+                                    AND direct.privilege_type=acl.privilege_type AND NOT direct.is_grantable)))))
                 AND ({required})
                 AND ({sourcePredicates}))
             """;

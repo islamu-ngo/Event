@@ -10,10 +10,7 @@ namespace Explore.Persistence.Security;
 public static partial class PostgresManagedProviderProvisioningContract
 {
     private static string OriginalSources(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
-        PostgresPolicySourceSetContract.OriginalSourceAssertionSql(context, enrollment) + "\n"
-        + PostgresHumanPrincipalSourceContract.OriginalSourceAssertionSql(context, enrollment) + "\n"
-        + PostgresHumanAuthorizationRouteContract.OriginalSourceAssertionSql(context, enrollment) + "\n"
-        + PostgresHumanSupportAccessSourceContract.OriginalSourceAssertionSql(context, enrollment);
+        PostgresContractAttestationSql.OriginalAdministrationSourcesSql(context, enrollment);
 
     private static string SourceCatalog(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
     {
@@ -141,7 +138,9 @@ public static partial class PostgresManagedProviderProvisioningContract
                                     (permission.privilege='INSERT' AND a.attname=ANY(ARRAY[{string.Join(',', insert.Select(Text))}]::text[]))
                                     OR (permission.privilege='UPDATE' AND a.attname=ANY(ARRAY[{string.Join(',', update.Select(Text))}]::text[])))))))
                 """ : $"pg_catalog.has_any_column_privilege({Text(enrollment.GlobalLogin)},{name}::regclass,'INSERT,UPDATE,REFERENCES')";
-            if (PostgresManagedTenantWorkerCreationPermissions.TryGetGlobalColumns(context, relation.Type, out _, out var workerInsert, out var workerUpdate)
+            if (relation.Type == typeof(InstanceBootstrapState))
+                columnWrites = $"({columnWrites}) AND ({PostgresSetupLiveStoragePermissions.GlobalBootstrapCataloguePredicate(context, enrollment)}) IS NOT TRUE";
+            else if (PostgresManagedTenantWorkerCreationPermissions.TryGetGlobalColumns(context, relation.Type, out _, out var workerInsert, out var workerUpdate)
                 && (workerInsert.Count != 0 || workerUpdate.Count != 0))
                 columnWrites = $"({columnWrites}) AND ({PostgresManagedTenantWorkerCreationPermissions.CompleteGlobalCataloguePredicate(context, enrollment)}) IS NOT TRUE";
             return (table is null ? "" : $"""
@@ -210,32 +209,8 @@ public static partial class PostgresManagedProviderProvisioningContract
         string routines = string.Join(",", Routines.Select(routine =>
             $"pg_catalog.to_regprocedure({Text(FunctionSql(context, routine.Name) + "(" + routine.Signature + ")")})"));
         return $"""
-            IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n WHERE n.nspname = {Text(sql.Schema)}
-                AND n.nspowner = pg_catalog.to_regrole({Text(enrollment.MigratorLogin)})::oid)
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ({roles})
-                    AND pg_catalog.shobj_description(r.oid,'pg_authid') IS DISTINCT FROM '{Stamp}role:' || r.rolname)
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n CROSS JOIN pg_catalog.pg_roles r
-                    WHERE r.rolname IN ({roles}) AND pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ({roles})
-                    AND NOT pg_catalog.has_schema_privilege(r.oid,{Text(sql.Schema)},'USAGE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_class t CROSS JOIN pg_catalog.pg_roles r
-                    WHERE r.rolname IN ({roles}) AND t.relkind = 'S' AND pg_catalog.has_sequence_privilege(r.oid,t.oid,'USAGE,SELECT,UPDATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
-                    WHERE r.rolname IN ({roles}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_class t JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
-                    CROSS JOIN pg_catalog.pg_roles r WHERE r.rolname IN ({roles}) AND n.nspname <> {Text(sql.Schema)}
-                    AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'
-                    AND t.relkind IN ('r','p','v','m','f') AND
-                        (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                            OR pg_catalog.has_any_column_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d WHERE d.refclassid = 'pg_catalog.pg_authid'::regclass
-                    AND d.refobjid IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles})) AND d.deptype = 'o'
-                    AND (d.classid <> 'pg_catalog.pg_proc'::regclass
-                        OR d.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()) OR d.objid NOT IN ({routines})))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f WHERE f.oid NOT IN ({routines}) AND
-                    (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles}))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a WHERE a.grantee IN
-                            (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({roles})))))
+            IF {PostgresContractAttestationSql.BuildAuthorityRoleAndNamespaceHygieneConditions(
+                sql.Schema, enrollment.MigratorLogin, roles, Stamp, routines, checkNamespaceOwner: true)}
             THEN RAISE EXCEPTION 'human_provisioning_authority_drift' USING ERRCODE = '55000'; END IF;
             """;
     }

@@ -62,6 +62,9 @@ public sealed record SecretAcquisitionEntry(
     [property: JsonIgnore] string Key,
     [property: JsonIgnore] string ConfigurationKey)
 {
+    [JsonIgnore]
+    public string? MigrationAliasGroup { get; init; }
+
     public override string ToString() => "secret_acquisition_entry";
 }
 

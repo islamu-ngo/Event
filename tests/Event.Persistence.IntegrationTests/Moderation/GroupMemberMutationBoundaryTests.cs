@@ -159,7 +159,7 @@ public sealed partial class GroupMemberMutationBoundaryTests
         await using var database = await SourceDatabase.CreateAsync();
         var (_, target, _) = await SeedAsync(database);
         await using var context = database.Context();
-        await database.Privacy.Authority(context, TimeProvider.System).AppendAsync(
+        await database.Privacy.Authority(context, database.Clock).AppendAsync(
             PrivacyErasureRequest.Create(Guid.CreateVersion7(), PrivacyErasureSubjectKind.User,
                 erasedActor ? database.AdministratorId : database.SubjectId,
                 PrivacyErasureReasonCode.SubjectErasureRequest, 1), default);
@@ -182,8 +182,8 @@ public sealed partial class GroupMemberMutationBoundaryTests
         await using var database = await SourceDatabase.CreateAsync();
         var (_, target, _) = await SeedAsync(database);
         await using var context = database.Context();
-        await using var privacy = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
-        await using var session = CreateBoundary(context, (privacy ?? database.Privacy).Authority(context, TimeProvider.System), database.AdministratorId);
+        await using var privacy = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
+        await using var session = CreateBoundary(context, (privacy ?? database.Privacy).Authority(context, database.Clock), database.AdministratorId);
         await session.InitializeAsync();
         var revision = await RevisionAsync(context);
         bool? ownsCommit = null;
@@ -221,21 +221,30 @@ public sealed partial class GroupMemberMutationBoundaryTests
         }
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, rollBack) { Armed = false };
         await using var baseline = database.Context();
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = database };
-        await using var session = Session(database, context, database.AdministratorId);
-        await session.InitializeAsync();
-        fault.Armed = true;
-        var handler = new UpdateGroupMemberRoleCommandHandler(new GroupMemberRepository(context),
-            new UserContext(session.Http), database, session.Boundary, session.Preparation);
+        await using var context = retry
+            ? database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : database.Context(fault);
         var revision = await RevisionAsync(context);
-        var result = await handler.ExecuteAsync(new()
+        async Task<BaseCommandResponse<Guid>> DemoteAsync(ExploreDbContext attempt)
         {
-            UpdateGroupMemberRoleDto = new()
-            { Id = administrator, Role = RoleEnum.GroupMember }
-        }, default);
+            await using var session = Session(database, attempt, database.AdministratorId);
+            await session.InitializeAsync();
+            fault.Armed = true;
+            var handler = new UpdateGroupMemberRoleCommandHandler(new GroupMemberRepository(attempt),
+                new UserContext(session.Http), database, session.Boundary, session.Preparation);
+            return await handler.ExecuteAsync(new()
+            {
+                UpdateGroupMemberRoleDto = new() { Id = administrator, Role = RoleEnum.GroupMember }
+            }, default);
+        }
+        if (rollBack)
+        {
+            await Assert.ThrowsAsync<TenantUserRoleGrantMutationBoundaryTests.LostRoleCommitException>(() => DemoteAsync(context));
+            await Assert.That(await RevisionAsync(baseline)).IsEqualTo(revision);
+            await Assert.That(await baseline.GroupMembers.Where(row => row.Id == administrator).Select(row => row.RoleId).SingleAsync())
+                .IsEqualTo((int)RoleEnum.GroupAdmin);
+        }
+        var result = await DemoteAsync(rollBack ? baseline : context);
         await Assert.That(result.IsSuccess).IsTrue();
         await Assert.That(result.Id).IsEqualTo(administrator);
         await Assert.That(fault.Injected).IsTrue();
@@ -286,7 +295,7 @@ public sealed partial class GroupMemberMutationBoundaryTests
         [new Claim(ClaimTypes.NameIdentifier, actor.ToString())], "group-membership-witness"));
     private static MembershipRequest<GroupMemberMutationBoundary> Session(
         SourceDatabase database, ExploreDbContext context, Guid actor, bool allowed = true) =>
-        CreateBoundary(context, database.Privacy.Authority(context, TimeProvider.System), actor, allowed);
+        CreateBoundary(context, database.Privacy.Authority(context, database.Clock), actor, allowed);
 
     internal static MembershipRequest<GroupMemberMutationBoundary> CreateBoundary(
         ExploreDbContext context, IPrivacyIdentityFenceAuthority privacy, Guid actor, bool allowed = true)

@@ -155,6 +155,6 @@ public class GetCustomPropertyGovernanceReportQueryHandlerTests
             IsAnalyticsRelevant: isAnalyticsRelevant,
             IsSystemOwned: false,
             ActiveInstanceCount: instanceCount,
-            LastUsedAt: DateTime.UtcNow);
+            LastUsedAt: new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc));
     }
 }

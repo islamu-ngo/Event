@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using Explore.API.Configuration;
 using Explore.API.Middleware;
 using Explore.Application.Constants;
@@ -9,6 +10,7 @@ using Explore.Infrastructure.Services;
 using Explore.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -20,16 +22,22 @@ public sealed class TenantRoutingScopeTests
     [Test]
     public async Task PreliminaryLookupDisposesItsLeaseBeforeBindingTheRequestTenant()
     {
+        await using var database = await PersistenceTestDatabases.CloneAsync();
         Guid tenantId = Guid.CreateVersion7();
-        RoutingLease? preliminary = null;
+        ExploreDbContext? preliminary = null;
+        DbContextId routingLease = default;
         var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(database.Configuration);
+        services.ConfigurePersistenceServices(database.Configuration, environmentName: "Testing");
         services.AddHttpContextAccessor();
         services.AddScoped<ITenantContextAccessor, TenantContextAccessor>();
-        services.AddScoped(provider => new RoutingLease(provider.GetRequiredService<ITenantContextAccessor>()));
+        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddSingleton(Substitute.For<ITenantResolverService>());
         services.AddScoped<ITenantSlugCache>(provider =>
         {
-            preliminary = provider.GetRequiredService<RoutingLease>();
-            preliminary.Context.BindTenantLease();
+            preliminary = provider.GetRequiredService<ExploreDbContext>();
+            routingLease = preliminary.ContextId;
             var cache = Substitute.For<ITenantSlugCache>();
             cache.GetTenantIdBySlugAsync("selected", Arg.Any<CancellationToken>())
                 .Returns(ValueTask.FromResult<Guid?>(tenantId));
@@ -45,11 +53,11 @@ public sealed class TenantRoutingScopeTests
         var middleware = new ApiTenantResolutionMiddleware(async _ =>
         {
             await Assert.That(preliminary).IsNotNull();
-            await Assert.That(preliminary!.Disposed).IsTrue();
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => preliminary!.Tenants.AnyAsync());
             await Assert.That(tenant.TenantId).IsEqualTo(tenantId);
-            var ordinary = request.ServiceProvider.GetRequiredService<RoutingLease>();
-            await Assert.That(ReferenceEquals(ordinary, preliminary)).IsFalse();
-            await Assert.That(ordinary.Context.BindTenantLease()).IsEqualTo(tenantId);
+            var ordinary = request.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            await Assert.That(ordinary.ContextId).IsNotEqualTo(routingLease);
+            await Assert.That(ordinary.TenantFilterTenantId).IsEqualTo(tenantId);
             reached = true;
         }, Options.Create(new DeploymentSettings { Mode = DeploymentMode.MultiTenant }));
         var mode = Substitute.For<IDeploymentModeProvider>();
@@ -84,28 +92,5 @@ public sealed class TenantRoutingScopeTests
             provider.GetRequiredService<IServiceScopeFactory>());
 
         await Assert.That(reached).IsTrue();
-    }
-
-    private sealed class RoutingLease : IDisposable
-    {
-        internal ExploreDbContext Context { get; }
-        internal bool Disposed { get; private set; }
-
-        internal RoutingLease(ITenantContextAccessor tenant)
-        {
-            var context = Substitute.For<ITenantContext>();
-            context.TenantId.Returns(_ => tenant.TenantId ?? Guid.Empty);
-            Context = new ExploreDbContext(new DbContextOptionsBuilder<ExploreDbContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options)
-            {
-                TenantContext = context
-            };
-        }
-
-        public void Dispose()
-        {
-            Disposed = true;
-            Context.Dispose();
-        }
     }
 }

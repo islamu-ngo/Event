@@ -22,10 +22,22 @@ The database supplies transactions, foreign keys, uniqueness, constraints and
 useful tenant isolation—not a second business application built from stored
 procedures or privileged routines.
 
-Necessary fixed permissions for an approved workflow are normal. Narrow roles and
-row-level security remain supporting safeguards, not reasons to move business
-authority into SQL. Existing native business paths are being replaced; this is
-the accepted direction, not a claim that the SQL-to-EF cutover is complete. See
+Use LINQ to filter and project data. Prefer tracked changes and `SaveChangesAsync`
+for a unit of work, or use conditional EF Core updates and deletes with an
+affected-row check. Keep authorization, concurrency checks, revision updates
+and rollback in the C# workflow. Let EF Core generate the SQL.
+
+If PostgreSQL returns `42501`, first check the login, grants and tenant
+policies. A narrower purpose-specific grant or a restricted view mapped in EF
+Core may allow the original query to run safely. Verify the intended operation
+and direct-access denials under the deployed roles. Do not copy an existing
+privileged routine to work around missing permissions.
+
+For a capability EF Core cannot express, check the supported provider API
+before adding handwritten SQL. Document the remaining gap and test the
+smallest necessary infrastructure operation, such as installing an RLS policy
+or inspecting PostgreSQL privileges. Some older persistence paths still use
+native routines while the transition is underway. See
 [the architecture and storage boundary](../getting-started/architecture-and-request-flows.md#application-authority-and-database-storage).
 
 ---

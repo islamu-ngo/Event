@@ -1,5 +1,5 @@
-using Event.Persistence.IntegrationTests.Fixtures;
-using Explore.Application.Contracts.Infrastructure;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Features.Categories.Handlers.Queries;
 using Explore.Application.Features.Categories.Requests.Queries;
@@ -9,25 +9,21 @@ using Explore.Application.Features.Tags.Handlers.Queries;
 using Explore.Application.Features.Tags.Requests.Queries;
 using Explore.Application.Features.TagTypes.Handlers.Queries;
 using Explore.Application.Features.TagTypes.Requests.Queries;
-using Explore.Persistence;
 using Explore.Persistence.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace Event.Persistence.IntegrationTests.Repositories;
 
 public sealed class NullableDetailRepositoryTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task MissingRows_ReturnNoEntityAndNoDetailDto()
     {
-        await using var connection = await SqliteTestDatabaseFactory.CreateOpenIsolatedConnectionAsync();
-        await using var context = new ExploreDbContext(
-            TestDbContextOptions.Create<ExploreDbContext>()
-                .UseSqlite(connection).UseSnakeCaseNamingConvention().Options)
-        {
-            TenantContext = new FixedTenantContext(Guid.CreateVersion7())
-        };
-        await context.Database.EnsureCreatedAsync();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        var tenant = await new TenantBuilder().SaveAsync(database);
+        await using var context = await database.CreateTenantContextAsync(tenant.Id);
         Guid missingAggregateId = Guid.CreateVersion7();
         const int missingLookupId = int.MaxValue;
         ICategoryRepository categories = new CategoryRepository(context);
@@ -53,6 +49,4 @@ public sealed class NullableDetailRepositoryTests
         await Assert.That(await new GetTagTypeDetailsRequestHandler(tagTypes)
             .QueryAsync(new GetTagTypeDetailsRequest { Id = missingLookupId }, default)).IsNull();
     }
-
-    private sealed record FixedTenantContext(Guid TenantId) : ITenantContext;
 }

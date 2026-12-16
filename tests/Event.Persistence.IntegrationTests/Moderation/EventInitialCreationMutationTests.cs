@@ -15,6 +15,7 @@ using Explore.Persistence.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -25,6 +26,8 @@ namespace Event.Persistence.IntegrationTests.Moderation;
 
 public sealed partial class EventInitialCreationMutationTests
 {
+    private static FakeTimeProvider NewPublicationClock() => new(CurrentHumanPrincipalFixture.DefaultClockStart);
+
     [Test]
     [Arguments("user", false)]
     [Arguments("user", true)]
@@ -81,8 +84,8 @@ public sealed partial class EventInitialCreationMutationTests
         var creation = await PrepareAsync(database, baseline, publisher);
         var checkpoint = new LosePublisherOnEpochSave(creation);
         await using var context = database.Context(checkpoint);
-        await using var retained = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
-        await using var session = await Session(database, context, retained?.Authority(context, TimeProvider.System));
+        await using var retained = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
+        await using var session = await Session(database, context, retained?.Authority(context, NewPublicationClock()));
         checkpoint.Armed = true;
 
         await Assert.ThrowsAsync<AuthorizationException>(async () => await session.Boundary.ExecuteCreationAsync(creation,
@@ -173,31 +176,38 @@ public sealed partial class EventInitialCreationMutationTests
         await using var baseline = database.Context();
         var creation = await PrepareAsync(database, baseline, "organization");
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, rollback) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = database };
-        await using var session = await Session(database, context);
-        fault.Armed = true;
-
-        Task<BaseCommandResponse<Guid>> ExecuteAsync() => session.Boundary.ExecuteCreationAsync(creation,
-            (_, token) => QualifyPublisherAsync(context, creation, token),
-            (creator, token) => InsertAsync(context, creation, creator, token), default);
-
-        if (rollback && !retry)
-            await Assert.ThrowsAsync<TenantUserRoleGrantMutationBoundaryTests.LostRoleCommitException>(async () => await ExecuteAsync());
-        else
+        await using var context = retry
+            ? database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : database.Context(fault);
+        async Task<BaseCommandResponse<Guid>> ExecuteAsync(ExploreDbContext attempt)
         {
-            var result = await ExecuteAsync();
+            await using var session = await Session(database, attempt);
+            fault.Armed = true;
+            return await session.Boundary.ExecuteCreationAsync(creation,
+                (_, token) => QualifyPublisherAsync(attempt, creation, token),
+                (creator, token) => InsertAsync(attempt, creation, creator, token), default);
+        }
+
+        if (rollback)
+        {
+            await Assert.ThrowsAsync<TenantUserRoleGrantMutationBoundaryTests.LostRoleCommitException>(() => ExecuteAsync(context));
+            await Assert.That(fault.Injected).IsTrue();
+            await Assert.That(context.Database.CurrentTransaction).IsNull();
+            await AssertRolledBackAsync(baseline, creation);
+            if (!retry) return;
+        }
+
+        await using (var fresh = rollback ? database.Context() : null)
+        {
+            var result = await ExecuteAsync(fresh ?? context);
             await Assert.That(result.IsSuccess).IsTrue();
             await Assert.That(result.Id).IsEqualTo(creation.EventId);
+            await Assert.That((fresh ?? context).Database.CurrentTransaction).IsNull();
         }
 
         await Assert.That(fault.Injected).IsTrue();
         await using var inspect = database.Context();
-        if (rollback && !retry) await AssertRolledBackAsync(inspect, creation);
-        else await AssertCommittedAsync(inspect, creation);
-        await Assert.That(context.Database.CurrentTransaction).IsNull();
+        await AssertCommittedAsync(inspect, creation);
     }
 
     [Test]
@@ -503,7 +513,7 @@ public sealed partial class EventInitialCreationMutationTests
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
         return new(database.TenantId, Guid.CreateVersion7(), Guid.CreateVersion7(), database.SubjectId,
-            actor.Id, organizationId, groupId, community, DateTime.UtcNow, [], EventStatusEnum.Draft);
+            actor.Id, organizationId, groupId, community, CurrentHumanPrincipalFixture.DefaultClockStart.UtcDateTime, [], EventStatusEnum.Draft);
     }
 
     private static async Task<bool> QualifyPublisherAsync(ExploreDbContext context, EventInitialCreation creation, CancellationToken token)
@@ -609,7 +619,7 @@ public sealed partial class EventInitialCreationMutationTests
     private static Task<CreationSession> Session(SourceDatabase database,
         ExploreDbContext context, IPrivacyIdentityFenceAuthority? privacy = null, TimeProvider? clock = null)
     {
-        clock ??= TimeProvider.System;
+        clock ??= NewPublicationClock();
         var human = new CurrentHumanPrincipalFixture(database.SubjectId, database.TenantId, borrowedContext: context,
             configureServices: services => services.AddScoped<IPrivacyIdentityFenceAuthority>(_ =>
                 privacy ?? database.Privacy.Authority(context, clock)), timeProvider: clock);
@@ -627,7 +637,8 @@ public sealed partial class EventInitialCreationMutationTests
                     human.Services.GetRequiredService<IPrivacyIdentityFenceAuthority>(),
                     human.Services.GetRequiredService<IUserContext>(), human.Admin, human.Machine,
                     new EventOwnershipTransferMutationTests.Provider(context), clock,
-                    ModerationRecognitionResourceFixture.Reader(context), human.Services.GetRequiredService<IHumanActionCommitFinalizer>()), human);
+                    ModerationRecognitionResourceFixture.Reader(context), human.Services.GetRequiredService<IHumanActionCommitFinalizer>(),
+                    human.Services.GetRequiredService<IAiEventDraftRecoveryRepository>()), human);
             }
             catch
             {

@@ -27,7 +27,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         string key = EventReportingIntakeSettingDefinitions.IntakeEnabled.Key;
         string originalValue = locked ? "true" : "false";
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             foreach (string policyKey in PublicationPolicySettingKeys.All)
             {
@@ -46,6 +46,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     system.IsLocked = policyKey == key && locked;
                 }
             }
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             seed.TenantSettingOverrides.Add(new TenantSetting
             {
                 TenantId = PlatformDefaults.DefaultTenantId,
@@ -112,12 +116,13 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 await Assert.That(notification.NewValue).IsEqualTo(removed ? null : "true");
             }
         }
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.TenantSettingOverrides
             .Where(row => row.TenantId == PlatformDefaults.DefaultTenantId && row.SettingKey == key)
             .Select(row => row.Value).SingleOrDefaultAsync())
             .IsEqualTo(expire || locked && !removed ? originalValue : removed ? null : "true");
-        await Assert.That(await observer.SystemSettings.Where(row => row.SettingKey == key)
+        await using var global = await fixture.CreateGlobalContextAsync();
+        await Assert.That(await global.SystemSettings.Where(row => row.SettingKey == key)
             .Select(row => row.IsLocked).SingleAsync()).IsEqualTo(locked);
     }
 }

@@ -100,7 +100,8 @@ public static partial class PostgresPrivateEventManagementContract
         string EventRows(string predicate, params string[] paths) =>
             s.Rows<Event>(predicate, paths);
         string Parent<T>() => s.Column<T>("r", "EventId") + " = p_event";
-        string Main() => EventRows(s.Column<Event>("r", "Id") + " = p_event", EventPaths);
+        string selectedEvent = s.Column<Event>("r", "Id") + " = p_event";
+        string Main() => EventRows(selectedEvent, EventPaths);
         string Pair(string key, string value) => Text(key) + "," + value;
         string Object(params string[] pairs) => "pg_catalog.jsonb_build_object(" + string.Join(",", pairs) + ")";
         return kind switch
@@ -113,7 +114,7 @@ public static partial class PostgresPrivateEventManagementContract
                 EventRows($"EXISTS (SELECT 1 FROM {s.Table<EventSession>()} selected_session WHERE {s.Live<EventSession>("selected_session")} AND {s.Column<EventSession>("selected_session", "Id")} = p_session AND {s.Column<EventSession>("selected_session", "EventId")} = {s.Column<Event>("r", "Id")})",
                     "Actor.Pii.ProfilePicture", "OrganizerActor.Pii.ProfilePicture", "ParticipationConfiguration", "EventProvenanceType"))),
             PrivateEventManagementReadKind.AuthorizationTarget => Object(Pair("Events",
-                EventRows(s.Column<Event>("r", "Id") + " = p_event",
+                EventRows(selectedEvent,
                     "Actor.Pii.ProfilePicture", "OrganizerActor.Pii.ProfilePicture", "ParticipationConfiguration", "EventProvenanceType"))),
             PrivateEventManagementReadKind.Details => Object(Pair("Events", Main()),
                 Pair("Tags", s.Rows<Tag>($"EXISTS (SELECT 1 FROM {s.Table<EventTags>()} et WHERE {s.Live<EventTags>("et")} AND {s.Column<EventTags>("et", "EventId")} = p_event AND {s.Column<EventTags>("et", "TagId")} = {s.Column<Tag>("r", "Id")})")),
@@ -122,6 +123,7 @@ public static partial class PostgresPrivateEventManagementContract
             PrivateEventManagementReadKind.Readiness => Object(Pair("Events", Main()),
                 Pair("Locations", s.Rows<EventLocation>(Parent<EventLocation>(), "Location.Pii", "FullDetailsAudience"))),
             PrivateEventManagementReadKind.Program => Object(
+                Pair("Events", EventRows(selectedEvent)),
                 Pair("Sessions", s.Rows<EventSession>(Parent<EventSession>(), SessionPaths)),
                 Pair("SessionGroups", s.Rows<EventSessionGroup>(Parent<EventSessionGroup>(), "Location.Pii", "Room")),
                 Pair("Days", s.Rows<EventDay>(Parent<EventDay>())),

@@ -233,6 +233,7 @@ internal sealed class EmailDeliverySettingsMutationOwner(
         DateTime now = governance?.GovernanceOccurredAt ?? plan?.PlanOccurredAt ?? mixed?.OccurredAt ?? DateTime.UtcNow;
         var changes = ImmutableArray.CreateBuilder<EmailDeliverySettingChange>();
         var writes = new List<(object Entity, EntityState State)>();
+        var originals = ImmutableDictionary.CreateBuilder<Guid, (string Value, bool IsLocked)>();
 
         foreach (var mutation in mutations.OrderBy(mutation => mutation.TenantId.HasValue))
         {
@@ -283,6 +284,8 @@ internal sealed class EmailDeliverySettingsMutationOwner(
                 systemSettings.TryGetValue(mutation.Key, out var setting);
                 if (setting is null && mutation.Kind == EmailDeliverySettingMutationKind.Remove)
                     continue;
+                if (setting is not null && mixed is null && plan is null && governance is null)
+                    originals.Add(setting.Id, (setting.Value, setting.IsLocked));
                 string? previousValue = setting?.Value;
                 bool previousLock = setting?.IsLocked ?? false;
                 bool created = setting is null;
@@ -323,7 +326,10 @@ internal sealed class EmailDeliverySettingsMutationOwner(
 
         return new(Status: EmailDeliverySettingsWriteStatus.Applied, Before: before,
             After: EmailDeliveryPolicyReader.EvaluateAll(systemSettings, tenantSettings),
-            Changes: changes.ToImmutable(), Writes: writes.ToImmutableArray());
+            Changes: changes.ToImmutable(), Writes: writes.ToImmutableArray())
+        {
+            OriginalSystemSettings = originals.ToImmutable()
+        };
     }
 
     internal async Task<EmailDeliverySettingsWriteResult> PersistAsync(
@@ -347,7 +353,18 @@ internal sealed class EmailDeliverySettingsMutationOwner(
         else if (mixed is null)
         {
             foreach (var (entity, state) in prepared.Writes)
+            {
                 context.Entry(entity).State = state;
+                // The policy projection compares the original source with the database.
+                // Attaching a detached, already-mutated setting would supply the new values twice.
+                if (entity is SystemSetting setting && state != EntityState.Added)
+                {
+                    var original = prepared.OriginalSystemSettings[setting.Id];
+                    var entry = context.Entry(setting);
+                    entry.Property(row => row.Value).OriginalValue = original.Value;
+                    entry.Property(row => row.IsLocked).OriginalValue = original.IsLocked;
+                }
+            }
             await context.SaveChangesAsync(cancellationToken);
         }
         else
@@ -401,5 +418,9 @@ internal sealed class EmailDeliverySettingsMutationOwner(
         EmailDeliveryPolicySet? Before,
         EmailDeliveryPolicySet? After,
         ImmutableArray<EmailDeliverySettingChange> Changes,
-        ImmutableArray<(object Entity, EntityState State)> Writes);
+        ImmutableArray<(object Entity, EntityState State)> Writes)
+    {
+        internal ImmutableDictionary<Guid, (string Value, bool IsLocked)> OriginalSystemSettings { get; init; }
+            = ImmutableDictionary<Guid, (string, bool)>.Empty;
+    }
 }

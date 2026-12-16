@@ -11,7 +11,6 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Settings;
 using Explore.Persistence;
-using Explore.Persistence.QueryFilters;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -32,12 +31,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
             configureServices: services => ConfigureMixedObservation(services, mixedObservation));
         await SeedMixedTenantAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
-            seed.BindTenantLease();
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.PublicExperience.EventCatalogLabel, "\"Events\"");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
                 "\"FullRegistrationAndAuth\"");
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync())
+        {
             await seed.TenantSettingOverrides.Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
                 && (row.SettingKey == GovernanceSettingKeys.PublicExperience.EventCatalogLabel
                     || row.SettingKey == GovernanceSettingKeys.PublicExperience.VisitorAccessMode)).ExecuteDeleteAsync();
@@ -84,11 +86,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
             object sink = (IEnumerable<INotificationHandler<SettingChangedNotification>>)[notifications];
             var state = new SettingsDiscoveryAttempt(owner, pauseCommit: !cancel);
             observation.Current = state;
-            await using var holder = fixture.Native.CreateDatabase();
-            holder.BindTenantLease();
+            await using var holder = await fixture.CreateTenantContextAsync();
             await using var held = await new EventDiscoveryEnrollmentGate(holder).AcquireAsync();
-            await using var contender = fixture.Native.CreateDatabase();
-            contender.BindTenantLease();
+            await using var contender = await fixture.CreateTenantContextAsync();
             using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             Task<IAsyncDisposable>? competing = null;
             Task<bool>? attempt = null;
@@ -211,9 +211,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
         async Task<SettingsDiscoveryImage> ReadImageAsync()
         {
-            await using var reader = fixture.Native.CreateDatabase();
+            await using var reader = await fixture.CreateTenantContextAsync();
             var settings = await reader.TenantSettingOverrides.AsNoTracking()
-                .IgnoreTenantFilter(TenantFilterBypassReasons.DiscoveryDisclosureMutation)
                 .Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
                     && (row.SettingKey == GovernanceSettingKeys.PublicExperience.EventCatalogLabel
                         || row.SettingKey == GovernanceSettingKeys.PublicExperience.VisitorAccessMode))
@@ -221,10 +220,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 .Select(row => new SettingsDiscoveryRow(row.Id, row.SettingKey, row.Value, row.IsLocked,
                     row.CreatedAt, row.CreatedBy, row.UpdatedAt, row.UpdatedBy)).ToArrayAsync();
             var revision = await reader.Set<EventDiscoveryRevision>().AsNoTracking()
-                .IgnoreTenantFilter(TenantFilterBypassReasons.DiscoveryDisclosureMutation)
                 .SingleAsync(row => row.TenantId == PlatformDefaults.DefaultTenantId);
             var audits = await reader.AuditLogs.AsNoTracking()
-                .IgnoreTenantFilter(TenantFilterBypassReasons.DiscoveryDisclosureMutation)
                 .OrderBy(row => row.Id).Select(row => row.Id).ToArrayAsync();
             var outbox = await reader.OutboxMessages.AsNoTracking().OrderBy(row => row.Id).Select(row => row.Id).ToArrayAsync();
             return new(settings, revision.Id, revision.IdentityEpoch, revision.DisclosureEpoch, audits, outbox);

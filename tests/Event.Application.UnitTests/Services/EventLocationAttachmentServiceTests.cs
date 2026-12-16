@@ -9,7 +9,9 @@ using Explore.Application.Features.EventSessionGroups.Handlers.Commands;
 using Explore.Application.Features.EventSessions.Handlers.Commands;
 using Explore.Application.Services;
 using Explore.Domain;
+using Explore.Domain.ValueObjects;
 using Explore.Domain.Enums;
+using Microsoft.Extensions.Time.Testing;
 using TUnit.Core;
 
 namespace Event.Application.UnitTests.Services;
@@ -221,7 +223,7 @@ public sealed class EventLocationAttachmentServiceTests
             repository,
             new TestUserContext(ActorUserId),
             new TestTenantContext(TenantId),
-            new FixedTimeProvider(Now));
+            new FakeTimeProvider(Now));
 
     private sealed class StrictEventLocationRepository(Guid tenantId) : IEventLocationRepository
     {
@@ -250,6 +252,12 @@ public sealed class EventLocationAttachmentServiceTests
             EventLocation? result = _placements.GetValueOrDefault(id);
             return Task.FromResult(result is { IsDeleted: false } && result.TenantId == tenantId ? result : null);
         }
+
+        public Task<(IReadOnlyList<EventLocation> Placements, IReadOnlyList<LocationRoom> Rooms,
+        IReadOnlyDictionary<Guid, LocationDisclosureSourcePresence> Sources)> GetPublicProgramLocationsAsync(
+            Guid tenantId,
+            IReadOnlyCollection<(Guid EventId, Guid EventLocationId, Guid? RoomId)> placements,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<EventLocation>> GetByIdsAsync(
             IReadOnlyCollection<Guid> ids,
@@ -325,10 +333,5 @@ public sealed class EventLocationAttachmentServiceTests
         public string? Username => null;
         public bool IsAuthenticated => true;
         public Guid GetRequiredUserId() => RequiredUserId;
-    }
-
-    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }

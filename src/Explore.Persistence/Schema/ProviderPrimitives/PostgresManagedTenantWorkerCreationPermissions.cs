@@ -15,6 +15,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using SourceColumn = Explore.Persistence.Security.PostgresContractAttestationSql.SourceColumn;
 
 namespace Explore.Persistence.Schema;
 
@@ -151,6 +152,10 @@ public static class PostgresManagedTenantWorkerCreationPermissions
         return source is not null;
     }
 
+    internal static IReadOnlyDictionary<Type, bool> GlobalInsertTargets(ExploreDbContext context) =>
+        Sources(context).ToDictionary(source => source.Type,
+            source => source.Worker.Any(grant => grant.Privilege == "INSERT"));
+
     /// <summary>The leaf never invokes another permission owner's composed admission predicate.</summary>
     internal static string OptionalGlobalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
         string? workerCataloguePredicate = null, string? setupCompletionCataloguePredicate = null)
@@ -160,7 +165,7 @@ public static class PostgresManagedTenantWorkerCreationPermissions
         return PostgresSetupLiveStoragePermissions.ComposeOptionalGlobalCompletionCataloguePredicate(
             context, enrollment, setupCompletionCataloguePredicate, setupReference =>
                 ComposeCataloguePredicate(context, enrollment, workerCataloguePredicate,
-                    reference => $"(({setupReference}) AND (({AbsentPredicate(context, sources, enrollment)}) OR ({reference})))",
+                    reference => $"(({setupReference}) AND (({reference}) OR ({AbsentPredicate(context, sources, enrollment)})))",
                     setupReference));
     }
 
@@ -263,109 +268,121 @@ public static class PostgresManagedTenantWorkerCreationPermissions
         PostgresNativeQueueEnrollment enrollment, bool complete, string? setupCompletionCataloguePredicate = null)
     {
         string login = Text(enrollment.GlobalLogin), owner = Text(enrollment.MigratorLogin);
-        var requiredGrants = sources.SelectMany(source => source.Allowed
-            .Select(grant => $"({Text(source.Table)},{Text(grant.Column)},{Text(grant.Privilege)},true)"));
-        var bootstrapGrants = sources.SelectMany(source =>
-            PostgresSetupLiveStoragePermissions.GlobalBootstrapColumns(context, source.Type)
-                .SelectMany(column => new[] { "SELECT", "INSERT", "UPDATE" }
-                    .Select(privilege => $"({Text(source.Table)},{Text(column)},{Text(privilege)},false)")));
-        string expected = "VALUES " + string.Join(',', requiredGrants.Concat(bootstrapGrants));
-        string required = complete ? $"""
-            AND NOT EXISTS (SELECT 1 FROM expected e WHERE e.required AND NOT EXISTS (
-                SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
-                WHERE a.attrelid=pg_catalog.to_regclass(e.relation) AND a.attname=e.column_name
-                    AND acl.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={login})
-                    AND acl.grantor=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={owner})
-                    AND acl.privilege_type=e.privilege AND NOT acl.is_grantable))
-            """ : "";
+        // The provisioning policy owns a different shape check in SourcePredicate.
+        string shape = PostgresContractAttestationSql.DeclaredColumnsMatch(
+            from source in sources
+            where source.Type != typeof(ManagedTenantProvisioningPolicySetting)
+            from column in source.Columns.Values
+            select (source.Table, column));
+        // A bootstrap allowance can overlap a required worker grant. Emit one
+        // declaration per key, keeping the stronger obligation on complete installs.
+        var expected = sources.SelectMany(source =>
+        {
+            var bootstrap = BootstrapGrants(context, source.Type).Except(source.Allowed);
+            return source.Allowed.Select(grant => GrantRow(source, grant, complete))
+                .Concat(bootstrap.Select(grant => GrantRow(source, grant, required: false)));
+        });
         string tables = "ARRAY[" + string.Join(',', sources.Select(source => Text(source.Table))) + "]::text[]";
         string federation = Text(sources.Single(source => source.Type == typeof(AtprotoFederationTenantSetting)).Table);
         return $"""
-            (WITH expected(relation,column_name,privilege,required) AS ({expected}),
-            members AS (SELECT r.* FROM pg_catalog.pg_roles r WHERE pg_catalog.pg_has_role({login},r.oid,'MEMBER'))
+            (WITH RECURSIVE expected(relation,column_name,privilege,required) AS (VALUES {string.Join(',', expected)}),
+            member_oids(oid) AS (
+                SELECT principal.oid FROM pg_catalog.pg_roles principal WHERE principal.rolname={login}
+                UNION
+                SELECT edge.roleid FROM member_oids current_member
+                JOIN pg_catalog.pg_auth_members edge ON edge.member=current_member.oid),
+            members AS MATERIALIZED (SELECT r.* FROM member_oids m JOIN pg_catalog.pg_roles r ON r.oid=m.oid),
+            observed AS (
+                SELECT source.relation, a.attname AS column_name, acl.privilege_type AS privilege,
+                    acl.grantee, acl.grantor, acl.is_grantable, t.relowner
+                FROM unnest({tables}) source(relation)
+                JOIN pg_catalog.pg_class t ON t.oid=pg_catalog.to_regclass(source.relation)
+                JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid
+                CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                WHERE a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                    AND (acl.grantee=0 OR acl.grantee IN (SELECT m.oid FROM members m)))
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname={login} AND rolcanlogin)
                 AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname={owner} AND rolcanlogin)
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE roleid=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={login}))
                 AND NOT EXISTS (SELECT 1 FROM members r WHERE r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication
-                    OR r.rolname={owner} OR EXISTS (SELECT 1 FROM unnest(ARRAY[{string.Join(',', sources.Select(source => Text(source.Schema)).Distinct())}]::text[]) s(name)
+                    OR r.rolname={owner}
+                    OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                        WHERE pin.classid='pg_catalog.pg_authid'::regclass AND pin.objid=r.oid AND pin.deptype='p')
+                    OR EXISTS (SELECT 1 FROM unnest(ARRAY[{string.Join(',', sources.Select(source => Text(source.Schema)).Distinct())}]::text[]) s(name)
                         WHERE pg_catalog.has_schema_privilege(r.oid,s.name,'CREATE')))
                 AND NOT EXISTS (SELECT 1 FROM unnest({tables}) source(relation)
                     JOIN pg_catalog.pg_class t ON t.oid=pg_catalog.to_regclass(source.relation) CROSS JOIN members r
                     WHERE r.oid=t.relowner
-                        OR EXISTS (SELECT 1 FROM (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE'),('TRUNCATE'),('REFERENCES'),('TRIGGER'),('MAINTAIN')) permission(privilege)
-                            WHERE (CASE WHEN permission.privilege='MAINTAIN'
-                                THEN {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)}
-                                ELSE pg_catalog.has_table_privilege(r.oid,t.oid,permission.privilege) END)
-                                AND NOT (source.relation={federation} AND r.rolname={login} AND permission.privilege='DELETE'
-                                    AND NOT pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE WITH GRANT OPTION')
-                                    AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=r.oid AND acl.grantor=t.relowner AND acl.privilege_type='DELETE' AND NOT acl.is_grantable)
-                                    AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=0 AND acl.privilege_type='DELETE')))
-                        OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                            CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                            WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
-                                AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                                    OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege) AND NOT (
-                                        r.rolname={login}
-                                        AND EXISTS (SELECT 1 FROM expected e WHERE e.relation=source.relation AND e.column_name=a.attname AND e.privilege=permission.privilege)
-                                        AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl WHERE acl.grantee=r.oid AND acl.grantor=t.relowner AND acl.privilege_type=permission.privilege AND NOT acl.is_grantable)
-                                        AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl WHERE acl.grantee=0 AND acl.privilege_type=permission.privilege))))))
+                        OR pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER')
+                        OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)}
+                        OR (pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE')
+                            AND NOT (source.relation={federation} AND r.rolname={login}
+                                AND NOT pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE WITH GRANT OPTION')
+                                AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=r.oid AND acl.grantor=t.relowner AND acl.privilege_type='DELETE' AND NOT acl.is_grantable)
+                                AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=0 AND acl.privilege_type='DELETE'))))
+                AND NOT EXISTS (SELECT 1 FROM expected e FULL JOIN observed o
+                    ON o.relation=e.relation AND o.column_name=e.column_name AND o.privilege=e.privilege
+                    WHERE e.relation IS NULL
+                        OR (e.required AND (o.relation IS NULL
+                            OR o.grantor IS DISTINCT FROM (SELECT oid FROM pg_catalog.pg_roles WHERE rolname={owner})))
+                        OR (o.relation IS NOT NULL AND (o.is_grantable OR o.grantor<>o.relowner
+                            OR o.grantee IS DISTINCT FROM (SELECT m.oid FROM members m WHERE m.rolname={login}))))
+                AND ({shape})
                 AND ({string.Join(" AND ", sources.Select(source => SourcePredicate(context, source, enrollment, complete)))})
-                AND ({setupCompletionCataloguePredicate ?? PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)})
-                {required})
+                AND ({setupCompletionCataloguePredicate ?? PostgresSetupLiveStoragePermissions.OptionalGlobalCompletionCataloguePredicate(context, enrollment)}))
             """;
     }
 
-    private static string AbsentPredicate(ExploreDbContext context, Source[] sources, PostgresNativeQueueEnrollment enrollment) =>
-        string.Join(" AND ", sources.Select(source =>
-        {
-            string baseline = string.Join(" OR ", source.Baseline.Select(grant =>
-                $"(a.attname={Text(grant.Column)} AND acl.privilege_type={Text(grant.Privilege)})")
-                .Concat(PostgresSetupLiveStoragePermissions.GlobalBootstrapColumns(context, source.Type)
-                    .SelectMany(column => new[] { "SELECT", "INSERT", "UPDATE" }
-                        .Select(privilege => $"(a.attname={Text(column)} AND acl.privilege_type={Text(privilege)})"))));
-            return $"""
-                NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class t CROSS JOIN pg_catalog.pg_roles r
-                    WHERE t.oid=pg_catalog.to_regclass({Text(source.Table)})
-                        AND pg_catalog.pg_has_role({Text(enrollment.GlobalLogin)},r.oid,'MEMBER')
-                        AND (r.oid=t.relowner OR (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER')
-                            OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)})
-                            OR (pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE') AND NOT (
-                                {(source.Type == typeof(AtprotoFederationTenantSetting) ? "true" : "false")}
-                                AND r.rolname={Text(enrollment.GlobalLogin)}
-                                AND NOT pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE WITH GRANT OPTION')
-                                AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=r.oid AND acl.grantor=t.relowner AND acl.privilege_type='DELETE' AND NOT acl.is_grantable)
-                                AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=0 AND acl.privilege_type='DELETE')))))
-                AND
-                NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
-                    WHERE a.attrelid=pg_catalog.to_regclass({Text(source.Table)})
-                        AND (acl.grantee=0 OR acl.grantee IN (SELECT r.oid FROM pg_catalog.pg_roles r
-                            WHERE pg_catalog.pg_has_role({Text(enrollment.GlobalLogin)},r.oid,'MEMBER')))
-                        AND NOT (acl.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={Text(enrollment.GlobalLogin)})
-                            AND NOT acl.is_grantable AND ({(baseline.Length == 0 ? "false" : baseline)})))
-                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=pg_catalog.to_regclass({Text(source.Table)})
-                    AND p.polname IN ({Text(ReadPolicy)},{Text(InsertPolicy)},{Text(InsertRestriction)}))
-                """;
-        }));
+    private static string GrantRow(Source source, Grant grant, bool required) =>
+        $"({Text(source.Table)},{Text(grant.Column)},{Text(grant.Privilege)},{PostgresContractAttestationSql.Boolean(required)})";
+
+    private static IEnumerable<Grant> BootstrapGrants(ExploreDbContext context, Type type) =>
+        from column in PostgresSetupLiveStoragePermissions.GlobalBootstrapColumns(context, type)
+        from privilege in new[] { "SELECT", "INSERT", "UPDATE" }
+        select new Grant(column, privilege);
+
+    private static string AbsentPredicate(ExploreDbContext context, Source[] sources, PostgresNativeQueueEnrollment enrollment)
+    {
+        // Absence permits only the pre-worker baseline. Keep MEMBER (not USAGE)
+        // and inspect every attribute ACL, including system columns, as before.
+        string login = Text(enrollment.GlobalLogin);
+        string targets = string.Join(',', sources.Select((source, index) =>
+            $"({index},pg_catalog.to_regclass({Text(source.Table)}),{(source.Type == typeof(AtprotoFederationTenantSetting) ? "true" : "false")})"));
+        string baseline = string.Join(',', sources.SelectMany((source, index) =>
+            source.Baseline.Union(BootstrapGrants(context, source.Type)).Select(grant =>
+                $"({index},{Text(grant.Column)},{Text(grant.Privilege)})")));
+        return $"""
+            (WITH worker_targets(source_id,relation_oid,federation) AS MATERIALIZED (VALUES {targets}),
+            worker_members AS MATERIALIZED (
+                SELECT r.oid,r.rolname FROM pg_catalog.pg_roles r WHERE pg_catalog.pg_has_role({login},r.oid,'MEMBER')),
+            baseline(source_id,column_name,privilege) AS (VALUES {baseline})
+            SELECT NOT EXISTS (SELECT 1 FROM worker_targets target
+                    JOIN pg_catalog.pg_class t ON t.oid=target.relation_oid CROSS JOIN worker_members r
+                    WHERE r.oid=t.relowner OR pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER')
+                        OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)}
+                        OR (pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE') AND NOT (
+                            target.federation AND r.rolname={login}
+                            AND NOT pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE WITH GRANT OPTION')
+                            AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=r.oid AND acl.grantor=t.relowner AND acl.privilege_type='DELETE' AND NOT acl.is_grantable)
+                            AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl WHERE acl.grantee=0 AND acl.privilege_type='DELETE'))))
+                AND NOT EXISTS (SELECT 1 FROM worker_targets target
+                    JOIN pg_catalog.pg_attribute a ON a.attrelid=target.relation_oid
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    WHERE (acl.grantee=0 OR acl.grantee IN (SELECT r.oid FROM worker_members r))
+                        AND NOT (acl.grantee=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={login})
+                            AND NOT acl.is_grantable AND EXISTS (SELECT 1 FROM baseline b
+                                WHERE b.source_id=target.source_id AND b.column_name=a.attname AND b.privilege=acl.privilege_type)))
+                AND NOT EXISTS (SELECT 1 FROM worker_targets target
+                    JOIN pg_catalog.pg_policy p ON p.polrelid=target.relation_oid
+                    WHERE p.polname IN ({Text(ReadPolicy)},{Text(InsertPolicy)},{Text(InsertRestriction)})))
+            """;
+    }
 
     private static string SourcePredicate(ExploreDbContext context, Source source, PostgresNativeQueueEnrollment enrollment, bool complete)
     {
         if (source.Type == typeof(ManagedTenantProvisioningPolicySetting))
             return PostgresProvisioningPolicyPermissions.CompleteCataloguePredicate(context, enrollment);
 
-        string expectedColumns = string.Join(',', source.Columns.Values.Select(column =>
-            $"({Text(column.Name)},{Text(column.StoreType)},{(column.Required ? "true" : "false")},{(column.System ? "true" : "false")})"));
-        string columns = $"""
-            NOT EXISTS (SELECT 1 FROM (VALUES {expectedColumns}) expected_column(column_name,store_type,required,system_column)
-                LEFT JOIN pg_catalog.pg_attribute a
-                    ON a.attrelid=pg_catalog.to_regclass({Text(source.Table)})
-                    AND a.attname=expected_column.column_name AND NOT a.attisdropped
-                    AND ((expected_column.system_column
-                            AND a.attnum=-2 AND a.attname='xmin' AND a.atttypid='pg_catalog.xid'::regtype)
-                        OR (NOT expected_column.system_column
-                            AND a.attnum>0 AND pg_catalog.format_type(a.atttypid,a.atttypmod)=expected_column.store_type
-                            AND a.attnotnull=expected_column.required AND a.attidentity='' AND a.attgenerated=''))
-                WHERE a.attrelid IS NULL)
-            """;
         var metadata = context.GetTenantTableInventory()
             .SingleOrDefault(table => table.TableName == source.Name && (table.Schema ?? source.Schema) == source.Schema);
         string tenant = metadata is null ? "NOT c.relrowsecurity AND NOT c.relforcerowsecurity" : $"""
@@ -384,7 +401,7 @@ public static class PostgresManagedTenantWorkerCreationPermissions
             EXISTS (SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid=pg_catalog.to_regclass({Text(source.Table)})
                 AND c.relkind='r' AND c.relpersistence='p' AND NOT c.relispartition
                 AND c.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname={Text(enrollment.MigratorLogin)})
-                AND ({tenant})) AND ({columns})
+                AND ({tenant}))
             AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=pg_catalog.to_regclass({Text(source.Table)})
                 AND p.polname<>'tenant_isolation' AND NOT ({(allowed.Length == 0 ? "false" : allowed)})
                 AND (p.polname IN ({Text(ReadPolicy)},{Text(InsertPolicy)},{Text(InsertRestriction)})
@@ -471,7 +488,10 @@ public static class PostgresManagedTenantWorkerCreationPermissions
                     || property.Name != "RowVersion" || property.ClrType != typeof(uint) || !property.IsConcurrencyToken
                     || property.ValueGenerated != ValueGenerated.OnAddOrUpdate || item.Insert.Contains(property.Name) || item.Update.Contains(property.Name)))
                     throw new InvalidOperationException("worker_creation_column_shape_drift");
-                return new Column(column, property.GetRelationalTypeMapping().StoreType, !property.IsNullable, system);
+                return new SourceColumn(column, property.GetRelationalTypeMapping().StoreType, !property.IsNullable)
+                {
+                    IsXmin = system
+                };
             }, StringComparer.Ordinal);
             Grant[] Grants(IEnumerable<string> properties, string privilege) => properties.Select(property =>
                 new Grant(columns.TryGetValue(property, out var column) ? column.Name
@@ -577,7 +597,7 @@ public static class PostgresManagedTenantWorkerCreationPermissions
         if (source.Core)
             return PostgresTenantCreationPermissions.DeclaredInsertSurfacePredicate(context, source.Type);
         var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType(source.Type)!;
-        var properties = entity.GetProperties().Where(property => !source.Columns[property.Name].System).ToArray();
+        var properties = entity.GetProperties().Where(property => !source.Columns[property.Name].IsXmin).ToArray();
         var checks = DeclaredChecks(context, source);
         var modelChecks = entity.GetCheckConstraints().ToArray();
         if (modelChecks.Length != checks.Length || modelChecks.Any(check => !checks.Any(expected =>
@@ -732,8 +752,7 @@ public static class PostgresManagedTenantWorkerCreationPermissions
         """;
 
     private sealed record Grant(string Column, string Privilege);
-    private sealed record Column(string Name, string StoreType, bool Required, bool System);
-    private sealed record Source(Type Type, string Schema, string Name, string Table, Dictionary<string, Column> Columns,
+    private sealed record Source(Type Type, string Schema, string Name, string Table, Dictionary<string, SourceColumn> Columns,
         Grant[] Worker, Grant[] Baseline, Grant[] Allowed, bool Core, bool TenantScoped);
 
     private static DbCommand Command(ExploreDbContext context, string sql)

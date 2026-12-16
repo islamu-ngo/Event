@@ -242,33 +242,23 @@ public sealed partial class LocalBootstrapConvergenceTests
     {
         await using Fixture fixture = await Fixture.CreateAsync(IdentityDatabaseTopology.External);
         await using var scope = fixture.Provider.CreateAsyncScope();
-        var application = fixture.Application(scope);
-        var primary = await application.SystemSettings.SingleOrDefaultAsync(
-            row => row.SettingKey == GovernanceSettingKeys.Authentication.PrimaryProviderId, fixture.Token);
-        if (primary is null)
-        {
-            primary = new SystemSetting
-            {
-                SettingKey = GovernanceSettingKeys.Authentication.PrimaryProviderId,
-                Value = JsonSerializer.Serialize("keycloak"),
-                ValueType = SettingValueType.String
-            };
-            application.SystemSettings.Add(primary);
-        }
-        primary.Value = JsonSerializer.Serialize("keycloak");
-        await application.SaveChangesAsync(fixture.Token);
+        await using var application = await scope.ServiceProvider.GetRequiredService<IGlobalExploreDbContextFactory>()
+            .CreateDbContextAsync(fixture.Token);
+        if (configured) await fixture.PrepareAsync();
+        fixture.Configuration[Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions.CredentialAuthorityKey] = "keycloak";
         if (configured)
         {
-            await fixture.PrepareAsync();
             var result = await fixture.Operation(scope).CompleteConfiguredAsync(
                 new Explore.Application.Authentication.ProviderAccountKey(AuthenticationProviderKind.Local, fixture.Subject.ToString("D")), fixture.Token);
             await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.FailureCode).IsEqualTo("local_bootstrap_provider_inactive");
         }
         else
         {
             var result = await fixture.Operation(scope).CompleteInteractiveAsync(Guid.CreateVersion7(), "operator", fixture.OriginalPassword,
                 null, null, null, await WizardSettingsAsync(fixture, scope), await fixture.AuthenticateSetupAsync(scope), fixture.Token);
             await Assert.That(result.IsSuccess).IsFalse();
+            await Assert.That(result.FailureCode).IsEqualTo("local_bootstrap_provider_inactive");
         }
         await Assert.That((await fixture.Store(scope).ListAsync(new LocalIdentityListRequest(1, 10), fixture.Token)).TotalCount).IsEqualTo(0);
         await Assert.That(await application.PlatformUserRoles.AnyAsync(fixture.Token)).IsFalse();
@@ -457,7 +447,7 @@ public sealed partial class LocalBootstrapConvergenceTests
             var mutationLock = new RelationalSettingMutationLock(application, unitOfWork);
             var systemSettings = SystemSettingRepository.CreateReadOnly(application, mutationLock);
             var dispatcher = new RuntimeAuthenticationProviderDispatcher(
-                Options.Create(new Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions()));
+                Options.Create(Explore.ServiceDefaults.Configuration.AuthenticationDeploymentOptions.BindFrom(Configuration)));
             var trustedAuthority = new Explore.Infrastructure.Services.TrustedSetupSettingsAuthority(
                 new Microsoft.AspNetCore.Http.HttpContextAccessor(), [], setup,
                 receipts, dispatcher,
@@ -466,7 +456,7 @@ public sealed partial class LocalBootstrapConvergenceTests
                 application, trustedAuthority, mutationLock, unitOfWork);
             var identityEmails = new UserIdentityEmailRepository(application);
             var privacyState = new PrivacyErasureStateRepository(application);
-            var completion = new InstanceOnboardingCompletionOperation(bootstrap, platformRoles,
+            var completion = new InstanceOnboardingCompletionOperation(bootstrap, new TestInstanceBootstrapStateReader(bootstrap), platformRoles,
                 new RoleRepository(application), new UserRepository(application),
                 new ActorRepository(application), logins, identityEmails, privacyState,
                 new IdentityAccountResolver(new UserRepository(application), logins, identityEmails,
@@ -476,8 +466,8 @@ public sealed partial class LocalBootstrapConvergenceTests
                 deployment, new RuntimeMetadataRefresh(),
                 NullLogger<InstanceOnboardingCompletionOperation>.Instance, unitOfWork,
                 GenerationReader(scope), Configuration,
-                NativeIdentityRecognitionBoundary.For(Application(scope), TimeProvider.System),
-                enrollment, receipts,
+                NativeIdentityRecognitionBoundary.For(application, TimeProvider.System, ApplicationCommitFault),
+                new Explore.Persistence.Security.HumanSecuritySourceGate(application), enrollment, receipts,
                 OperatorOptions, trustedWriter);
             return new LocalAdministratorBootstrapOperation(bootstrap, provider, new BootstrapLocalScopes(this), Secrets, completion,
                 setup, deployment, unitOfWork, TimeProvider.System,
@@ -507,6 +497,12 @@ public sealed partial class LocalBootstrapConvergenceTests
             await Assert.That(identity.LocalSubjectId).IsEqualTo(subject);
             await Assert.That(identity.CredentialState).IsEqualTo(LocalCredentialState.ChangeRequired);
             await Assert.That(identity.CurrentOperationId).IsEqualTo(current.Id);
+            var login = await Application(scope).UserExternalLogins.AsNoTracking().SingleAsync(
+                row => row.UserId == subject && row.AuthenticationProviderId == (int)AuthenticationProviderKind.Local, Token);
+            if (_topology == IdentityDatabaseTopology.External)
+                await Assert.That(login.Id).IsEqualTo(current.Id);
+            else
+                await Assert.That(login.Id).IsNotEqualTo(current.Id);
             await Assert.That(identity.HasExactBinding).IsTrue();
             await Assert.That(identity.EmailVerified).IsTrue();
             await Assert.That(await new PlatformUserRoleRepository(Application(scope)).IsUserPlatformAdmin(subject)).IsTrue();
@@ -556,7 +552,7 @@ public sealed partial class LocalBootstrapConvergenceTests
                 }));
             services.AddDbContext<ExploreDbContext>(options =>
             {
-                Configure(options, _applicationPath, ApplicationCommitFault);
+                Configure(options, _applicationPath, null);
                 options.AddInterceptors(GrantFault);
                 options.AddInterceptors(applicationInterceptors);
             });
@@ -578,10 +574,13 @@ public sealed partial class LocalBootstrapConvergenceTests
                 _topology == IdentityDatabaseTopology.External ? _identityPath : null, seedLookups: true, Token);
         }
 
-        private void Configure(DbContextOptionsBuilder options, string path, CommitFault fault) => options
-            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
-            .UseMemoryCache(_metadataCache)
-            .UseSnakeCaseNamingConvention().AddInterceptors(SqliteNamedLockTransactionInterceptor.Instance, fault);
+        private void Configure(DbContextOptionsBuilder options, string path, CommitFault? fault)
+        {
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
+                .UseMemoryCache(_metadataCache)
+                .UseSnakeCaseNamingConvention().AddInterceptors(SqliteNamedLockTransactionInterceptor.Instance);
+            if (fault is not null) options.AddInterceptors(fault);
+        }
 
         public async ValueTask DisposeAsync()
         {

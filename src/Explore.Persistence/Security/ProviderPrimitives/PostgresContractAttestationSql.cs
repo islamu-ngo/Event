@@ -20,6 +20,32 @@ internal static class PostgresContractAttestationSql
     internal static string Text(string value) => "E'" + value.Replace("\\", "\\\\", StringComparison.Ordinal)
         .Replace("'", "''", StringComparison.Ordinal).Replace("$", "\\044", StringComparison.Ordinal) + "'";
 
+    internal sealed record SourceColumn(string Name, string StoreType, bool Required)
+    {
+        internal bool IsXmin { get; init; }
+    }
+
+    // Compare every EF declaration in one statement-local set. Some callers declare
+    // only a subset; an exact column count remains the individual owner's decision.
+    internal static string DeclaredColumnsMatch(IEnumerable<(string Table, SourceColumn Column)> columns)
+    {
+        var rows = columns.Select(item =>
+            $"({Text(item.Table)},{Text(item.Column.Name)},{Text(item.Column.StoreType)},"
+            + $"{Boolean(item.Column.Required)},{Boolean(item.Column.IsXmin)})");
+        return $"""
+            NOT EXISTS (
+                SELECT 1 FROM (VALUES {string.Join(',', rows)}) declared(relation,column_name,store_type,required,is_xmin)
+                LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=pg_catalog.to_regclass(declared.relation)
+                    AND a.attname=declared.column_name AND NOT a.attisdropped
+                    AND CASE WHEN declared.is_xmin
+                        THEN a.attnum=-2 AND a.attname='xmin' AND a.atttypid='pg_catalog.xid'::regtype
+                        ELSE a.attnum>0 AND a.attgenerated='' AND a.attidentity=''
+                            AND a.attnotnull=declared.required
+                            AND pg_catalog.format_type(a.atttypid,a.atttypmod)=declared.store_type END
+                WHERE a.attrelid IS NULL)
+            """;
+    }
+
     internal static string RoutineSignatureIdsSql<T>(ExploreDbContext context, IEnumerable<T> routines,
         Func<T, (string Name, string Signature)> selector, Func<ExploreDbContext, string, string> functionSqlResolver) =>
         string.Join(",", routines.Select(routine =>
@@ -94,7 +120,8 @@ internal static class PostgresContractAttestationSql
         }));
 
     internal static string BuildAuthorityRoleAndNamespaceHygieneConditions(string schema,
-        string? migratorLoginForNamespaceOwner, string rolesSql, string stamp, string routineIdsSql, bool checkNamespaceOwner)
+        string? migratorLoginForNamespaceOwner, string rolesSql, string stamp, string routineIdsSql,
+        bool checkNamespaceOwner, NestedExecuteGrant? allowedNestedGrant = null)
     {
         string prefix = checkNamespaceOwner && migratorLoginForNamespaceOwner is not null
             ? $"""
@@ -110,23 +137,68 @@ internal static class PostgresContractAttestationSql
                 WHERE r.rolname IN ({rolesSql}) AND pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE'))
             OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ({rolesSql})
                 AND NOT pg_catalog.has_schema_privilege(r.oid,{Text(schema)},'USAGE'))
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_class t CROSS JOIN pg_catalog.pg_roles r
-                WHERE r.rolname IN ({rolesSql}) AND t.relkind = 'S' AND pg_catalog.has_sequence_privilege(r.oid,t.oid,'USAGE,SELECT,UPDATE'))
+            OR EXISTS (SELECT 1 FROM pg_catalog.pg_sequence s CROSS JOIN pg_catalog.pg_roles r
+                WHERE r.rolname IN ({rolesSql}) AND pg_catalog.has_sequence_privilege(r.oid,s.seqrelid,'USAGE,SELECT,UPDATE'))
             OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
                 WHERE r.rolname IN ({rolesSql}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_class t JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
-                CROSS JOIN pg_catalog.pg_roles r WHERE r.rolname IN ({rolesSql}) AND n.nspname <> {Text(schema)}
-                    AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'
+            OR EXISTS (
+                WITH outside_namespaces AS MATERIALIZED (
+                    SELECT n.oid FROM pg_catalog.pg_namespace n
+                    WHERE n.nspname <> {Text(schema)}
+                        AND n.nspname NOT IN ('pg_catalog','information_schema')
+                        AND n.nspname NOT LIKE 'pg_toast%')
+                SELECT 1 FROM outside_namespaces n
+                JOIN pg_catalog.pg_class t ON t.relnamespace = n.oid
+                CROSS JOIN pg_catalog.pg_roles r
+                WHERE r.rolname IN ({rolesSql})
                     AND t.relkind IN ('r','p','v','m','f')
                     AND (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
                         OR pg_catalog.has_any_column_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d WHERE d.refclassid = 'pg_catalog.pg_authid'::regclass
-                AND d.refobjid IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({rolesSql})) AND d.deptype = 'o'
-                AND (d.classid <> 'pg_catalog.pg_proc'::regclass OR d.dbid <> (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database())
-                    OR d.objid NOT IN ({routineIdsSql})))
-            OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f WHERE f.oid NOT IN ({routineIdsSql})
-                AND (f.proowner IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({rolesSql}))
-                    OR EXISTS (SELECT 1 FROM pg_catalog.aclexplode(f.proacl) a WHERE a.grantee IN (SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ({rolesSql})))))
+            OR {BuildUnexpectedRoutineAuthoritySql(rolesSql, routineIdsSql, allowedNestedGrant)}
+            """;
+    }
+
+    internal sealed record NestedExecuteGrant(string RoutineIdsSql, string Grantee, string Grantor);
+
+    // Resolve declared roles and signatures once per invocation, then use pg_shdepend's
+    // reference index for both ownership and ACL dependencies after ruling out pinned roles.
+    internal static string BuildUnexpectedRoutineAuthoritySql(
+        string rolesSql, string routineIdsSql, NestedExecuteGrant? allowedNestedGrant = null)
+    {
+        string permittedGrant = allowedNestedGrant is null ? "" : $"""
+            AND NOT (routine.oid IN ({allowedNestedGrant.RoutineIdsSql})
+                AND permission.grantee = pg_catalog.to_regrole({Text(allowedNestedGrant.Grantee)})::oid
+                AND permission.grantor = pg_catalog.to_regrole({Text(allowedNestedGrant.Grantor)})::oid
+                AND permission.privilege_type = 'EXECUTE' AND NOT permission.is_grantable)
+            """;
+        return $"""
+            EXISTS (
+                WITH inventory AS MATERIALIZED (
+                    SELECT ARRAY(SELECT principal.oid FROM pg_catalog.pg_roles principal
+                        WHERE principal.rolname IN ({rolesSql})) AS role_oids,
+                        ARRAY[{routineIdsSql}]::oid[] AS routine_oids,
+                        (SELECT db.oid FROM pg_catalog.pg_database db WHERE db.datname = current_database()) AS db_oid)
+                SELECT 1 FROM inventory declared
+                WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                    WHERE pin.classid = 'pg_catalog.pg_authid'::regclass
+                        AND pin.objid = ANY(declared.role_oids) AND pin.deptype = 'p')
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend ownership
+                    WHERE ownership.refclassid = 'pg_catalog.pg_authid'::regclass AND ownership.deptype = 'o'
+                        AND ownership.refobjid = ANY(declared.role_oids)
+                        AND (ownership.classid <> 'pg_catalog.pg_proc'::regclass
+                            OR ownership.dbid <> declared.db_oid
+                            OR ownership.objid <> ALL(declared.routine_oids)))
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend grant_dep
+                    JOIN pg_catalog.pg_proc routine ON routine.oid = grant_dep.objid
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(routine.proacl) permission
+                    WHERE grant_dep.refclassid = 'pg_catalog.pg_authid'::regclass
+                        AND grant_dep.refobjid = ANY(declared.role_oids)
+                        AND grant_dep.dbid = declared.db_oid
+                        AND grant_dep.classid = 'pg_catalog.pg_proc'::regclass
+                        AND grant_dep.deptype IN ('o', 'a')
+                        AND routine.proacl IS NOT NULL
+                        AND routine.oid <> ALL(declared.routine_oids)
+                        AND permission.grantee = ANY(declared.role_oids) {permittedGrant}))
             """;
     }
 
@@ -138,12 +210,7 @@ internal static class PostgresContractAttestationSql
         string collisionError)
     {
         enrollment.Validate();
-        if (new[]
-        {
-            enrollment.RuntimeLogin, enrollment.GlobalLogin, enrollment.MigratorLogin,
-            enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
-            enrollment.TenantRetirementLogin
-        }.Any(roles.Contains))
+        if (enrollment.AllLogins.Any(roles.Contains))
             throw new InvalidOperationException(collisionError);
         var sql = new HumanPrincipalSourceSql(context);
         return new(sql.Schema, roles,
@@ -162,6 +229,8 @@ internal static class PostgresContractAttestationSql
             ]);
     }
 
+    // The principal assertion includes the provisioning writer whenever it is installed.
+    // Each caller runs this complete proof before its own checks on every invocation.
     internal static string OriginalAdministrationSourcesSql(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
         PostgresPolicySourceSetContract.OriginalSourceAssertionSql(context, enrollment) + "\n"
         + PostgresHumanPrincipalSourceContract.OriginalSourceAssertionSql(context, enrollment) + "\n"

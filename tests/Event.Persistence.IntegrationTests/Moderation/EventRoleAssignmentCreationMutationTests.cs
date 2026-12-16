@@ -11,6 +11,7 @@ using Explore.Domain.Enums;
 using Explore.Persistence;
 using Explore.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,51 @@ namespace Event.Persistence.IntegrationTests.Moderation;
 
 public sealed class EventRoleAssignmentCreationMutationTests
 {
+    [Test]
+    public async Task CurrentTeamManagerCanReceiveAnAbsentAddressResult()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
+        var result = await ExecuteAsync(fixture, fixture.Context, metrics, Request(fixture),
+            email: true, emailOverride: "absent@example.test");
+        await Assert.That(result.FailureCode).IsEqualTo("target_user_not_found");
+        await Assert.That(await fixture.Context.AuditLogs.AnyAsync()).IsFalse();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task LosingTeamAuthorityCannotRevealWhetherTheAddressExists(bool present)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var context = fixture.Context;
+        using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+        using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
+        var revision = await EpochAsync(context);
+        var request = Request(fixture);
+        var revoked = 0;
+        async Task RevokeAsync(CancellationToken token)
+        {
+            await using var writer = fixture.Database.Context();
+            var grants = await writer.EventRoleAssignments
+                .Where(row => row.UserId == fixture.UserId && row.EventId == fixture.EventId
+                    && row.Status == EventRoleAssignmentStatus.Active)
+                .ToListAsync(token);
+            foreach (var grant in grants)
+                grant.Revoke(fixture.Database.AdministratorId, fixture.Clock.GetUtcNow().UtcDateTime);
+            await writer.SaveChangesAsync(token);
+            revoked += grants.Count;
+        }
+
+        await Assert.ThrowsAsync<AuthorizationException>(() => ExecuteAsync(fixture, context, metrics, request,
+            email: true, beforeAuthorize: RevokeAsync, emailOverride: present ? null : "absent@example.test"));
+        await Assert.That(revoked).IsGreaterThan(0);
+        await Assert.That(await context.EventRoleAssignments.AnyAsync(row => row.UserId == request.TargetUserId)).IsFalse();
+        await Assert.That(await context.AuditLogs.AnyAsync()).IsFalse();
+        await Assert.That(await EpochAsync(context)).IsEqualTo(revision);
+    }
+
     [Test]
     [Arguments(false, false)]
     [Arguments(false, true)]
@@ -99,10 +145,9 @@ public sealed class EventRoleAssignmentCreationMutationTests
         await using var fixture = await Fixture.CreateAsync();
         long revision = await EpochAsync(fixture.Context);
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, false) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(fixture.Context.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = fixture.Database };
+        await using var context = retry
+            ? fixture.Database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : fixture.Database.Context(fault);
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
         var result = await ExecuteAsync(fixture, context, metrics, Request(fixture), true, armFault: () => fault.Armed = true);
@@ -121,7 +166,7 @@ public sealed class EventRoleAssignmentCreationMutationTests
         await using var fixture = await Fixture.CreateAsync();
         var context = fixture.Context;
         long revision = await EpochAsync(context);
-        await fixture.Database.Privacy.Authority(context, TimeProvider.System).AppendAsync(PrivacyErasureRequest.Create(
+        await fixture.Database.Privacy.Authority(context, fixture.Clock).AppendAsync(PrivacyErasureRequest.Create(
             Guid.CreateVersion7(), PrivacyErasureSubjectKind.User, actor ? fixture.UserId : fixture.Database.SubjectId,
             PrivacyErasureReasonCode.SubjectErasureRequest, 1));
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
@@ -143,14 +188,12 @@ public sealed class EventRoleAssignmentCreationMutationTests
         string email = await baseline.UserPii.Where(row => row.UserId == fixture.Database.SubjectId).Select(row => row.Email!).SingleAsync();
         long revision = await EpochAsync(baseline);
         var checkpoint = new ChangeEmailAtEpochSave(fixture.Database.SubjectId, fixture.Database.ReviewerId, email, reassigned);
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(checkpoint);
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = fixture.Database };
-        await using var retained = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = fixture.Database.Context(checkpoint);
+        await using var retained = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
         await Assert.ThrowsAsync<AuthorizationException>(async () => await ExecuteAsync(fixture, context, metrics, Request(fixture), true,
-            privacy: retained?.Authority(context, TimeProvider.System), armFault: () => checkpoint.Armed = true));
+            privacy: retained?.Authority(context, fixture.Clock), armFault: () => checkpoint.Armed = true));
         await Assert.That(checkpoint.Observed).IsTrue();
         await Assert.That(await context.EventRoleAssignments.AnyAsync(row => row.UserId == fixture.Database.SubjectId)).IsFalse();
         await Assert.That(await context.AuditLogs.AnyAsync()).IsFalse();
@@ -166,10 +209,10 @@ public sealed class EventRoleAssignmentCreationMutationTests
         await using var fixture = await Fixture.CreateAsync();
         var baseline = fixture.Context;
         var owner = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventOwner);
-        owner.Revoke(fixture.UserId, DateTime.UtcNow);
+        owner.Revoke(fixture.UserId, fixture.Clock.GetUtcNow().UtcDateTime);
         var manager = await baseline.EventRoleAssignments.SingleAsync(row => row.EventId == fixture.EventId && row.RoleId == (int)RoleEnum.EventManager);
         manager.ExpiresAtUtc = null;
-        var until = DateTime.UtcNow.AddMinutes(1);
+        var until = fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(1);
         var supporting = fixture.Assignment(RoleEnum.EventDiscoveryReviewer);
         supporting.ExpiresAtUtc = until;
         baseline.EventRoleAssignments.Add(supporting);
@@ -178,12 +221,10 @@ public sealed class EventRoleAssignmentCreationMutationTests
         await fixture.Roles.ReplacePermissionsAsync((int)RoleEnum.EventDiscoveryReviewer, await baseline.RolePermissions
             .Where(row => row.RoleId == (int)RoleEnum.CheckInStaff).Select(row => row.PermissionId).ToArrayAsync());
         long revision = await EpochAsync(baseline);
-        var clock = new EventRoleAssignmentWindowMutationTests.WindowClock { Now = new DateTimeOffset(until.AddSeconds(-1)) };
+        var clock = new FakeTimeProvider(new DateTimeOffset(until.AddSeconds(-1)));
         var checkpoint = new EventRoleAssignmentWindowMutationTests.ExpireAuthorityOnEpochSave(clock, new DateTimeOffset(until));
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(baseline.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(checkpoint);
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = fixture.Database };
-        await using var retained = colocated ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context) : null;
+        await using var context = fixture.Database.Context(checkpoint);
+        await using var retained = colocated ? ModerationNoticePrivacyFixture.ReuseColocated(context) : null;
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
         await Assert.ThrowsAsync<AuthorizationException>(async () => await ExecuteAsync(fixture, context, metrics,
@@ -205,10 +246,9 @@ public sealed class EventRoleAssignmentCreationMutationTests
         await using var fixture = await Fixture.CreateAsync();
         long revision = await EpochAsync(fixture.Context);
         var fault = new TenantUserRoleGrantMutationBoundaryTests.LostRoleCommit(verify, false) { Armed = false };
-        var options = TestDbContextOptions.Create<ExploreDbContext>().UseSqlite(fixture.Context.Database.GetDbConnection())
-            .UseSnakeCaseNamingConvention().AddInterceptors(fault);
-        if (retry) options.ReplaceService<IExecutionStrategyFactory, TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>();
-        await using var context = new ExploreDbContext(options.Options) { TenantContext = fixture.Database };
+        await using var context = retry
+            ? fixture.Database.Context<TenantUserRoleGrantMutationBoundaryTests.RoleCommitRetryFactory>(fault)
+            : fixture.Database.Context(fault);
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         using var metrics = new BusinessMetrics(services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>());
         var result = await ExecuteAsync(fixture, context, metrics, Request(fixture) with { RoleId = (int)RoleEnum.EventOwner }, true,
@@ -227,28 +267,29 @@ public sealed class EventRoleAssignmentCreationMutationTests
         TargetUserId = fixture.Database.SubjectId,
         RoleId = (int)RoleEnum.CheckInStaff,
         Status = EventRoleAssignmentStatus.Active,
-        StartsAtUtc = DateTime.UtcNow.AddHours(1),
-        ExpiresAtUtc = DateTime.UtcNow.AddDays(2)
+        StartsAtUtc = fixture.Clock.GetUtcNow().UtcDateTime.AddHours(1),
+        ExpiresAtUtc = fixture.Clock.GetUtcNow().UtcDateTime.AddDays(2)
     };
 
     private static async Task<BaseCommandResponse<Guid>> ExecuteAsync(Fixture fixture, ExploreDbContext context,
         BusinessMetrics metrics, AssignEventRoleCommand request, bool email, TimeProvider? clock = null,
-        IPrivacyIdentityFenceAuthority? privacy = null, Action? armFault = null)
+        IPrivacyIdentityFenceAuthority? privacy = null, Action? armFault = null,
+        Func<CancellationToken, Task>? beforeAuthorize = null, string? emailOverride = null)
     {
         // Independent commands get fresh authenticated custody; retries stay inside the original command.
-        await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context, clock, privacy);
+        await using var session = await EventOwnershipTransferMutationTests.CreateSession(fixture, context, clock, privacy, beforeAuthorize);
         armFault?.Invoke();
         var handler = new AssignEventRoleCommandHandler(new EventRoleAssignmentRepository(context, session.PrivateManagement), new EventRepository(context),
             new UserRepository(context), session.Preparation, new AuditLogRepository(context), metrics,
-            NullLogger<AssignEventRoleCommandHandler>.Instance, session.Identity, session.Machine, fixture.Database, session.Provider, session.Boundary);
+            NullLogger<AssignEventRoleCommandHandler>.Instance, session.Identity, session.Machine, fixture.Database, session.Provider, session.Boundary, session.Owner, session.Clock);
         if (!email) return await handler.ExecuteAsync(request);
         var targetEmail = await context.UserPii.AsNoTracking().Where(row => row.UserId == request.TargetUserId).Select(row => row.Email!).SingleAsync();
-        return await new AssignEventRoleByEmailCommandHandler(new UserRepository(context), handler, session.Identity,
-            session.Machine, fixture.Database, session.Provider, session.Preparation, session.Owner).ExecuteAsync(new()
+        return await new AssignEventRoleByEmailCommandHandler(handler, session.Identity,
+            session.Machine, fixture.Database, session.Provider, session.Clock).ExecuteAsync(new()
             {
                 TenantId = request.TenantId,
                 EventId = request.EventId,
-                TargetUserEmail = targetEmail,
+                TargetUserEmail = emailOverride ?? targetEmail,
                 RoleId = request.RoleId,
                 Status = request.Status,
                 StartsAtUtc = request.StartsAtUtc,

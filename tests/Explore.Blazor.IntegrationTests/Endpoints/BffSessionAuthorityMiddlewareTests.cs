@@ -21,6 +21,8 @@ namespace Explore.Blazor.IntegrationTests.Endpoints;
 public sealed class BffSessionAuthorityMiddlewareTests(RedisBffTicketStoreTests.Authority authority)
 {
     [Test]
+    // CLIENT PAUSE affects every connection to the class fixture, including the other case.
+    [NotInParallel(nameof(BffSessionAuthorityMiddlewareTests))]
     [Arguments(false)]
     [Arguments(true)]
     public async Task NativeCookieOutageReturnsSafe503AndSameCookieRecoversBeforeLogoutRevokesIt(bool backendOutage)
@@ -80,6 +82,7 @@ public sealed class BffSessionAuthorityMiddlewareTests(RedisBffTicketStoreTests.
         await Assert.That(admittedBody.RootElement.GetProperty("authenticatedIdentities").GetInt32()).IsEqualTo(1);
         await Assert.That(admittedBody.RootElement.GetProperty("hasCanonicalBinding").GetBoolean()).IsTrue();
         using var status = await client.GetAsync("/auth/status");
+        await Assert.That(status.StatusCode).IsEqualTo(HttpStatusCode.OK);
         using var statusBody = JsonDocument.Parse(await status.Content.ReadAsStringAsync());
         await Assert.That(statusBody.RootElement.GetProperty("isAuthenticated").GetBoolean()).IsTrue();
 

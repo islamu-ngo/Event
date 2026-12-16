@@ -13,6 +13,42 @@ namespace Event.Distributed.IntegrationTests;
 public sealed class AppHostCompositionContractTests
 {
     [Test]
+    public async Task LocalTopologiesDeclareTheSameContainerImages()
+    {
+        var images = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string topology in new[] { "Split", "Standalone" })
+        {
+            await InspectAsync(async builder =>
+            {
+                var selected = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var resource in builder.Resources.OfType<ContainerResource>())
+                {
+                    if (!resource.TryGetContainerImageName(false, out var image) || string.IsNullOrWhiteSpace(image)
+                        || image.Any(char.IsWhiteSpace) || image.StartsWith('-'))
+                        throw new InvalidOperationException("test_resource_container_image_unknown");
+                    if (resource.Name is "minio" or "minio-bootstrap")
+                        await Assert.That(image).Matches(@"^ghcr\.io/netvark/(minio|mc)@sha256:[0-9a-f]{64}$");
+                    selected.Add(image);
+                }
+                await Assert.That(selected.Count).IsGreaterThan(0);
+                if (topology == "Split") images.UnionWith(selected);
+                else await Assert.That(images.SetEquals(selected)).IsTrue();
+            }, topology: topology);
+        }
+
+        // Provision from the actual Aspire model before the isolated runtime enforces PullPolicy.Never.
+        if (Environment.GetEnvironmentVariable("ISLAMU_EXPORT_TEST_IMAGES") != "1") return;
+        var owner = await Event.Testing.AssuranceOwnershipContext.ValidateAssuranceContextAsync(
+            Environment.GetEnvironmentVariable("ISLAMU_TEST_RUN_ID"), Environment.GetEnvironmentVariable("ISLAMU_TEST_ROOT"),
+            Path.GetTempPath(), Environment.GetEnvironmentVariable("DOCKER_HOST"))
+            ?? throw new InvalidOperationException("test_creation_owner_required");
+        await using var output = new StreamWriter(new FileStream(Path.Combine(owner.Root, "images.txt"),
+            FileMode.CreateNew, FileAccess.Write, FileShare.None));
+        foreach (string image in images)
+            await output.WriteLineAsync(image);
+    }
+
+    [Test]
     public async Task TopologyDefaultsAndCaseVariantsSelectExactlyOneWebComposition()
     {
         foreach (string? topology in new[] { null, "", "  ", " sPlIt ", " sTaNdAlOnE " })
@@ -321,7 +357,11 @@ public sealed class AppHostCompositionContractTests
                                 {
                                 PrimaryDatabaseRole.EmailPolicyInstanceMutation,
                                 PrimaryDatabaseRole.EmailPolicyTenantMutation,
-                                PrimaryDatabaseRole.TenantRetirement
+                                PrimaryDatabaseRole.TenantRetirement,
+                                PrimaryDatabaseRole.EventTagMutation,
+                                PrimaryDatabaseRole.AtprotoSignIn,
+                                PrimaryDatabaseRole.AtprotoEnrollment,
+                                PrimaryDatabaseRole.ConfiguredSetup
                                 })
                                 {
                                     string prefix = $"Database__{purpose}__";
@@ -351,6 +391,10 @@ public sealed class AppHostCompositionContractTests
                                         {
                                             PrimaryDatabaseRole.EmailPolicyInstanceMutation => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_",
                                             PrimaryDatabaseRole.EmailPolicyTenantMutation => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_",
+                                            PrimaryDatabaseRole.EventTagMutation => "DATABASE_EVENT_TAG_MUTATION_",
+                                            PrimaryDatabaseRole.AtprotoSignIn => "DATABASE_ATPROTO_SIGN_IN_",
+                                            PrimaryDatabaseRole.AtprotoEnrollment => "DATABASE_ATPROTO_ENROLLMENT_",
+                                            PrimaryDatabaseRole.ConfiguredSetup => "DATABASE_CONFIGURED_SETUP_",
                                             _ => "DATABASE_TENANT_RETIREMENT_"
                                         };
                                         // Use owned nonsecret coordinates; model endpoints have not been allocated.
@@ -392,12 +436,16 @@ public sealed class AppHostCompositionContractTests
                                 }
                             }
                             if (!ReferenceEquals(project, backend))
-                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement" })
+                                foreach (string purpose in new[] { "EmailPolicyInstanceMutation", "EmailPolicyTenantMutation", "TenantRetirement", "ConfiguredSetup", "EventTagMutation", "AtprotoSignIn", "AtprotoEnrollment" })
                                     await Assert.That(!HasActiveEnvironmentEntry(environment, $"Database__{purpose}__Password")
                                         && !HasActiveEnvironmentEntry(environment, purpose switch
                                         {
                                             "EmailPolicyInstanceMutation" => "DATABASE_EMAIL_POLICY_INSTANCE_MUTATION_PASSWORD",
                                             "EmailPolicyTenantMutation" => "DATABASE_EMAIL_POLICY_TENANT_MUTATION_PASSWORD",
+                                            "EventTagMutation" => "DATABASE_EVENT_TAG_MUTATION_PASSWORD",
+                                            "AtprotoSignIn" => "DATABASE_ATPROTO_SIGN_IN_PASSWORD",
+                                            "AtprotoEnrollment" => "DATABASE_ATPROTO_ENROLLMENT_PASSWORD",
+                                            "ConfiguredSetup" => "DATABASE_CONFIGURED_SETUP_PASSWORD",
                                             _ => "DATABASE_TENANT_RETIREMENT_PASSWORD"
                                         })).IsTrue()
                                         .Because("BFF-only and migration resources must not receive dedicated workflow passwords.");

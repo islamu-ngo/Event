@@ -11,6 +11,7 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Settings;
 using Explore.Persistence;
+using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,13 +48,18 @@ public sealed partial class HumanSettingsMutationPreparationTests
     public async Task OrdinaryConsumersCommitOnlyWithOriginalLiveOwner(string operation, string change)
     {
         var beforeOwner = new ConsumerBeforeOwnerTransaction();
-        var terminal = new ConsumerBeforeSettlement();
+        var terminal = new ConsumerBeforeSettlement(operation.StartsWith("user-", StringComparison.Ordinal)
+            ? typeof(UserPreference) : operation.StartsWith("tenant-", StringComparison.Ordinal)
+                ? typeof(TenantSetting) : typeof(SystemSetting));
         IInterceptor interceptor = change == "terminal-expiry" ? terminal : beforeOwner;
-        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(interceptor: interceptor);
+        bool instance = operation.StartsWith("instance-", StringComparison.Ordinal);
+        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(configureServices: services =>
+            services.AddKeyedSingleton<IInterceptor>(instance
+                ? typeof(IGlobalExploreDbContextFactory) : typeof(ITenantExploreDbContextFactory), interceptor));
         await SeedPlatformAdministratorAsync(fixture);
         const string key = "event_list.page_size";
         bool initiallyLocked = operation.EndsWith("-unlock", StringComparison.Ordinal);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             var system = await seed.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == key);
             if (system is null)
@@ -62,7 +68,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 seed.SystemSettings.Add(system);
             }
             system.Value = "24";
-            system.IsLocked = operation.StartsWith("instance-", StringComparison.Ordinal) && initiallyLocked;
+            system.IsLocked = instance && initiallyLocked;
+            await seed.SaveChangesAsync();
+        }
+        if (!instance)
+        {
+            await using var seed = await fixture.CreateTenantContextAsync();
             if (operation.StartsWith("user-", StringComparison.Ordinal))
                 seed.UserPreferences.Add(new UserPreference
                 {
@@ -90,7 +101,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
         await using var request = await Request.CreateAsync(fixture);
         await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
-            .CreateAsync(operation.StartsWith("instance-", StringComparison.Ordinal)
+            .CreateAsync(instance
                 ? PolicyMutationScope.Instance : new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
         var services = selection.Services;
         await services.GetRequiredService<IHumanCommitScopePreparation>().PrepareAsync(CancellationToken.None);
@@ -114,9 +125,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             values[key] = "999";
             if (change == "binding-revoked")
             {
-                await using var revoker = fixture.Native.CreateDatabase();
-                await revoker.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
-                    .ExecuteDeleteAsync(token);
+                await ReplaceLocalBindingAsync(fixture, token);
             }
         };
         terminal.Owner = owner;
@@ -140,7 +149,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(change == "terminal-expiry" ? terminal.Observed : beforeOwner.Observed).IsTrue();
 
         // A separate connection observes settlement, not the callback's tracked entities.
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = instance ? await fixture.CreateGlobalContextAsync() : await fixture.CreateTenantContextAsync();
         bool committed = change == "unchanged";
         if (operation.StartsWith("user-", StringComparison.Ordinal))
         {
@@ -162,7 +171,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 await Assert.That(browse?.Value).IsEqualTo(committed ? "\"infinite-scroll\"" : null);
             }
         }
-        else if (operation.StartsWith("instance-", StringComparison.Ordinal))
+        else if (instance)
         {
             var row = await observer.SystemSettings.AsNoTracking().SingleAsync(item => item.SettingKey == key);
             await Assert.That(row.Value).IsEqualTo("24");
@@ -215,7 +224,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     public async Task OrdinaryBatchKeepsLockedMembersUnchangedAndSettlesBeforePublication(BatchUpdateMode mode)
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             var setting = await seed.SystemSettings.SingleOrDefaultAsync(row => row.SettingKey == "event_list.page_size");
             if (setting is null)
@@ -232,7 +241,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await seed.SaveChangesAsync();
         }
         await using var request = await Request.CreateAsync(fixture);
-        var services = request.Services;
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         var notifications = new ConsumerNotifications(services.GetRequiredService<ExploreDbContext>());
         var handler = ActivatorUtilities.CreateInstance<UpdateSettingBatchCommandHandler>(services,
             (IEnumerable<INotificationHandler<SettingChangedNotification>>)[notifications]);
@@ -251,7 +262,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(response.Success).IsEqualTo(applied);
         await Assert.That(response.Results.Single(result => result.Key == "event_list.page_size").Applied).IsFalse();
         await Assert.That(response.Results.Single(result => result.Key == "event_list.browse_mode").Applied).IsEqualTo(applied);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         var rows = await observer.UserPreferences.AsNoTracking().Where(row =>
             row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == fixture.Binding.LocalSubjectId).ToListAsync();
         await Assert.That(rows.Any(row => row.SettingKey == "event_list.page_size")).IsFalse();
@@ -265,7 +276,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = await Request.CreateAsync(fixture);
-        var services = request.Services;
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         var notifications = new ConsumerNotifications(services.GetRequiredService<ExploreDbContext>());
         var handler = ActivatorUtilities.CreateInstance<ResetSettingCommandHandler>(services,
             (IEnumerable<INotificationHandler<SettingChangedNotification>>)[notifications]);
@@ -276,7 +289,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }, CancellationToken.None);
         await Assert.That(response.IsSuccess).IsFalse();
         await Assert.That(notifications.Published).IsEmpty();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AnyAsync(row =>
             row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == fixture.Binding.LocalSubjectId
             && row.SettingKey == "event_list.page_size")).IsFalse();
@@ -302,7 +315,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }
     }
 
-    private sealed class ConsumerBeforeSettlement : DbCommandInterceptor
+    private sealed class ConsumerBeforeSettlement(Type settingType) : DbCommandInterceptor
     {
         internal ExploreDbContext? Owner { get; set; }
         internal Action? BeforeSettlement { get; set; }
@@ -326,8 +339,11 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
         private void ObserveBusinessCommand(DbCommand command, CommandExecutedEventData eventData)
         {
+            // Existing rows can be updated or removed by ID. Parameter names and
+            // values do not identify the write that must precede the expiry probe.
             if (ReferenceEquals(eventData.Context, Owner) && Owner?.Database.CurrentTransaction is not null
-                && command.Parameters.Cast<DbParameter>().Any(parameter => parameter.Value is "event_list.page_size")
+                && eventData.CommandSource is CommandSource.SaveChanges or CommandSource.ExecuteUpdate or CommandSource.ExecuteDelete
+                && command.CommandText.Contains(Owner.Model.FindEntityType(settingType)!.GetTableName()!, StringComparison.Ordinal)
                 && BeforeSettlement is { } callback)
             {
                 BeforeSettlement = null;

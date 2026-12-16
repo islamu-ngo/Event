@@ -43,6 +43,10 @@ cannot become trusted strings through claim projection. Both current
 `JsonWebToken` and legacy `JwtSecurityToken` are accepted representations;
 every other token representation fails closed.
 
+`exp` must occur once as an integer Unix timestamp in seconds and match the
+validated token's expiry. This comparison rejects out-of-range values even
+when the JWT handler clamps the timestamp to its maximum date.
+
 `aud` must appear once, as the exact resource string or a nonempty array of
 distinct nonblank strings containing that resource. Payload `typ` must appear
 once as the case-sensitive string `Bearer`. The JOSE header must be `JWT`,
@@ -291,6 +295,36 @@ retained-authority transaction. `RelationalSettingMutationLock` rejects acquirin
 ordered groups after a caller-owned transaction has started. Keep the setting
 leases outside both the identity fence and convergence; do not bypass the fence
 or move the signup-capability recheck outside the convergence snapshot.
+
+For configured Keycloak and AT Protocol administrators on SQLite, the trusted
+settings writer keeps the original tenant, connection and Serializable enrollment
+transaction. The authenticated principal must be the same object the controller
+received. Keycloak uses its original signed lifetime. AT Protocol also requires
+the single-use bridge assertion and independent DID verification.
+Each authorized setting carries its key, source image and, for
+provisioning policy keys, the original projection ID and revision. A changed
+row advances the revision once. An unchanged row retains its revision. Before
+commit the writer checks the stored images and the original credential's
+deadline again. A mismatch rolls back the claim and enrollment together.
+Ordinary tenant writes cannot use this setup path.
+
+Interactive completion takes the human security source gate before discovery
+enrollment and keeps both until the transaction settles. When a Local
+credential receipt holds the security gate, completion checks that custody on
+the selected database context and leaves release to the receipt. A configured
+claim inside an existing enrollment checks all three original leases, including
+the privacy identity fence.
+
+On PostgreSQL, `ConfiguredSetupSelection` checks the verified account against
+the pending selector before opening the dedicated, tenant-bound login.
+`ConfiguredSetupScopeFactory` binds a fresh context and rechecks the original
+request. The locked bootstrap row must still match the selected generation.
+The same Serializable transaction owns enrollment, administrator assignment,
+trusted settings, provisioning revisions and the AT Protocol session write.
+The writer batches settings under a savepoint and verifies their stored
+images. A failed session write or missing receipt aborts the transaction.
+The server does not replay a prepared claim after a connection failure.
+Inspect the bootstrap state before retrying an ambiguous commit.
 
 ## Editable Profile Ownership
 
@@ -680,6 +714,30 @@ editing model directly or omit fields required by the server contract.
 
 The core commits its selected-store receipt, application linkage, administrator
 grants and bootstrap finality before activating ChangeRequired credentials.
+For single-tenant PostgreSQL with Local Identity, the principal
+owner locks the existing personal actor during the default membership insert.
+Global has execute access to `human_principal_source_lock_bootstrap_actor`
+and no direct actor update grant. The non-login owner checks the pending
+setup ID, deployment mode, provider, initiator, subject, actor and login.
+Interactive setup requires the setup ID as initiator. Configured Local setup
+requires the subject as initiator. PostgreSQL requires an update privilege
+for locking reads, so the owner has column-level update authority on the
+setup ID. The routine takes shared locks on setup and login and an exclusive
+row lock on the actor. It returns no profile. The original Serializable
+transaction retains these locks through commit or rollback.
+
+Migration installs the lock for the declared `IdentityDatabase:Topology`.
+With colocated Identity it also checks and locks the pending credential row.
+With external Identity only bootstrap uses the operation ID as the primary
+external login ID. The application holds the selected external credential
+lease and checks the original operation, initiator, stage, stamp and profile
+through commit. PostgreSQL verifies the matching login, actor, subject and
+pending setup in the primary database. The lease protects the other store.
+This does not create a distributed transaction. No missing row or request
+parameter switches topology. Provision fresh development databases with the
+same topology for migration and the API, since old pending external receipts
+with unrelated login IDs are invalid.
+
 Completion returns only `BaseCommandResponse<Guid>`, not a password, challenge
 or token. The browser uses the existing login, private replacement and fresh-login
 sequence. Authenticated external-provider completion remains a separate action.
@@ -915,8 +973,57 @@ It still reads bootstrap status and validates the exact Local account, current
 external-login link and personal actor before and within synchronization.
 This path does not repeat the completed configured-administrator claim or lock
 bootstrap storage through `LocalIdentityWriter`; it grants no administrator
-role or additional database permission. Pending configured claims and external
-provider claim paths retain their existing admission rules.
+role or additional database permission.
+
+While the default tenant is provisioning, its slug is absent from public
+routing. The private AT Protocol session POST can resolve that explicit slug
+only for a fresh, signed personal assertion matching the pending configured
+administrator. The routing check verifies the signed tenant, path, method and
+DID. Normal authentication still consumes the assertion once. The bridge
+suppresses generic idempotency storage so an optional key cannot save or
+replay a session token. The handler requires the original pending setup ID
+and verifies the DID with its provider.
+The settings owner rechecks the pending receipt and provisioning status
+through commit. Completing setup leaves the tenant unpublished and closes
+this routing exception. Other tenants and visitors receive no private route.
+
+For external sign-in, the human and discovery gates cover the original privacy
+enrollment through physical commit. A matching configured selector can finish
+pending setup or reconcile the original completed claim. A missing selector
+cannot complete setup. After completion the original administrator can still
+sign in through the same provider account and persisted login, subject to
+ordinary admission checks. When the AT Protocol subject or generation changes,
+the provider returns no matching binding. The linked owner follows ordinary
+admission without replaying setup. A binding that contradicts the completed
+receipt still fails closed. An exact retry reconciles the original claim.
+AT Protocol checks the login ID and user ID again
+inside the transaction so a replaced binding cannot inherit a session. A
+rejected write unwinds the owning transaction before the bridge maps the denial.
+
+For a new personal AT Protocol account on PostgreSQL, the handler selects
+`AtprotoEnrollment` only after the signed request and provider agree on the DID
+and the active tenant offers signup. The original request retains the settings
+read while the enrollment transaction holds the visitor policy locks. EF Core
+writes the user, actor, external login, identity, membership and encrypted
+session together. A missing session or changed proof aborts the transaction.
+If another request links the DID before the first write, the losing request
+can renew only the winner's exact linked membership.
+
+An installed moderation host requires the same tenant jurisdiction check.
+The enrollment login can check for pending recognition, captures and unresolved
+recovery without reading the underlying evidence. Any capture in the inventory
+blocks new accounts through this path, even for an unrelated DID. Evaluating
+retained evidence requires a separate moderation authority.
+
+On PostgreSQL an existing personal AT Protocol membership selects a separate
+sign-in login. A missing participation still goes through ordinary enrollment.
+The bridge assertion, tenant, verified DID, original external login, actor and
+membership must agree. The sign-in transaction checks for pending recognition
+evidence by subject and refuses to proceed if any exists. It reads only the
+old envelope's key and concurrency stamp, refreshes verified identity metadata
+and writes the replacement encrypted session through EF Core. A missing stamp
+change or expired proof aborts the transaction. The original signing key and
+the completed setup receipt remain unchanged.
 
 For an owned PostgreSQL Local mutation, `LocalIdentityMutationTransaction` retains
 the existing SMTP claim resource on the original application connector before

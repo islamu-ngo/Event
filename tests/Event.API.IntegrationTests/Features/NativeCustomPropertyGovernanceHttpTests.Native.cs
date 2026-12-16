@@ -1,6 +1,5 @@
 using System.Net;
 using System.Reflection;
-using System.Security.Claims;
 using System.Text.Json;
 using Event.Api.IntegrationTests.Fixtures;
 using Event.Api.IntegrationTests.Seeds;
@@ -30,7 +29,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         var data = await SeedAsync(factory);
         using (var scope = factory.Services.CreateScope())
         {
-            SetPrincipal(scope, data.AdminId);
+            await factory.AuthenticateScopeAsync(scope, data.AdminId);
             var report = await Query(scope).QueryAsync(new()
             {
                 TenantId = PlatformDefaults.DefaultTenantId,
@@ -45,7 +44,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         foreach (var userId in new[] { data.MemberId, data.ForeignAdminId })
         {
             using var scope = factory.Services.CreateScope();
-            SetPrincipal(scope, userId);
+            await factory.AuthenticateScopeAsync(scope, userId);
             await Assert.That(async () => await Query(scope).QueryAsync(new()
             {
                 TenantId = PlatformDefaults.DefaultTenantId
@@ -53,7 +52,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         }
         using (var scope = factory.Services.CreateScope())
         {
-            SetPrincipal(scope, data.AdminId);
+            await factory.AuthenticateScopeAsync(scope, data.AdminId);
             await Assert.That(async () => await Query(scope).QueryAsync(new()
             {
                 TenantId = data.ForeignTenantId
@@ -73,6 +72,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             var instance = await TenantScenarioSeed.SeedActiveTenantWithUserAsync(db);
             instanceId = instance.UserId;
+            factory.BindAccounts(db, instanceId);
             var role = await db.Set<Role>().SingleAsync(row => row.MasterCode == "platform.admin");
             db.PlatformUserRoles.Add(new PlatformUserRole
             {
@@ -120,7 +120,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         using var response = await client.GetAsync(Url());
         await ProblemAsync(response, HttpStatusCode.InternalServerError);
         using var scope = factory.Services.CreateScope();
-        SetPrincipal(scope, data.AdminId);
+        await factory.AuthenticateScopeAsync(scope, data.AdminId);
         await Assert.That(async () => await Query(scope).QueryAsync(new()
         {
             TenantId = PlatformDefaults.DefaultTenantId
@@ -133,7 +133,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
         await using var factory = await NativeCustomPropertyGovernanceFactory.CreateAsync();
         var data = await SeedAsync(factory);
         using var scope = factory.Services.CreateScope();
-        SetPrincipal(scope, data.AdminId);
+        await factory.AuthenticateScopeAsync(scope, data.AdminId);
         factory.Reads.Block = true;
         using var cancellation = new CancellationTokenSource();
         var entered = factory.Reads.Entered.Task;
@@ -158,7 +158,7 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
             typeof(IQueryHandler<GetCustomPropertyGovernanceReportQuery, PaginatedResult<CustomPropertyGovernanceRowDto>>)
         });
         await Assert.That(typeof(CustomPropertyGovernanceController).GetCustomAttribute<AuthorizeAttribute>()).IsNotNull();
-        await using var factory = new AuthenticatedWebApplicationFactory();
+        await using var factory = await NativeCustomPropertyGovernanceFactory.CreateAsync();
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/openapi/islamu-event.json");
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
@@ -173,12 +173,4 @@ public sealed partial class NativeCustomPropertyGovernanceHttpTests
     private static IQueryHandler<GetCustomPropertyGovernanceReportQuery, PaginatedResult<CustomPropertyGovernanceRowDto>> Query(IServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<IQueryHandler<GetCustomPropertyGovernanceReportQuery, PaginatedResult<CustomPropertyGovernanceRowDto>>>();
 
-    private static void SetPrincipal(IServiceScope scope, Guid userId)
-    {
-        scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
-        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
-        {
-            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("internal_user_id", userId.ToString())], "Test"))
-        };
-    }
 }

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Event.Api.IntegrationTests.Fixtures;
 using Explore.Application.Contracts.Operations;
 using Explore.Application.Features.InstanceOnboarding.Requests.Commands;
@@ -7,14 +8,24 @@ using Explore.Domain.Constants;
 using Explore.Domain.Modules;
 using Explore.Domain.Settings.Documents;
 using Explore.Persistence;
+using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.Repositories;
+using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Authentication;
 
 public sealed partial class HumanSettingsMutationPreparationTests
 {
+    private static async Task SeedGovernanceSourceAsync(LocalIdentityLifecycleHttpFixture fixture, string key, string value)
+    {
+        await using var global = await fixture.CreateGlobalContextAsync();
+        await SeedSpecializedSettingAsync(global, key, value);
+        await global.SaveChangesAsync();
+    }
+
     [Test]
     [Arguments("commit")]
     [Arguments("projection-corrupt")]
@@ -27,9 +38,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await SeedPlatformAdministratorAsync(fixture);
         Guid moduleId;
         Guid capabilityId;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await SeedGovernanceSourceAsync(fixture, GovernanceSettingKeys.Modules.TechEnabled, "false");
+        await using (var seed = await fixture.CreateTenantContextAsync())
         {
-            await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Modules.TechEnabled, "false");
             var module = await seed.Set<ModuleDefinition>().SingleOrDefaultAsync(row => row.ModuleKey == "Mod_Tech");
             if (module is null)
             {
@@ -63,13 +74,22 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .CreateAsync(PolicyMutationScope.MixedSettingsInstance, CancellationToken.None);
         var owner = selected.Services.GetRequiredService<ExploreDbContext>();
         var notices = new List<SettingChangedNotification>();
-        observation.BeforeComplete = async _ =>
+        observation.BeforeComplete = async (_, original) =>
         {
-            await Assert.That(await owner.Set<TenantCapability>().AsNoTracking()
-                .Where(row => row.Id == capabilityId).Select(row => row.IsEnabled).SingleAsync()).IsTrue();
+            var token = TestContext.Current!.Execution.CancellationToken;
+            var image = JsonNode.Parse(await MixedSettingsDataImage.ReadTypedSqliteAsync(owner, original, token))!;
+            var current = image[nameof(TenantCapability)]!.AsArray().Single(row =>
+                Guid.Parse(row![nameof(TenantCapability.Id)]!.GetValue<string>()) == capabilityId)!.AsObject();
+            await Assert.That(Guid.Parse(current[nameof(TenantCapability.TenantId)]!.GetValue<string>()))
+                .IsEqualTo(PlatformDefaults.DefaultTenantId);
+            await Assert.That(current[nameof(TenantCapability.IsEnabled)]!.GetValue<bool>()).IsTrue();
             if (outcome == "projection-corrupt")
-                await owner.Set<TenantCapability>().Where(row => row.Id == capabilityId)
-                    .ExecuteUpdateAsync(update => update.SetProperty(row => row.ConfigurationJson, "{\"retained\":false}"));
+            {
+                var altered = current.DeepClone().AsObject();
+                altered[nameof(TenantCapability.ConfigurationJson)] = new JsonObject { ["retained"] = false };
+                await TypedSettingsSqliteWriter.WriteAsync(owner, owner.Database.CurrentTransaction!.GetDbTransaction(),
+                    typeof(TenantCapability), capabilityId, current, altered, token);
+            }
         };
         observation.AfterTerminalRead = () =>
         {
@@ -82,7 +102,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }, selected.Services, new TypedNotifications(owner, notices));
         if (outcome == "commit") await Assert.That((await operation).IsSuccess).IsTrue();
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateTenantContextAsync();
         var stored = await independent.Set<TenantCapability>().AsNoTracking().SingleAsync(row => row.Id == capabilityId);
         await Assert.That(stored.IsEnabled).IsEqualTo(outcome == "commit");
         await Assert.That(stored.ModuleId).IsEqualTo(moduleId);
@@ -103,9 +123,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
             configureServices: services => ConfigureTypedObservation(services, observation));
         await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await SeedGovernanceSourceAsync(fixture, GovernanceSettingKeys.Branding.DisplayName, "\"Before\"");
+        await using (var seed = await fixture.CreateTenantContextAsync())
         {
-            await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Branding.DisplayName, "\"Before\"");
             await seed.Set<TenantSettingsDocument>().Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
                 && row.DocumentKey == SettingsDocumentKeys.Tenant.Branding).ExecuteDeleteAsync();
             if (!absent)
@@ -122,18 +142,24 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .CreateAsync(PolicyMutationScope.MixedSettingsInstance, CancellationToken.None);
         var owner = selected.Services.GetRequiredService<ExploreDbContext>();
         var notices = new List<SettingChangedNotification>();
-        observation.BeforeComplete = async _ =>
+        observation.BeforeComplete = async (_, original) =>
         {
-            var payload = await owner.Set<TenantSettingsDocument>().AsNoTracking().Where(row =>
-                row.TenantId == PlatformDefaults.DefaultTenantId && row.DocumentKey == SettingsDocumentKeys.Tenant.Branding)
-                .Select(row => row.PayloadJson).SingleAsync();
-            using var current = System.Text.Json.JsonDocument.Parse(payload);
-            await Assert.That(current.RootElement.GetProperty("displayName").GetString()).IsEqualTo("After");
+            var token = TestContext.Current!.Execution.CancellationToken;
+            var image = JsonNode.Parse(await MixedSettingsDataImage.ReadTypedSqliteAsync(owner, original, token))!;
+            var document = image[nameof(TenantSettingsDocument)]!.AsArray().Single(row =>
+                row![nameof(TenantSettingsDocument.DocumentKey)]!.GetValue<string>() == SettingsDocumentKeys.Tenant.Branding)!.AsObject();
+            await Assert.That(Guid.Parse(document[nameof(TenantSettingsDocument.TenantId)]!.GetValue<string>()))
+                .IsEqualTo(PlatformDefaults.DefaultTenantId);
+            await Assert.That(document[nameof(TenantSettingsDocument.PayloadJson)]!["displayName"]!.GetValue<string>()).IsEqualTo("After");
             await Assert.That(notices.Count).IsEqualTo(0);
             if (outcome == "projection-corrupt")
-                await owner.Set<TenantSettingsDocument>().Where(row => row.TenantId == PlatformDefaults.DefaultTenantId
-                    && row.DocumentKey == SettingsDocumentKeys.Tenant.Branding)
-                    .ExecuteUpdateAsync(update => update.SetProperty(row => row.PayloadJson, "{\"displayName\":\"Substituted\"}"));
+            {
+                var altered = document.DeepClone().AsObject();
+                altered[nameof(TenantSettingsDocument.PayloadJson)] = new JsonObject { ["displayName"] = "Substituted" };
+                var id = Guid.Parse(document[nameof(TenantSettingsDocument.Id)]!.GetValue<string>());
+                await TypedSettingsSqliteWriter.WriteAsync(owner, owner.Database.CurrentTransaction!.GetDbTransaction(),
+                    typeof(TenantSettingsDocument), id, document, altered, token);
+            }
         };
         observation.AfterTerminalRead = () =>
         {
@@ -146,7 +172,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         }, selected.Services, new TypedNotifications(owner, notices));
         if (outcome == "commit") await Assert.That((await operation).IsSuccess).IsTrue();
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateTenantContextAsync();
         var stored = await independent.Set<TenantSettingsDocument>().AsNoTracking().SingleOrDefaultAsync(row =>
             row.TenantId == PlatformDefaults.DefaultTenantId && row.DocumentKey == SettingsDocumentKeys.Tenant.Branding);
         await Assert.That(stored is not null).IsEqualTo(!absent || outcome == "commit");
@@ -173,14 +199,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
             configureServices: services => ConfigureTypedObservation(services, observation));
         await SeedPlatformAdministratorAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.TenantDelegation.LockSmtp, outcome == "unchanged" ? "true" : "false");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.TenantDelegation.LockStorage, outcome == "unchanged" ? "true" : "false");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Email.DeliveryEnabled, "false");
+            await seed.SaveChangesAsync();
         }
         long previous;
-        await using (var before = fixture.Native.CreateDatabase())
+        await using (var before = await fixture.CreateGlobalContextAsync())
             previous = await before.EmailDispatchProcessorStates.Where(row => row.ProcessorCode == EmailDispatchOutboxRepository.SmtpProcessorCode)
                 .Select(row => (long?)row.DeliveryPolicyRevision).SingleOrDefaultAsync() ?? 0;
         await using var request = await Request.CreateAsync(fixture);
@@ -188,7 +215,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             .CreateAsync(PolicyMutationScope.MixedSettingsInstance, CancellationToken.None);
         var owner = selected.Services.GetRequiredService<ExploreDbContext>();
         var notices = new List<SettingChangedNotification>();
-        observation.BeforeComplete = async _ =>
+        observation.BeforeComplete = async (_, _) =>
         {
             await Assert.That(notices.Count).IsEqualTo(0);
             await Assert.That(await owner.EmailDispatchProcessorStates.AsNoTracking()
@@ -211,7 +238,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         bool success = outcome is "commit" or "unchanged";
         if (success) await Assert.That((await operation).IsSuccess).IsTrue();
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operation);
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateGlobalContextAsync();
         foreach (string key in new[] { GovernanceSettingKeys.TenantDelegation.LockSmtp, GovernanceSettingKeys.TenantDelegation.LockStorage })
             await Assert.That(await independent.SystemSettings.Where(row => row.SettingKey == key).Select(row => row.Value).SingleAsync())
                 .IsEqualTo(success ? "true" : "false");

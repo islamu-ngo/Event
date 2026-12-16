@@ -21,7 +21,7 @@ public class DrainCustomPropertyProjectionDirtyScopesCommandHandler
     private readonly IEventCustomPropertyProjectionUpdater _eventProjectionUpdater;
     private readonly IEventSessionCustomPropertyProjectionUpdater _sessionProjectionUpdater;
     private readonly ProjectionMetrics _metrics;
-    private readonly ISerializableAttemptOwner _owner;
+    private readonly IDisclosureMutationAttempt _owner;
     private readonly IHumanAdministrativeActionPreparation _preparation;
     private readonly ITenantContext _tenantContext;
     private readonly IUserContext _userContext;
@@ -35,7 +35,7 @@ public class DrainCustomPropertyProjectionDirtyScopesCommandHandler
         IEventCustomPropertyProjectionUpdater eventProjectionUpdater,
         IEventSessionCustomPropertyProjectionUpdater sessionProjectionUpdater,
         ProjectionMetrics metrics,
-        ISerializableAttemptOwner owner, ITenantContext tenantContext, IUserContext userContext, IAdminContext adminContext,
+        IDisclosureMutationAttempt owner, ITenantContext tenantContext, IUserContext userContext, IAdminContext adminContext,
         IInstanceAdministratorCommitAuthority instanceAuthority, ITenantAdministratorCommitAuthority tenantAuthority,
         RequestAuthorization<DrainCustomPropertyProjectionDirtyScopesCommand> authorization,
         ILogger<DrainCustomPropertyProjectionDirtyScopesCommandHandler> logger,

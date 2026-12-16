@@ -2,6 +2,7 @@ using Explore.Blazor.Client.Clients;
 using Explore.Blazor.Client.Contracts.Services.Learning;
 using Explore.Blazor.Client.Services.Learning;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Blazor.Client.Tests.Learning;
 
@@ -345,7 +346,7 @@ public sealed class LearningTourCoordinatorTests
     {
         using var fixture = new LearningTourFixture();
         await fixture.StartAsync();
-        fixture.Clock.Now = fixture.Clock.Now.AddHours(1);
+        fixture.Clock.Advance(TimeSpan.FromHours(1));
         await fixture.Coordinator.NextAsync();
         await Assert.That(fixture.Outcomes.Count).IsEqualTo(0);
         await Assert.That(fixture.Renderer.IsVisible).IsFalse();
@@ -391,7 +392,7 @@ internal sealed class LearningTourFixture : IDisposable
     internal readonly ILearningClientService Learning = Substitute.For<ILearningClientService>();
     internal readonly LearningTargetRegistry Registry = new();
     internal readonly RecordingLearningRenderer Renderer = new();
-    internal readonly LearningTestClock Clock = new();
+    internal readonly FakeTimeProvider Clock = new(new DateTimeOffset(2026, 10, 31, 12, 0, 0, TimeSpan.Zero));
     internal readonly object Owner = new();
     internal readonly LearningPresentationContext Presentation = new(LearningTourFamily.Shell, "shell-1");
     internal readonly LearningTarget NavigationTarget = new(
@@ -440,7 +441,7 @@ internal sealed class LearningTourFixture : IDisposable
                         ? LearningTourOutcome.Completed : input.Action == LearningTourAction.Skip
                             ? LearningTourOutcome.Skipped : input.Action == LearningTourAction.Interrupt
                             ? LearningTourOutcome.Interrupted : LearningTourOutcome.InProgress,
-                    input.Action == LearningTourAction.Snooze ? Clock.Now.AddHours(1) : null));
+                    input.Action == LearningTourAction.Snooze ? Clock.GetUtcNow().AddHours(1) : null));
             });
         Coordinator = new(Api, Learning, Registry, Renderer, Clock);
     }
@@ -514,7 +515,7 @@ internal sealed class LearningTourFixture : IDisposable
                 new() { Family = LearningTourFamily.Shell, MaterialVersion = 2, Outcome = outcome,
                     SnoozedUntilUtc = snoozedUntil,
                     CompletedSteps = step is null ? [] :
-                        [new() { StepKey = step, StepVersion = 1, CompletedAtUtc = Clock.Now }] }
+                        [new() { StepKey = step, StepVersion = 1, CompletedAtUtc = Clock.GetUtcNow() }] }
             ]
             },
             Claim = new()
@@ -524,7 +525,7 @@ internal sealed class LearningTourFixture : IDisposable
                 MaterialVersion = 2,
                 PlanFingerprint = "plan",
                 PolicySourceStamp = "policy",
-                ExpiresAtUtc = Clock.Now.AddMinutes(5),
+                ExpiresAtUtc = Clock.GetUtcNow().AddMinutes(5),
                 Revision = revision
             }
         };
@@ -548,10 +549,4 @@ internal sealed class RecordingLearningRenderer : ILearningTourRenderer
         IsVisible = false;
         return Task.CompletedTask;
     }
-}
-
-internal sealed class LearningTestClock : TimeProvider
-{
-    internal DateTimeOffset Now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
-    public override DateTimeOffset GetUtcNow() => Now;
 }

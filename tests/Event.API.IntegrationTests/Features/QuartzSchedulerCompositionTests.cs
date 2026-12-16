@@ -323,7 +323,7 @@ public sealed class QuartzSchedulerCompositionTests
     {
         await using ServiceProvider provider = BuildSchedulerProvider(new Dictionary<string, string?>
         {
-            ["Authentication:AtprotoLoginEnabled"] = atprotoEnabled.ToString(),
+            ["Authentication:Atproto:Enabled"] = atprotoEnabled.ToString(),
             ["Atproto:Enabled"] = atprotoEnabled.ToString(),
             ["Atproto:PdsSync:Enabled"] = "false"
         });

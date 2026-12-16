@@ -2,6 +2,7 @@
 
 using System.Security.Cryptography;
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.PostgreSql;
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Database.ProviderPrimitives;
@@ -20,12 +21,12 @@ using Testcontainers.PostgreSql;
 
 namespace Event.Persistence.IntegrationTests.Migrations;
 
-[ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
 [Property("Category", "ExploreDatabaseMigrator")]
-public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainerFixture fixture)
+public sealed class PostgresMigrationAuthorityIsolationTests
 {
     [Test]
-    public async Task UserPiiRevisionDefaultMatchesTheModelAfterNativeMigrations()
+    [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+    public async Task UserPiiRevisionDefaultMatchesTheModelAfterNativeMigrations(PostgreSqlContainerFixture fixture)
     {
         string databaseName = $"revision_default_{Guid.CreateVersion7():N}";
         var administrator = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
@@ -74,9 +75,10 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task CoLocatedRecoveryUpgradePreservesExistingCounterAndNamespace(bool customSchema)
+    [CombinedDataSources]
+    public async Task CoLocatedRecoveryUpgradePreservesExistingCounterAndNamespace(
+        [Arguments(false, true)] bool customSchema,
+        [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)] PostgreSqlContainerFixture fixture)
     {
         string suffix = Guid.CreateVersion7().ToString("N");
         string databaseName = $"authority_upgrade_{suffix}";
@@ -160,26 +162,17 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
         string suffix = Guid.CreateVersion7().ToString("N");
         string databaseName = $"migration_namespace_{suffix}";
         string schema = $"event_{suffix}";
-        var administrator = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
+        await using (var cluster = NewMigrationCluster(databaseName, "namespace_migrator", NewPassword()))
         {
-            Database = "postgres",
-            Pooling = false
-        };
-        await using var administration = new NpgsqlConnection(administrator.ConnectionString);
-        await administration.OpenAsync();
-        await ExecuteAsync(administration, $"CREATE DATABASE \"{databaseName}\"");
-        try
-        {
+            await cluster.StartAsync();
+            var administrator = new NpgsqlConnectionStringBuilder(cluster.GetConnectionString());
             var migrationOptions = Options(administrator, databaseName,
                 administrator.Username!, administrator.Password!, PrimaryDatabaseRole.Migrator) with
             {
                 Schema = schema
             };
-            IConfiguration configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PrivacyErasure:Authority:Topology"] = "CoLocated"
-                }).Build();
+            using var configuration = await EnrollMigrationClusterAsync(administrator,
+                "namespace_runtime", NewPassword());
             await ExploreDatabaseMigrator.MigrateAndSeedAsync(
                 ProductionHostEnvironment.Instance, configuration, migrationOptions, new MigrationOperationLogger());
             await using var verification = new NpgsqlConnection(
@@ -198,7 +191,8 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
                         JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = @schema AND c.relname = 'tenant_setting_overrides'
                           AND c.relrowsecurity AND c.relforcerowsecurity
-                          AND obj_description(p.oid, 'pg_policy') LIKE 'event-tenant-policy:v1:%');
+                          AND p.polname = 'tenant_isolation'
+                          AND pg_catalog.obj_description(p.oid, 'pg_policy') LIKE 'event-tenant-policy:v2:%');
                 """;
             query.Parameters.AddWithValue("schema", schema);
             await using var reader = await query.ExecuteReaderAsync();
@@ -207,17 +201,14 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
             await Assert.That(reader.GetBoolean(1)).IsTrue();
             await Assert.That(reader.GetBoolean(2)).IsTrue();
         }
-        finally
-        {
-            await ExecuteAsync(administration, $"DROP DATABASE \"{databaseName}\" WITH (FORCE)");
-        }
     }
 
     [Test]
-    public async Task CanonicalMigrationOwnsItsExecutionLeaseWithoutBindingTheCaller()
+    [ClassDataSource<PostgreSqlContainerFixture>(Shared = SharedType.PerAssembly)]
+    public async Task CanonicalMigrationOwnsItsExecutionLeaseWithoutBindingTheCaller(PostgreSqlContainerFixture fixture)
     {
         var selected = fixture.GetNativeQueueOptions(PrimaryDatabaseRole.Migrator);
-        await using var container = new PostgreSqlBuilder("postgres:18-alpine")
+        await using var container = new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
             .WithDatabase("migration_lease_" + Guid.CreateVersion7().ToString("N"))
             .WithUsername(selected.Username!)
             .WithPassword(selected.Password!)
@@ -357,25 +348,12 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
         string runtimeName = $"migration_runtime_{suffix}";
         string migratorPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         string runtimePassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-        var administrator = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
+        // Native catalogue ownership is cluster-wide; each authority witness needs an empty cluster.
+        await using (var cluster = NewMigrationCluster(databaseName, migratorName, migratorPassword))
         {
-            Database = "postgres",
-            Pooling = false,
-        };
-        await using var administration = new NpgsqlConnection(administrator.ConnectionString);
-        await administration.OpenAsync();
-
-        try
-        {
-            // Discovery maintenance provisions roles and FORCE RLS protects seed tables.
-            // Only the disposable migration login receives that bootstrap authority.
-            await ExecuteAsync(administration,
-                $"""
-                CREATE ROLE "{migratorName}" LOGIN SUPERUSER PASSWORD '{migratorPassword}';
-                CREATE ROLE "{runtimeName}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
-                    NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD '{runtimePassword}';
-                """);
-            await ExecuteAsync(administration, $"CREATE DATABASE \"{databaseName}\" OWNER \"{migratorName}\"");
+            await cluster.StartAsync();
+            var administrator = new NpgsqlConnectionStringBuilder(cluster.GetConnectionString());
+            using var configuration = await EnrollMigrationClusterAsync(administrator, runtimeName, runtimePassword);
 
             PrimaryDatabaseConnectionOptions migrationOptions = Options(
                 administrator, databaseName, migratorName, migratorPassword, PrimaryDatabaseRole.Migrator);
@@ -386,8 +364,9 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
             var migrationConnection = (NpgsqlConnection)migration.Database.GetDbConnection();
             await AssertAuthorityAsync(migrationConnection, migratorName, privileged: true);
 
-            // Apply the real application migration chain, not EnsureCreated or synthetic history.
-            await ExploreDatabaseMigrator.MigrateAsync(migration, new ConfigurationManager());
+            // Arrange the pre-adjustment schema from the real migration chain.
+            // The production migration-and-seed entry point is the action below.
+            await migration.Database.MigrateAsync();
             await AssertMigrationHistoryAsync(migration);
             await PostgresModelConstraintApplier.ApplyAsync(migration);
             await PostgresTenantRowLevelSecurityModel.ApplyAsync(migration);
@@ -399,9 +378,7 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
                 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
                 REVOKE ALL ON SCHEMA islamu_event FROM PUBLIC;
                 GRANT USAGE ON SCHEMA islamu_event TO "{runtimeName}";
-                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA islamu_event TO "{runtimeName}";
-                GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA islamu_event TO "{runtimeName}";
-                REVOKE INSERT, UPDATE, DELETE ON TABLE islamu_event.ui_theme_presets FROM "{runtimeName}";
+                GRANT SELECT ON TABLE islamu_event.ui_theme_presets TO "{runtimeName}";
                 DELETE FROM islamu_event.ui_theme_presets;
                 ALTER TABLE islamu_event.event_sessions
                     DROP CONSTRAINT ex_event_session_room_no_overlap;
@@ -415,7 +392,7 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
             await runtime.Database.OpenConnectionAsync();
             var runtimeConnection = (NpgsqlConnection)runtime.Database.GetDbConnection();
             await AssertAuthorityAsync(runtimeConnection, runtimeName, privileged: false);
-            await AssertRuntimePrivilegesAsync(runtimeConnection);
+            await AssertRuntimePrivilegesAsync(runtimeConnection, "before migration");
 
             // Negative probes are independent of the successful operation required below.
             PostgresException? deniedDdl = await Assert.That(async () =>
@@ -430,12 +407,6 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
             await AssertAuthorityAsync(runtimeConnection, runtimeName, privileged: false);
             await AssertAuthorityAsync(migrationConnection, migratorName, privileged: true);
 
-            IConfiguration configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PrivacyErasure:Authority:Topology"] = "CoLocated",
-                })
-                .Build();
             var logger = new MigrationOperationLogger();
 
             // This call must complete; a privilege exception is the regression, not success.
@@ -446,7 +417,12 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
                 logger);
 
             await Assert.That(logger.Operations).IsEquivalentTo(
-                new[] { "Application", "ProviderAdjustments", "DataProtection", "AuthorityCoLocatedPostgreSql", "Seed" },
+                new[]
+                {
+                    "Application", "ProviderAdjustments", "DataProtection", "AuthorityCoLocatedPostgreSql",
+                    // This logger records both start and completion for each seed operation.
+                    "SeedLookups", "SeedLookups", "SeedTenantBranding", "SeedTenantBranding", "Seed"
+                },
                 TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await AssertAdjustmentStateAsync(migrationConnection, completed: true);
             await AssertMigrationHistoryAsync(migration);
@@ -465,19 +441,49 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
             await AssertMigrationHistoryAsync(authority);
 
             await AssertAuthorityAsync(runtimeConnection, runtimeName, privileged: false);
-            await AssertRuntimePrivilegesAsync(runtimeConnection);
-        }
-        finally
-        {
-            // Names belong only to this invocation; no shared database or pool is reset.
-            await ExecuteAsync(administration, $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE)");
-            await ExecuteAsync(administration,
-                $"""
-                DROP ROLE IF EXISTS "{runtimeName}";
-                DROP ROLE IF EXISTS "{migratorName}";
-                """);
+            await AssertRuntimePrivilegesAsync(runtimeConnection, "after migration");
         }
     }
+
+    private static PostgreSqlContainer NewMigrationCluster(string database, string migrator, string password) =>
+        new PostgreSqlBuilder(global::Event.Testing.Persistence.PostgreSqlTestImage.Reference)
+            .WithDatabase(database)
+            .WithUsername(migrator)
+            .WithPassword(password)
+            .Build();
+
+    private static async Task<ConfigurationRoot> EnrollMigrationClusterAsync(
+        NpgsqlConnectionStringBuilder administrator, string runtimeLogin, string runtimePassword)
+    {
+        var enrollment = new PostgresNativeQueueEnrollment(
+            administrator.Username!, "migration_global", runtimeLogin, "migration_email_instance",
+            "migration_email_tenant", "migration_retirement");
+        var logins = new Dictionary<PrimaryDatabaseRole, (string Username, string Password)>
+        {
+            [PrimaryDatabaseRole.Runtime] = (runtimeLogin, runtimePassword),
+            [PrimaryDatabaseRole.Global] = (enrollment.GlobalLogin, NewPassword()),
+            [PrimaryDatabaseRole.EmailPolicyInstanceMutation] = (enrollment.EmailInstanceMutationLogin, NewPassword()),
+            [PrimaryDatabaseRole.EmailPolicyTenantMutation] = (enrollment.EmailTenantMutationLogin, NewPassword()),
+            [PrimaryDatabaseRole.TenantRetirement] = (enrollment.TenantRetirementLogin, NewPassword()),
+            [PrimaryDatabaseRole.InstanceKeyRead] = ("migration_key_read", NewPassword()),
+            [PrimaryDatabaseRole.InstanceKeyWrite] = ("migration_key_write", NewPassword()),
+            [PrimaryDatabaseRole.InstanceKeyIssuance] = ("migration_key_issuance", NewPassword()),
+            [PrimaryDatabaseRole.PlatformKeyReport] = ("migration_key_report", NewPassword()),
+            [PrimaryDatabaseRole.LocalIdentityWriter] = ("migration_identity_writer", NewPassword())
+        };
+        await PostgresTestRoleBootstrap.ProvisionAsync(administrator.ConnectionString, enrollment, logins);
+        var values = new Dictionary<string, string?>
+        {
+            ["Database:Migrator:Username"] = enrollment.MigratorLogin,
+            ["IdentityDatabase:Topology"] = "Colocated",
+            ["PrivacyErasure:Authority:Topology"] = "CoLocated"
+        };
+        foreach (var (role, login) in logins)
+            values.Add($"Database:{role}:Username", login.Username);
+        return (ConfigurationRoot)new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+    }
+
+    private static string NewPassword() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
 
     private static PrimaryDatabaseConnectionOptions Options(
         NpgsqlConnectionStringBuilder administrator,
@@ -535,46 +541,62 @@ public sealed class PostgresMigrationAuthorityIsolationTests(PostgreSqlContainer
         }
     }
 
-    private static async Task AssertRuntimePrivilegesAsync(NpgsqlConnection connection)
+    private static async Task AssertRuntimePrivilegesAsync(NpgsqlConnection connection, string phase)
     {
         await using var command = new NpgsqlCommand(
             """
             SELECT
-                has_database_privilege(current_user, current_database(), 'CREATE'),
-                has_database_privilege(current_user, current_database(), 'TEMP'),
+                has_database_privilege(current_user, current_database(), 'CREATE') AS database_create,
+                has_database_privilege(current_user, current_database(), 'TEMP') AS database_temp,
                 EXISTS (
                     SELECT 1 FROM pg_catalog.pg_namespace
-                    WHERE has_schema_privilege(current_user, oid, 'CREATE')),
+                    WHERE has_schema_privilege(current_user, oid, 'CREATE')) AS schema_create,
                 EXISTS (
                     SELECT 1 FROM pg_catalog.pg_roles
-                    WHERE rolname <> current_user AND pg_has_role(current_user, oid, 'SET')),
+                    WHERE rolname <> current_user AND pg_has_role(current_user, oid, 'SET')) AS role_set,
                 EXISTS (
                     SELECT 1 FROM pg_catalog.pg_shdepend
                     WHERE refclassid = 'pg_catalog.pg_authid'::regclass
                       AND refobjid = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
-                      AND deptype = 'o'),
-                has_table_privilege(current_user, 'islamu_event.event_sessions', 'SELECT'),
-                has_table_privilege(current_user, 'islamu_event.event_sessions', 'INSERT'),
-                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'SELECT'),
-                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'INSERT'),
-                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'UPDATE'),
-                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'DELETE')
+                      AND deptype = 'o') AS owns_object,
+                has_table_privilege(current_user, 'islamu_event.event_sessions', 'SELECT') AS sessions_select,
+                has_table_privilege(current_user, 'islamu_event.event_sessions', 'INSERT') AS sessions_insert,
+                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'SELECT') AS themes_select,
+                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'INSERT') AS themes_insert,
+                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'UPDATE') AS themes_update,
+                has_table_privilege(current_user, 'islamu_event.ui_theme_presets', 'DELETE') AS themes_delete
             """,
             connection);
         await using var reader = await command.ExecuteReaderAsync();
         await Assert.That(await reader.ReadAsync()).IsTrue();
-        for (int column = 0; column <= 4; column++)
+        // Include all mismatches so a failed run identifies the exact effective privilege
+        // without exposing generated login names or connection details.
+        var differences = new List<string>();
+        for (int column = 0; column < reader.FieldCount; column++)
         {
-            await Assert.That(reader.GetBoolean(column)).IsFalse();
+            string privilege = reader.GetName(column);
+            bool expected = privilege == "themes_select";
+            bool actual = reader.GetBoolean(column);
+            if (actual != expected)
+                differences.Add($"{privilege}: expected {expected}, observed {actual}");
         }
-        for (int column = 5; column <= 7; column++)
+        await reader.CloseAsync();
+        if (differences.Any(difference => difference.StartsWith("role_set", StringComparison.Ordinal)))
         {
-            await Assert.That(reader.GetBoolean(column)).IsTrue();
+            // Name only the fixed contract roles; generated logins end in a 32-hex suffix and stay out of the report.
+            await using var roles = new NpgsqlCommand(
+                """
+                SELECT string_agg(r.rolname, ', ' ORDER BY r.rolname)
+                FROM pg_catalog.pg_roles r
+                WHERE r.rolname <> current_user
+                  AND pg_has_role(current_user, r.oid, 'SET')
+                  AND r.rolname !~ '[0-9a-f]{32}$'
+                """,
+                connection);
+            string? settable = await roles.ExecuteScalarAsync() as string;
+            differences.Add($"role_set targets: {settable ?? "only generated logins"}");
         }
-        for (int column = 8; column <= 10; column++)
-        {
-            await Assert.That(reader.GetBoolean(column)).IsFalse();
-        }
+        await Assert.That(differences).IsEmpty().Because($"Runtime privileges {phase}: {string.Join("; ", differences)}");
     }
 
     private static async Task AssertAdjustmentStateAsync(NpgsqlConnection connection, bool completed)

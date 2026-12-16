@@ -4046,3 +4046,95 @@ removal in the native regression set.
 
 **Promotion Consideration**:
 - [ ] Candidate for `docs/internal/TESTING.md` (SQLite harness performance convention).
+
+[2026-12-13 Europe/Brussels] — Profile the catalogue work inside protected writes
+
+**Context**
+
+PostgreSQL first administrator sign-in exceeded the HTTP deadline during restoration.
+A write can invoke several security checks even when it changes zero rows.
+
+**Symptom / Observation**
+
+On the same PostgreSQL 18.6 fixture, mixed settings took 786 ms per warm invocation.
+The column comparison discarded over four million row pairs in a nested loop.
+
+**Root Cause**
+
+Repeated role and signature lookups against `pg_roles` and `pg_proc` ran inside
+catalogue scans. The planner lacked useful statistics on a common table expression
+used for the actual columns. The nested anti-join repeatedly scanned attributes.
+A separate trigger inventory repeatedly resolved the same routine signatures.
+
+**Resolution**
+
+Resolve role and routine identifiers within the current statement. Compare declared
+relation and column pairs with live catalogue rows using `EXCEPT`. Separate ownership
+from explicit ACLs so functions without ACLs remain covered. Check any candidate
+privileges including grant options before comparing individual rights. Test a warm
+backend before a grant, after the change and again after rollback.
+
+**Why This Matters**
+
+Use `track_functions` and `auto_explain` before choosing a rewrite. A faster
+individual guard does not establish a faster complete request. The paired
+measurements and remaining budget failures are in the architecture decision.
+
+**References**
+
+- [Fresh PostgreSQL catalogue checks](../../docs/internal/adr/ADR-catalogue-guard-attestation.md)
+- [PostgreSQL function statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [Nested plans](https://www.postgresql.org/docs/18/auto-explain.html)
+
+[2026-12-15 Europe/Brussels] — Measure the creator and administrative checks separately
+
+**Context**
+
+The organizer's event and session committed on one writer, but the management
+summary timed out. The matched guard comparison returned the expected session
+in 15.748 seconds. A separate mixed-settings timing check still failed.
+
+**Symptom / Observation**
+
+The mixed-settings median was 175.407 ms against a 120 ms limit. The creator
+plan discarded 15,564 pairs in one join and 390,201 in another. After resolving
+relations once and collecting the relevant column grants, the median fell to
+129.907 ms. A second profile showed 301 administrative role/table combinations
+and 28,294 discarded pairs in the column check.
+
+**Resolution**
+
+Keep the effective table check. Inspect live column grants against `PUBLIC`
+and the full membership set, then require the declared user column, original
+login, direct owner grant and absence of grant options. Check for missing
+required grants independently. Do not retain a decision across statements.
+
+**Why This Matters**
+
+The final local median was 118.187 ms, with all 14 timing limits met. This
+does not prove correctness, hosted throughput or the contribution of any one
+guard to the earlier HTTP result. The request comparison preceded these two
+changes. Report instrumented plans separately from uninstrumented measurements.
+
+**References**
+
+- [Local comparison and measurement boundaries](../../docs/internal/adr/ADR-catalogue-guard-attestation.md#15-december-2026-local-restoration-comparison)
+
+[2026-12-16 Europe/Brussels] — Verify the organizer's readback on the measured guard binary
+
+The signed organizer test now observes the committed event and session and
+returns the expected summary in 14.759 s instead of timing out at 30 s.
+The [matched setup runs](../../docs/internal/adr/ADR-catalogue-guard-attestation.md#16-december-2026-matched-setup-runs)
+both passed 41 cases. The guard input took 381.825 s versus 772.768 s.
+Only 9.195 s of that difference came from subsequent fixture resets.
+The unserviced guard branch failed its locked dependency audit at that point.
+
+[2026-12-16 Europe/Brussels] — Check provisioning after SetupLive installs its rights
+
+The serviced base restored locked builds, but four provisioning cases rejected
+the valid database. Provisioning runs before SetupLive installs its restricted
+bootstrap writes. Reuse the setup owner's exact catalogue check when those
+writes are present. All 171 local controls passed, including three checks that
+first reproduced the premature refusal and now require readiness after rollback.
+The [paired measurements](../../docs/internal/adr/ADR-catalogue-guard-attestation.md#16-december-2026-serviced-guard-comparison)
+include one slower guard. Passing those budgets is not hosted acceptance.

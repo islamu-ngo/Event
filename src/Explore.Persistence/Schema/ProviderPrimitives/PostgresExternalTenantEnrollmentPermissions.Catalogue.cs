@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
+using SourceColumn = Explore.Persistence.Security.PostgresContractAttestationSql.SourceColumn;
 
 namespace Explore.Persistence.Schema;
 
@@ -18,24 +19,28 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
         ExternalTenantEnrollmentInventory.Sources.Any(source => source.Entity == type);
 
     /// <summary>A leaf catalogue proof: no executable guard or composed permission owner is called here.</summary>
-    internal static string OptionalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
-        $"(({Catalogue(context, enrollment, complete: false)}) AND (({Absent(context, enrollment)}) OR ({CompleteRequirements(context, enrollment)})))";
-
-    private static string CompleteRequirements(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
+    internal static string OptionalCataloguePredicate(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
     {
         var sources = Sources(context);
-        string requiredGrants = string.Join(',', sources.SelectMany(source => source.Own
-            .Select(grant => $"({Text(source.Table)},{Text(grant.Column)},{Text(grant.Privilege)})")));
+        string catalogue = Catalogue(context, sources, enrollment, complete: false);
         string schemas = string.Join(" AND ", sources.Select(source => source.Schema).Distinct(StringComparer.Ordinal)
             .Select(schema => $"pg_catalog.has_schema_privilege({Role(enrollment.RuntimeLogin)},pg_catalog.to_regnamespace({Text(schema)}),'USAGE')"));
+        return $"(({catalogue}) AND ((({RequiredGrants(sources, enrollment)}) AND ({schemas})) OR ({Absent(sources, enrollment)})))";
+    }
+
+    // Baseline grants can coexist with enrollment but cannot stand in for its own grants.
+    private static string RequiredGrants(Source[] sources, PostgresNativeQueueEnrollment enrollment)
+    {
+        var rows = from source in sources
+                   from grant in source.Own
+                   select $"({Text(source.Table)},{Text(grant.Column)},{Text(grant.Privilege)})";
         return $"""
-            (NOT EXISTS (SELECT 1 FROM (VALUES {requiredGrants}) required(relation,column_name,privilege)
+            NOT EXISTS (SELECT 1 FROM (VALUES {string.Join(',', rows)}) required(relation,column_name,privilege)
                 WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
                     CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
                     WHERE a.attrelid=pg_catalog.to_regclass(required.relation) AND a.attname=required.column_name
                         AND acl.grantee={Role(enrollment.RuntimeLogin)} AND acl.grantor={Role(enrollment.MigratorLogin)}
                         AND acl.privilege_type=required.privilege AND NOT acl.is_grantable))
-                AND ({schemas}))
             """;
     }
 
@@ -76,8 +81,8 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
             """;
     }
 
-    private static string Absent(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
-        string.Join(" AND ", Sources(context).Select(source =>
+    private static string Absent(Source[] sources, PostgresNativeQueueEnrollment enrollment) =>
+        string.Join(" AND ", sources.Select(source =>
         {
             var addition = source.Own.Except(source.Baseline).ToArray();
             if (addition.Length == 0) return "true";
@@ -90,28 +95,21 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
                 """;
         }));
 
-    private static string Catalogue(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment, bool complete)
+    private static string Catalogue(ExploreDbContext context, Source[] sources, PostgresNativeQueueEnrollment enrollment, bool complete)
     {
         enrollment.Validate();
-        var sources = Sources(context);
         string expected = string.Join(',', sources.SelectMany(source => source.Own.Concat(source.Baseline).Distinct()
             .Select(grant => $"({Text(source.Table)},{Text(grant.Column)},{Text(grant.Privilege)})")));
         string tables = "ARRAY[" + string.Join(',', sources.Select(source => Text(source.Table))) + "]::text[]";
-        string requiredGrants = string.Join(',', sources.SelectMany(source => source.Own
-            .Select(grant => $"({Text(source.Table)},{Text(grant.Column)},{Text(grant.Privilege)})")));
-        string required = complete ? $"""
-            NOT EXISTS (SELECT 1 FROM required_grants required
-                WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
-                    WHERE a.attrelid=pg_catalog.to_regclass(required.relation) AND a.attname=required.column_name
-                        AND acl.grantee={Role(enrollment.RuntimeLogin)} AND acl.grantor={Role(enrollment.MigratorLogin)}
-                        AND acl.privilege_type=required.privilege AND NOT acl.is_grantable))
-            """ : "true";
+        string required = complete ? RequiredGrants(sources, enrollment) : "true";
         return $"""
-            COALESCE((WITH expected(relation,column_name,privilege) AS (VALUES {expected}),
-            required_grants(relation,column_name,privilege) AS (VALUES {requiredGrants}),
-            members AS (SELECT r.* FROM pg_catalog.pg_roles r
-                WHERE pg_catalog.pg_has_role({Role(enrollment.RuntimeLogin)},r.oid,'MEMBER'))
+            COALESCE((WITH RECURSIVE expected(relation,column_name,privilege) AS (VALUES {expected}),
+            member_oids(oid) AS (
+                SELECT principal.oid FROM pg_catalog.pg_roles principal WHERE principal.oid={Role(enrollment.RuntimeLogin)}
+                UNION
+                SELECT edge.roleid FROM member_oids current_member
+                JOIN pg_catalog.pg_auth_members edge ON edge.member=current_member.oid),
+            members AS MATERIALIZED (SELECT r.* FROM member_oids m JOIN pg_catalog.pg_roles r ON r.oid=m.oid)
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE oid={Role(enrollment.RuntimeLogin)} AND rolcanlogin)
                 AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE oid={Role(enrollment.MigratorLogin)} AND rolcanlogin)
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE roleid={Role(enrollment.RuntimeLogin)})
@@ -119,28 +117,25 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
                 AND NOT pg_catalog.pg_has_role({Role(enrollment.GlobalLogin)},{Role(enrollment.RuntimeLogin)},'MEMBER')
                 AND NOT EXISTS (SELECT 1 FROM members r WHERE r.rolsuper OR r.rolbypassrls OR r.rolcreatedb
                     OR r.rolcreaterole OR r.rolreplication
+                    OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                        WHERE pin.classid='pg_catalog.pg_authid'::regclass AND pin.objid=r.oid AND pin.deptype='p')
                     OR EXISTS (SELECT 1 FROM unnest({tables}) target(relation)
                         JOIN pg_catalog.pg_class t ON t.oid=pg_catalog.to_regclass(target.relation)
                         WHERE r.oid=t.relowner OR pg_catalog.has_schema_privilege(r.oid,t.relnamespace,'CREATE')
-                            OR (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                                OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)})
-                            OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                                CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                                WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
-                                    AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                                        OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege) AND NOT (
-                                            r.oid={Role(enrollment.RuntimeLogin)} AND a.attnum>0
-                                            AND EXISTS (SELECT 1 FROM expected e WHERE e.relation=target.relation
-                                                AND e.column_name=a.attname AND e.privilege=permission.privilege)
-                                            AND EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl
-                                                WHERE acl.grantee=r.oid AND acl.grantor={Role(enrollment.MigratorLogin)}
-                                                    AND acl.privilege_type=permission.privilege AND NOT acl.is_grantable)
-                                            AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(a.attacl) acl
-                                                WHERE acl.privilege_type=permission.privilege
-                                                    AND (acl.grantee=0 OR (acl.grantee=r.oid
-                                                        AND acl.grantor<>{Role(enrollment.MigratorLogin)})))))))))
+                            OR pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                            OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)}))
+                AND NOT EXISTS (SELECT 1 FROM unnest({tables}) target(relation)
+                    JOIN pg_catalog.pg_class t ON t.oid=pg_catalog.to_regclass(target.relation)
+                    JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid
+                    CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl
+                    WHERE a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                        AND (acl.grantee=0 OR acl.grantee IN (SELECT m.oid FROM members m))
+                        AND NOT (acl.grantee={Role(enrollment.RuntimeLogin)} AND a.attnum>0
+                            AND acl.grantor={Role(enrollment.MigratorLogin)} AND NOT acl.is_grantable
+                            AND EXISTS (SELECT 1 FROM expected e WHERE e.relation=target.relation
+                                AND e.column_name=a.attname AND e.privilege=acl.privilege_type)))
                 AND ({required})
-                AND ({string.Join(" AND ", sources.Select(source => SourcePredicate(context, source, enrollment, complete)))})),false)
+                AND ({string.Join(" AND ", sources.Select(source => SourcePredicate(context, source, enrollment.MigratorLogin, enrollment.RuntimeLogin, complete)))})),false)
             """;
     }
 
@@ -154,7 +149,7 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
                 ?? entity.GetSchema() ?? "public";
             var store = StoreObjectIdentifier.Table(name, entity.GetSchema());
             var columns = entity.GetProperties().ToDictionary(property => property.Name,
-                property => new Column(property.GetColumnName(store)!, property.GetRelationalTypeMapping().StoreType, !property.IsNullable),
+                property => new SourceColumn(property.GetColumnName(store)!, property.GetRelationalTypeMapping().StoreType, !property.IsNullable),
                 StringComparer.Ordinal);
             Grant[] own = [.. item.Read.Select(property => new Grant(columns[property].Name, "SELECT")),
                 .. item.Insert.Select(property => new Grant(columns[property].Name, "INSERT"))];
@@ -169,7 +164,6 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
         }).ToArray();
 
     private sealed record Grant(string Column, string Privilege);
-    private sealed record Column(string Name, string StoreType, bool Required);
     private sealed record Source(Type Type, string Schema, string Name, string Table,
-        Dictionary<string, Column> Columns, Grant[] Own, Grant[] Baseline);
+        Dictionary<string, SourceColumn> Columns, Grant[] Own, Grant[] Baseline);
 }

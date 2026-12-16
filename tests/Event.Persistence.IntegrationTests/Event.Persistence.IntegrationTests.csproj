@@ -3,6 +3,7 @@
   <!-- The privacy meter factory is declared once and linked into every suite that builds
        privacy-instrumented services, so no lane invents its own meter root. -->
   <ItemGroup>
+    <Compile Include="../Shared/PersistenceTestDatabases.cs" Link="Fixtures/PersistenceTestDatabases.cs" />
     <Compile Include="..\Shared\AssuranceOwnershipContext.cs" Link="Fixtures\AssuranceOwnershipContext.cs" />
     <Compile Include="..\Shared\Hosting\CollectableTestHost.cs" Link="Fixtures\CollectableTestHost.cs" />
     <Compile Include="..\Shared\ExternalDataProtectionTestAuthority.cs" Link="Fixtures\ExternalDataProtectionTestAuthority.cs" />
@@ -49,7 +50,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="NSubstitute" />
-    <PackageReference Include="Respawn" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <!-- SSH.NET: direct ref activates CPM pin 2026.0.0, remediating GHSA-q939-rpr3-3284 transitive via Testcontainers -->
     <PackageReference Include="SSH.NET" />

@@ -1,13 +1,14 @@
 # Secrets are acquired asynchronously by the selected host-owned SecretKit authority.
 # Supports zero-downtime deployments with Coolify
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0.0@sha256:ca396ece3f2a2e62c7a03f1d7d710b8bc7e8c9dea5597d091178d9f5bfca13f0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
 EXPOSE 8081
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0.100@sha256:2794448a07118a6eaf00f29ab5d2bf44928517ce5ff86505a63a69230374f599 AS build
+# The OpenAPI generator loads the compiled API, so run the SDK on the target architecture.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 ARG BUILD_CONFIGURATION=Release
 ARG TARGETARCH
 WORKDIR /src
@@ -34,13 +35,8 @@ RUN dotnet restore "./src/Explore.API/Explore.API.csproj" -a $TARGETARCH --locke
 
 COPY . .
 WORKDIR "/src/src/Explore.API"
-RUN dotnet build "./Explore.API.csproj" -c $BUILD_CONFIGURATION -o /app/build \
-      -a $TARGETARCH \
-      --no-restore
 
-FROM build AS publish
-ARG BUILD_CONFIGURATION=Release
-ARG TARGETARCH
+# Keep the compile target under /src for assurance metadata; only publish output goes to /app.
 RUN dotnet publish "./Explore.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish \
       -a $TARGETARCH \
       /p:UseAppHost=false \
@@ -52,7 +48,7 @@ WORKDIR /app
 RUN mkdir -p /app/bootstrap && chown $APP_UID:$APP_UID /app/bootstrap
 
 # Copy published application and legal notices
-COPY --from=publish /app/publish .
+COPY --from=build /app/publish .
 COPY --from=build /src/LICENSE /app/LICENSE
 COPY --from=build /src/THIRD-PARTY-NOTICES.md /app/THIRD-PARTY-NOTICES.md
 COPY --from=build /src/vendor/secretkit /app/vendor/secretkit

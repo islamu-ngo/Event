@@ -20,16 +20,42 @@ using YamlDotNet.RepresentationModel;
 [Category("Governance")]
 public sealed class EnforcementParityTests
 {
-    /// <summary>Unique tail of the fast-lane solution build; mutations insert MSBuild overrides before it.</summary>
-    private const string FastLaneBuildTail = "2>&1 | tee artifacts/build/fast-build.log";
+    /// <summary>Unique tail of the analyzed solution build; mutations insert MSBuild overrides before it.</summary>
+    private const string AnalyzedBuildTail = "2>&1 | tee artifacts/build/fast-build.log";
 
     /// <summary>The one gate condition that runs a step after the analyzed build even when an earlier step failed.</summary>
     private const string PostBuildCondition = "${{ !cancelled() && steps.build.outcome == 'success' }}";
 
     /// <summary>The required aggregate's dependency list; mutations drop or add a job.</summary>
-    private const string AggregateNeeds = "needs: [fast-tests, integration-tests, database-provider-matrix]";
+    private const string AggregateNeeds =
+        "    needs:\n      - analyzed-build\n      - static-checks\n      - unit-tests\n      - infrastructure-tests\n"
+        + "      - setup-live-tests\n      - blazor-tests\n      - standalone-tests\n      - integration-tests\n"
+        + "      - database-provider-matrix\n";
 
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+    [Test]
+    public async Task RequiredCallerEnablesIntegrationLanes()
+    {
+        string caller = File.ReadAllText(ContextSystemHelpers.RepoPath(".github", "workflows", "test.yml"));
+        await Assert.That(EnforcementParity.IntegrationCallerViolation(caller)).IsNull();
+    }
+
+    [Test]
+    public async Task RequiredCallerRejectsExplicitlyDisabledIntegrationLanes()
+    {
+        const string caller = """
+            jobs:
+              run-tests:
+                uses: ./.github/workflows/_build-test.yml
+                with:
+                  run-fast-tests: ${{ needs.detect-build-test-changes.outputs.run-tests == 'true' }}
+                  run-integration-tests: false
+            """;
+
+        await Assert.That(EnforcementParity.IntegrationCallerViolation(caller))
+            .IsEqualTo("test.yml job 'run-tests' must enable integration tests whenever fast tests are selected.");
+    }
 
     [Test]
     public async Task RequiredWorkflowExecutesDeclaredAnalyzerFamiliesAndGates()
@@ -44,14 +70,31 @@ public sealed class EnforcementParityTests
     }
 
     [Test]
-    public async Task AnalyzerDisablingFlagOnTheRequiredBuildFails()
+    public async Task ImageResolverCannotCompileUnderNonCompilingJobClassification()
     {
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
-        string mutated = ReplaceOnce(inputs.RequiredWorkflow, FastLaneBuildTail, "-p:RunAnalyzers=false " + FastLaneBuildTail);
+        string mutated = ReplaceOnce(
+            inputs.RequiredWorkflow,
+            "      - name: Read PostgreSQL Image Pin",
+            "      - name: Compile in the image resolver\n"
+                + "        run: dotnet build --configuration Release\n"
+                + "      - name: Read PostgreSQL Image Pin");
 
         string[] violations = EnforcementParity.Validate(inputs with { RequiredWorkflow = mutated }, Today);
 
-        await AssertAnyContains(violations, "job 'fast-tests' step 'Build' disables analyzer family 'package'");
+        await Assert.That(violations)
+            .Contains("job 'resolve-test-images' compiles code but policy.json declares builds_code: false");
+    }
+
+    [Test]
+    public async Task AnalyzerDisablingFlagOnTheRequiredBuildFails()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        string mutated = ReplaceOnce(inputs.RequiredWorkflow, AnalyzedBuildTail, "-p:RunAnalyzers=false " + AnalyzedBuildTail);
+
+        string[] violations = EnforcementParity.Validate(inputs with { RequiredWorkflow = mutated }, Today);
+
+        await AssertAnyContains(violations, "job 'analyzed-build' step 'Build' disables analyzer family 'package'");
         await AssertAnyContains(violations, "is not executed by any declared analyzer gate");
     }
 
@@ -61,8 +104,8 @@ public sealed class EnforcementParityTests
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
         string movedGate = ReplaceOnce(
             inputs.CiGates,
-            "\"workflow\": \".github/workflows/_build-test.yml\",\n      \"job\": \"fast-tests\",\n      \"step\": \"Governance Gates\"",
-            "\"workflow\": \".github/workflows/agent-context.yml\",\n      \"job\": \"fast-tests\",\n      \"step\": \"Governance Gates\"");
+            "\"workflow\": \".github/workflows/_build-test.yml\",\n      \"job\": \"analyzed-build\",\n      \"step\": \"Governance Gates\"",
+            "\"workflow\": \".github/workflows/agent-context.yml\",\n      \"job\": \"analyzed-build\",\n      \"step\": \"Governance Gates\"");
         string removedStep = ReplaceOnce(inputs.RequiredWorkflow, "- name: Governance Gates", "- name: Governance Feedback");
 
         await AssertAnyContains(
@@ -70,7 +113,7 @@ public sealed class EnforcementParityTests
             "gate 'governance-architecture-tests' is declared in '.github/workflows/agent-context.yml'");
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = removedStep }, Today),
-            "gate 'governance-architecture-tests' has no step 'Governance Gates' in job 'fast-tests'");
+            "gate 'governance-architecture-tests' has no step 'Governance Gates' in job 'analyzed-build'");
 
         const string FastFeedbackPath = ".github/workflows/agent-context.yml";
         await Assert.That(inputs.FastFeedbackWorkflows.ContainsKey(FastFeedbackPath)).IsTrue();
@@ -116,7 +159,7 @@ public sealed class EnforcementParityTests
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
         JsonArray committed = JsonNode.Parse(inputs.Exemptions)!.AsArray();
         await Assert.That(committed.Count).IsGreaterThan(0)
-            .Because("the integration and provider-matrix jobs carry declared exemptions");
+            .Because("the lane, integration and provider-matrix jobs carry declared exemptions");
 
         JsonArray expired = JsonNode.Parse(inputs.Exemptions)!.AsArray();
         expired[0]!["expires_on"] = Today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -125,7 +168,7 @@ public sealed class EnforcementParityTests
         unused.Add(new JsonObject
         {
             ["workflow"] = ".github/workflows/_build-test.yml",
-            ["job"] = "fast-tests",
+            ["job"] = "static-checks",
             ["step"] = "Linting Check",
             ["families"] = new JsonArray("sdk"),
             ["owner"] = "platform-build",
@@ -138,7 +181,7 @@ public sealed class EnforcementParityTests
             EnforcementParity.Validate(inputs with { Exemptions = expired.ToJsonString() }, Today), "expired on");
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { Exemptions = unused.ToJsonString() }, Today),
-            "exemption for job 'fast-tests' step 'Linting Check' is unused");
+            "exemption for job 'static-checks' step 'Linting Check' is unused");
     }
 
     [Test]
@@ -146,7 +189,7 @@ public sealed class EnforcementParityTests
     {
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
         string orphan = inputs.EditorConfig + "\ndotnet_diagnostic.XX9999.severity = error\n";
-        string sdkOff = ReplaceOnce(inputs.RequiredWorkflow, FastLaneBuildTail, "-p:EnableNETAnalyzers=false " + FastLaneBuildTail);
+        string sdkOff = ReplaceOnce(inputs.RequiredWorkflow, AnalyzedBuildTail, "-p:EnableNETAnalyzers=false " + AnalyzedBuildTail);
 
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { EditorConfig = orphan }, Today),
@@ -197,7 +240,7 @@ public sealed class EnforcementParityTests
         string cancellable = ReplaceOnce(inputs.RequiredWorkflow, Declared, "    name: Build & Test\n    if: ${{ !cancelled() }}\n");
         string tolerated = ReplaceOnce(inputs.RequiredWorkflow, Declared, Declared + "    continue-on-error: true\n");
         string renamed = ReplaceOnce(inputs.RequiredWorkflow, "    name: Build & Test\n", "    name: Required Check\n");
-        string duplicated = ReplaceOnce(inputs.RequiredWorkflow, "    name: Fast Tests\n", "    name: Build & Test\n");
+        string duplicated = ReplaceOnce(inputs.RequiredWorkflow, "    name: Unit and Contract Tests\n", "    name: Build & Test\n");
 
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = cancellable }, Today),
@@ -217,15 +260,20 @@ public sealed class EnforcementParityTests
     public async Task RequiredAggregateNeedsEveryLane()
     {
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
-        string missingLane = ReplaceOnce(inputs.RequiredWorkflow, AggregateNeeds, "needs: [fast-tests, integration-tests]");
-        string sideJob = ReplaceOnce(
-            inputs.RequiredWorkflow, AggregateNeeds, "needs: [fast-tests, integration-tests, database-provider-matrix, upload-fast-coverage]");
+        string missingLane = ReplaceOnce(
+            inputs.RequiredWorkflow, AggregateNeeds, ReplaceOnce(AggregateNeeds, "      - blazor-tests\n", string.Empty));
+        string missingGate = ReplaceOnce(
+            inputs.RequiredWorkflow, AggregateNeeds, ReplaceOnce(AggregateNeeds, "      - static-checks\n", string.Empty));
+        string sideJob = ReplaceOnce(inputs.RequiredWorkflow, AggregateNeeds, AggregateNeeds + "      - upload-fast-coverage\n");
         string undecided = ReplaceOnce(
             inputs.RequiredWorkflow, "ISLAMU.ReleaseEngineering.dll decide-required-check", "ISLAMU.ReleaseEngineering.dll verify-tools");
 
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = missingLane }, Today),
-            "required check job 'required-check' does not need test lane 'database-provider-matrix'");
+            "required check job 'required-check' does not need test lane 'blazor-tests'");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = missingGate }, Today),
+            "required check job 'required-check' does not need gate job 'static-checks'");
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = sideJob }, Today),
             "required check job 'required-check' needs 'upload-fast-coverage', which runs no test lane");
@@ -240,14 +288,13 @@ public sealed class EnforcementParityTests
         EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
         string included = ReplaceOnce(
             inputs.RequiredWorkflow, "[(Category!=Runtime)&(Category!=Quarantine)]", "[Category!=Runtime]");
-        string gated = ReplaceOnce(
-            inputs.RequiredWorkflow, AggregateNeeds, "needs: [fast-tests, integration-tests, database-provider-matrix, quarantined-tests]");
+        string gated = ReplaceOnce(inputs.RequiredWorkflow, AggregateNeeds, AggregateNeeds + "      - quarantined-tests\n");
         string unreported = ReplaceOnce(
             inputs.RequiredWorkflow, "\"/*/*/*/*[Category=Quarantine]\"", "\"/*/*/*/*[Category=Flaky]\"");
 
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = included }, Today),
-            "job 'fast-tests' step 'Unit Tests — Infrastructure' runs dotnet test without excluding Category=Quarantine");
+            "job 'infrastructure-tests' step 'Unit Tests — Infrastructure' runs dotnet test without excluding Category=Quarantine");
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = gated }, Today),
             "required check job 'required-check' needs quarantine lane 'quarantined-tests'");
@@ -271,10 +318,10 @@ public sealed class EnforcementParityTests
 
         string[] renamedViolations = EnforcementParity.Validate(inputs with { RequiredWorkflow = renamed }, Today);
         await AssertAnyContains(renamedViolations, "gate 'analyzer-build' step 'Build' must declare id 'build'");
-        await AssertAnyContains(renamedViolations, "job 'fast-tests' step 'Governance Gates' condition reads steps.build, which is not an earlier step");
+        await AssertAnyContains(renamedViolations, "job 'analyzed-build' step 'Governance Gates' condition reads steps.build, which is not an earlier step");
         await AssertAnyContains(
             EnforcementParity.Validate(inputs with { RequiredWorkflow = early }, Today),
-            "job 'fast-tests' step 'Restore' condition reads steps.build, which is not an earlier step of the same job");
+            "job 'analyzed-build' step 'Restore' condition reads steps.build, which is not an earlier step of the same job");
     }
 
     [Test]
@@ -285,10 +332,34 @@ public sealed class EnforcementParityTests
             inputs.RequiredWorkflow, @"(Event\.Domain\.UnitTests\.csproj[^\n]*?) --minimum-expected-tests \d+", "$1");
         string zero = ReplaceSingleMatch(
             inputs.RequiredWorkflow, @"(Event\.Domain\.UnitTests\.csproj[^\n]*?--minimum-expected-tests )\d+", "${1}0");
-        const string Expected = "job 'fast-tests' step 'Unit Tests — Domain' runs dotnet test without a positive --minimum-expected-tests floor";
+        const string Expected = "job 'unit-tests' step 'Unit Tests — Domain' runs dotnet test without a positive --minimum-expected-tests floor";
 
         await AssertAnyContains(EnforcementParity.Validate(inputs with { RequiredWorkflow = unfloored }, Today), Expected);
         await AssertAnyContains(EnforcementParity.Validate(inputs with { RequiredWorkflow = zero }, Today), Expected);
+    }
+
+    [Test]
+    public async Task EveryDeclaredTestLaneKeepsRunningAtItsFloor()
+    {
+        EnforcementInputs inputs = EnforcementInputs.LoadCommitted();
+        string dropped = ReplaceSingleMatch(
+            inputs.RequiredWorkflow, @"dotnet test --project tests/Event\.Domain\.UnitTests/[^\n]*", "dotnet --info");
+        string lowered = ReplaceOnce(inputs.RequiredWorkflow, "--minimum-expected-tests 4317", "--minimum-expected-tests 4316");
+        string narrowed = ReplaceSingleMatch(
+            inputs.RequiredWorkflow,
+            @"(Event\.Domain\.UnitTests\.csproj[^\n]*?--treenode-filter ""/\*/\*/)\*",
+            "${1}Smoke");
+        const string Lane = "'tests/Event.Domain.UnitTests/Event.Domain.UnitTests.csproj'";
+
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = dropped }, Today),
+            $"test lane {Lane} with filter '/*/*/*/*[Category!=Quarantine]' declared in ci-gates.json is run by no job");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = lowered }, Today),
+            $"job 'unit-tests' step 'Unit Tests — Domain' lowers the floor of {Lane} to 4316; ci-gates.json declares 4317");
+        await AssertAnyContains(
+            EnforcementParity.Validate(inputs with { RequiredWorkflow = narrowed }, Today),
+            $"job 'unit-tests' step 'Unit Tests — Domain' runs {Lane} with filter '/*/*/Smoke/*[Category!=Quarantine]', which ci-gates.json test_lanes does not declare");
     }
 
     private static string ReplaceSingleMatch(string text, string pattern, string replacement)
@@ -362,6 +433,30 @@ internal sealed record EnforcementInputs(
 /// <summary>Pure validator over <see cref="EnforcementInputs"/>; returns one actionable message per violation.</summary>
 internal static partial class EnforcementParity
 {
+    internal static string? IntegrationCallerViolation(string caller)
+    {
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(caller));
+        if (yaml.Documents.Single().RootNode is YamlMappingNode root
+            && root.Children.TryGetValue(new YamlScalarNode("jobs"), out var jobsNode)
+            && jobsNode is YamlMappingNode jobs
+            && jobs.Children.TryGetValue(new YamlScalarNode("run-tests"), out var jobNode)
+            && jobNode is YamlMappingNode job
+            && job.Children.TryGetValue(new YamlScalarNode("uses"), out var uses)
+            && uses is YamlScalarNode { Value: "./.github/workflows/_build-test.yml" }
+            && job.Children.TryGetValue(new YamlScalarNode("with"), out var with)
+            && with is YamlMappingNode inputs
+            && inputs.Children.TryGetValue(new YamlScalarNode("run-fast-tests"), out var fast)
+            && fast is YamlScalarNode { Value: "${{ needs.detect-build-test-changes.outputs.run-tests == 'true' }}" }
+            && inputs.Children.TryGetValue(new YamlScalarNode("run-integration-tests"), out var integration)
+            && integration is YamlScalarNode { Value: "${{ needs.detect-build-test-changes.outputs.run-tests == 'true' }}" })
+        {
+            return null;
+        }
+
+        return "test.yml job 'run-tests' must enable integration tests whenever fast tests are selected.";
+    }
+
     /// <summary>The tree-node filter tail that selects only registered quarantines.</summary>
     private const string QuarantineSelector = "[Category=Quarantine]";
 
@@ -395,9 +490,10 @@ internal static partial class EnforcementParity
         ValidateNoContinueOnError(required, requiredWorkflowPath, violations);
         ValidateJobCoverage(policy, required, defaults, families, exemptions, violations);
         ValidateGates(gates, required, allowedConditions, violations);
-        ValidateRequiredCheck(policy, required, violations);
+        ValidateRequiredCheck(policy, required, gates, violations);
         ValidateStepReferences(policy, required, gates, violations);
         ValidateTestFloors(required, violations);
+        ValidateTestLanes(gateDocument.RootElement, required, violations);
         ValidateReachability(policy, inputs.EditorConfig, required, gates, defaults, families, today, violations);
         ValidateFastFeedback(inputs.FastFeedbackWorkflows, gates, violations);
 
@@ -630,10 +726,12 @@ internal static partial class EnforcementParity
 
     /// <summary>
     /// GitHub reports a skipped job as success, even a skipped required check. The branch-protection context is
-    /// therefore exactly one job that runs <c>always()</c>, needs every job running <c>dotnet test</c> (and nothing
-    /// else, so a coverage upload outage cannot decide it), and lets the native decider judge every lane's result.
+    /// therefore exactly one job that runs <c>always()</c>, needs every job running <c>dotnet test</c> or hosting a
+    /// declared gate (and nothing else, so a coverage upload outage cannot decide it), and lets the native decider
+    /// judge every result.
     /// </summary>
-    private static void ValidateRequiredCheck(JsonElement policy, WorkflowModel workflow, List<string> violations)
+    private static void ValidateRequiredCheck(
+        JsonElement policy, WorkflowModel workflow, IReadOnlyList<Gate> gates, List<string> violations)
     {
         JsonElement declaration = policy.GetProperty("required_check");
         string displayName = declaration.GetProperty("job_name").GetString()!;
@@ -660,17 +758,27 @@ internal static partial class EnforcementParity
             .ToArray();
         string[] quarantineLanes = lanes.Where(IsQuarantineLane).Select(job => job.Name).ToArray();
         WorkflowJob[] gatingLanes = lanes.Where(job => !quarantineLanes.Contains(job.Name, StringComparer.Ordinal)).ToArray();
-        string[] gatingNames = gatingLanes.Select(job => job.Name).ToArray();
-        foreach (string lane in gatingNames.Except(aggregate.Needs, StringComparer.Ordinal))
+        string[] testLaneNames = gatingLanes.Select(job => job.Name).ToArray();
+        string[] gateJobNames = workflow.Jobs
+            .Where(job => job.Name != aggregate.Name && gates.Any(gate => gate.Job == job.Name))
+            .Select(job => job.Name)
+            .Except(testLaneNames, StringComparer.Ordinal)
+            .ToArray();
+        foreach (string lane in testLaneNames.Except(aggregate.Needs, StringComparer.Ordinal))
         {
             violations.Add($"required check job '{aggregate.Name}' does not need test lane '{lane}'; that lane's failure would not fail the required check");
         }
 
-        foreach (string extra in aggregate.Needs.Except(gatingNames, StringComparer.Ordinal))
+        foreach (string job in gateJobNames.Except(aggregate.Needs, StringComparer.Ordinal))
+        {
+            violations.Add($"required check job '{aggregate.Name}' does not need gate job '{job}'; that gate's failure would not fail the required check");
+        }
+
+        foreach (string extra in aggregate.Needs.Except(testLaneNames.Concat(gateJobNames), StringComparer.Ordinal))
         {
             violations.Add(quarantineLanes.Contains(extra, StringComparer.Ordinal)
                 ? $"required check job '{aggregate.Name}' needs quarantine lane '{extra}'; a registered, expiring quarantine would block unrelated work"
-                : $"required check job '{aggregate.Name}' needs '{extra}', which runs no test lane; only test lanes decide the required check");
+                : $"required check job '{aggregate.Name}' needs '{extra}', which runs no test lane or gate; only test lanes and gate jobs decide the required check");
         }
 
         ValidateQuarantineSplit(gatingLanes, quarantineLanes, violations);
@@ -781,6 +889,43 @@ internal static partial class EnforcementParity
                         violations.Add($"job '{job.Name}' step '{step.Name}' runs dotnet test without a positive --minimum-expected-tests floor; a lane that silently runs fewer tests still reports success");
                     }
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Splitting or reordering jobs must not lose a test run. Every declared lane (project and filter) runs in a
+    /// deciding job with at least its floor, and every gating <c>dotnet test</c> command is declared.
+    /// </summary>
+    private static void ValidateTestLanes(JsonElement gateRoot, WorkflowModel workflow, List<string> violations)
+    {
+        var commands = workflow.Jobs
+            .Where(job => job.Steps.Any(step => step.Commands.Any(command => command.Verb == "test")) && !IsQuarantineLane(job))
+            .SelectMany(job => job.Steps.SelectMany(step => step.Commands
+                .Where(command => command.Verb == "test")
+                .Select(command => (Job: job.Name, Step: step.Name,
+                    Lane: (Project: command.Option("--project") ?? string.Empty, Filter: command.TreenodeFilter ?? string.Empty),
+                    Floor: int.TryParse(command.Option("--minimum-expected-tests"), NumberStyles.None, CultureInfo.InvariantCulture, out int floor)
+                        ? floor : 0))))
+            .ToArray();
+        var declared = gateRoot.GetProperty("test_lanes").EnumerateArray().ToDictionary(
+            lane => (Project: lane.GetProperty("project").GetString()!, Filter: lane.GetProperty("filter").GetString()!),
+            lane => lane.GetProperty("floor").GetInt32());
+
+        foreach (var lane in declared.Keys.Except(commands.Select(command => command.Lane)))
+        {
+            violations.Add($"test lane '{lane.Project}' with filter '{lane.Filter}' declared in ci-gates.json is run by no job of the required workflow");
+        }
+
+        foreach (var (job, step, lane, floor) in commands)
+        {
+            if (!declared.TryGetValue(lane, out int minimum))
+            {
+                violations.Add($"job '{job}' step '{step}' runs '{lane.Project}' with filter '{lane.Filter}', which ci-gates.json test_lanes does not declare");
+            }
+            else if (floor < minimum)
+            {
+                violations.Add($"job '{job}' step '{step}' lowers the floor of '{lane.Project}' to {floor}; ci-gates.json declares {minimum}");
             }
         }
     }
@@ -1024,13 +1169,13 @@ internal sealed partial record DotnetCommand(string Verb, string Text, IReadOnly
         && (Verb is "build" or "publish" or "pack" || !Tokens.Contains("--no-build", StringComparer.Ordinal));
 
     /// <summary>The <c>--treenode-filter</c> value without its shell quotes, or null when the command has none.</summary>
-    public string? TreenodeFilter
+    public string? TreenodeFilter => Option("--treenode-filter");
+
+    /// <summary>The argument after <paramref name="name"/> without its shell quotes, or null when it is absent.</summary>
+    public string? Option(string name)
     {
-        get
-        {
-            int index = Tokens.ToList().IndexOf("--treenode-filter");
-            return index >= 0 && index + 1 < Tokens.Count ? Tokens[index + 1].Trim('"', '\'') : null;
-        }
+        int index = Tokens.ToList().IndexOf(name);
+        return index >= 0 && index + 1 < Tokens.Count ? Tokens[index + 1].Trim('"', '\'') : null;
     }
 
     public IReadOnlyDictionary<string, string> EffectiveProperties(IReadOnlyDictionary<string, string> defaults)

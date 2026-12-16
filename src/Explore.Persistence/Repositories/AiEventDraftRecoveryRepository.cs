@@ -4,6 +4,7 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Domain;
 using Explore.Domain.Ai;
 using Explore.Domain.Enums;
+using Explore.Domain.Services.Lifecycle;
 using Explore.Persistence.Database;
 using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
@@ -22,35 +23,65 @@ public sealed class AiEventDraftRecoveryRepository(
 
     public Task<AiToolExecution?> AcquireAsync(
         AiEventDraftRecoveryIdentity identity, CancellationToken cancellationToken) =>
-        ReadOwnedAsync(identity, acquire: true, cancellationToken);
+        ReadOwnedAsync(identity, ReadIntent.Acquire, cancellationToken);
 
     public Task<AiToolExecution?> ReadAsync(
         AiEventDraftRecoveryIdentity identity, CancellationToken cancellationToken) =>
-        ReadOwnedAsync(identity, acquire: false, cancellationToken);
+        ReadOwnedAsync(identity, ReadIntent.Recover, cancellationToken);
+
+    public Task<AiToolExecution?> ReadForImageUploadAsync(
+        AiEventDraftRecoveryIdentity identity, CancellationToken cancellationToken) =>
+        ReadOwnedAsync(identity, ReadIntent.ImageUpload, cancellationToken);
+
+    private enum ReadIntent { Acquire, Recover, ImageUpload }
 
     private async Task<AiToolExecution?> ReadOwnedAsync(
-        AiEventDraftRecoveryIdentity identity, bool acquire, CancellationToken cancellationToken)
+        AiEventDraftRecoveryIdentity identity, ReadIntent intent, CancellationToken cancellationToken)
     {
         RequireTenant(dbContext, identity.TenantId);
         RequireClean(dbContext);
-        if (dbContext.Database.CurrentTransaction is not null)
-            throw new InvalidOperationException("AI acquisition and recovery own a short independent tenant transaction.");
-        if (!IsCurrentPrincipal(identity)) return null;
-
-        // Capture both identities before any execution-strategy replay, not inside the delegate.
         Guid executionId = Guid.CreateVersion7();
         Guid reservedEventId = Guid.CreateVersion7();
-        await using var context = await tenantContexts.CreateDbContextAsync(identity.TenantId, cancellationToken);
-        return await new EfCoreUnitOfWork(context).ExecuteSerializableAsync(async token =>
+        if (!IsCurrentPrincipal(identity)) return null;
+        if (intent == ReadIntent.ImageUpload && dbContext.Database.CurrentTransaction is not null)
         {
-            context.ChangeTracker.Clear();
+            RequireTransaction(dbContext, identity.TenantId);
+            return await ReadAttemptAsync(dbContext, cancellationToken);
+        }
+        if (dbContext.Database.CurrentTransaction is not null)
+            throw new InvalidOperationException("AI acquisition and recovery own a short independent tenant transaction.");
+
+        await using var owner = await tenantContexts.CreateDbContextAsync(identity.TenantId, cancellationToken);
+        return await new EfCoreUnitOfWork(owner).ExecuteSerializableAsync(async token =>
+        {
+            owner.ChangeTracker.Clear();
+            return await ReadAttemptAsync(owner, token);
+        }, cancellationToken);
+
+        async Task<AiToolExecution?> ReadAttemptAsync(ExploreDbContext context, CancellationToken token)
+        {
             var action = await FenceActionAsync(context, identity, token);
             if (action is null) return null;
             var existing = await context.AiToolExecutions.AsNoTracking().SingleOrDefaultAsync(
                 value => value.TenantId == identity.TenantId && value.ProposedActionId == identity.ProposedActionId, token);
             if (existing is not null)
-                return await MatchesExecutionAsync(context, identity, action, existing, token) ? existing : null;
-            if (!acquire || action.Status != AiProposedActionStatus.Confirmed) return null;
+            {
+                if (!await MatchesExecutionAsync(context, identity, action, existing, token)) return null;
+                if (intent != ReadIntent.ImageUpload) return existing;
+                if (action.Status != AiProposedActionStatus.Confirmed || action.Conversation?.Status != AiConversationStatus.Active
+                    || existing.CompletedAt.HasValue || existing.PrimaryEventId is not { } eventId
+                    || existing.ImageSourceMessageId is null || existing.ImageUploadOperationKey != AiToolExecution.ImageUploadKey(existing.Id))
+                    return null;
+                // MatchesExecutionAsync holds the exact tenant, actor and creator's event row.
+                var target = await context.Events.AsNoTracking()
+                    .Where(row => row.Id == eventId && row.TenantId == identity.TenantId)
+                    .Select(row => new { row.EventStatusId, row.FeaturedImageId }).SingleAsync(token);
+                return EventLifecycleRules.IsDraftEditable((EventStatusEnum)target.EventStatusId)
+                    && (target.FeaturedImageId is null || target.FeaturedImageId == existing.ImageStorageObjectId)
+                    && AiProposedAction.IsWithinLifetime(action.CreatedAt, timeProvider.GetUtcNow().UtcDateTime)
+                    && IsCurrentPrincipal(identity) ? existing : null;
+            }
+            if (intent != ReadIntent.Acquire || action.Status != AiProposedActionStatus.Confirmed) return null;
             var image = FindImageSource(action);
             var execution = AiToolExecution.ReserveEventDraft(executionId, reservedEventId, action,
                 identity.PrincipalUserId, identity.ActingActorId, image?.Id,
@@ -58,7 +89,7 @@ public sealed class AiEventDraftRecoveryRepository(
             context.AiToolExecutions.Add(execution);
             await context.SaveChangesAsync(token);
             return execution;
-        }, cancellationToken);
+        }
     }
 
     public async Task<AiToolExecution?> ReadForPrimaryCreationAsync(
@@ -163,6 +194,8 @@ public sealed class AiEventDraftRecoveryRepository(
                 value => value.Id == sessionId && value.TenantId == identity.TenantId, cancellationToken);
             if (session is null || session.UserId != identity.PrincipalUserId
                 || session.IdempotencyKey != execution.ImageUploadOperationKey
+                || session.OwningResourceKind != StorageOwningResourceKinds.AiEventDraft
+                || session.OwningResourceId != execution.PrimaryEventId
                 || session.Purpose != StorageObjectPurposes.EventImage
                 || session.Visibility != StorageObjectVisibilities.PublicImage)
                 throw new InvalidOperationException("AI image custody requires its principal's exact native upload reservation.");
@@ -175,6 +208,8 @@ public sealed class AiEventDraftRecoveryRepository(
                 if (!await dbContext.StorageObjects.AsNoTracking().AnyAsync(value =>
                     value.Id == objectId && value.TenantId == identity.TenantId && !value.IsDeleted
                     && value.CreatedBy == identity.PrincipalUserId
+                    && value.OwningResourceKind == StorageOwningResourceKinds.AiEventDraft
+                    && value.OwningResourceId == execution.PrimaryEventId
                     && value.Purpose == StorageObjectPurposes.EventImage
                     && value.Visibility == StorageObjectVisibilities.PublicImage
                     && value.LifecycleState == StorageObjectLifecycleStates.Active

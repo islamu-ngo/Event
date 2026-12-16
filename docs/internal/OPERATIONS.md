@@ -125,15 +125,15 @@ before relying on its rerun.
 
 ## SDK and runtime servicing
 
-The source build pins SDK `10.0.404` with SDK roll-forward disabled, so a missing
+The source build pins SDK `10.0.405` with SDK roll-forward disabled, so a missing
 selected SDK fails instead of silently generating locks with another patch.
-Server runtime is `10.0.15`; the separate
-browser/WASM runtime pin remains `10.0.14`. All four application image recipes
-retain the immutable Microsoft image digests selected in repository commit
-`0985001decb4c3673622b0796610d1bd10c9f563`.
-This replaces the SDK-selected vulnerable `Microsoft.DotNet.ILCompiler 10.0.10`
-reported by GHSA-p3jp-9v83-76w9. Regenerate affected locks through native restore
-and keep audit enabled. Treat `CVE-2026-118747` /
+Server runtime and the separate
+browser/WASM runtime pin are both `10.0.16`, which services `CVE-2026-128145` /
+`GHSA-jhxf-6qff-p2jg`, `CVE-2026-136568` / `GHSA-rqwp-67g9-2w53` and
+`CVE-2026-136581` / `GHSA-47j5-f64q-w7xc`. All four application image recipes use
+.NET 10 images pinned by immutable Microsoft digest; a .NET major version arrives
+with its own target-framework upgrade, not with an image bump. Regenerate affected
+locks through native restore and keep audit enabled. Treat `CVE-2026-118747` /
 `GHSA-vmv3-wvjp-wqpj` as a separate `System.Formats.Cbor` package update:
 runtime servicing does not update an independently packaged reference. For the
 10.0 package line, require version `10.0.15` or later. Inspect the final package
@@ -2488,14 +2488,12 @@ evidence. The selection decision itself proves neither executed tests nor
 security closure. Unrelated-path no-ops remain explicitly distinguishable from
 executed security checks.
 
-Selected security CI now produces `artifacts/security-tests/security-execution.v1.json`
-from actual nonzero TRX outcomes. The native producer rejects missing,
-ambiguous, skipped, failed or inconsistent reports; its context is Testing
-test-host execution, not ordinary-role or production proof. Preserve the
-packet's referenced file layout when retaining it with a release candidate.
-Candidate verification requires the exact tested revision, not a renamed PR
-merge SHA. [Security Verification](SECURITY_VERIFICATION.md) defines the packet,
-CLI and remaining operational admission obligations.
+Download the direct TRX artifacts for API and distributed security checks.
+The API summary lists separate general Security, PolicyContract and SetupLive
+reports. Check that each report belongs to the tested revision and run attempt,
+and examine its test outcomes. A PR merge SHA can differ from the candidate.
+[Security Verification](SECURITY_VERIFICATION.md) lists the report names,
+minimum counts and remaining operational checks.
 
 For `native_tool_input_links_invalid_stat`, inspect the workflow's finite
 system-stat observation for its actual link chain, target and invocation.

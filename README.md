@@ -80,7 +80,7 @@ The public ISLAMU instance is Islamic-focused, but the software itself is **purp
 - **📚 Comprehensive Docs:** [Official hosted documentation](https://islamu.gitbook.io/islamu-event) alongside in-repository specifications covering architecture, deployment, configuration, and APIs
 - **🔐 Enterprise Security:** BFF architecture, local or Cerbos authorization, environment-first secrets (optional Infisical), and HATEOAS REST API — see [Authentication](https://islamu.gitbook.io/islamu-event/documentation/readme/security-and-identity/authentication), [Authorization](https://islamu.gitbook.io/islamu-event/documentation/readme/security-and-identity/authorization), and [Secrets Management](https://islamu.gitbook.io/islamu-event/documentation/readme/configuration-and-operations/secrets)
 - **📜 Declarative Configuration Manifests & Portability:** Automated Day 0 bootstrap and Day 2 configuration portability via schema-validated JSON manifests with dry-run validation, preview diffs, and rollback — see [Configuration Manifests](https://islamu.gitbook.io/islamu-event/documentation/readme/configuration-and-operations/configuration-manifests)
-- **🎛️ Multi-Instance & Fleet Orchestration Ready:** Complete programmatic control via management APIs (`/api/management/*`) and integration readiness for the upcoming ISLAMU Event Control Plane fleet orchestrator
+- **🎛️ Multi-Instance & Fleet Orchestration Ready:** Complete programmatic control via management APIs (`/api/management/*`) and integration readiness for the open-source ISLAMU Control Plane, currently in development, which will integrate with PaaS engines through the also-in-development ISLAMU PaaSKit
 
 ---
 
@@ -320,6 +320,8 @@ We appreciate these generally available public-repository tools. They are not pr
 - [ISLAMU Configurator][configurator-github-repo-link]: Universal, Offline-first Software Configuration Assistant.
 - [I-VSD][ivsd-github-repo-link]: Islamic Value Sensitive Design: A Framework for Provider-Mediated Software Solutions
 - [SecretKit][secretkit-repo-link]: Unified Secret Management SDK for .NET
+- [ISLAMU Control Plane][control-plane-repo-link]: Open-source operator platform and fleet orchestrator for the ISLAMU self-hosted software family (in development).
+- [ISLAMU PaaSKit][paaskit-repo-link]: PaaS adapter library for ISLAMU Control Plane (in development).
 
 ## 🙏 Acknowledgement
 
@@ -381,7 +383,7 @@ ISLAMU will not offer its open-source software as a hosted SaaS. Instead, sustai
 
 - **Fundraising & Grants:** Crowdfunding campaigns, foundation grants, and public-interest funding for open-source digital infrastructure
 - **Sponsorships:** Ranked sponsorship tiers — sponsors receive recognition and visibility; every euro goes back into the non-profit
-- **Official Partnerships & Fleet Tooling:** Organizations that want to offer ISLAMU software as a hosted service can become **Official ISLAMU Partners**. Partners are vetted, listed on the ISLAMU website, and actively recommended and marketed by ISLAMU. Official Partners receive access to **ISLAMU Event Control Plane** (our standalone fleet orchestrator that bridges multiple ISLAMU Event instances with PaaS engines like Coolify for automated provisioning, SLA management, and backups). ISLAMU does not compete with its partners by running a commercial SaaS; we empower our partners with tooling and referrals
+- **Official Partnerships:** Organizations that want to offer ISLAMU software as a hosted service can become **Official ISLAMU Partners**. Partners are vetted, listed on the ISLAMU website, and actively recommended and marketed by ISLAMU. ISLAMU does not compete with its partners by running a commercial SaaS; we empower our partners with tooling and referrals.
 - **Consultation & Support** — professional consulting around ISLAMU software deployment, customization, and integration
 
 If you are a company or institution that wants to support this work, reach out at [contact@openislamu.org][contact-email] or start a conversation in our [Discord][discord-link].
@@ -510,5 +512,7 @@ The AGPL-3.0-or-later license and any alternative license offered by ISLAMU appl
 [configurator-github-repo-link]: https://github.com/islamu-ngo/Configurator
 [ivsd-github-repo-link]: https://github.com/islamu-ngo/Islamic-Value-Sensitive-Design
 [secretkit-repo-link]: https://github.com/islamu-ngo/SecretKit
+[control-plane-repo-link]: https://github.com/islamu-ngo/Control-Plane
+[paaskit-repo-link]: https://github.com/islamu-ngo/PaaSKit
 
 [cla-link]: legal/CLA.md

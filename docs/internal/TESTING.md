@@ -185,6 +185,16 @@ checks when executable behavior changes.
 - **In-Memory Domain Invariants (Ring 1)**: Pure algorithmic, normalization, validation, and state-machine tests (e.g., Unicode FormC normalization, string trimming, case-folding, regex matching, entity status transitions) MUST run in `Event.Domain.UnitTests` in **< 50ms**. Never write database integration tests to verify pure in-memory business logic.
 - **Containerized Integration Tests (Ring 2/3)**: `Event.Persistence.IntegrationTests` and `Event.API.IntegrationTests` are reserved strictly for EF Core mapping annotations, SQL dialect translation, transactions, RLS filters, and HTTP middleware pipelines.
 
+### Shared SQLite fixture
+
+For relational tests that do not need PostgreSQL, use the test-support project in
+[`tests/Event.Testing.Persistence`](../../tests/Event.Testing.Persistence/). `TestDatabaseTemplate` runs the
+production migrator and seed once per test session. Take a separate clone for each writer scenario and dispose
+it after the test. The clone uses SQLite's online backup API so it captures committed writes even in WAL mode;
+copying only the database file is not equivalent. `TestDatabase` composes production persistence for that clone,
+so contexts come from the production factories and the fixture can control time without replacing tenant
+authority (`INV-TEST-002`, `INV-TENANT-001`). Keep PostgreSQL-specific behavior in its real-provider lane.
+
 ### Quarantine
 
 A quarantined test keeps running and stays visible, but it no longer decides the required check. That lets a

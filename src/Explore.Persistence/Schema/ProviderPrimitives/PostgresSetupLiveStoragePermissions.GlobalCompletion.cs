@@ -74,7 +74,7 @@ public static partial class PostgresSetupLiveStoragePermissions
                         AND NOT (acl.privilege_type='SELECT' AND ({baseline})))
                 """;
         }));
-        return $"(({GlobalCompletionCataloguePredicate(context, enrollment, complete: false)}) AND (({absent}) OR ({GlobalCompletionRequiredPredicate(context, enrollment)})))";
+        return $"(({GlobalCompletionCataloguePredicate(context, enrollment, complete: false)}) AND (({GlobalCompletionRequiredPredicate(context, enrollment)}) OR ({absent})))";
     }
 
     internal static string ComposeOptionalGlobalCompletionCataloguePredicate(
@@ -125,7 +125,7 @@ public static partial class PostgresSetupLiveStoragePermissions
     {
         string global = SettingText(enrollment.GlobalLogin);
         string migrator = SettingText(enrollment.MigratorLogin);
-        return string.Join(" AND ", GlobalCompletionStorage.Select(item =>
+        string checks = string.Join(" AND ", GlobalCompletionStorage.Select(item =>
         {
             string table = SettingText(GlobalCompletionTable(context, item.Type));
             var columns = GlobalCompletionColumns(context, item.Type);
@@ -153,9 +153,7 @@ public static partial class PostgresSetupLiveStoragePermissions
             // Native readers retain dormant policies. They cannot affect this
             // profile while both RLS flags below remain disabled.
             return $"""
-                (WITH expected(column_name,privilege) AS ({expected}),
-                members AS (SELECT r.* FROM pg_catalog.pg_roles r WHERE r.rolname={global}
-                    OR pg_catalog.pg_has_role({global},r.oid,'MEMBER'))
+                (WITH expected(column_name,privilege) AS ({expected})
                 SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class t WHERE t.oid=pg_catalog.to_regclass({table})
                     AND t.relkind='r' AND t.relpersistence='p' AND NOT t.relispartition
                     AND t.relowner=pg_catalog.to_regrole(pg_catalog.quote_ident({migrator}))::oid
@@ -163,8 +161,7 @@ public static partial class PostgresSetupLiveStoragePermissions
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits WHERE inhrelid=t.oid OR inhparent=t.oid)
                     AND ({shape})
                     {(item.Type == typeof(PrivacyErasureSaga) ? "" : $"AND (SELECT count(*)={item.Properties.Length} FROM pg_catalog.pg_attribute WHERE attrelid=t.oid AND attnum>0 AND NOT attisdropped)")}
-                    AND NOT EXISTS (SELECT 1 FROM members r WHERE r.rolsuper OR r.rolbypassrls OR r.rolcreatedb
-                        OR r.rolcreaterole OR r.rolreplication OR r.oid=t.relowner
+                    AND NOT EXISTS (SELECT 1 FROM completion_members r WHERE r.unsafe_role OR r.oid=t.relowner
                         OR pg_catalog.has_schema_privilege(r.oid,t.relnamespace,'CREATE')
                         OR pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER')
                         OR {PostgresPrivilegeGuard.MaintainPrivilegeSql("r.oid", "t.oid", false)}
@@ -175,26 +172,35 @@ public static partial class PostgresSetupLiveStoragePermissions
                                 WHERE acl.grantee=r.oid AND acl.grantor=t.relowner
                                     AND acl.privilege_type='DELETE' AND NOT acl.is_grantable))))
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(t.relacl) acl
-                        WHERE acl.grantee=0 OR (acl.grantee IN (SELECT oid FROM members)
+                        WHERE acl.grantee=0 OR (acl.grantee IN (SELECT m.oid FROM completion_members m)
                             AND NOT ({(item.Delete ? "true" : "false")} AND acl.grantee=pg_catalog.to_regrole(pg_catalog.quote_ident({global}))::oid
                                 AND acl.grantor=t.relowner AND acl.privilege_type='DELETE' AND NOT acl.is_grantable)))
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
                         CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) acl WHERE a.attrelid=t.oid
-                            AND (acl.grantee=0 OR acl.grantee IN (SELECT oid FROM members))
-                            AND NOT (a.attnum>0 AND NOT a.attisdropped AND acl.grantee=pg_catalog.to_regrole(pg_catalog.quote_ident({global}))::oid
+                            AND a.attnum<>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+                            AND (acl.grantee=0 OR acl.grantee IN (SELECT m.oid FROM completion_members m))
+                            AND NOT (a.attnum>0 AND acl.grantee=pg_catalog.to_regrole(pg_catalog.quote_ident({global}))::oid
                                 AND acl.grantor=t.relowner AND NOT acl.is_grantable
                                 AND EXISTS (SELECT 1 FROM expected e WHERE e.column_name=a.attname AND e.privilege=acl.privilege_type)))
-                    AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a CROSS JOIN members r
-                        CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) permission(privilege)
-                        WHERE a.attrelid=t.oid AND a.attnum<>0 AND NOT a.attisdropped
-                            AND {PostgresPrivilegeGuard.ColumnAuthorityCandidateSql("r.oid", "t.oid", "a.attnum")}
-                            AND (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege || ' WITH GRANT OPTION')
-                                OR (pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,permission.privilege)
-                                    AND NOT (a.attnum>0 AND r.rolname={global}
-                                        AND EXISTS (SELECT 1 FROM expected e WHERE e.column_name=a.attname AND e.privilege=permission.privilege)))))
                     {required}))
                 """;
         }));
+        // Only role facts are common to every relation. Ownership, schema rights,
+        // policies and grants remain scoped to their original table checks.
+        return $"""
+            (WITH RECURSIVE member_oids(oid) AS (
+                SELECT principal.oid FROM pg_catalog.pg_roles principal WHERE principal.rolname={global}
+                UNION
+                SELECT edge.roleid FROM member_oids current_member
+                JOIN pg_catalog.pg_auth_members edge ON edge.member=current_member.oid),
+            completion_members AS MATERIALIZED (
+                SELECT r.oid, r.rolname, (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb
+                    OR r.rolcreaterole OR r.rolreplication
+                    OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend pin
+                        WHERE pin.classid='pg_catalog.pg_authid'::regclass AND pin.objid=r.oid AND pin.deptype='p')) AS unsafe_role
+                FROM member_oids m JOIN pg_catalog.pg_roles r ON r.oid=m.oid)
+            SELECT {checks})
+            """;
     }
 
     // Called only inside ApplyAsync's original Migrator transaction

@@ -141,7 +141,9 @@ public static partial class PostgresManagedProviderProvisioningContract
                                     (permission.privilege='INSERT' AND a.attname=ANY(ARRAY[{string.Join(',', insert.Select(Text))}]::text[]))
                                     OR (permission.privilege='UPDATE' AND a.attname=ANY(ARRAY[{string.Join(',', update.Select(Text))}]::text[])))))))
                 """ : $"pg_catalog.has_any_column_privilege({Text(enrollment.GlobalLogin)},{name}::regclass,'INSERT,UPDATE,REFERENCES')";
-            if (PostgresManagedTenantWorkerCreationPermissions.TryGetGlobalColumns(context, relation.Type, out _, out var workerInsert, out var workerUpdate)
+            if (relation.Type == typeof(InstanceBootstrapState))
+                columnWrites = $"({columnWrites}) AND ({PostgresSetupLiveStoragePermissions.GlobalBootstrapCataloguePredicate(context, enrollment)}) IS NOT TRUE";
+            else if (PostgresManagedTenantWorkerCreationPermissions.TryGetGlobalColumns(context, relation.Type, out _, out var workerInsert, out var workerUpdate)
                 && (workerInsert.Count != 0 || workerUpdate.Count != 0))
                 columnWrites = $"({columnWrites}) AND ({PostgresManagedTenantWorkerCreationPermissions.CompleteGlobalCataloguePredicate(context, enrollment)}) IS NOT TRUE";
             return (table is null ? "" : $"""

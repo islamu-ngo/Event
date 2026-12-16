@@ -32,12 +32,8 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
         string migrator, string login, bool complete)
     {
         var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType(source.Type)!;
-        string shape = string.Join(" AND ", source.Columns.Values.Select(column => $"""
-            EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid=t.oid AND a.attname={Text(column.Name)}
-                AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated='' AND a.attidentity=''
-                AND pg_catalog.format_type(a.atttypid,a.atttypmod)={Text(column.StoreType)}
-                AND a.attnotnull={(column.Required ? "true" : "false")})
-            """));
+        string shape = PostgresContractAttestationSql.DeclaredColumnsMatch(
+            source.Columns.Values.Select(column => (source.Table, column)));
         var metadata = context.GetTenantTableInventory()
             .SingleOrDefault(table => table.TableName == source.Name && (table.Schema ?? source.Schema) == source.Schema);
         string tenant = metadata is null ? "NOT t.relrowsecurity AND NOT t.relforcerowsecurity" : $"""

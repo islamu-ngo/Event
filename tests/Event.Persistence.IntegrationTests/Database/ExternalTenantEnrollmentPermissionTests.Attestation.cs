@@ -86,6 +86,7 @@ public sealed partial class ExternalTenantEnrollmentPermissionTests
     [Arguments("pii-read")]
     [Arguments("role-membership")]
     [Arguments("rls")]
+    [Arguments("nullable-provider-key")]
     [Arguments("email-unique")]
     [Arguments("email-parent")]
     public async Task InstallerRejectsPermissionAndGraphDriftWithoutRepair(string change)
@@ -134,6 +135,7 @@ public sealed partial class ExternalTenantEnrollmentPermissionTests
                 "grant-option" => $"GRANT SELECT ({providerKey}) ON {binding} TO {runtime} WITH GRANT OPTION",
                 "public" => $"GRANT SELECT ({email}) ON {pii} TO PUBLIC",
                 "pii-read" => $"GRANT SELECT ({email}) ON {pii} TO {runtime}",
+                "nullable-provider-key" => $"ALTER TABLE {binding} ALTER COLUMN {providerKey} DROP NOT NULL",
                 "role-membership" => $"GRANT {names.Quote(fixture.NativeQueueEnrollment.GlobalLogin)} TO {runtime} WITH INHERIT FALSE, SET TRUE, ADMIN FALSE",
                 _ => $"ALTER TABLE {names.Table(typeof(TenantUser))} NO FORCE ROW LEVEL SECURITY"
             };
@@ -154,7 +156,7 @@ public sealed partial class ExternalTenantEnrollmentPermissionTests
         command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """
             SELECT COALESCE(string_agg(t.oid::text || ':' || COALESCE(t.relacl::text,'')
-                || ':' || a.attnum::text || ':' || COALESCE(a.attacl::text,''),
+                || ':' || a.attnum::text || ':' || a.attnotnull::text || ':' || COALESCE(a.attacl::text,''),
                 E'\n' ORDER BY t.oid,a.attnum),'')
             FROM pg_catalog.pg_class t
             JOIN pg_catalog.pg_namespace n ON n.oid=t.relnamespace

@@ -173,6 +173,8 @@ public static partial class PostgresOrdinarySettingsContract
     private static string Guard(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
     {
         var sql = new HumanPrincipalSourceSql(context);
+        // Keep signature resolution independent of pg_trigger rows. A direct ANY(array)
+        // can rebuild the live routine inventory for every trigger in the database.
         string ids = string.Join(",", Routines.Select(routine =>
             $"pg_catalog.to_regprocedure({Text(FunctionSql(context, routine.Name) + "(" + routine.Signature + ")")})"));
         string roles = string.Join(",", Roles.Select(Text));
@@ -264,23 +266,9 @@ public static partial class PostgresOrdinarySettingsContract
             {tenantPolicies}
             {ambient}
             {privateAccess}
-            IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ({roles})
-                    AND pg_catalog.shobj_description(r.oid,'pg_authid') IS DISTINCT FROM '{Stamp}role:' || r.rolname)
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n CROSS JOIN pg_catalog.pg_roles r
-                    WHERE r.rolname IN ({roles}) AND pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ({roles})
-                    AND NOT pg_catalog.has_schema_privilege(r.oid,{Text(sql.Schema)},'USAGE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_class t JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
-                    CROSS JOIN pg_catalog.pg_roles r WHERE r.rolname IN ({roles})
-                        AND n.nspname <> {Text(sql.Schema)} AND n.nspname NOT IN ('pg_catalog','information_schema')
-                        AND n.nspname NOT LIKE 'pg_toast%' AND t.relkind IN ('r','p','v','m','f')
-                        AND (pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                            OR pg_catalog.has_any_column_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_class t CROSS JOIN pg_catalog.pg_roles r
-                    WHERE r.rolname IN ({roles}) AND t.relkind = 'S' AND pg_catalog.has_sequence_privilege(r.oid,t.oid,'USAGE,SELECT,UPDATE'))
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
-                    WHERE r.rolname IN ({roles}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
-                OR {PostgresContractAttestationSql.BuildUnexpectedRoutineAuthoritySql(roles, ids, new(nested, OwnerRole, PostgresDiscoveryDisclosureContract.OwnerRole))}
+            IF {PostgresContractAttestationSql.BuildAuthorityRoleAndNamespaceHygieneConditions(
+                    sql.Schema, null, roles, Stamp, ids, checkNamespaceOwner: false,
+                    new(nested, OwnerRole, PostgresDiscoveryDisclosureContract.OwnerRole))}
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n
                     WHERE n.nspname = {Text(sql.Schema)}
                         AND (pg_catalog.has_schema_privilege({Text(enrollment.GlobalLogin)},n.oid,'CREATE')

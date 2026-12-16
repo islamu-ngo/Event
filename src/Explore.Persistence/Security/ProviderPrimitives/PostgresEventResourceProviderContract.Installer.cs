@@ -276,7 +276,7 @@ public static partial class PostgresEventResourceProviderContract
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_roles r
                     WHERE r.rolname IN ({string.Join(",", Roles.Select(Text))}) AND pg_catalog.has_database_privilege(r.oid,d.oid,'CREATE'))
                 OR {PostgresContractAttestationSql.BuildUnexpectedRoutineAuthoritySql(string.Join(",", Roles.Select(Text)), ids)}
-                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid IN (SELECT pg_catalog.unnest(ARRAY[{ids}]::oid[])) AND NOT
+                OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgfoid = ANY(ARRAY[{ids}]::oid[]) AND NOT
                     (t.tgrelid = {Text(sql.Name(AttemptTable))}::regclass AND t.tgname = '{Prefix}settlement'
                         AND t.tgfoid = pg_catalog.to_regprocedure({Text(FunctionSql(context, "settlement") + "()")})
                     OR t.tgrelid IN ({string.Join(",", Sources.Select(type => Text(sql.Table(type)) + "::regclass"))})

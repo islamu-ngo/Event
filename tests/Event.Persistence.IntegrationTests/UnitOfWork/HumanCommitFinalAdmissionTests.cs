@@ -7,12 +7,39 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Data.Common;
 using Event.Testing;
+using Event.Testing.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Event.Persistence.IntegrationTests.UnitOfWork;
 
 public sealed class HumanCommitFinalAdmissionTests
 {
+    [Test]
+    [Arguments("serializable")]
+    [Arguments("bootstrap")]
+    public async Task FailedCleanupPreventsReplayOfAConcurrentWrite(string ownerKind)
+    {
+        await using var database = await PersistenceTestDatabases.CloneAsync();
+        await using var context = await database.CreateTenantContextAsync(Guid.CreateVersion7());
+        var owner = new EfCoreUnitOfWork(context);
+        var failure = new AggregateException(
+            new SqliteException("Concurrent writer.", 5),
+            new IOException("Gate release failed."));
+        int attempts = 0;
+        Task<bool> WriteAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            attempts++;
+            throw failure;
+        }
+
+        var observed = await Assert.That(() => ownerKind == "serializable"
+            ? owner.ExecuteSerializableAsync(WriteAsync)
+            : owner.ExecuteBootstrapConvergenceAsync(WriteAsync)).Throws<AggregateException>();
+        await Assert.That(observed).IsSameReferenceAs(failure);
+        await Assert.That(attempts).IsEqualTo(1);
+    }
+
     [Test]
     [Arguments(false, "prepared")]
     [Arguments(true, "prepared")]

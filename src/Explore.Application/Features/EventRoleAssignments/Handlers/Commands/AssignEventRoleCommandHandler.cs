@@ -26,6 +26,7 @@ public sealed class AssignEventRoleCommandHandler
     private readonly BusinessMetrics _metrics;
     private readonly ILogger<AssignEventRoleCommandHandler> _logger;
     private readonly IEventRoleAssignmentCreationMutationBoundary _boundary;
+    private readonly ISerializableAttemptOwner _owner;
 
     public AssignEventRoleCommandHandler(
         IEventRoleAssignmentRepository assignmentRepository,
@@ -39,7 +40,9 @@ public sealed class AssignEventRoleCommandHandler
         IMachinePrincipalAccessor machine,
         ITenantContext tenant,
         IAuthorizationProvider authorization,
-        IEventRoleAssignmentCreationMutationBoundary boundary) : base(identity, machine, tenant, authorization)
+        IEventRoleAssignmentCreationMutationBoundary boundary,
+        ISerializableAttemptOwner owner,
+        TimeProvider clock) : base(identity, machine, tenant, authorization, clock)
     {
         _assignmentRepository = assignmentRepository;
         _eventRepository = eventRepository;
@@ -49,13 +52,10 @@ public sealed class AssignEventRoleCommandHandler
         _metrics = metrics;
         _logger = logger;
         _boundary = boundary;
+        _owner = owner;
     }
 
-    public Task<BaseCommandResponse<Guid>> ExecuteAsync(AssignEventRoleCommand request, CancellationToken cancellationToken = default) =>
-        ExecuteQualifiedAsync(request, null, cancellationToken);
-
-    internal async Task<BaseCommandResponse<Guid>> ExecuteQualifiedAsync(AssignEventRoleCommand request, string? expectedEmail,
-        CancellationToken cancellationToken)
+    public async Task<BaseCommandResponse<Guid>> ExecuteAsync(AssignEventRoleCommand request, CancellationToken cancellationToken = default)
     {
         var outcomeActor = await RequireActorAsync(request.TenantId, request.EventId, AuthorizationActions.Events.ManageTeam, cancellationToken);
         var prepared = await _preparation.PrepareAsync(request, cancellationToken);
@@ -63,7 +63,7 @@ public sealed class AssignEventRoleCommandHandler
         Guid auditId = Guid.CreateVersion7();
         string? denialReason = null;
         var result = await _boundary.ExecuteAsync(request.TenantId, request.EventId, assignmentId, request.TargetUserId,
-            request.RoleId, request.Status, request.StartsAtUtc, request.ExpiresAtUtc, auditId, expectedEmail,
+            request.RoleId, request.Status, request.StartsAtUtc, request.ExpiresAtUtc, auditId, expectedEmail: null,
             async (actor, token) =>
             {
                 await prepared.AcquireAsync(request, token);
@@ -200,17 +200,26 @@ public sealed class AssignEventRoleCommandHandler
         return Success(assignment.Id, "Event role assigned successfully.");
     }
 
-    public async Task<BaseCommandResponse<Guid>> ExecuteHandoffAsync(AssignEventRoleCommand request,
-        IPreparedHumanEventTeamAction prepared, CancellationToken token)
+    public async Task<BaseCommandResponse<Guid>> ExecuteByEmailAsync(AssignEventRoleByEmailCommand request, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
-        _preparation.ConsumeHandoff(request, prepared);
-        await RequireActorAsync(request.TenantId, request.EventId, AuthorizationActions.Events.ManageTeam, token);
+        var prepared = await _preparation.PrepareAsync(request, token);
+        if (prepared.EmailCandidateId is not { } targetUserId)
+            return await _owner.ExecuteAsync(async inner =>
+            {
+                await prepared.AcquireAsync(request, inner);
+                return Failure("Target user not found.", "target_user_not_found");
+            }, token);
+
         Guid assignmentId = Guid.CreateVersion7();
         Guid auditId = Guid.CreateVersion7();
-        var result = await _boundary.ExecuteInCurrentTransactionAsync(request.TenantId, request.EventId, assignmentId,
-            request.TargetUserId, request.RoleId, request.Status, request.StartsAtUtc, request.ExpiresAtUtc,
-            auditId, null, (actor, inner) => AssignAsync(request, actor, assignmentId, auditId, prepared, _ => { }, inner), token);
-        return result;
+        return await _boundary.ExecuteAsync(request.TenantId, request.EventId, assignmentId, targetUserId,
+            request.RoleId, request.Status, request.StartsAtUtc, request.ExpiresAtUtc, auditId, request.TargetUserEmail.Trim(),
+            async (actor, inner) =>
+            {
+                await prepared.AcquireAsync(request, inner);
+                var assignment = prepared.BindResolvedTarget(request, targetUserId);
+                _preparation.ConsumeHandoff(assignment, prepared);
+                return await AssignAsync(assignment, actor, assignmentId, auditId, prepared, _ => { }, inner);
+            }, token);
     }
 }

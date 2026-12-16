@@ -34,7 +34,7 @@ When any rule conflicts with a request, stop and ask the user. Never assume an e
 
 1. Never return DTOs from repositories, inject validators, or break the identifier-type rule — `INV-LAYER-001`, `INV-LAYER-002`, `INV-LAYER-003`; never reference API-owned layers from Blazor — `INV-LAYER-004`; never add implicit entity defaults — `INV-DOMAIN-001`.
 2. Never let an anonymous endpoint change state, derive identity outside the principal extensions, or gate a UI affordance on claims instead of `_links` — `INV-AUTH-001`, `INV-AUTH-002`, `INV-HAL-001`, `INV-HAL-002`, `INV-HAL-003`.
-3. Never bypass tenant isolation — `INV-TENANT-001`; never hand-edit migrations or model snapshots, or move business authority into SQL — `INV-PERSIST-001`, `INV-PERSIST-002`, `INV-PERSIST-003`.
+3. Keep tenant isolation and write junction rows through repositories. Never hand-edit migrations or model snapshots. Use C# for business rules and authorization, EF Core and LINQ for ordinary reads and writes — `INV-TENANT-001`, `INV-PERSIST-001`, `INV-PERSIST-002`, `INV-PERSIST-003`.
 4. Never place secrets in source, `Explore.AppHost`, tests, controllers or appsettings — `INV-SECRET-001`.
 5. Never ingest third-party source or add a dependency that blocks an outbound licensing path — `INV-IP-001`, `INV-IP-002`.
 6. Never run or author ad-hoc Python or JavaScript; persistent tools are C# or Bash in `eng/` — `INV-TOOL-001`.
@@ -46,6 +46,14 @@ When any rule conflicts with a request, stop and ask the user. Never assume an e
 12. Never change middleware order without flow evidence, hand-roll timer loops, mutate query specifications, silently ignore filters, weaken validators or omit response-shaping inputs from cache keys — `INV-SEAM-001`, `INV-SEAM-002`, `INV-QUERY-001`, `INV-FILTER-001`, `INV-CONC-001`, `INV-CACHE-001`.
 13. Never write tests that mirror mocks, test the framework or scrape source text; never repair unrelated test rot inside feature work — `INV-TEST-001`, `INV-VERIFY-001`; never add unreadable boolean call sites or bloated positional records — `INV-READ-001`, `INV-READ-002`; never generate `ABOUTME:` headers or block-scoped namespaces — `INV-STYLE-001`, `INV-STYLE-002`.
 14. Never report an unexecuted check as passed, send a prompt that requires opening plan files or cites bare phase ids, stall an approved scope, skip a paired public/internal doc update, or mint tracking ids outside `plane push` — `INV-VERIFY-002`, `INV-DOC-002`, `INV-GOV-001`, `INV-DOC-001`, `INV-TRACK-001`.
+
+## Persistence
+
+For persistence changes, apply [the EF-first decision](docs/internal/adr/ADR-application-owned-persistence.md#choosing-a-persistence-path)
+before writing SQL. A permission denial calls for checking the selected login, grants, tenant policies and
+restricted projections. It does not demonstrate an EF Core limitation. Keep application CRUD, workflow
+coordination and response shaping in C#. Document the specific capability gap and coverage for any
+handwritten provider primitive under `INV-PERSIST-002`.
 
 ## Verification
 

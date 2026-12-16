@@ -1,18 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using Event.Api.IntegrationTests.Fixtures;
-using Explore.Application.DTOs.Onboarding;
-using Explore.Application.Responses;
-using Explore.Application.Settings;
-using Explore.Domain;
-using Explore.Domain.Enums;
-using Explore.Infrastructure.Services;
-using Explore.Persistence.Services;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
+using Explore.Persistence.Database;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Explore.Application.DTOs.Onboarding;
+using Explore.Application.Responses;
+using Explore.Domain;
+using Explore.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace Event.Api.IntegrationTests.Authentication;
 
@@ -24,42 +20,33 @@ namespace Event.Api.IntegrationTests.Authentication;
 internal sealed class OperatorIdentityHttpMigrationFixture : IAsyncDisposable
 {
     internal LocalIdentityLifecycleHttpFixture Local { get; }
-    internal WebApplicationFactory<Program> Host { get; }
-    internal IServiceProvider Services => Host.Services;
+    internal IServiceProvider Services => Local.Host.Services;
     internal Guid Actor => Local.Binding.LocalSubjectId;
 
-    private OperatorIdentityHttpMigrationFixture(
-        LocalIdentityLifecycleHttpFixture local, WebApplicationFactory<Program> host)
-    {
-        Local = local;
-        Host = host;
-    }
+    private OperatorIdentityHttpMigrationFixture(LocalIdentityLifecycleHttpFixture local) => Local = local;
 
-    internal static async Task<OperatorIdentityHttpMigrationFixture> CreateAsync(
-        bool administrator = true, IInterceptor? interceptor = null)
+    internal static async Task<OperatorIdentityHttpMigrationFixture> CreateAsync(bool administrator = true,
+        IInterceptor? commitObserver = null)
     {
-        var local = await LocalIdentityLifecycleHttpFixture.CreateAsync(interceptor: interceptor);
-        var host = local.Host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        var local = await LocalIdentityLifecycleHttpFixture.CreateAsync(configureServices: services =>
         {
-            // These fixture-owned registrations do not substitute any source issuer,
-            // human lifetime, selected execution owner or persistence implementation.
-            services.AddScoped<IOperatorIdentityMutationAuthority, OperatorIdentityMutationAuthority>();
-            services.AddScoped<IOperatorIdentitySettingsWriter, OperatorIdentitySettingsWriter>();
-        }));
-        var fixture = new OperatorIdentityHttpMigrationFixture(local, host);
+            if (commitObserver is not null)
+                services.AddKeyedSingleton<IInterceptor>(typeof(IGlobalExploreDbContextFactory), commitObserver);
+        });
         try
         {
+            var fixture = new OperatorIdentityHttpMigrationFixture(local);
             if (administrator) await fixture.GrantAdministratorAsync();
             return fixture;
         }
         catch
         {
-            await fixture.DisposeAsync();
+            await local.DisposeAsync();
             throw;
         }
     }
 
-    internal HttpClient CreateClient() => Host.CreateClient(new()
+    internal HttpClient CreateClient() => Local.Host.CreateClient(new()
     {
         BaseAddress = new Uri("https://localhost"),
         AllowAutoRedirect = false
@@ -72,7 +59,7 @@ internal sealed class OperatorIdentityHttpMigrationFixture : IAsyncDisposable
 
     internal async Task<Guid> GrantAdministratorAsync()
     {
-        await using var seed = Local.Native.CreateDatabase();
+        await using var seed = await Local.CreateGlobalContextAsync();
         int roleId = await seed.Roles.Where(role => role.MasterCode == "platform.admin"
             && role.RoleScopeId == (int)RoleScopeEnum.Platform).Select(role => role.Id).SingleAsync();
         var grant = new PlatformUserRole
@@ -100,9 +87,5 @@ internal sealed class OperatorIdentityHttpMigrationFixture : IAsyncDisposable
             .ReadFromJsonAsync<BaseCommandResponse<InstanceOperatorIdentitySavedDocumentDto>>())!;
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await Host.DisposeAsync();
-        await Local.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => Local.DisposeAsync();
 }

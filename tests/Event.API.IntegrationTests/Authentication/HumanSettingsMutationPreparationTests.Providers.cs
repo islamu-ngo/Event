@@ -45,7 +45,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         ProviderWriterProbe? originalProbe = null;
         IServiceProvider? originalServices = null;
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
-            interceptor: change == "terminal-expiry" ? terminal : before);
+            configureServices: services => ObserveOperatorOwner(services, change == "terminal-expiry" ? terminal : before));
         await SeedPlatformAdministratorAsync(fixture);
         await using var host = fixture.Host.WithWebHostBuilder(builder =>
         {
@@ -72,9 +72,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         {
             if (change == "binding-revoked")
             {
-                await using var revoke = fixture.Native.CreateDatabase();
-                await revoke.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
-                    .ExecuteDeleteAsync(token);
+                await ReplaceLocalBindingAsync(fixture, token);
             }
         };
         terminal.Owner = owner;
@@ -91,7 +89,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             }, _ => { });
         };
         string? previous;
-        await using (var observe = fixture.Native.CreateDatabase())
+        await using (var observe = await fixture.CreateGlobalContextAsync())
             previous = await observe.SystemSettings.Where(row => row.SettingKey == key)
                 .Select(row => row.Value).SingleOrDefaultAsync();
         Task<BaseCommandResponse<Guid>> execution = authorization
@@ -120,7 +118,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That((await execution).IsSuccess).IsTrue();
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         var stored = await observer.SystemSettings.AsNoTracking().SingleOrDefaultAsync(row => row.SettingKey == key);
         await Assert.That(stored?.Value).IsEqualTo(committed
             ? authorization ? "\"local\"" : "\"https://provider-original-owner.example.test/signup\"" : previous);
@@ -157,11 +155,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var before = new ConsumerBeforeOwnerTransaction();
         var terminal = new SpecializedBeforeSettlement(key);
         await using var native = await LocalAdmissionWebApplicationFactory.CreateAsync(
-            incompleteSetup: true, persistenceInterceptor: change == "secret-locked" ? terminal : before);
-        await using (var seed = native.CreateDatabase())
+            incompleteSetup: true);
+        var clock = native.Services.GetRequiredService<TimeProvider>();
+        await using (var seed = await native.CreateGlobalContextAsync())
         {
             seed.InstanceBootstrapStates.Add(InstanceBootstrapState.CreateInteractivePending(
-                Guid.CreateVersion7(), DeploymentMode.SingleTenant, DateTime.UtcNow));
+                Guid.CreateVersion7(), DeploymentMode.SingleTenant, clock.GetUtcNow().UtcDateTime));
             await seed.SaveChangesAsync();
         }
         await using var host = native.WithWebHostBuilder(builder =>
@@ -171,6 +170,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             builder.ConfigureTestServices(services =>
             {
                 RegisterProviderCustody(services);
+                ObserveOperatorOwner(services, change == "secret-locked" ? terminal : before);
                 RegisterProviderProbe(services, (_, ownerServices) =>
                     before.Owner = terminal.Owner = ownerServices.GetRequiredService<ExploreDbContext>());
             });
@@ -189,11 +189,20 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 request.Context.User = new System.Security.Claims.ClaimsPrincipal(request.Context.User);
             if (change == "generation-replaced")
             {
-                await using var independent = native.CreateDatabase();
-                var pending = await independent.InstanceBootstrapStates.SingleAsync(token);
+                await using var independent = await native.CreateGlobalContextAsync();
+                var pending = await independent.InstanceBootstrapStates.AsNoTracking().SingleAsync(token);
                 pending.CompleteInteractive(await independent.Users.Select(user => user.Id).FirstAsync(token),
-                    DateTime.UtcNow);
-                await independent.SaveChangesAsync(token);
+                    clock.GetUtcNow().UtcDateTime);
+                // Simulate the competing completion before BEGIN. A second coordinated
+                // writer here would wait for the first writer's own admission gates.
+                int completed = await independent.InstanceBootstrapStates.Where(row =>
+                        row.Id == pending.Id && row.Generation == pending.Generation
+                        && row.Status == InstanceBootstrapStatus.Pending)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(row => row.Status, pending.Status)
+                        .SetProperty(row => row.CompletedAt, pending.CompletedAt)
+                        .SetProperty(row => row.CompletedByUserId, pending.CompletedByUserId), token);
+                await Assert.That(completed).IsEqualTo(1);
             }
         };
         terminal.Owner = owner;
@@ -221,7 +230,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That((await execution).IsSuccess).IsTrue();
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = native.CreateDatabase();
+        await using var observer = await native.CreateGlobalContextAsync();
+        await Assert.That(await observer.InstanceBootstrapStates.Select(row => row.Status).SingleAsync())
+            .IsEqualTo(change == "generation-replaced" ? InstanceBootstrapStatus.Completed : InstanceBootstrapStatus.Pending);
         var stored = await observer.SystemSettings.AsNoTracking().SingleOrDefaultAsync(row => row.SettingKey == key);
         if (change == "unchanged")
         {
@@ -267,7 +278,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(probe.Observed).IsTrue();
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             probe.Inner.ExecuteAsync(probe.Captured!, CancellationToken.None));
-        await using var observer = native.CreateDatabase();
+        await using var observer = await native.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.Where(row =>
             row.SettingKey == GovernanceSettingKeys.Security.AuthorizationProvider)
             .Select(row => row.Value).SingleAsync()).IsEqualTo("\"local\"");
@@ -304,7 +315,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     }));
         }
         finally { accessor.HttpContext = null; }
-        await using var observer = native.CreateDatabase();
+        await using var observer = await native.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row =>
             row.SettingKey == GovernanceSettingKeys.Security.AuthorizationProvider)).IsFalse();
     }
@@ -369,7 +380,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
     public async Task DeploymentManagedProviderNoChangeStillRequiresOriginalHuman(bool revoke)
     {
         var before = new ConsumerBeforeOwnerTransaction();
-        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(interceptor: before);
+        await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync(
+            configureServices: services => ObserveOperatorOwner(services, before));
         await SeedPlatformAdministratorAsync(fixture);
         await using var host = fixture.Host.WithWebHostBuilder(builder =>
         {
@@ -391,9 +403,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         {
             if (revoke)
             {
-                await using var independent = fixture.Native.CreateDatabase();
-                await independent.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
-                    .ExecuteDeleteAsync(token);
+                await ReplaceLocalBindingAsync(fixture, token);
             }
         };
         var execution = services.GetRequiredService<IAuthorizationProviderConfigurationService>()
@@ -411,7 +421,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         else
             await execution;
         await Assert.That(before.Observed).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateGlobalContextAsync();
         await Assert.That(await observer.SystemSettings.AnyAsync(row =>
             row.SettingKey == GovernanceSettingKeys.Security.AuthorizationProvider)).IsFalse();
     }

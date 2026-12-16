@@ -21,21 +21,18 @@ public class GetEventProgramSummaryRequestHandler :
 
     private readonly IEventRepository _eventRepository;
     private readonly IEventSessionRepository _eventSessionRepository;
-    private readonly IEventSessionGroupRepository _eventSessionGroupRepository;
-    private readonly IEventAgendaItemRepository _eventAgendaItemRepository;
+    private readonly Func<IPrivateEventManagementReader> _resolvePrivateManagement;
     private readonly IEventLocationDisclosureService _disclosureService;
 
     public GetEventProgramSummaryRequestHandler(
         IEventRepository eventRepository,
         IEventSessionRepository eventSessionRepository,
-        IEventSessionGroupRepository eventSessionGroupRepository,
-        IEventAgendaItemRepository eventAgendaItemRepository,
+        Func<IPrivateEventManagementReader> resolvePrivateManagement,
         IEventLocationDisclosureService disclosureService)
     {
         _eventRepository = eventRepository;
         _eventSessionRepository = eventSessionRepository;
-        _eventSessionGroupRepository = eventSessionGroupRepository;
-        _eventAgendaItemRepository = eventAgendaItemRepository;
+        _resolvePrivateManagement = resolvePrivateManagement;
         _disclosureService = disclosureService;
     }
 
@@ -50,21 +47,22 @@ public class GetEventProgramSummaryRequestHandler :
         bool includeManaged,
         CancellationToken cancellationToken)
     {
-        var eventEntity = includeManaged
-            ? await _eventRepository.GetEventWithDetails(eventId, cancellationToken)
-            : await _eventRepository.GetPublicEventWithDetailsByIdAsync(eventId, cancellationToken);
+        var managed = includeManaged
+            ? await _resolvePrivateManagement().ReadAsync(new(PrivateEventManagementReadKind.Program, eventId), cancellationToken)
+            : null;
+        var eventEntity = managed is null
+            ? await _eventRepository.GetPublicEventWithDetailsByIdAsync(eventId, cancellationToken)
+            : managed.Events.SingleOrDefault(parent => parent.Id == eventId);
         if (eventEntity is null)
             return null;
 
-        var sessions = includeManaged
-            ? await _eventSessionRepository.GetSessionsByEvent(eventId)
-            : await _eventSessionRepository.GetPublicSessionsByEventAsync(eventId, cancellationToken);
-        var groups = includeManaged
-            ? await _eventSessionGroupRepository.GetActiveByEventAsync(eventId, cancellationToken)
-            : eventEntity.SessionGroups.OrderBy(group => group.SortOrder).ThenBy(group => group.Name).ToList();
-        var agendaItems = includeManaged
-            ? await _eventAgendaItemRepository.GetByEventAsync(eventId, cancellationToken)
-            : eventEntity.AgendaItems.OrderBy(item => item.SortOrder).ThenBy(item => item.StartTime).ToList();
+        var sessions = managed is null
+            ? await _eventSessionRepository.GetPublicSessionsByEventAsync(eventId, cancellationToken)
+            : managed.Sessions.OrderBy(session => session.StartTime).ToList();
+        var groups = (managed is null ? eventEntity.SessionGroups.AsEnumerable() : managed.SessionGroups)
+            .OrderBy(group => group.SortOrder).ThenBy(group => group.Name).ToList();
+        var agendaItems = (managed is null ? eventEntity.AgendaItems.AsEnumerable() : managed.AgendaItems)
+            .OrderBy(item => item.SortOrder).ThenBy(item => item.StartTime).ToList();
         var groupLookup = groups.ToDictionary(group => group.Id);
         IReadOnlyDictionary<Guid, EventLocationPublicDto> eventLocations = includeManaged
             ? ImmutableDictionary<Guid, EventLocationPublicDto>.Empty

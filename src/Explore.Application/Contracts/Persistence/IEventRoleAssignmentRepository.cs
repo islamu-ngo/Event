@@ -4,6 +4,8 @@ namespace Explore.Application.Contracts.Persistence;
 
 public interface IEventRoleAssignmentRepository : IGenericRepository<EventRoleAssignment, Guid>
 {
+    Task SaveTransitionAsync(EventRoleAssignment assignment, long originalVersion, CancellationToken cancellationToken);
+
     Task<EventRoleAssignment?> GetByEventUserRoleAsync(
         Guid tenantId,
         Guid eventId,

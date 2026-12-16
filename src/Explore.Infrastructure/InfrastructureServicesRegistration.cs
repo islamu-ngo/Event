@@ -696,6 +696,9 @@ public static class InfrastructureServicesRegistration
         services.AddHumanEmailMutationPreparation();
         services.AddPlatformApiKeyPolicyPreparation();
         services.AddHumanFooterOperations();
+        services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.CaptureAtprotoBridge>(provider =>
+            Explore.Infrastructure.Services.AtprotoBridgeAssertion.Capture(
+                provider.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>(), provider.GetRequiredService<TimeProvider>()));
         services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.ITrustedSetupSettingsAuthority,
             TrustedSetupSettingsAuthority>();
         services.AddScoped<Explore.Application.Features.InstanceOnboarding.Services.IProviderConfigurationSetupAuthority,

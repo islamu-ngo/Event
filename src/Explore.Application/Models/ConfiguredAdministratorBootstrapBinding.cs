@@ -26,6 +26,7 @@ public sealed record ConfiguredAdministratorBootstrapBinding
     }
 
     public ProviderAccountKey AccountKey { get; }
+    public Guid? PendingSetupId { get; init; }
     public long Generation { get; }
     public string IdentityFingerprint { get; }
     public CompleteInstanceOnboardingRequest Settings { get; }

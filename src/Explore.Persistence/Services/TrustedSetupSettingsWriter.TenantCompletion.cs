@@ -4,6 +4,7 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Persistence.QueryFilters;
+using Explore.Persistence.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Explore.Persistence.Services;
@@ -16,7 +17,7 @@ public sealed partial class TrustedSetupSettingsWriter
     /// </summary>
     private sealed class CompletionEffects<T>(
         ExploreDbContext context, TrustedSetupSettingsApply<T> apply,
-        Func<CancellationToken, Task> requireSource) : ITrustedSetupCompletionEffects
+        Func<CancellationToken, Task> requireSource, PostgresNativeQueueEnrollment? enrollment) : ITrustedSetupCompletionEffects
     {
         private int active = 1;
         private int step;
@@ -74,7 +75,10 @@ public sealed partial class TrustedSetupSettingsWriter
                 throw new UnauthorizedAccessException("Setup membership requires its persisted original subject binding.");
             Guid? actorId = await context.Actors.AsNoTracking().Where(actor => actor.UserId == subject)
                 .Select(actor => (Guid?)actor.Id).SingleOrDefaultAsync(cancellationToken);
-            var member = await context.TenantUsers
+            if (context.SetupOwner is not null && (context.TenantFilterTenantId != request.TenantId
+                || await context.TenantUsers.AnyAsync(row => row.UserId == subject, cancellationToken)))
+                throw new UnauthorizedAccessException("Configured first sign-in cannot take over an existing membership.");
+            var member = context.SetupOwner is not null ? null : await context.TenantUsers
                 .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate)
                 .SingleOrDefaultAsync(row => row.TenantId == request.TenantId && row.UserId == subject, cancellationToken);
             await RequireAsync(cancellationToken);
@@ -94,7 +98,14 @@ public sealed partial class TrustedSetupSettingsWriter
                     CreatedBy = subject
                 };
                 context.TenantUsers.Add(member);
-                await context.SaveChangesAsync(cancellationToken);
+                if (context.Database.IsNpgsql() && apply.Source.Local is { } local)
+                {
+                    await context.DisclosureMutations.SaveLocalBootstrapMembershipAsync(member, local.Receipt,
+                        enrollment ?? throw new UnauthorizedAccessException("Local setup requires PostgreSQL enrollment."),
+                        cancellationToken);
+                }
+                else
+                    await context.SaveChangesAsync(cancellationToken);
             }
             else
             {

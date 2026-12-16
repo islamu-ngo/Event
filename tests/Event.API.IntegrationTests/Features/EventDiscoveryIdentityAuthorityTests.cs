@@ -19,7 +19,7 @@ public sealed class EventDiscoveryIdentityAuthorityTests
     [Test]
     public async Task ReviewerPresetSeedingRequiresExplicitAssignmentAndDoesNotAllowOwnerSelfReview()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -66,7 +66,7 @@ public sealed class EventDiscoveryIdentityAuthorityTests
     [Test]
     public async Task CandidateEvidenceExcludesPrivateRecordsBeforeReturningManagedMatches()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seeded = await SeedAsync(factory);
         client.DefaultRequestHeaders.Add(
@@ -83,7 +83,7 @@ public sealed class EventDiscoveryIdentityAuthorityTests
     [Test]
     public async Task MembershipRevocationAfterOpeningCandidatesDeniesTheNextEvidenceRead()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seeded = await SeedAsync(factory);
         client.DefaultRequestHeaders.Add(

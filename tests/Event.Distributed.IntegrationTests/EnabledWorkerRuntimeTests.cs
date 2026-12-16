@@ -22,7 +22,7 @@ public sealed class EnabledWorkerRuntimeTests
     [Test]
     public async Task EnabledWorkerDeliversPendingWorkAndRecoversTheOriginalPreHandoffClaimAfterRestart()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        using var deadline = new CancellationTokenSource(OwnedAppHostFixture.FullTopologyTimeout);
         CancellationToken cancellationToken = deadline.Token;
         await using var owner = await OwnedAppHostFixture.CreateAsync("Split", true, "MultiTenant", null,
             builder =>

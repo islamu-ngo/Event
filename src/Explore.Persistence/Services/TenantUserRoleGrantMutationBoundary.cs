@@ -1,5 +1,3 @@
-using System.Data.Common;
-using System.IO;
 using Explore.Application.Authorization;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Infrastructure;
@@ -11,6 +9,7 @@ using Explore.Application.Responses;
 using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Persistence.Database;
+using Explore.Persistence.Database.ProviderPrimitives;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -44,7 +43,7 @@ public sealed class TenantUserRoleGrantMutationBoundary(
         var admission = new NativeHumanMutationAdmission(context, finalizer);
         try
         {
-            return await EfCoreUnitOfWork.ExecuteBootstrapConflictRetryAsync(
+            return await EfCoreUnitOfWork.ExecuteNativeMutationAsync(context,
             () => context.Database.CreateExecutionStrategy().ExecuteAsync<object?, T>(null, async (_, _, strategyToken) =>
             {
                 RequireContext();
@@ -78,8 +77,8 @@ public sealed class TenantUserRoleGrantMutationBoundary(
                         .AnyAsync(row => row.Id == id && row.Revision == expectedRevision, token)) Deny();
                 }
 
-                return await privacy.ExecuteEnrollmentSerializedAsync(async token =>
-                    await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAsync(async inner =>
+                return await context.ExecuteWithDisclosureGatesAsync(gateToken => privacy.ExecuteEnrollmentSerializedAsync(async token =>
+                    await new EfCoreUnitOfWork(context).ExecuteRecognitionEnrollmentAttemptAsync(async inner =>
                     {
                         admission.RegisterOwning(RecheckAsync);
                         await using var installation = await RelationalNamedLock.AcquireTransactionAsync(
@@ -121,7 +120,7 @@ public sealed class TenantUserRoleGrantMutationBoundary(
                             if (expectedRevision < 1) Deny();
                         }
                         await RecheckAsync(inner);
-                        if (!await admin.IsTenantAdminAsync(tenantId, inner)) Deny();
+                        if (!await AdministrativeAuthorityQuery.IsTenantAdminAsync(context, tenantId, actor!.Value, inner)) Deny();
                         var previous = grantId is { } existing ? await ReadGrantAsync(existing, inner) : null;
                         var result = await operation(actor!.Value, inner);
                         if (changed(result))
@@ -138,19 +137,17 @@ public sealed class TenantUserRoleGrantMutationBoundary(
                             attempted = new(actor.Value, result, previous, persisted, epochId, previousRevision, expectedRevision);
                         }
                         return result;
-                    }, RecheckAsync, token), RecheckAsync, cancellationToken);
+                    }, RecheckAsync, token), RecheckAsync, gateToken), cancellationToken);
             }, async (_, _, token) => new ExecutionResult<T>(await VerifyCommittedAsync(token), attempted is null ? default! : attempted.Result),
                 cancellationToken), cancellationToken);
         }
-        catch (Exception exception) when (attempted is not null && IsTransportFailure(exception))
+        catch (Exception exception) when (attempted is not null && NativeHumanMutationAdmission.IsTransportFailure(exception))
         {
             // Non-retrying providers never invoke EF's verification callback.
             if (await VerifyCommittedAsync(cancellationToken)) return attempted!.Result;
             throw;
         }
 
-        static bool IsTransportFailure(Exception failure) => failure is DbException or TimeoutException or IOException
-            || failure.InnerException is { } cause && IsTransportFailure(cause);
 
         async Task<bool> VerifyCommittedAsync(CancellationToken token)
         {

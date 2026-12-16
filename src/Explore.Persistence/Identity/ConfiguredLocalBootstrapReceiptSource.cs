@@ -188,7 +188,8 @@ internal sealed class ConfiguredLocalBootstrapReceiptSource : ILocalBootstrapRec
             RequireCustody();
             token.ThrowIfCancellationRequested();
             cancellation.Token.ThrowIfCancellationRequested();
-            if (current != expected)
+            if (current != expected || identity is ExternalIdentityDbContext
+                && current.Receipt.ExternalLoginId != current.Receipt.OperationId)
                 throw new UnauthorizedAccessException("The original Local bootstrap receipt changed.");
         }
 

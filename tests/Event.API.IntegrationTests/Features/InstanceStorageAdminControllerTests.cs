@@ -17,10 +17,9 @@ using NSubstitute;
 
 namespace Event.Api.IntegrationTests.Features;
 
-public sealed class InstanceStorageAdminControllerTests : IDisposable
+[ClassDataSource<IdentityQueryTestScope>]
+public sealed class InstanceStorageAdminControllerTests(IdentityQueryTestScope identity)
 {
-    private readonly IdentityQueryTestScope _identity = new();
-    public void Dispose() => _identity.Dispose();
     [Test]
     public async Task GetStorageSettings_WhenInstanceAdmin_ReturnsHalResource()
     {
@@ -45,16 +44,17 @@ public sealed class InstanceStorageAdminControllerTests : IDisposable
         var ok = result.Result as OkObjectResult;
         await Assert.That(ok).IsNotNull();
         await Assert.That(ok!.Value).IsEqualTo(halResource);
-        await assembler.Received(1).ToResource(settings, Arg.Any<HttpContext>());
     }
 
     [Test]
     public async Task TestStorageConnection_WhenInstanceAdmin_ReturnsProviderStatus()
     {
+        Guid actor = Guid.CreateVersion7();
         var testStorageHandler = Substitute.For<IQueryHandler<TestInstanceStorageProviderQuery, InstanceStorageProviderStatusDto>>();
         var adminContext = Substitute.For<IAdminContext>();
         adminContext.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(true);
-        testStorageHandler.QueryAsync(Arg.Any<TestInstanceStorageProviderQuery>(), Arg.Any<CancellationToken>())
+        testStorageHandler.QueryAsync(
+                Arg.Is<TestInstanceStorageProviderQuery>(query => query != null && query.UserId == actor), Arg.Any<CancellationToken>())
             .Returns(new InstanceStorageProviderStatusDto
             {
                 Provider = StorageProviders.Local,
@@ -62,7 +62,7 @@ public sealed class InstanceStorageAdminControllerTests : IDisposable
                 SupportsServerSideStreaming = true,
                 SupportsBrowserDirectUpload = false
             });
-        var controller = CreateController(adminContext, testStorageHandler: testStorageHandler);
+        var controller = CreateController(adminContext, testStorageHandler: testStorageHandler, actor: actor);
 
         var result = await controller.TestStorageConnection(CancellationToken.None);
 
@@ -72,25 +72,25 @@ public sealed class InstanceStorageAdminControllerTests : IDisposable
         await Assert.That(status).IsNotNull();
         await Assert.That(status!.Provider).IsEqualTo(StorageProviders.Local);
         await Assert.That(status.IsAvailable).IsTrue();
-        await testStorageHandler.Received(1).QueryAsync(Arg.Any<TestInstanceStorageProviderQuery>(), Arg.Any<CancellationToken>());
+        await Assert.That(status.SupportsServerSideStreaming).IsTrue();
+        await Assert.That(status.SupportsBrowserDirectUpload).IsFalse();
     }
 
     [Test]
-    public async Task TestStorageConnection_WhenNotInstanceAdmin_ReturnsForbidden()
+    [Arguments(true, StatusCodes.Status401Unauthorized)]
+    [Arguments(false, StatusCodes.Status403Forbidden)]
+    public async Task TestStorageConnection_RequiresBothIdentityAndInstanceAdministration(bool isAdmin, int expectedStatus)
     {
-        var testStorageHandler = Substitute.For<IQueryHandler<TestInstanceStorageProviderQuery, InstanceStorageProviderStatusDto>>();
+        var handler = Substitute.For<IQueryHandler<TestInstanceStorageProviderQuery, InstanceStorageProviderStatusDto>>();
         var adminContext = Substitute.For<IAdminContext>();
-        adminContext.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(false);
-        var setupSecretProvider = Substitute.For<ISetupSecretProvider>();
-        setupSecretProvider.IsSetupModeActive.Returns(false);
-        var controller = CreateController(adminContext, setupSecretProvider, testStorageHandler: testStorageHandler);
+        adminContext.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(isAdmin);
+        var controller = CreateController(adminContext, testStorageHandler: handler,
+            actor: isAdmin ? null : Guid.CreateVersion7());
 
         var result = await controller.TestStorageConnection(CancellationToken.None);
 
-        var objectResult = result.Result as ObjectResult;
-        await Assert.That(objectResult).IsNotNull();
-        await Assert.That(objectResult!.StatusCode).IsEqualTo(StatusCodes.Status403Forbidden);
-        await testStorageHandler.DidNotReceive().QueryAsync(Arg.Any<TestInstanceStorageProviderQuery>(), Arg.Any<CancellationToken>());
+        await Assert.That((result.Result as ObjectResult)?.StatusCode).IsEqualTo(expectedStatus);
+        await handler.DidNotReceive().QueryAsync(Arg.Any<TestInstanceStorageProviderQuery>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -129,9 +129,7 @@ public sealed class InstanceStorageAdminControllerTests : IDisposable
         var recalculateStorageHandler = Substitute.For<ICommandHandler<RecalculateInstanceStorageUsageCommand, InstanceStorageUsageDto>>();
         var adminContext = Substitute.For<IAdminContext>();
         adminContext.IsInstanceAdminAsync(Arg.Any<CancellationToken>()).Returns(false);
-        var setupSecretProvider = Substitute.For<ISetupSecretProvider>();
-        setupSecretProvider.IsSetupModeActive.Returns(false);
-        var controller = CreateController(adminContext, setupSecretProvider, recalculateStorageHandler: recalculateStorageHandler);
+        var controller = CreateController(adminContext, recalculateStorageHandler: recalculateStorageHandler);
 
         var result = await controller.RecalculateStorageUsage(CancellationToken.None);
 
@@ -143,7 +141,6 @@ public sealed class InstanceStorageAdminControllerTests : IDisposable
 
     private InstanceStorageSettingsController CreateController(
         IAdminContext adminContext,
-        ISetupSecretProvider? setupSecretProvider = null,
         IResourceAssembler<InstanceStorageSettingsDto, InstanceStorageSettingsDto>? storageSettingsAssembler = null,
         IQueryHandler<GetInstanceStorageSettingsQuery, InstanceStorageSettingsDto>? instanceStorageQuery = null,
         ICommandHandler<UpdateInstanceStorageSettingsCommand, BaseCommandResponse<Guid>>? updateStorageHandler = null,
@@ -151,8 +148,10 @@ public sealed class InstanceStorageAdminControllerTests : IDisposable
         ICommandHandler<RecalculateInstanceStorageUsageCommand, InstanceStorageUsageDto>? recalculateStorageHandler = null,
         Guid? actor = null)
     {
+        var setupSecretProvider = Substitute.For<ISetupSecretProvider>();
+        setupSecretProvider.IsSetupModeActive.Returns(false);
         return new InstanceStorageSettingsController(
-            _identity.Query,
+            identity.Query,
             storageSettingsAssembler ?? Substitute.For<IResourceAssembler<InstanceStorageSettingsDto, InstanceStorageSettingsDto>>(),
             instanceStorageQuery ?? Substitute.For<IQueryHandler<GetInstanceStorageSettingsQuery, InstanceStorageSettingsDto>>(),
             updateStorageHandler ?? Substitute.For<ICommandHandler<UpdateInstanceStorageSettingsCommand, BaseCommandResponse<Guid>>>(),
@@ -161,7 +160,7 @@ public sealed class InstanceStorageAdminControllerTests : IDisposable
             recalculateStorageHandler ?? Substitute.For<ICommandHandler<RecalculateInstanceStorageUsageCommand, InstanceStorageUsageDto>>(),
             Substitute.For<ICommandHandler<RecalculateInstanceStorageUsageDuringSetupCommand, InstanceStorageUsageDto>>(),
             adminContext,
-            setupSecretProvider ?? Substitute.For<ISetupSecretProvider>())
+            setupSecretProvider)
         {
             ControllerContext = new ControllerContext
             {

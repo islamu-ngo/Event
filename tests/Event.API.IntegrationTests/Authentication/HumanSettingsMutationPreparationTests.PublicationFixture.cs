@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -34,26 +35,18 @@ public sealed partial class HumanSettingsMutationPreparationTests
         LocalIdentityLifecycleHttpFixture identity, PublicationObservation? observation = null) =>
         CreateDataBoundaryHost(identity).WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            // The ordinary fixture's factory configures the actual database and
-            // interceptors. Selection still belongs to the production scope factory;
-            // its retained context must be the one resolved by every source and store.
-            var contexts = new SettingsObservationContexts(identity.Native);
-            services.RemoveAll<IGlobalExploreDbContextFactory>();
-            services.AddSingleton<IGlobalExploreDbContextFactory>(contexts);
-            services.RemoveAll<ITenantExploreDbContextFactory>();
-            services.AddSingleton<ITenantExploreDbContextFactory>(contexts);
-            services.AddScoped(provider =>
-            {
-                if (provider.GetRequiredService<ExploreDbContextExecutionLease>().Context is { } selected)
-                    return selected;
-                var context = identity.Native.CreateDatabase();
-                context.TenantContext = provider.GetRequiredService<ITenantContext>();
-                context.CurrentUserService = provider.GetRequiredService<ICurrentUserService>();
-                context.ClearTenantFilterBypass();
-                return context;
-            });
             if (observation is not null)
             {
+                // Policy writers use independent pools. Observe those leases without
+                // replacing the request context that authenticates the original caller.
+                services.Replace(ServiceDescriptor.Singleton<IGlobalExploreDbContextFactory>(provider =>
+                    new GlobalExploreDbContextFactory(
+                        PrimaryDatabaseConfiguration.BindGlobal(provider.GetRequiredService<IConfiguration>()),
+                        interceptors: [observation])));
+                services.Replace(ServiceDescriptor.Singleton<ITenantExploreDbContextFactory>(provider =>
+                    new TenantExploreDbContextFactory(
+                        PrimaryDatabaseConfiguration.BindRuntime(provider.GetRequiredService<IConfiguration>()),
+                        interceptors: [observation])));
                 services.RemoveAll<ISettingMutationLock>();
                 services.AddScoped<ISettingMutationLock>(provider => new ObservedPublicationLock(
                     new RelationalSettingMutationLock(provider.GetRequiredService<ExploreDbContext>(),
@@ -66,26 +59,6 @@ public sealed partial class HumanSettingsMutationPreparationTests
                         }), observation));
             }
         }));
-
-    private sealed class SettingsObservationContexts(LocalAdmissionWebApplicationFactory database)
-        : IGlobalExploreDbContextFactory, ITenantExploreDbContextFactory
-    {
-        public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
-            Open(null, cancellationToken);
-        public Task<ExploreDbContext> CreateDbContextAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
-            Open(tenantId != Guid.Empty ? tenantId : throw new ArgumentException("An exact tenant is required."), cancellationToken);
-        private Task<ExploreDbContext> Open(Guid? tenant, CancellationToken token)
-        {
-            token.ThrowIfCancellationRequested();
-            var context = database.CreateDatabase();
-            context.ClearTenantFilterBypass();
-            context.TenantContext = tenant is { } target ? new ObservedTenant(target) : null;
-            context.CurrentUserService = null;
-            context.BindTenantLease();
-            return Task.FromResult(context);
-        }
-        private sealed record ObservedTenant(Guid TenantId) : ITenantContext;
-    }
 
     private sealed class PublicationFixture : IAsyncDisposable
     {
@@ -110,7 +83,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 Request = request,
                 Observation = observation
             };
-            await using var seed = identity.Native.CreateDatabase();
+            await using var seed = await identity.CreateGlobalContextAsync();
             foreach (string key in PublicationPolicySettingKeys.All)
             {
                 var row = await seed.SystemSettings.SingleOrDefaultAsync(item => item.SettingKey == key);
@@ -127,9 +100,17 @@ public sealed partial class HumanSettingsMutationPreparationTests
             return fixture;
         }
 
+        internal async Task RemoveSystemAsync(string key)
+        {
+            await using var seed = await Identity.CreateGlobalContextAsync();
+            var setting = await seed.SystemSettings.SingleAsync(row => row.SettingKey == key);
+            seed.SystemSettings.Remove(setting);
+            await seed.SaveChangesAsync();
+        }
+
         internal async Task SeedSystemAsync(string key, string value, bool locked = false)
         {
-            await using var seed = Identity.Native.CreateDatabase();
+            await using var seed = await Identity.CreateGlobalContextAsync();
             var row = await seed.SystemSettings.SingleAsync(item => item.SettingKey == key);
             row.Value = value;
             row.IsLocked = locked;
@@ -138,9 +119,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
         internal async Task SeedTenantAsync(string key, string value, Guid? tenant = null)
         {
-            await using var seed = Identity.Native.CreateDatabase();
             Guid target = tenant ?? Tenant;
-            var row = await seed.TenantSettingOverrides.IgnoreQueryFilters()
+            await using var seed = await Identity.CreateTenantContextAsync(target);
+            var row = await seed.TenantSettingOverrides
                 .SingleOrDefaultAsync(item => item.TenantId == target && item.SettingKey == key);
             if (row is null)
                 seed.TenantSettingOverrides.Add(new TenantSetting
@@ -159,7 +140,9 @@ public sealed partial class HumanSettingsMutationPreparationTests
 
         internal async Task<string?> ReadAsync(bool instance, string key)
         {
-            await using var observer = Identity.Native.CreateDatabase();
+            await using var observer = instance
+                ? await Identity.CreateGlobalContextAsync()
+                : await Identity.CreateTenantContextAsync(Tenant);
             return instance
                 ? await observer.SystemSettings.Where(row => row.SettingKey == key)
                     .Select(row => row.Value).SingleOrDefaultAsync()

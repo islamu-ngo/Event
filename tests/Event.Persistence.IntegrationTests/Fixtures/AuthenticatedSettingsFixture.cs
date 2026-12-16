@@ -204,6 +204,10 @@ internal sealed partial class AuthenticatedSettingsFixture : IAsyncDisposable
                 configuration["Database:Provider"] = "Sqlite";
                 configuration["Database:Database"] = path;
                 configuration["Database:Runtime:Database"] = path;
+                // A provider lane exports its own Database__* variables; the SQLite host must see only this fixture's.
+                foreach (string inherited in Environment.GetEnvironmentVariables().Keys.Cast<string>()
+                             .Where(name => name.StartsWith("Database__", StringComparison.OrdinalIgnoreCase)).ToArray())
+                    fixture.SetEnvironment(inherited, null);
             }
             else
             {

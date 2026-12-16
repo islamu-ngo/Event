@@ -463,7 +463,7 @@ public sealed class BrowserJourneyTests
             BrowserArtifactPolicy.AdmitDiagnostics(
                 Environment.GetEnvironmentVariable("DEBUG"), Environment.GetEnvironmentVariable("PWDEBUG"));
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
-            timeout.CancelAfter(TimeSpan.FromMinutes(15));
+            timeout.CancelAfter(OwnedAppHostFixture.FullTopologyTimeout);
             await using var host = await OwnedAppHostFixture.CreateAsync("Split", timeout.Token,
                 configuredAdministrator: true, deploymentMode: deploymentMode, profile: profile);
             await host.StartAsync(timeout.Token);

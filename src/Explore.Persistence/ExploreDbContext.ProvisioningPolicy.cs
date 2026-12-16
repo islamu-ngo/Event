@@ -1,5 +1,6 @@
 using Explore.Domain;
 using Explore.Domain.Settings;
+using Explore.Persistence.Schema;
 using Explore.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,8 +9,10 @@ namespace Explore.Persistence;
 public partial class ExploreDbContext
 {
     private async Task<int> SaveWithProvisioningPolicyAsync(
-        bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+        bool acceptAllChangesOnSuccess, TrustedSetupSettingsWriter? setup, IReadOnlyList<SystemSetting>? defaults,
+        CancellationToken cancellationToken)
     {
+        setup?.RequirePendingEffect(this);
         if (ChangeTracker.Entries<ManagedTenantProvisioningPolicySetting>()
             .Any(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("provisioning_policy_direct_tracked_write_forbidden");
@@ -39,7 +42,7 @@ public partial class ExploreDbContext
                         ? entry.Entity.IsLocked : entry.Property(row => row.IsLocked).OriginalValue
                 });
         }
-        if (effects.Count == 0)
+        if (effects.Count == 0 && setup is null)
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         var transaction = Database.CurrentTransaction
             ?? throw new InvalidOperationException("provisioning_policy_original_transaction_required");
@@ -52,11 +55,18 @@ public partial class ExploreDbContext
             var revisions = new Dictionary<string, long>(StringComparer.Ordinal);
             foreach (var (key, original) in originals.OrderBy(effect => effect.Key, StringComparer.Ordinal))
                 revisions.Add(key, await ManagedTenantProvisioningPolicyProjection.RequireOriginalSourceAsync(
-                    this, key, original, cancellationToken));
+                    this, key, original, cancellationToken, setup));
             // Keep original states pending until both source and projection writes succeed.
-            int saved = await base.SaveChangesAsync(false, cancellationToken);
+            int saved;
+            if (defaults is not null)
+                saved = await PostgresSetupLiveStoragePermissions.InsertSettingDefaultsAsync(this, defaults, cancellationToken);
+            else if (setup is not null && SetupOwner is not null)
+                saved = await PostgresSetupLiveStoragePermissions.SaveConfiguredSettingsAsync(this, setup, cancellationToken);
+            else
+                saved = await base.SaveChangesAsync(false, cancellationToken);
+            setup?.RequirePendingEffect(this);
             foreach (var (key, source) in effects.OrderBy(effect => effect.Key, StringComparer.Ordinal))
-                await ManagedTenantProvisioningPolicyProjection.RecordAsync(this, key, source, cancellationToken, revisions[key]);
+                await ManagedTenantProvisioningPolicyProjection.RecordAsync(this, key, source, cancellationToken, revisions[key], setup);
             await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
             if (acceptAllChangesOnSuccess)
                 ChangeTracker.AcceptAllChanges();

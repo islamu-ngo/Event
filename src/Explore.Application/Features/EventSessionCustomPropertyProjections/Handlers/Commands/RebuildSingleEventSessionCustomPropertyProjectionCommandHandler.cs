@@ -15,7 +15,7 @@ public class RebuildSingleEventSessionCustomPropertyProjectionCommandHandler
     : ICommandHandler<RebuildSingleEventSessionCustomPropertyProjectionCommand, BaseCommandResponse<Guid>>
 {
     private readonly IEventSessionCustomPropertyProjectionUpdater _projectionUpdater;
-    private readonly ISerializableAttemptOwner _owner;
+    private readonly IDisclosureMutationAttempt _owner;
     private readonly IHumanAdministrativeActionPreparation _preparation;
     private readonly ITenantContext _tenantContext;
     private readonly IUserContext _userContext;
@@ -27,7 +27,7 @@ public class RebuildSingleEventSessionCustomPropertyProjectionCommandHandler
 
     public RebuildSingleEventSessionCustomPropertyProjectionCommandHandler(
         IEventSessionCustomPropertyProjectionUpdater projectionUpdater,
-        ISerializableAttemptOwner owner,
+        IDisclosureMutationAttempt owner,
         ITenantContext tenantContext, IUserContext userContext, IAdminContext adminContext,
         IInstanceAdministratorCommitAuthority instanceAuthority, ITenantAdministratorCommitAuthority tenantAuthority,
         RequestAuthorization<RebuildSingleEventSessionCustomPropertyProjectionCommand> authorization,

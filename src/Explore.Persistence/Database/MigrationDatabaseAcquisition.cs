@@ -41,7 +41,10 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
         // Retain every mapping for null masks without acquiring serving-writer passwords.
         SecretAcquisitionEntry[] entries = mappings.Where(mapping => mapping.Destination is not
             ("Database:LocalIdentityWriter:Password" or "IdentityDatabase:LocalIdentityWriter:Password"
-                or "Database:TenantRetirement:Password"))
+                or "Database:EventTagMutation:Password"
+                or "Database:AtprotoSignIn:Password"
+                or "Database:AtprotoEnrollment:Password"
+                or "Database:TenantRetirement:Password" or "Database:ConfiguredSetup:Password"))
             .Select(mapping => mapping.Entry).ToArray();
         SecretAuthorityAcquisition owner = await SecretAuthorityBootstrap.OpenAsync(
             bootstrap, environmentName, SecretConsumerRole.Migration, entries,
@@ -60,14 +63,20 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
                 values.TryAdd(mapping.Entry.Key, null);
                 values.TryAdd(mapping.Destination, null);
             }
+            var supplied = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var mapping in mappings)
             {
                 // Mask source aliases as well: overlaying this projection must not revive
                 // a value from appsettings, command-line arguments, or another authority.
                 values.TryAdd(mapping.Entry.Key, null);
                 string? value = lease.Configuration[mapping.Entry.ConfigurationKey];
-                if (!values.TryGetValue(mapping.Destination, out string? existing) || existing is null)
-                    values[mapping.Destination] = value;
+                if (value is null)
+                    continue;
+                string group = mapping.Entry.MigrationAliasGroup!;
+                if (supplied.TryGetValue(group, out string? existing) && !string.Equals(existing, value, StringComparison.Ordinal))
+                    throw new InvalidOperationException("secret_database_acquisition_unavailable");
+                supplied[group] = value;
+                values[mapping.Destination] = value;
             }
             cancellationToken.ThrowIfCancellationRequested();
             IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -150,6 +159,10 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
                             PrimaryDatabaseRole.EmailPolicyTenantMutation => "EMAIL_POLICY_TENANT_MUTATION",
                             PrimaryDatabaseRole.LocalIdentityWriter => "LOCAL_IDENTITY_WRITER",
                             PrimaryDatabaseRole.TenantRetirement => "TENANT_RETIREMENT",
+                            PrimaryDatabaseRole.EventTagMutation => "EVENT_TAG_MUTATION",
+                            PrimaryDatabaseRole.AtprotoSignIn => "ATPROTO_SIGN_IN",
+                            PrimaryDatabaseRole.AtprotoEnrollment => "ATPROTO_ENROLLMENT",
+                            PrimaryDatabaseRole.ConfiguredSetup => "CONFIGURED_SETUP",
                             _ => role.ToString().ToUpperInvariant()
                         };
                         foreach (string field in new[]
@@ -214,7 +227,9 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
                     throw new InvalidOperationException("secret_database_scope_invalid");
             }
         }
-        return mappings;
+        // Local topology aliases are shared by the primary and dependent roots.
+        return provider == SecretAuthorityKind.Infisical ? mappings
+            : mappings.DistinctBy(mapping => (mapping.Entry.Key, mapping.Destination)).ToList();
 
         void Add(string folder, string destination, string key, string? shortKey = null)
         {
@@ -240,8 +255,14 @@ public sealed class MigrationDatabaseAcquisition : IAsyncDisposable
                 Map("/database/erasure", localAliases[2], destination);
         }
 
-        void Map(string folder, string key, string destination) =>
-            mappings.Add((new SecretAcquisitionEntry(folder, key, $"Acquired:{mappings.Count}"), destination));
+        void Map(string folder, string key, string destination)
+        {
+            // PrimaryDatabaseConfiguration accepts both Name and Database within the same role.
+            string group = folder == "/database" && destination.EndsWith(":Database", StringComparison.Ordinal)
+                ? destination[..destination.LastIndexOf(':')] + ":Name" : destination;
+            mappings.Add((new SecretAcquisitionEntry(folder, key, $"Acquired:{mappings.Count}")
+            { MigrationAliasGroup = group }, destination));
+        }
     }
 
     private static string FieldAlias(string field) => field switch

@@ -31,7 +31,7 @@ public class GetEventsByTagRequestHandler : IQueryHandler<GetEventsByTagRequest,
 
     public async Task<List<EventListDto>> QueryAsync(GetEventsByTagRequest request, CancellationToken cancellationToken)
     {
-        var events = await _eventTagsRepository.GetEventsByTag(request.TagId);
+        var events = await _eventTagsRepository.GetPublicEventsByTagAsync(request.TagId, cancellationToken);
         var eventDtos = events.Select(EventMapper.ToListItem).ToList();
 
         // Resolve presigned URLs for images

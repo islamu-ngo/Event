@@ -85,8 +85,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That((await handler.ExecuteAsync(command, CancellationToken.None)).IsSuccess).IsTrue();
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
-        await Assert.That(sawAllEffects).IsEqualTo(outcome is not ("actor-substitution" or "caught-replay"));
-        await using var independent = fixture.Native.CreateDatabase();
+        // Replay is rejected after the original writes. The owner must still roll back every effect.
+        await Assert.That(observation.ReplayRejected).IsEqualTo(outcome == "caught-replay");
+        await Assert.That(sawAllEffects).IsEqualTo(outcome != "actor-substitution");
+        await using var independent = await fixture.CreateTenantContextAsync(command.TenantId);
         await Assert.That(await independent.TenantPlanAssignments.AsNoTracking().Where(row => row.Id == command.AssignmentId)
             .Select(row => row.UpdatedBy).SingleAsync()).IsEqualTo(outcome == "commit" ? command.AppliedByUserId : (Guid?)null);
         await Assert.That(await independent.TenantSettingOverrides.AsNoTracking().CountAsync(row => row.TenantId == command.TenantId
@@ -127,7 +129,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var command = await SeedOriginalPlanAsync(fixture);
         observation.AfterObservation = async () =>
         {
-            await using var other = fixture.Native.CreateDatabase();
+            await using var other = await fixture.CreateTenantContextAsync(command.TenantId);
             Guid version = await other.TenantPlanAssignments.Where(row => row.Id == command.AssignmentId)
                 .Select(row => row.TenantPlanVersionId).SingleAsync();
             if (changed == "assignment")
@@ -155,7 +157,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
         else
             await Assert.That((await handler.ExecuteAsync(command, CancellationToken.None)).FailureCode).IsEqualTo("tenant_plan_selection_changed");
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync(command.TenantId);
         await Assert.That(await observer.TenantSettingOverrides.CountAsync(row => row.TenantId == command.TenantId
             && row.SettingKey == GovernanceSettingKeys.Email.SmtpPort)).IsEqualTo(0);
         await Assert.That(await observer.TenantPlanAssignments.Where(row => row.Id == command.AssignmentId)
@@ -176,7 +178,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             configureServices: services => ConfigurePlanObservation(services, observation));
         await SeedPlatformAdministratorAsync(fixture);
         var command = await SeedOriginalPlanAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateTenantContextAsync(command.TenantId))
         {
             if (rejection is "publication" or "caught-rejection")
                 await seed.SystemSettings.Where(row => row.SettingKey == GovernanceSettingKeys.Events.UserSubmissionEnabled)
@@ -232,7 +234,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
         else
             await Assert.That((await handler.ExecuteAsync(command, CancellationToken.None)).IsSuccess).IsFalse();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync(command.TenantId);
         await Assert.That(await observer.TenantSettingOverrides.CountAsync(row => row.TenantId == command.TenantId
             && (row.SettingKey == GovernanceSettingKeys.Email.SmtpPort
                 || row.SettingKey == GovernanceSettingKeys.PublicExperience.VisitorAccessMode
@@ -254,10 +256,14 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var command = await SeedOriginalPlanAsync(fixture);
         var horizon = fixture.Clock.GetUtcNow().AddMinutes(5);
         Guid session;
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateGlobalContextAsync())
         {
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.SupportAccess.Enabled, "true");
             await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.SupportAccess.AllowWriteMode, "true");
+            await seed.SaveChangesAsync();
+        }
+        await using (var seed = await fixture.CreateTenantContextAsync(command.TenantId))
+        {
             var support = SupportAccessSession.Start(command.AppliedByUserId, command.TenantId,
                 SupportAccessModeEnum.Write, "maintenance", "Original plan support", "plan-support",
                 fixture.Clock.GetUtcNow().AddMinutes(-1), horizon);
@@ -280,23 +286,25 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var handler = ActivatorUtilities.CreateInstance<ApplyInstanceTenantPlanAssignmentCommandHandler>(selected.Services,
             (IEnumerable<INotificationHandler<SettingChangedNotification>>)[]);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command, CancellationToken.None));
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateTenantContextAsync(command.TenantId);
         await Assert.That(await independent.TenantPlanAssignments.Where(row => row.Id == command.AssignmentId).Select(row => row.UpdatedBy).SingleAsync()).IsNull();
         await Assert.That(await independent.SupportAccessSessions.Where(row => row.Id == session).Select(row => row.ExpiresAtUtc).SingleAsync()).IsEqualTo(horizon);
     }
 
     private static async Task<ApplyInstanceTenantPlanAssignmentCommand> SeedOriginalPlanAsync(LocalIdentityLifecycleHttpFixture fixture)
     {
-        await using var seed = fixture.Native.CreateDatabase();
+        await using var global = await fixture.CreateGlobalContextAsync();
         Guid tenant = PlatformDefaults.DefaultTenantId;
         Guid actor = fixture.Binding.LocalSubjectId;
         DateTime now = fixture.Clock.GetUtcNow().UtcDateTime;
-        foreach (var key in PublicationPolicySettingKeys.All) await SeedSpecializedSettingAsync(seed, key, "true");
-        await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.TenantDelegation.LockSmtp, "false");
-        await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Email.DeliveryEnabled, "false");
-        await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.PublicExperience.VisitorAccessMode, "\"AnonymousOnly\"");
-        await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Events.CardClickOpensDetailPage, "true");
-        await SeedSpecializedSettingAsync(seed, GovernanceSettingKeys.Storage.DefaultTenantQuotaBytes, "4096");
+        foreach (var key in PublicationPolicySettingKeys.All) await SeedSpecializedSettingAsync(global, key, "true");
+        await SeedSpecializedSettingAsync(global, GovernanceSettingKeys.TenantDelegation.LockSmtp, "false");
+        await SeedSpecializedSettingAsync(global, GovernanceSettingKeys.Email.DeliveryEnabled, "false");
+        await SeedSpecializedSettingAsync(global, GovernanceSettingKeys.PublicExperience.VisitorAccessMode, "\"AnonymousOnly\"");
+        await SeedSpecializedSettingAsync(global, GovernanceSettingKeys.Events.CardClickOpensDetailPage, "true");
+        await SeedSpecializedSettingAsync(global, GovernanceSettingKeys.Storage.DefaultTenantQuotaBytes, "4096");
+        await global.SaveChangesAsync();
+        await using var seed = await fixture.CreateTenantContextAsync(tenant);
         string[] keys = [GovernanceSettingKeys.Email.SmtpPort, GovernanceSettingKeys.PublicExperience.VisitorAccessMode,
             GovernanceSettingKeys.Events.UserSubmissionEnabled, GovernanceSettingKeys.Events.CardClickOpensDetailPage];
         await seed.TenantSettingOverrides.Where(row => row.TenantId == tenant && keys.Contains(row.SettingKey)).ExecuteDeleteAsync();
@@ -370,7 +378,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             configureServices: services => services.AddHumanMixedSettingsSources(IdentityDatabaseTopology.Colocated));
         await SeedPlatformAdministratorAsync(fixture);
         var command = await SeedOriginalPlanAsync(fixture);
-        await using (var seed = fixture.Native.CreateDatabase())
+        await using (var seed = await fixture.CreateTenantContextAsync(command.TenantId))
         {
             Guid version = await seed.TenantPlanAssignments.Where(row => row.Id == command.AssignmentId)
                 .Select(row => row.TenantPlanVersionId).SingleAsync();
@@ -385,7 +393,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             (IEnumerable<INotificationHandler<SettingChangedNotification>>)
                 [new TypedNotifications(selected.Services.GetRequiredService<ExploreDbContext>(), notices)]);
         await Assert.That((await handler.ExecuteAsync(command, CancellationToken.None)).IsSuccess).IsTrue();
-        await using var independent = fixture.Native.CreateDatabase();
+        await using var independent = await fixture.CreateTenantContextAsync(command.TenantId);
         await Assert.That(await independent.TenantPlanAssignments.Where(row => row.Id == command.AssignmentId)
             .Select(row => row.UpdatedBy).SingleAsync()).IsEqualTo(quotaOnly ? command.AppliedByUserId : (Guid?)null);
         await Assert.That(await independent.TenantSettingOverrides.CountAsync(row => row.TenantId == command.TenantId
@@ -415,6 +423,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         internal bool Finalizing { get; set; }
         internal bool TerminalObserved { get; set; }
         internal bool Replay { get; init; }
+        internal bool ReplayRejected { get; set; }
         internal bool CatchRejection { get; init; }
     }
 
@@ -480,7 +489,11 @@ public sealed partial class HumanSettingsMutationPreparationTests
             TenantPlanAssignmentApplication result;
             try { result = await inner.ApplyPlanAsync(original, token); }
             catch (TenantPlanOriginalRejectedException exception) when (observation.CatchRejection) { return new(exception.Response, []); }
-            if (observation.Replay) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inner.ApplyPlanAsync(original, token));
+            if (observation.Replay)
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inner.ApplyPlanAsync(original, token));
+                observation.ReplayRejected = true;
+            }
             return result;
         }
         public Task ObserveAsync(TypedSettingsOriginal original, IHumanMixedSettingsSource source, CancellationToken token) => inner.ObserveAsync(original, source, token);

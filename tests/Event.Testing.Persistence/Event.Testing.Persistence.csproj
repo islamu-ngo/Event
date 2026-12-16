@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Explore.Persistence\Explore.Persistence.csproj" />
+    <EmbeddedResource Include="..\..\eng\ci\postgresql-test-image.txt" LogicalName="PostgreSqlTestImage" />
   </ItemGroup>
 
   <ItemGroup>

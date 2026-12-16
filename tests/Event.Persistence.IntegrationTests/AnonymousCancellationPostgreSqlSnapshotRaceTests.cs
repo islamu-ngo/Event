@@ -70,7 +70,7 @@ public sealed class AnonymousCancellationPostgreSqlSnapshotRaceTests(PostgreSqlC
                     database[$"Database:{purpose}:Username"] = options.Username;
                     database[$"Database:{purpose}:Password"] = options.Password;
                 }
-            }, createSeedContext: () => postgres.CreateDbContext());
+            }, createSeedContext: postgres.CreateMigratorContext);
         CancelConfirmedGuestRegistrationCommand command = await ConfirmAsync(fixture, clock);
         await IssueAsync(fixture, command);
 

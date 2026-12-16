@@ -1274,6 +1274,98 @@ configuration:
             emailPolicyInstanceMutationPassword: {$ref: "#/$defs/postgresRolePassword"}
             emailPolicyTenantMutationUsername: {$ref: "#/$defs/postgresRoleName"}
             emailPolicyTenantMutationPassword: {$ref: "#/$defs/postgresRolePassword"}
+            configuredSetupUsername:
+              title: "PostgreSQL configured setup login"
+              description: "Use a dedicated login for the first verified configured administrator sign-in. Migration receives only its name."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "public"
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            configuredSetupPassword:
+              title: "PostgreSQL configured setup password"
+              description: "Supply the dedicated setup password only to the API or combined host."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "secret"
+                secret: {kind: "password", acquisition: "existing"}
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            eventTagMutationUsername:
+              title: "PostgreSQL event tag login"
+              description: "Use a dedicated login for authorized event tag changes. Migration receives only its name."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "public"
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            eventTagMutationPassword:
+              title: "PostgreSQL event tag password"
+              description: "Supply the dedicated event tag password only to the API or combined host."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "secret"
+                secret: {kind: "password", acquisition: "existing"}
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            atprotoSignInUsername:
+              title: "PostgreSQL AT Protocol sign-in login"
+              description: "Use a dedicated login for linked AT Protocol sign-ins. Migration receives only its name."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "public"
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            atprotoSignInPassword:
+              title: "PostgreSQL AT Protocol sign-in password"
+              description: "Supply the dedicated AT Protocol sign-in password only to the API or combined host."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "secret"
+                secret: {kind: "password", acquisition: "existing"}
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            atprotoEnrollmentUsername:
+              title: "PostgreSQL AT Protocol enrollment login"
+              description: "Use a dedicated login for verified personal AT Protocol signups. Migration receives only its name."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "public"
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
+            atprotoEnrollmentPassword:
+              title: "PostgreSQL AT Protocol enrollment password"
+              description: "Supply the dedicated AT Protocol enrollment password only to the API or combined host."
+              type: "string"
+              minLength: 1
+              x-configurator:
+                sensitivity: "secret"
+                secret: {kind: "password", acquisition: "existing"}
+                applicableWhen:
+                  op: "not"
+                  operands:
+                    - {op: "equals", reference: {path: "/deployment/scope", scope: "root"}, value: "blazor"}
             tenantRetirementUsername:
               title: "Tenant retirement login"
               description: "Use the dedicated PostgreSQL login for tenant retirement. Migration enrollment uses this name without the password."
@@ -6861,7 +6953,7 @@ entryPoints:
   - "legal-drafts"
 identity:
   familyId: "f79259e8-af23-49b0-8d8d-6e371cc96080"
-  revision: 1
+  revision: 5
 localization:
   defaultLocale: "en"
   translations:
@@ -7249,6 +7341,22 @@ localization:
         "/configuration/properties/cerbos/properties/usePolicyScope/description": "لا تستخدم نطاقات السياسات إلا إذا كانت حزمة سياسات Cerbos المثبّتة تعرّفها."
         "/configuration/properties/cerbos/properties/usePolicyScope/title": "استخدام نطاق سياسات Cerbos"
         "/configuration/properties/database/properties/postgresRoles/title": "أدوار PostgreSQL المتخصصة"
+        "/configuration/properties/database/properties/postgresRoles/properties/configuredSetupUsername/title": "اسم حساب إعداد PostgreSQL للمسؤول المحدد مسبقًا"
+        "/configuration/properties/database/properties/postgresRoles/properties/configuredSetupUsername/description": "استخدم حسابًا مخصصًا لتسجيل الدخول الأول للمسؤول المحدد بعد التحقق من هويته. تتلقى خدمة الترحيل اسم الحساب فقط."
+        "/configuration/properties/database/properties/postgresRoles/properties/configuredSetupPassword/title": "كلمة مرور حساب إعداد PostgreSQL"
+        "/configuration/properties/database/properties/postgresRoles/properties/configuredSetupPassword/description": "زوّد مضيف API أو المضيف الموحّد وحده بكلمة مرور حساب الإعداد المخصص."
+        "/configuration/properties/database/properties/postgresRoles/properties/eventTagMutationUsername/title": "اسم حساب PostgreSQL لوسوم الفعاليات"
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoSignInUsername/title": "اسم حساب PostgreSQL لتسجيل الدخول عبر AT Protocol"
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoEnrollmentUsername/title": "اسم حساب PostgreSQL للتسجيل عبر AT Protocol"
+        "/configuration/properties/database/properties/postgresRoles/properties/eventTagMutationUsername/description": "استخدم حسابًا مخصصًا لتعديل وسوم الفعاليات بعد التحقق من الصلاحيات. تتلقى خدمة الترحيل اسم الحساب فقط."
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoSignInUsername/description": "استخدم حسابًا مخصصًا لتسجيل الدخول عبر AT Protocol للحسابات المرتبطة. تتلقى خدمة الترحيل اسم الحساب فقط."
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoEnrollmentUsername/description": "استخدم حسابًا مخصصًا لتسجيل الحسابات الشخصية الموثّقة عبر AT Protocol. تتلقى خدمة الترحيل اسم الحساب فقط."
+        "/configuration/properties/database/properties/postgresRoles/properties/eventTagMutationPassword/title": "كلمة مرور حساب وسوم الفعاليات"
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoSignInPassword/title": "كلمة مرور حساب تسجيل الدخول عبر AT Protocol"
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoEnrollmentPassword/title": "كلمة مرور حساب التسجيل عبر AT Protocol"
+        "/configuration/properties/database/properties/postgresRoles/properties/eventTagMutationPassword/description": "زوّد مضيف API أو المضيف الموحّد وحده بكلمة مرور حساب وسوم الفعاليات."
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoSignInPassword/description": "زوّد مضيف API أو المضيف الموحّد وحده بكلمة مرور حساب تسجيل الدخول عبر AT Protocol."
+        "/configuration/properties/database/properties/postgresRoles/properties/atprotoEnrollmentPassword/description": "زوّد مضيف API أو المضيف الموحّد وحده بكلمة مرور حساب التسجيل عبر AT Protocol."
         "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementUsername/title": "اسم حساب إنهاء المستأجر"
         "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementUsername/description": "استخدم حساب PostgreSQL المخصص لإنهاء المستأجر. تستخدم خدمة ترحيل قاعدة البيانات هذا الاسم دون كلمة المرور."
         "/configuration/properties/database/properties/postgresRoles/properties/tenantRetirementPassword/title": "كلمة مرور حساب إنهاء المستأجر"
@@ -8038,6 +8146,14 @@ outputs:
       DATABASE_SERVER_VERSION: "/databaseServer/version"
       DATABASE_TENANT_RETIREMENT_USERNAME: "/database/postgresRoles/tenantRetirementUsername"
       DATABASE_TENANT_RETIREMENT_PASSWORD: "/database/postgresRoles/tenantRetirementPassword"
+      DATABASE_CONFIGURED_SETUP_USERNAME: "/database/postgresRoles/configuredSetupUsername"
+      DATABASE_CONFIGURED_SETUP_PASSWORD: "/database/postgresRoles/configuredSetupPassword"
+      DATABASE_EVENT_TAG_MUTATION_USERNAME: "/database/postgresRoles/eventTagMutationUsername"
+      DATABASE_ATPROTO_SIGN_IN_USERNAME: "/database/postgresRoles/atprotoSignInUsername"
+      DATABASE_ATPROTO_ENROLLMENT_USERNAME: "/database/postgresRoles/atprotoEnrollmentUsername"
+      DATABASE_EVENT_TAG_MUTATION_PASSWORD: "/database/postgresRoles/eventTagMutationPassword"
+      DATABASE_ATPROTO_SIGN_IN_PASSWORD: "/database/postgresRoles/atprotoSignInPassword"
+      DATABASE_ATPROTO_ENROLLMENT_PASSWORD: "/database/postgresRoles/atprotoEnrollmentPassword"
       DATABASE_TLS_MODE: "/database/tlsMode"
       DATABASE_TRUST_SERVER_CERTIFICATE: "/database/trustServerCertificate"
       DEPLOYMENT_MODE: "/hosting/deploymentMode"
@@ -8435,6 +8551,14 @@ outputs:
       DATABASE_SERVER_VERSION: "/databaseServer/version"
       DATABASE_TENANT_RETIREMENT_USERNAME: "/database/postgresRoles/tenantRetirementUsername"
       DATABASE_TENANT_RETIREMENT_PASSWORD: "/database/postgresRoles/tenantRetirementPassword"
+      DATABASE_CONFIGURED_SETUP_USERNAME: "/database/postgresRoles/configuredSetupUsername"
+      DATABASE_CONFIGURED_SETUP_PASSWORD: "/database/postgresRoles/configuredSetupPassword"
+      DATABASE_EVENT_TAG_MUTATION_USERNAME: "/database/postgresRoles/eventTagMutationUsername"
+      DATABASE_ATPROTO_SIGN_IN_USERNAME: "/database/postgresRoles/atprotoSignInUsername"
+      DATABASE_ATPROTO_ENROLLMENT_USERNAME: "/database/postgresRoles/atprotoEnrollmentUsername"
+      DATABASE_EVENT_TAG_MUTATION_PASSWORD: "/database/postgresRoles/eventTagMutationPassword"
+      DATABASE_ATPROTO_SIGN_IN_PASSWORD: "/database/postgresRoles/atprotoSignInPassword"
+      DATABASE_ATPROTO_ENROLLMENT_PASSWORD: "/database/postgresRoles/atprotoEnrollmentPassword"
       DATABASE_TLS_MODE: "/database/tlsMode"
       DATABASE_TRUST_SERVER_CERTIFICATE: "/database/trustServerCertificate"
       DEPLOYMENT_MODE: "/hosting/deploymentMode"
@@ -8915,6 +9039,14 @@ outputs:
       DATABASE_SERVER_VERSION: "/databaseServer/version"
       DATABASE_TENANT_RETIREMENT_USERNAME: "/database/postgresRoles/tenantRetirementUsername"
       DATABASE_TENANT_RETIREMENT_PASSWORD: "/database/postgresRoles/tenantRetirementPassword"
+      DATABASE_CONFIGURED_SETUP_USERNAME: "/database/postgresRoles/configuredSetupUsername"
+      DATABASE_CONFIGURED_SETUP_PASSWORD: "/database/postgresRoles/configuredSetupPassword"
+      DATABASE_EVENT_TAG_MUTATION_USERNAME: "/database/postgresRoles/eventTagMutationUsername"
+      DATABASE_ATPROTO_SIGN_IN_USERNAME: "/database/postgresRoles/atprotoSignInUsername"
+      DATABASE_ATPROTO_ENROLLMENT_USERNAME: "/database/postgresRoles/atprotoEnrollmentUsername"
+      DATABASE_EVENT_TAG_MUTATION_PASSWORD: "/database/postgresRoles/eventTagMutationPassword"
+      DATABASE_ATPROTO_SIGN_IN_PASSWORD: "/database/postgresRoles/atprotoSignInPassword"
+      DATABASE_ATPROTO_ENROLLMENT_PASSWORD: "/database/postgresRoles/atprotoEnrollmentPassword"
       DATABASE_TLS_MODE: "/database/tlsMode"
       DATABASE_TRUST_SERVER_CERTIFICATE: "/database/trustServerCertificate"
       DEPLOYMENT_MODE: "/hosting/deploymentMode"

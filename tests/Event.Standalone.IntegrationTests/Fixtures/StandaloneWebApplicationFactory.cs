@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net;
 using Event.Web.BffHosting.Abstractions;
-using Event.Testing;
 using Event.Testing.DataProtection;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Blazor.IntegrationTests.Fixtures;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Contracts.Infrastructure;
@@ -10,10 +11,6 @@ using Explore.Blazor.Client.Clients;
 using Explore.Blazor.Services;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
-using Explore.Persistence;
-using Explore.Persistence.Database;
-using Explore.Persistence.Database.ProviderPrimitives;
-using Explore.Persistence.Seed;
 using Explore.ServiceDefaults.DataProtection;
 using Explore.Application.Features.ConfigurationManifest.Application;
 using Event.Standalone.Hosting;
@@ -24,43 +21,52 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Hosting;
 
 namespace Event.Standalone.IntegrationTests.Fixtures;
 
 public sealed class StandaloneWebApplicationFactory : WebApplicationFactory<StandaloneHostMarker>
 {
-    private readonly string _runtimePassword =
-        Guid.CreateVersion7().ToString("N");
+    private readonly TestDatabase? _database;
     private readonly IReadOnlyDictionary<string, string?>? _configurationOverrides;
     private readonly IConfigurationManifestStartupRunner? _startupRunner;
-    private readonly string _databaseName = $"StandaloneGraphTests-{Guid.CreateVersion7():N}";
     private readonly ExternalDataProtectionTestAuthority _dataProtectionAuthority = new("combined");
 
-    public StandaloneWebApplicationFactory(
-        IReadOnlyDictionary<string, string?>? configurationOverrides = null,
+    public StandaloneWebApplicationFactory(TestDatabase database,
         IConfigurationManifestStartupRunner? startupRunner = null)
     {
-        _configurationOverrides = configurationOverrides;
+        _database = database;
         _startupRunner = startupRunner;
+    }
+
+    internal StandaloneWebApplicationFactory(IReadOnlyDictionary<string, string?> configurationOverrides)
+    {
+        _configurationOverrides = configurationOverrides;
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        // Standalone selects its persistence graph before deferred web-host configuration runs.
+        builder.ConfigureHostConfiguration(configuration =>
+        {
+            configuration.AddInMemoryCollection(
+                [new("Testing:UseRealDatabase", "true")]);
+            if (_database is { } database)
+                configuration.AddConfiguration(database.Configuration);
+            if (_configurationOverrides is not null)
+                configuration.AddInMemoryCollection(_configurationOverrides);
+        });
+        return base.CreateHost(builder);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
         builder.UseStaticWebAssets();
         builder.UseSetting("HttpsRedirection:Enabled", "false");
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Database:Provider"] = "PostgreSql",
-                ["Database:Host"] = "postgres.example.test",
-                ["Database:Database"] = "event_test",
-                ["Database:Runtime:Database"] = "event_test",
-                ["Database:Migrator:Database"] = "event_test",
-                ["Database:Runtime:Username"] = "event_test",
-                ["Database:Runtime:Password"] = _runtimePassword,
                 ["ExploreApi:BaseUrl"] = "http://127.0.0.1:7039/",
                 ["Keycloak:Authority"] = "https://auth.example.com",
                 ["Keycloak:Realm"] = "explore",
@@ -101,15 +107,8 @@ public sealed class StandaloneWebApplicationFactory : WebApplicationFactory<Stan
                 ["Instance:OperatorIdentity:PrivacyUrl"] =
                     "https://standalone.example.test/privacy"
             }));
-        if (_configurationOverrides is not null)
-        {
-            builder.ConfigureAppConfiguration((_, configuration) =>
-                configuration.AddInMemoryCollection(_configurationOverrides));
-        }
-
         builder.ConfigureServices(services =>
         {
-            AddSqliteExploreDbContext(services);
             services.AddTestBffSessionAuthority();
             services.RemoveAll<IExternalDataProtectionSource>();
             services.AddSingleton<IExternalDataProtectionSource>(_dataProtectionAuthority);
@@ -143,58 +142,13 @@ public sealed class StandaloneWebApplicationFactory : WebApplicationFactory<Stan
         });
     }
 
-    public async Task SeedDefaultTenantAsync(TenantStatusEnum status)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        var database = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
-        database.Tenants.Add(new Explore.Domain.Tenant
-        {
-            Id = PlatformDefaults.DefaultTenantId,
-            FullName = "Standalone transport directory",
-            Slug = "standalone-transport",
-            TenantStatusId = (int)status,
-            TenantStatus = null!
-        });
-        await database.SaveChangesAsync();
-    }
-
-    private void AddSqliteExploreDbContext(IServiceCollection services)
-    {
-        services.AddSingleton(_ =>
-        {
-            var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = _databaseName,
-                Mode = SqliteOpenMode.Memory,
-                Cache = SqliteCacheMode.Shared,
-                Pooling = false
-            }.ToString());
-            try
-            {
-                connection.Open();
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                ConfigureDatabase(options, connection.ConnectionString);
-                using var context = new ExploreDbContext(options.Options);
-                context.BindTenantLease();
-                context.Database.EnsureCreated();
-                SqliteDatabaseInitializer.InitializeAsync(context, CancellationToken.None).GetAwaiter().GetResult();
-                LookupTableSeeder.SeedAsync(context).GetAwaiter().GetResult();
-                return connection;
-            }
-            catch
-            {
-                connection.Dispose();
-                throw;
-            }
-        });
-        services.AddDbContextFactory<ExploreDbContext>((provider, options) =>
-            ConfigureDatabase(options, provider.GetRequiredService<SqliteConnection>().ConnectionString));
-        services.AddTestContextOwners();
-    }
-
-    private static void ConfigureDatabase(DbContextOptionsBuilder options, string connectionString) => options
-        .UseSqlite(connectionString).UseSnakeCaseNamingConvention()
-        .AddInterceptors(SqliteNamedLockTransactionInterceptor.Instance, SqliteProjectionLockTransactionInterceptor.Instance);
+    public Task SeedDefaultTenantAsync(TenantStatusEnum status) =>
+        new TenantBuilder()
+            .WithId(PlatformDefaults.DefaultTenantId)
+            .WithFullName("Standalone transport directory")
+            .WithSlug("standalone-transport")
+            .WithStatus(status)
+            .SaveAsync(_database ?? throw new InvalidOperationException("Tenant seeding requires a SQLite clone."));
 
     private sealed class TestSetupSecretProvider : ISetupSecretProvider
     {

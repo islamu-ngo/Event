@@ -9,7 +9,8 @@ public static partial class PostgresHumanPrincipalSourceContract
     private static string SourceGuard(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
     {
         var sql = new HumanPrincipalSourceSql(context);
-        string tables = string.Join("\n", Sources.Select(source =>
+        var readSources = Sources.Append((Type: typeof(InstanceBootstrapState), Columns: BootstrapColumns));
+        string tables = string.Join("\n", readSources.Select(source =>
         {
             var entity = context.Model.FindEntityType(source.Type)!;
             string table = sql.Table(source.Type);
@@ -61,7 +62,7 @@ public static partial class PostgresHumanPrincipalSourceContract
                     """)));
         // Local FirstOrDefault owner queries are single-valued only under the real membership
         // unique indexes and placement alternate keys. Reject losing those guarantees.
-        string unique = string.Join("\n", Sources.SelectMany(source =>
+        string unique = string.Join("\n", readSources.SelectMany(source =>
         {
             var entity = context.Model.FindEntityType(source.Type)!;
             var keys = entity.GetKeys().Select(key => key.Properties)
@@ -113,9 +114,15 @@ public static partial class PostgresHumanPrincipalSourceContract
             CREATE OR REPLACE FUNCTION {sql.Name(function.Name)}({function.Arguments}) RETURNS {function.Result}
                 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $body${function.Body}$body$;
             REVOKE ALL ON FUNCTION {sql.Name(function.Name)}({function.Signature}) FROM PUBLIC;
-            {(function.Result == "jsonb" ? $"GRANT EXECUTE ON FUNCTION {sql.Name(function.Name)}({function.Signature}) TO {RuntimeRole}{(function.Name == Session ? "" : "," + GlobalRole + "," + RetirementRole)};" : "")}
+            {ExecutionGrant(function.Name, function.Signature)}
             COMMENT ON FUNCTION {sql.Name(function.Name)}({function.Signature}) IS {Text(Stamp + Hash(function.Body))};
             """));
+        string ExecutionGrant(string name, string signature)
+        {
+            var routine = contract.Routines.Single(item => item.Name == name);
+            return routine.Executors.SequenceEqual([OwnerRole]) ? string.Empty
+                : $"GRANT EXECUTE ON FUNCTION {sql.Name(name)}({signature}) TO {string.Join(",", routine.Executors)};";
+        }
         string triggers = string.Join("\n", Sources.Where(source => source.Type != typeof(RolePermission)).Select(source =>
         {
             string table = sql.Table(source.Type);
@@ -169,6 +176,9 @@ public static partial class PostgresHumanPrincipalSourceContract
             GRANT USAGE ON SCHEMA {sql.Quote(sql.Schema)} TO {string.Join(",", Roles)};
             GRANT CREATE ON SCHEMA {sql.Quote(sql.Schema)} TO {OwnerRole};
             GRANT SELECT (id,revision), UPDATE (revision) ON {sql.Name(Anchor)} TO {OwnerRole};
+            GRANT SELECT ({string.Join(",", BootstrapColumns.Select(property => sql.Column(typeof(InstanceBootstrapState), property)))}),
+                UPDATE ({sql.Column(typeof(InstanceBootstrapState), nameof(InstanceBootstrapState.Id))})
+                ON {sql.Table(typeof(InstanceBootstrapState))} TO {OwnerRole};
             {grants}
             DO $install$
             DECLARE previous_role text := pg_catalog.current_setting('role');

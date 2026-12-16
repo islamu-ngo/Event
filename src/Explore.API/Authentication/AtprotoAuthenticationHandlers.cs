@@ -2,9 +2,12 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Explore.API.Hateoas;
+using Explore.Application.Authentication;
 using Explore.Application.Constants;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
+using Explore.Domain.ValueObjects;
+using Explore.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
@@ -40,7 +43,8 @@ public sealed class AtprotoBootstrapAuthenticationHandler(
             Request.Method,
             Request.Path.Value!,
             Context.RequestAborted).ConfigureAwait(false);
-        if (identity is null
+        var provisioning = Context.Features.Get<AtprotoProvisioningRoute>();
+        if (identity is null || provisioning is not null && !provisioning.Matches(identity)
             || !await replayStore.TryConsumeAsync(
                 identity.Jti,
                 identity.TenantId,
@@ -50,18 +54,31 @@ public sealed class AtprotoBootstrapAuthenticationHandler(
             return AuthenticateResult.Fail("ATProto bootstrap authentication failed.");
         }
 
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([
+        var authenticated = new ClaimsIdentity([
             new Claim("client_id", "event-blazor-bff"),
             new Claim(AtprotoJwtOptions.TenantClaim, identity.TenantId.ToString("D")),
             new Claim(AtprotoJwtOptions.DidClaim, identity.Did),
             new Claim(AtprotoJwtOptions.ClassificationClaim, identity.Classification)
-        ], ApiAuthenticationSchemeNames.AtprotoBootstrap));
+        ], ApiAuthenticationSchemeNames.AtprotoBootstrap);
+        var principal = new ClaimsPrincipal(authenticated);
         if (identity.TargetActorId is { } targetActorId)
         {
             ((ClaimsIdentity)principal.Identity!).AddClaims([
                 new(AtprotoJwtOptions.TargetActorIdClaim, targetActorId.ToString("D")),
                 new(AtprotoJwtOptions.ExpectedTargetActorConcurrencyStampClaim, identity.ExpectedTargetActorConcurrencyStamp!.Value.ToString("D"))
             ]);
+        }
+        if (AtprotoDid.TryParse(identity.Did, out var did))
+        {
+            var request = Request;
+            Context.Features.Set(new AtprotoBridgeAssertion(Context, authenticated, identity.TenantId,
+                PlatformIdentityPrincipalExtensions.CreateAtprotoAccountKey(did),
+                now => identity.IsCurrentForBridgeWrite(now) && tenantContext.TenantId == identity.TenantId
+                    && HttpMethods.IsPost(request.Method)
+                    && string.Equals(request.Path.Value, AtprotoJwtOptions.BridgePath, StringComparison.Ordinal)
+                    && request.Headers[AtprotoJwtOptions.BootstrapHeaderName] == values
+                    && ReferenceEquals(provisioning, Context.Features.Get<AtprotoProvisioningRoute>()),
+                provisioning is null ? null : provisioning.RequirePendingAsync));
         }
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }

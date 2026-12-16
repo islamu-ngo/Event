@@ -26,7 +26,7 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
     private readonly ILocationRoomRepository _locationRoomRepository;
     private readonly IScheduleItemKindRepository _scheduleItemKindRepository;
     private readonly IEventScheduleProjectionCalculator _scheduleProjectionCalculator;
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly IDisclosureMutationAttempt _attempt;
     private readonly EventLocationAttachmentService _eventLocationAttachmentService;
     private readonly HybridCache _cache;
     private readonly IAuthorizationProvider _authorizationProvider;
@@ -44,7 +44,7 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
         ILocationRoomRepository locationRoomRepository,
         IScheduleItemKindRepository scheduleItemKindRepository,
         IEventScheduleProjectionCalculator scheduleProjectionCalculator,
-        IUnitOfWork unitOfWork,
+        IDisclosureMutationAttempt attempt,
         EventLocationAttachmentService eventLocationAttachmentService,
         HybridCache cache,
         IAuthorizationProvider authorizationProvider,
@@ -61,7 +61,7 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
         _locationRoomRepository = locationRoomRepository;
         _scheduleItemKindRepository = scheduleItemKindRepository;
         _scheduleProjectionCalculator = scheduleProjectionCalculator;
-        _unitOfWork = unitOfWork;
+        _attempt = attempt;
         _eventLocationAttachmentService = eventLocationAttachmentService;
         _cache = cache;
         _authorizationProvider = authorizationProvider;
@@ -92,7 +92,17 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
 
         Guid previousEventId = Guid.Empty;
         Guid parentEventId = Guid.Empty;
-        var response = await _unitOfWork.ExecuteSerializableAsync(async token =>
+        EventAuthorizationFacts? destination = null;
+        async Task PrepareDestinationAsync(CancellationToken token)
+        {
+            if (request.EventAgendaItemDto.Event?.EventId is not { } targetId)
+                return;
+            var current = await _eventAgendaItemRepository.GetById(request.EventAgendaItemId);
+            if (current is not null && current.EventId != targetId)
+                destination = await AuthorizeDestinationAsync(request, targetId, token);
+        }
+
+        var response = await _attempt.ExecuteAsync(async token =>
         {
             var candidate = await _eventAgendaItemRepository.GetById(request.EventAgendaItemId);
             if (candidate is null)
@@ -101,8 +111,8 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
             parentEventId = request.EventAgendaItemDto.Event?.EventId ?? candidate.EventId;
             bool eventChanged = previousEventId != parentEventId;
             await _authorization.AuthorizeAsync(request, _logger, token);
-            if (eventChanged)
-                await AuthorizeDestinationAsync(request, parentEventId, token);
+            if (eventChanged && destination?.EventId != parentEventId)
+                throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);
 
             Event? parentEvent = null;
             foreach (Guid eventId in new[] { previousEventId, parentEventId }.Distinct().Order())
@@ -116,6 +126,12 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
                     throw new AuthorizationException(ResourceKinds.EventAgendaItem, AuthorizationActions.Update);
                 if (eventId == parentEventId)
                     parentEvent = authorized;
+            }
+            if (eventChanged)
+            {
+                var current = await ResolveDestinationAsync(request, parentEventId, token);
+                if (current != destination)
+                    throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);
             }
             var agendaItem = await _eventAgendaItemRepository.GetForMutationAsync(request.EventAgendaItemId, token);
             if (agendaItem is null || agendaItem.EventId != previousEventId || parentEvent is null
@@ -162,7 +178,7 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
             await _eventLocationAttachmentService.DetachIfUnreferencedAsync(previousEventLocationId, token);
             token.ThrowIfCancellationRequested();
             return BaseCommandResponse.Success(agendaItem.Id, "Event agenda item updated successfully.");
-        }, cancellationToken);
+        }, cancellationToken, prepare: PrepareDestinationAsync);
 
         if (!response.IsSuccess)
             return response;
@@ -177,7 +193,7 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
         return response;
     }
 
-    private async Task AuthorizeDestinationAsync(
+    private async Task<EventAuthorizationFacts> ResolveDestinationAsync(
         UpdateEventAgendaItemCommand request,
         Guid eventId,
         CancellationToken cancellationToken)
@@ -185,15 +201,19 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
         var resourceId = eventId.ToString();
         var context = await _authorizationResourceContextResolver.ResolveAsync(
             request, ResourceKinds.Event, AuthorizationActions.Update, resourceId, null, cancellationToken);
-        if (context.Facts is null)
-        {
+        return context.Facts is EventAuthorizationFacts facts && facts.TenantId == _tenantContext.TenantId
+            && facts.EventId == eventId ? facts :
             throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);
-        }
+    }
 
+    private async Task<EventAuthorizationFacts> AuthorizeDestinationAsync(
+        UpdateEventAgendaItemCommand request, Guid eventId, CancellationToken cancellationToken)
+    {
+        var facts = await ResolveDestinationAsync(request, eventId, cancellationToken);
         var decision = await _authorizationProvider.AuthorizeAsync(new AuthorizationRequest(
             AuthorizationCapabilityCatalog.Require(ResourceKinds.Event, AuthorizationActions.Update),
-            resourceId,
-            Facts: context.Facts), cancellationToken);
+            eventId.ToString(),
+            Facts: facts), cancellationToken);
         if (!decision.IsAllowed)
         {
             if (decision.ReasonCode == AuthorizationDecisionReasonCodes.ProviderUnavailable)
@@ -203,6 +223,7 @@ public class UpdateEventAgendaItemCommandHandler : ICommandHandler<UpdateEventAg
 
             throw new AuthorizationException(ResourceKinds.Event, AuthorizationActions.Update);
         }
+        return facts;
     }
 
     private async Task<(bool Success, string Message, Guid? LocationId, Guid? RoomId)> ValidateLocationRoomRelationshipAsync(

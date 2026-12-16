@@ -18,6 +18,32 @@ public class EventRoleAssignmentRepository : GenericRepository<EventRoleAssignme
         _privateManagement = privateManagement;
     }
 
+    public async Task SaveTransitionAsync(EventRoleAssignment assignment, long originalVersion, CancellationToken cancellationToken)
+    {
+        if (originalVersion <= 0 || assignment.Version <= originalVersion)
+            throw new InvalidOperationException("An assignment transition must advance its original version.");
+
+        // Activation followed by a window change advances twice. Match the version read before either change.
+        var entry = TrackForNarrowUpdate(assignment);
+        var version = entry.Property(row => row.Version);
+        version.OriginalValue = originalVersion;
+        version.CurrentValue = assignment.Version;
+        version.IsModified = true;
+        Write(entry.Property(row => row.Status), assignment.Status);
+        Write(entry.Property(row => row.StartsAtUtc), assignment.StartsAtUtc);
+        Write(entry.Property(row => row.ExpiresAtUtc), assignment.ExpiresAtUtc);
+        Write(entry.Property(row => row.RevokedAtUtc), assignment.RevokedAtUtc);
+        Write(entry.Property(row => row.RevokedByUserId), assignment.RevokedByUserId);
+        Write(entry.Property(row => row.UpdatedAt), assignment.UpdatedAt);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        static void Write<T>(Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry<EventRoleAssignment, T> field, T value)
+        {
+            field.CurrentValue = value;
+            field.IsModified = true;
+        }
+    }
+
     public async Task<EventRoleAssignment?> GetByEventUserRoleAsync(
         Guid tenantId,
         Guid eventId,
@@ -44,6 +70,7 @@ public class EventRoleAssignmentRepository : GenericRepository<EventRoleAssignme
         CancellationToken cancellationToken)
     {
         return await _dbContext.EventRoleAssignments
+            .AsNoTracking()
             .Include(a => a.Role)
             .FirstOrDefaultAsync(a =>
                 a.TenantId == tenantId &&

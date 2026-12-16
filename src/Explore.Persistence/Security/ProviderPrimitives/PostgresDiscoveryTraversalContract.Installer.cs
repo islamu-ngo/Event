@@ -10,9 +10,7 @@ public static partial class PostgresDiscoveryTraversalContract
     private static PostgresPrivilegeGuard.Contract Privileges(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
     {
         enrollment.Validate();
-        if (new[] { enrollment.MigratorLogin, enrollment.GlobalLogin, enrollment.RuntimeLogin,
-                enrollment.EmailInstanceMutationLogin, enrollment.EmailTenantMutationLogin,
-                enrollment.TenantRetirementLogin }.Any(Roles.Contains))
+        if (enrollment.AllLogins.Any(Roles.Contains))
             throw new InvalidOperationException("discovery_traversal_enrollment_collision");
         var sql = new HumanPrincipalSourceSql(context);
         return new(sql.Schema, Roles,

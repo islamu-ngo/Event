@@ -24,11 +24,7 @@ public sealed class ProviderMigrationOwnershipTests
         string expectedGeneratorTypeName,
         int expectedConstructorParameterCount)
     {
-        var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(
-            builder,
-            CreateOptions(provider));
-        await using var context = new ExploreDbContext(builder.Options);
+        await using var context = ProviderModel.Create(provider);
 
         IMigrationsSqlGenerator generator =
             context.GetService<IMigrationsSqlGenerator>();
@@ -54,11 +50,7 @@ public sealed class ProviderMigrationOwnershipTests
     public async Task MigrationServicesUseProviderModelDifferWithoutScaffoldTimeBackfillAdapter(
         PrimaryDatabaseProvider provider)
     {
-        var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-        PrimaryDatabaseProviderComposition.ConfigureApplication(
-            builder,
-            CreateOptions(provider));
-        await using var context = new ExploreDbContext(builder.Options);
+        await using var context = ProviderModel.Create(provider);
 
         IMigrationsModelDiffer modelDiffer =
             context.GetService<IMigrationsModelDiffer>();
@@ -123,9 +115,7 @@ public sealed class ProviderMigrationOwnershipTests
     {
         foreach (var provider in Enum.GetValues<PrimaryDatabaseProvider>())
         {
-            var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(builder, CreateOptions(provider));
-            await using var db = new ExploreDbContext(builder.Options);
+            await using var db = ProviderModel.Create(provider);
 
             await AssertPortableCursorMapping<AtprotoJetstreamConsumerState>(
                 db,
@@ -143,9 +133,7 @@ public sealed class ProviderMigrationOwnershipTests
     {
         foreach (var provider in Enum.GetValues<PrimaryDatabaseProvider>())
         {
-            var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(builder, CreateOptions(provider));
-            await using var db = new ExploreDbContext(builder.Options);
+            await using var db = ProviderModel.Create(provider);
             IModel model = db.GetService<IDesignTimeModel>().Model;
 
             string[] defaultSql = model.GetEntityTypes()
@@ -206,9 +194,7 @@ public sealed class ProviderMigrationOwnershipTests
     {
         foreach (PrimaryDatabaseProvider provider in Enum.GetValues<PrimaryDatabaseProvider>())
         {
-            var builder = new DbContextOptionsBuilder<ExploreDbContext>();
-            PrimaryDatabaseProviderComposition.ConfigureApplication(builder, CreateOptions(provider));
-            await using var db = new ExploreDbContext(builder.Options);
+            await using var db = ProviderModel.Create(provider);
             IModel model = db.GetService<IDesignTimeModel>().Model;
             IEntityType answer = model.FindEntityType(typeof(RegistrationAnswer))!;
             string[] constraintSql = answer.GetCheckConstraints()
@@ -287,7 +273,7 @@ public sealed class ProviderMigrationOwnershipTests
             Host = "database.example.test",
             Database = "event_db",
             Username = "migration_user",
-            Password = "test-only-password",
+            Password = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             TlsMode = PrimaryDatabaseTlsMode.Required,
             ServerFlavor = flavor,
             ServerVersion = flavor is null ? null : new Version(11, 4),

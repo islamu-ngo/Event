@@ -324,8 +324,11 @@ consumer, not API or BFF authority. Inject that invocation's database fields and
 machine identity before starting it; an Aspire child process does not supply
 credentials to a separate terminal. These short-lived invocations do not start
 token maintenance. Missing selected fields cannot fall back to application JSON,
-command-line passwords or a raw connection string. An explicitly empty field is
-an error, not permission to choose another alias.
+command-line passwords or a raw connection string. Migration treats unused
+blank environment or User Secrets fields as absent. For example, SQLite can
+leave `DATABASE_MIGRATOR_PASSWORD` blank. Server databases still require a
+password. When multiple names identify the same setting, supply only one or
+give them identical values. A blank alongside a populated value stops startup.
 
 Migration startup and EF tooling retain database-role usernames for enrollment
 without acquiring the serving local-identity writer passwords. Those password

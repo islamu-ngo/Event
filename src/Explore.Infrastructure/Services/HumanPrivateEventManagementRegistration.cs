@@ -13,7 +13,7 @@ internal static class HumanPrivateEventManagementRegistration
 {
     internal static IServiceCollection AddHumanPrivateEventManagement(this IServiceCollection services)
     {
-        services.AddScoped<HumanPrivateEventManagementReader>(provider => new HumanPrivateEventManagementReader(
+        services.AddScoped<HumanEventManagementAuthority>(provider => new HumanEventManagementAuthority(
             provider.GetRequiredService<IHumanCommitScopePreparation>(),
             provider.GetRequiredService<IHttpContextAccessor>(),
             provider.GetRequiredService<IHumanAuthenticationLifetimeObserver>(),
@@ -28,12 +28,14 @@ internal static class HumanPrivateEventManagementRegistration
             () => provider.GetRequiredService<IHumanEventAssignmentSourceFactory>(),
             () => provider.GetRequiredService<IHumanSupportAccessSourceFactory>(),
             () => provider.GetRequiredService<IPolicySourceSetFence>(),
+            () => provider.GetRequiredService<IEventDiscoveryEnrollmentGate>(),
             () => provider.GetRequiredService<ISerializableAttemptOwner>(),
             () => provider.GetRequiredService<IHumanActionCommitFinalizer>(),
             () => provider.GetRequiredService<IPrivateEventManagementRepository>(),
             () => provider.GetRequiredService<IHumanEventTeamActionPreparation>()));
-        services.AddScoped<IPrivateEventManagementReader>(provider => provider.GetRequiredService<HumanPrivateEventManagementReader>());
-        services.AddScoped<IPrivateEventManagementReadCustody>(provider => provider.GetRequiredService<HumanPrivateEventManagementReader>());
+        services.AddScoped<IPrivateEventManagementReader>(provider => provider.GetRequiredService<HumanEventManagementAuthority>());
+        services.AddScoped<IPrivateEventManagementReadCustody>(provider => provider.GetRequiredService<HumanEventManagementAuthority>());
+        services.AddScoped<IHumanDraftImageAttachment>(provider => provider.GetRequiredService<HumanEventManagementAuthority>());
         services.AddScoped<Func<IPrivateEventManagementReadCustody>>(provider =>
             () => provider.GetRequiredService<IPrivateEventManagementReadCustody>());
         services.AddScoped<Func<IPrivateEventManagementReader>>(provider =>

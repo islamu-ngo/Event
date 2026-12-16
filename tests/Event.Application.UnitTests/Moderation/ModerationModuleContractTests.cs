@@ -1,5 +1,6 @@
 using ISLAMU.Moderation.Application;
 using ISLAMU.Moderation.Domain;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Event.Application.UnitTests.Moderation;
 
@@ -661,7 +662,7 @@ public class ModerationModuleContractTests
         private readonly SubjectReference _firstReviewer;
         private readonly SubjectReference _secondReviewer;
         private readonly ModerationRuleReference _rule;
-        private readonly FixedClock _clock = new();
+        private readonly FakeTimeProvider _clock = new(Now);
 
         public Fixture()
         {
@@ -699,7 +700,7 @@ public class ModerationModuleContractTests
         public DateTimeOffset? EndsAt { get; init; } = Now.AddHours(1);
         public DateTimeOffset? ReviewAt { get; init; }
         public SubjectReference Issuer => _issuer;
-        public DateTimeOffset UtcNow { get => _clock.UtcNow; set => _clock.UtcNow = value; }
+        public DateTimeOffset UtcNow { get => _clock.GetUtcNow(); set => _clock.AdjustTime(value); }
 
         public ModerationOperation Proposal(
             long caseRevision = 1, Guid? decisionId = null, IEnumerable<ModerationCapability>? capabilities = null) =>
@@ -828,7 +829,7 @@ public class ModerationModuleContractTests
             {
                 if (fixture.AdvanceClockDuringQualification)
                 {
-                    fixture._clock.UtcNow = Now.AddHours(1);
+                    fixture.UtcNow = Now.AddHours(1);
                 }
 
                 return Task.FromResult(session is InMemoryStore { InFence: true }
@@ -962,11 +963,5 @@ public class ModerationModuleContractTests
         private static T Snapshot<T>(T entity) where T : class =>
             (T)typeof(object).GetMethod("MemberwiseClone",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(entity, null)!;
-    }
-
-    private sealed class FixedClock : TimeProvider
-    {
-        public DateTimeOffset UtcNow { get; set; } = Now;
-        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 }

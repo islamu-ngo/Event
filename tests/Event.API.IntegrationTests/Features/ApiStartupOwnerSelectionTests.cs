@@ -1,4 +1,5 @@
 using Event.Persistence.IntegrationTests;
+using Event.Persistence.IntegrationTests.Fixtures;
 using Explore.API.Hosting;
 using Explore.Application.Contracts.Identity;
 using Explore.Application.Contracts.Operations;
@@ -172,6 +173,8 @@ public sealed class ApiStartupOwnerSelectionTests
             });
             services.AddScoped<IUnitOfWork, EfCoreUnitOfWork>();
             services.AddScoped<IEventDiscoveryEnrollmentGate, EventDiscoveryEnrollmentGate>();
+            services.AddScoped<IInstanceBootstrapStateReader>(provider =>
+                new TestInstanceBootstrapStateReader(provider.GetRequiredService<IInstanceBootstrapStateRepository>()));
             services.AddScoped<IInstanceBootstrapStateRepository>(provider =>
             {
                 var owner = provider.GetRequiredService<Owner>();

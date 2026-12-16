@@ -9,6 +9,10 @@ public sealed record TenantSettingOverrideUpsert(string SettingKey, string Value
 /// </summary>
 public interface ITenantSettingRepository
 {
+    /// <summary>Reads the instance privacy policy and the selected tenant's overrides together.</summary>
+    Task<(IReadOnlyList<SystemSetting> Instance, IReadOnlyList<TenantSetting> Overrides)> ReadLocationPrivacyAsync(
+        Guid tenantId, CancellationToken cancellationToken);
+
     /// <summary>
     /// Gets a tenant's override for a specific setting key.
     /// </summary>

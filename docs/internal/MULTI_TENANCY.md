@@ -404,7 +404,7 @@ from `LocationPii`), while Runtime receives execution only. Admission and
 reinstallation attest the exact body, role graph, source schema and RLS policies;
 neither repairs drift or grants Runtime raw source access.
 
-Private event management uses `HumanPrivateEventManagementReader` to hold the
+Private event management uses `HumanEventManagementAuthority` to hold the
 original authenticated human, selected tenant, credential lifetime, authorization
 route, assignments and support sources through the Serializable read finalizer.
 The repository verifies the exact active closed read request before and after
@@ -413,6 +413,11 @@ execution; another prepared operation cannot borrow it. Native enrollment grants
 personal, organization-membership and group-membership actors, including private
 and draft Events; application handlers retain DTO mapping and normal HAL policy
 evaluation.
+
+`AttachAiDraftImageCommand` uses that same Event/Update decision with a separate
+write callback. A draft mutation holds discovery enrollment, checks the original
+upload and event ownership, and compares the stored image and event version with
+the exact write before commit. No read capability is issued to the callback.
 
 `EventDetailsProjectionService` and `GetEventPublishReadinessRequestHandler`
 require this private reader; neither has a raw-repository fallback. Their queries

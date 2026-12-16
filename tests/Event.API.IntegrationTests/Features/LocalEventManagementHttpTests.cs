@@ -24,7 +24,7 @@ public sealed class LocalEventManagementHttpTests
     {
         using var fault = new LoseCommittedDraftConnector();
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await JoinTenantAsync(fixture);
+        await fixture.JoinDefaultTenantAsync();
         string token = await fixture.SignInAsync();
         fault.Armed = true;
         using var response = await fixture.PostAuthorizedAsync("/api/event", new CreateEventDraftRequestDto
@@ -126,7 +126,7 @@ public sealed class LocalEventManagementHttpTests
     public async Task SignedInLocalUserCanSavePrivateDraftAndReadItsManagementGuidance()
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await JoinTenantAsync(fixture);
+        await fixture.JoinDefaultTenantAsync();
         string token = await fixture.SignInAsync();
         var draft = new CreateEventDraftRequestDto
         {
@@ -227,7 +227,7 @@ public sealed class LocalEventManagementHttpTests
     public async Task SignedInLocalUserCanReadStudioContext(string path)
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
-        await JoinTenantAsync(fixture);
+        await fixture.JoinDefaultTenantAsync();
         string token = await fixture.SignInAsync();
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -237,28 +237,5 @@ public sealed class LocalEventManagementHttpTests
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK)
             .Because(fixture.FailureMetadata);
-    }
-
-    private static async Task JoinTenantAsync(LocalIdentityLifecycleHttpFixture fixture)
-    {
-        await using var database = fixture.Native.CreateDatabase();
-        database.BindTenantLease();
-        Guid userId = fixture.Binding.LocalSubjectId;
-        Guid actorId = await database.Actors.Where(actor => actor.UserId == userId)
-            .Select(actor => actor.Id).SingleAsync(LocalIdentityLifecycleHttpFixture.CancellationToken);
-        database.TenantUsers.Add(new TenantUser
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = PlatformDefaults.DefaultTenantId,
-            Tenant = null!,
-            UserId = userId,
-            User = null!,
-            ActorId = actorId,
-            Actor = null!,
-            StatusId = (int)TenantUserStatusEnum.Active,
-            JoinedAt = fixture.Clock.GetUtcNow().UtcDateTime,
-            CreatedAt = fixture.Clock.GetUtcNow().UtcDateTime
-        });
-        await database.SaveChangesAsync(LocalIdentityLifecycleHttpFixture.CancellationToken);
     }
 }

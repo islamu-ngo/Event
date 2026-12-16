@@ -44,7 +44,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
     private static async Task<PlanScenario> SeedPlanAsync(SmtpAuthenticatedFixture fixture, bool mixed,
         long? storageQuota = null, bool unsafePublication = false)
     {
-        await using var context = fixture.CreateIndependentContext();
+        await using var context = await fixture.CreateIndependentContextAsync();
         // These are persisted starting rows, not an internal writer impersonating the human.
         var startingOverrides = await context.TenantSettingOverrides
             .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate)
@@ -133,7 +133,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
     private static async Task AssertAppliedAsync(SmtpAuthenticatedFixture fixture, Notifications notifications,
         PlanScenario scenario, bool mixed)
     {
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         var settings = await SettingsAsync(observer, scenario.TenantId);
         await Assert.That(settings.Single(row => row.SettingKey == GovernanceSettingKeys.Email.SmtpHost).Value)
             .IsEqualTo("\"smtp.tenant-plan.test\"");
@@ -163,7 +163,7 @@ public sealed partial class TenantPlanEmailAuthenticationTests
     private static async Task AssertUnchangedAsync(SmtpAuthenticatedFixture fixture, Notifications notifications,
         PlanScenario scenario)
     {
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         await Assert.That(await SettingsAsync(observer, scenario.TenantId)).IsEmpty();
         await AssertAssignmentUnchangedAsync(observer, scenario);
         await Assert.That(notifications.Published).IsEmpty();

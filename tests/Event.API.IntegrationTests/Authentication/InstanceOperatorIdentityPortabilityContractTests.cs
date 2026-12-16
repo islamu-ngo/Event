@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Event.Api.IntegrationTests.Authentication;
 
+[NotInParallel]
 public sealed class InstanceOperatorIdentityPortabilityContractTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -107,17 +108,21 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
         await using var target = await Scenario.CreateAsync();
         await target.SeedAsync();
         var before = await target.ExportAsync();
-        OperatorIdentityManifest[] invalid =
-        [
-            before with { ContentDigest = new string('0', 64) }, before with { RevisionHash = new string('0', 64) },
-            Manifest((await target.DocumentAsync())! with { IsOfficialInstance = true })
-        ];
-        foreach (var value in invalid)
+        // The wire converter rejects invalid digests on write. Corrupt the serialized request
+        // so the test observes rejection by the server, including its response and stored state.
+        foreach (var field in new[] { "contentDigest", "revisionHash" })
         {
-            using var response = await target.ImportAsync(value, before.RevisionHash);
-            await Assert.That(response.IsSuccessStatusCode).IsFalse();
+            var body = JsonSerializer.SerializeToNode(
+                new ImportInstanceOperatorIdentityCommand(before, before.RevisionHash), JsonOptions)!;
+            body["manifest"]![field] = new string('0', 64);
+            using var response = await target.Client.PostAsJsonAsync("/api/instance-operator-identity/manifest/import", body);
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         }
-        await using (var context = target.Fixture.Local.Native.CreateDatabase())
+        var official = Manifest((await target.DocumentAsync())! with { IsOfficialInstance = true });
+        using var rejected = await target.ImportAsync(official, before.RevisionHash);
+        await Assert.That(rejected.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That((await target.ExportAsync()).RevisionHash).IsEqualTo(before.RevisionHash);
+        await using (var context = await target.Fixture.Local.CreateGlobalContextAsync())
         {
             await context.PlatformUserRoles.Where(role => role.UserId == target.Fixture.Actor).ExecuteDeleteAsync();
         }
@@ -139,9 +144,9 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
         using var failed = await target.ImportAsync(source, OperatorIdentityManifestJson.RevisionHash(null));
         await Assert.That(failed.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
         await Assert.That(fault.SawIdentityAndAudit).IsTrue();
+        fault.Enabled = false;
         await Assert.That(await target.DocumentAsync()).IsNull();
         await Assert.That(await target.EventsAsync()).IsEmpty();
-        fault.Enabled = false;
         using var succeeded = await target.ImportAsync(source, OperatorIdentityManifestJson.RevisionHash(null));
         var result = await ReadResultAsync(succeeded);
         await Assert.That(result.IsSuccess).IsTrue();
@@ -196,10 +201,20 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
         internal HttpClient Client => client;
         internal static async Task<Scenario> CreateAsync(ImportCommitFailure? fault = null)
         {
-            var fixture = await OperatorIdentityHttpMigrationFixture.CreateAsync(interceptor: fault);
-            var client = fixture.CreateClient();
-            try { await fixture.AuthorizeAsync(client); return new(fixture, client); }
-            catch { client.Dispose(); await fixture.DisposeAsync(); throw; }
+            var fixture = await OperatorIdentityHttpMigrationFixture.CreateAsync(commitObserver: fault);
+            HttpClient? client = null;
+            try
+            {
+                client = fixture.CreateClient();
+                await fixture.AuthorizeAsync(client);
+                return new(fixture, client);
+            }
+            catch
+            {
+                client?.Dispose();
+                await fixture.DisposeAsync();
+                throw;
+            }
         }
         internal async Task SeedAsync()
         {
@@ -219,7 +234,7 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
         }
         internal async Task<InstanceOperatorIdentitySettings?> DocumentAsync()
         {
-            await using var context = fixture.Local.Native.CreateDatabase();
+            await using var context = await fixture.Local.CreateGlobalContextAsync();
             string? value = await context.SystemSettings.Where(row =>
                 row.SettingKey == Explore.Application.Settings.InstanceOperatorIdentitySettingKeys.OperatorIdentity)
                 .Select(row => row.Value).SingleOrDefaultAsync();
@@ -227,7 +242,7 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
         }
         internal async Task<List<OutboxMessage>> EventsAsync()
         {
-            await using var context = fixture.Local.Native.CreateDatabase();
+            await using var context = await fixture.Local.CreateGlobalContextAsync();
             return await context.OutboxMessages.AsNoTracking()
                 .Where(row => row.EventType == OperatorIdentityImportAudit.EventType).ToListAsync();
         }
@@ -259,7 +274,7 @@ public sealed class InstanceOperatorIdentityPortabilityContractTests
             type.ParameterName = "@event";
             type.Value = OperatorIdentityImportAudit.EventType;
             command.Parameters.Add(type);
-            SawIdentityAndAudit = Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) == 2;
+            SawIdentityAndAudit = await command.ExecuteScalarAsync(cancellationToken) is 2L;
             if (!SawIdentityAndAudit) return result;
             throw new IOException("Reject durability after actual identity and import audit writes.");
         }

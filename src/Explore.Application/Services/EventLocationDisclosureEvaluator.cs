@@ -2,6 +2,7 @@ using Explore.Application.Contracts.LocationPrivacy;
 using Explore.Application.Contracts.Services;
 using Explore.Domain;
 using Explore.Domain.Enums;
+using Explore.Domain.ValueObjects;
 
 namespace Explore.Application.Services;
 
@@ -142,7 +143,10 @@ public sealed record EventLocationDisclosureEvaluationFacts(
     EventLocationDisclosureGovernanceFact Governance,
     EventLocationDisclosureAuthorityFact? Authority,
     DateTimeOffset ServerNowUtc,
-    EventLocationDisclosureDerivativeValues? Derivatives);
+    EventLocationDisclosureDerivativeValues? Derivatives)
+{
+    internal LocationDisclosureSourcePresence? ProgramSource { get; init; }
+}
 
 public sealed class EventLocationDisclosureEvaluator
 {
@@ -185,12 +189,12 @@ public sealed class EventLocationDisclosureEvaluator
             var physicalLocation = facts.Location!;
             if (IsUnavailableLifecycleState(physicalLocation))
             {
-                return HasValidUnavailableLifecycle(physicalLocation)
+                return HasValidUnavailableLifecycle(physicalLocation, facts.ProgramSource)
                     ? Unavailable(request)
                     : Hidden(request);
             }
 
-            if (!HasValidActivePrivacyState(physicalLocation))
+            if (!HasValidActivePrivacyState(physicalLocation, facts.ProgramSource))
             {
                 return Hidden(request);
             }
@@ -313,7 +317,7 @@ public sealed class EventLocationDisclosureEvaluator
         => location.LocationPrivacyStateId is (int)LocationPrivacyStateEnum.NotProvided
             or (int)LocationPrivacyStateEnum.Erased;
 
-    private static bool HasValidUnavailableLifecycle(Location location)
+    private static bool HasValidUnavailableLifecycle(Location location, LocationDisclosureSourcePresence? source)
     {
         if (!Enum.IsDefined((LocationPrivacyStateEnum)location.LocationPrivacyStateId)
             || !Enum.IsDefined((LocationKindEnum)location.LocationKindId))
@@ -324,14 +328,14 @@ public sealed class EventLocationDisclosureEvaluator
         return (LocationPrivacyStateEnum)location.LocationPrivacyStateId switch
         {
             LocationPrivacyStateEnum.NotProvided =>
-                location.Pii is null
+                location.Pii is null && source?.PiiPresent != true
                 && location.PiiErasedAtUtc is null
                 && location.PiiErasureReason is null
-                && HasValidOwnerKind(location),
+                && HasValidOwnerKind(location, source),
             LocationPrivacyStateEnum.Erased =>
                 location.LocationKindId == (int)LocationKindEnum.PrivateHome
-                && location.Pii is null
-                && location.OwnerUserId is null
+                && location.Pii is null && source?.PiiPresent != true
+                && !(source?.OwnerPresent ?? location.OwnerUserId.HasValue)
                 && location.PiiErasedAtUtc is { } erasedAtUtc
                 && erasedAtUtc != default
                 && erasedAtUtc.Kind == DateTimeKind.Utc
@@ -341,28 +345,30 @@ public sealed class EventLocationDisclosureEvaluator
         };
     }
 
-    private static bool HasValidActivePrivacyState(Location location)
+    private static bool HasValidActivePrivacyState(Location location, LocationDisclosureSourcePresence? source)
     {
+        // The public reader never transfers a home's exact data or owner identity.
+        // Other callers must still supply the original physical source.
+        bool maskedHome = source.HasValue && location.LocationKindId == (int)LocationKindEnum.PrivateHome;
         if (!Enum.IsDefined((LocationPrivacyStateEnum)location.LocationPrivacyStateId)
             || !Enum.IsDefined((LocationKindEnum)location.LocationKindId)
             || location.LocationPrivacyStateId != (int)LocationPrivacyStateEnum.Active
-            || location.Pii is null
-            || location.Pii.LocationId != location.Id
+            || (maskedHome ? source?.PiiPresent != true : location.Pii?.LocationId != location.Id)
             || location.PiiErasedAtUtc.HasValue
             || location.PiiErasureReason.HasValue
-            || !HasText(location.Pii.Address)
-            || !HasText(location.Pii.Postcode))
+            || !(source?.AddressPresent ?? HasText(location.Pii?.Address))
+            || !(source?.PostcodePresent ?? HasText(location.Pii?.Postcode)))
         {
             return false;
         }
 
-        return HasValidOwnerKind(location);
+        return HasValidOwnerKind(location, source);
     }
 
-    private static bool HasValidOwnerKind(Location location)
+    private static bool HasValidOwnerKind(Location location, LocationDisclosureSourcePresence? source)
         => location.LocationKindId == (int)LocationKindEnum.PrivateHome
-            ? location.OwnerUserId is { } ownerId && ownerId != Guid.Empty
-            : location.OwnerUserId is null;
+            ? source?.OwnerNonempty ?? (location.OwnerUserId is { } ownerId && ownerId != Guid.Empty)
+            : !(source?.OwnerPresent ?? location.OwnerUserId.HasValue);
 
     private static bool HasValidGovernance(EventLocationDisclosureGovernanceFact governance)
         => governance.IsResolved

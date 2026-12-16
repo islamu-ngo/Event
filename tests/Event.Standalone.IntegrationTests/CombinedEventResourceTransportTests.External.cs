@@ -43,8 +43,9 @@ public sealed partial class CombinedEventResourceTransportTests
         var names = new SubjectAlternativeNameBuilder();
         names.AddDnsName("resources.example.org");
         certificateRequest.CertificateExtensions.Add(names.Build());
-        using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),
-            DateTimeOffset.UtcNow.AddHours(1));
+        var started = TestContext.Current!.Execution.TestStart ?? throw new InvalidOperationException("Missing test start.");
+        using var certificate = certificateRequest.CreateSelfSigned(started.AddMinutes(-1),
+            started.AddHours(1));
         var externalBuilder = WebApplication.CreateBuilder();
         externalBuilder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(certificate)));
         await using var external = externalBuilder.Build();
@@ -103,6 +104,7 @@ public sealed partial class CombinedEventResourceTransportTests
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+            var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             tenantSlug = await db.Tenants.Where(row => row.Id == PlatformDefaults.DefaultTenantId)
                 .Select(row => row.Slug).SingleAsync();
             var user = await db.Users.SingleAsync(row => row.Id == deployment.Subject);
@@ -117,7 +119,7 @@ public sealed partial class CombinedEventResourceTransportTests
                     User = user,
                     ActorId = actor.Id,
                     StatusId = (int)TenantUserStatusEnum.Active,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = now
                 });
             var parent = new Explore.Domain.Event
             {
@@ -135,7 +137,7 @@ public sealed partial class CombinedEventResourceTransportTests
                 VisibilityType = null!,
                 EventStatus = null!
             };
-            parent.Publish(DateTime.UtcNow);
+            parent.Publish(now);
             db.Events.Add(parent);
             var resource = EventResource.CreateDraft(resourceId, PlatformDefaults.DefaultTenantId, eventId, null,
                 new EventResourceMetadata
@@ -147,14 +149,14 @@ public sealed partial class CombinedEventResourceTransportTests
                 },
                 EventResourceDeliveryTypeEnum.ExternalLink, EventResourceAvailability.Create(),
                 [EventResourceAudienceRule.Create(PlatformDefaults.DefaultTenantId, eventId, resourceId,
-                    EventResourceAudienceKindEnum.Public)], user.Id, DateTime.UtcNow);
+                    EventResourceAudienceKindEnum.Public)], user.Id, now);
             var protector = scope.ServiceProvider.GetRequiredService<IEventResourceDestinationProtector>();
             resource.SetExternalDestination(protector.Protect(destination, PlatformDefaults.DefaultTenantId,
                     resourceId, protector.CurrentVersion), protector.CurrentVersion,
-                origin.GetLeftPart(UriPartial.Authority), resource.ConcurrencyStamp, user.Id, DateTime.UtcNow);
+                origin.GetLeftPart(UriPartial.Authority), resource.ConcurrencyStamp, user.Id, now);
             resource.Publish(new(PlatformDefaults.DefaultTenantId, eventId, null, EventStatusEnum.Published,
                 false, true, null, false, new(null, null, null, null)), true,
-                resource.ConcurrencyStamp, user.Id, DateTime.UtcNow);
+                resource.ConcurrencyStamp, user.Id, now);
             db.EventResources.Add(resource);
             await db.SaveChangesAsync();
         }

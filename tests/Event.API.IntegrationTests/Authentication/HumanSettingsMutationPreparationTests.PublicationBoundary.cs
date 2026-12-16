@@ -118,7 +118,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await using var fixture = await PublicationFixture.CreateAsync();
         await fixture.SeedSystemAsync(ApprovalKey, "true");
         Guid foreign = Guid.CreateVersion7();
-        await using (var seed = fixture.Identity.Native.CreateDatabase())
+        await using (var seed = await fixture.Identity.CreateGlobalContextAsync())
         {
             seed.Tenants.Add(new Tenant
             {
@@ -147,8 +147,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await PublicationFixture.CreateAsync();
         await fixture.SeedSystemAsync(IntakeKey, "false", locked: true);
-        await using (var seed = fixture.Identity.Native.CreateDatabase())
-            await seed.SystemSettings.Where(row => row.SettingKey == ApprovalKey).ExecuteDeleteAsync();
+        await fixture.RemoveSystemAsync(ApprovalKey);
         var result = await fixture.ApplyAsync(true, PublicationValues(
             (GroupSubmissionKey, "false"), (ApprovalKey, "true"), (IntakeKey, "true")));
         await Assert.That(result.Success).IsTrue();

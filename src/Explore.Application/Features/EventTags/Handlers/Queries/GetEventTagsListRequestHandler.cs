@@ -21,7 +21,7 @@ public class GetEventTagsListRequestHandler : IQueryHandler<GetEventTagsListRequ
 
     public async Task<List<EventTagsListDto>> QueryAsync(GetEventTagsListRequest request, CancellationToken cancellationToken)
     {
-        var eventTags = await _eventTagsRepository.GetAll();
+        var eventTags = await _eventTagsRepository.ListPublicAssignmentsAsync(cancellationToken);
         return eventTags.Select(EventMapper.ToListItem).ToList();
     }
 }

@@ -1,5 +1,7 @@
 using System.Data.Common;
 using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Settings;
 using Explore.Domain;
@@ -16,63 +18,52 @@ namespace Event.Persistence.IntegrationTests.Repositories;
 
 public sealed class EfFirstReadContractTests
 {
+    [ClassDataSource<TestDatabaseTemplate>(Shared = SharedType.PerTestSession)]
+    public required TestDatabaseTemplate DatabaseTemplate { get; init; }
+
     [Test]
     public async Task DomainDiscoveryMatchesExactNormalizedHostsAcrossTenantsAndExcludesPrivateSettings()
     {
-        await using var connection = new SqliteConnection(SqliteTestDatabaseFactory.CreateIsolatedMemoryConnectionString());
-        await connection.OpenAsync();
-        await using var context = new ExploreDbContext(TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connection).UseSnakeCaseNamingConvention()
-            .AddInterceptors(SqliteNamedLockTransactionInterceptor.Instance).Options);
-        context.EnableTenantFilterBypass("Domain discovery contract arrangement.");
-        context.BindTenantLease();
-        await context.Database.EnsureCreatedAsync();
-        await LookupTableSeeder.SeedAsync(context);
-        var tenant = new Tenant
-        {
-            Id = Guid.CreateVersion7(),
-            FullName = "Domain owner",
-            Slug = $"domain-{Guid.CreateVersion7():N}",
-            TenantStatusId = (int)TenantStatusEnum.Active,
-            TenantStatus = null!
-        };
-        context.Add(tenant);
-        context.AddRange(
-            new TenantSetting
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenant.Id,
-                Tenant = tenant,
-                SettingKey = "domains.tenant_custom_domain",
-                Value = SettingValueSerializer.Serialize("BOUND.EXAMPLE.TEST.")
-            },
-            new TenantSetting
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenant.Id,
-                Tenant = tenant,
-                SettingKey = "domains.tenant_subdomain",
-                Value = SettingValueSerializer.Serialize("sub.example.test")
-            },
-            new TenantSetting
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenant.Id,
-                Tenant = tenant,
-                SettingKey = "email.smtp_host",
-                Value = SettingValueSerializer.Serialize("private.example.test")
-            });
-        await context.SaveChangesAsync();
-        context.ClearTenantFilterBypass();
-        context.ChangeTracker.Clear();
+        await using var database = await DatabaseTemplate.CloneAsync();
+        var tenant = await new TenantBuilder().WithFullName("Domain owner").SaveAsync(database);
+        var otherTenant = await new TenantBuilder().WithFullName("Subdomain owner").SaveAsync(database);
 
+        await using (var tenantContext = await database.CreateTenantContextAsync(tenant.Id))
+        {
+            tenantContext.TenantSettingOverrides.AddRange(
+                CreateSetting(tenant.Id, "domains.tenant_custom_domain", "BOUND.EXAMPLE.TEST."),
+                CreateSetting(tenant.Id, "email.smtp_host", "private.example.test"));
+            await tenantContext.SaveChangesAsync();
+        }
+
+        await using (var tenantContext = await database.CreateTenantContextAsync(otherTenant.Id))
+        {
+            tenantContext.TenantSettingOverrides.Add(
+                CreateSetting(otherTenant.Id, "domains.tenant_subdomain", "sub.example.test"));
+            await tenantContext.SaveChangesAsync();
+        }
+
+        TenantSetting CreateSetting(Guid tenantId, string key, string host) =>
+            new()
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                Tenant = null!,
+                SettingKey = key,
+                Value = SettingValueSerializer.Serialize(host),
+                CreatedAt = database.Time.GetUtcNow().UtcDateTime,
+            };
+
+        await using var context = await database.CreateGlobalContextAsync();
         async Task<TenantSetting?> Find(string host) => await ManagedTenantDomainQuery.ReadAsync(context,
             SettingValueSerializer.Serialize(host), SettingValueSerializer.Serialize(host + "."), CancellationToken.None);
 
         var custom = await Find("bound.example.test");
         await Assert.That(custom?.TenantId).IsEqualTo(tenant.Id);
         await Assert.That(custom?.SettingKey).IsEqualTo("domains.tenant_custom_domain");
-        await Assert.That((await Find("sub.example.test"))?.SettingKey).IsEqualTo("domains.tenant_subdomain");
+        var subdomain = await Find("sub.example.test");
+        await Assert.That(subdomain?.TenantId).IsEqualTo(otherTenant.Id);
+        await Assert.That(subdomain?.SettingKey).IsEqualTo("domains.tenant_subdomain");
         await Assert.That(await Find("private.example.test")).IsNull();
         await Assert.That(await Find("example.test")).IsNull();
         await Assert.That(await Find("unbound.example.test")).IsNull();

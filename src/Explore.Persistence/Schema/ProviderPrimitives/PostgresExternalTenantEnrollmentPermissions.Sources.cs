@@ -8,8 +8,28 @@ namespace Explore.Persistence.Schema;
 
 public static partial class PostgresExternalTenantEnrollmentPermissions
 {
+    internal static string RequirePersonalSources(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
+    {
+        string login = enrollment.AtprotoEnrollmentLogin ?? throw new InvalidOperationException(Drift);
+        var checks = Sources(context).Select(source =>
+            SourcePredicate(context, source, enrollment.MigratorLogin, login, complete: false));
+        return $"""
+            IF ({string.Join(" AND ", checks)}) IS NOT TRUE THEN
+                RAISE EXCEPTION 'atproto_enrollment_source_drift' USING ERRCODE = '55000';
+            END IF;
+            """;
+    }
+
+    internal static string ConfiguredSetupSources(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment,
+        bool complete)
+    {
+        string login = enrollment.ConfiguredSetupLogin ?? throw new InvalidOperationException(Drift);
+        return string.Join(" AND ", Sources(context).Select(source =>
+            SourcePredicate(context, source, enrollment.MigratorLogin, login, complete)));
+    }
+
     private static string SourcePredicate(ExploreDbContext context, Source source,
-        PostgresNativeQueueEnrollment enrollment, bool complete)
+        string migrator, string login, bool complete)
     {
         var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType(source.Type)!;
         string shape = string.Join(" AND ", source.Columns.Values.Select(column => $"""
@@ -42,7 +62,7 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
         return $"""
             EXISTS (SELECT 1 FROM pg_catalog.pg_class t JOIN pg_catalog.pg_namespace n ON n.oid=t.relnamespace
                 WHERE t.oid=pg_catalog.to_regclass({Text(source.Table)}) AND t.relkind='r' AND t.relpersistence='p'
-                    AND NOT t.relispartition AND t.relowner={Role(enrollment.MigratorLogin)}
+                    AND NOT t.relispartition AND t.relowner={Role(migrator)}
                     AND n.nspname={Text(source.Schema)} AND n.nspowner=t.relowner
                     AND ({tenant}) AND ({shape}) AND ({keys})
                     AND (SELECT count(*)={source.Columns.Count} FROM pg_catalog.pg_attribute a
@@ -52,8 +72,8 @@ public static partial class PostgresExternalTenantEnrollmentPermissions
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=t.oid
                         AND p.polname<>'tenant_isolation'
                         AND (0::oid=ANY(p.polroles) OR EXISTS (SELECT 1 FROM unnest(p.polroles) role_id
-                            WHERE pg_catalog.pg_has_role({Role(enrollment.RuntimeLogin)},role_id,'MEMBER'))))
-                    {(complete ? $"AND pg_catalog.has_schema_privilege({Role(enrollment.RuntimeLogin)},n.oid,'USAGE')" : "")})
+                            WHERE pg_catalog.pg_has_role({Role(login)},role_id,'MEMBER'))))
+                    {(complete ? $"AND pg_catalog.has_schema_privilege({Role(login)},n.oid,'USAGE')" : "")})
             AND ({PostgresTenantCreationPermissions.DeclaredForeignKeysPredicate(context, source.Type, source.Table)})
             """;
     }

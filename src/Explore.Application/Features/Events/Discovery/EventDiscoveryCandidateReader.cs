@@ -154,8 +154,11 @@ public sealed class EventDiscoveryCandidateReader(
         ArgumentOutOfRangeException.ThrowIfGreaterThan(membership.Count, EventDiscoveryTraversalLimits.PageSizeCeiling);
         if (membership.Any(item => item.TenantId != Guid.Empty && item.TenantId != tenantContext.TenantId))
             return null;
-        if (!await lifecycle.IsPublicAsync(tenantContext.TenantId, cancellationToken))
-            return membership.Count == 0 ? Array.Empty<EventDiscoveryItemDto>() : null;
+        bool isPublic = await lifecycle.IsPublicAsync(tenantContext.TenantId, cancellationToken);
+        if (membership.Count == 0)
+            return [];
+        if (!isPublic)
+            return null;
         criteria = criteria with { OperationNow = clock.GetUtcNow() };
         var specification = await localSource.PrepareAsync(criteria, cancellationToken);
         var governance = await governanceResolver.ResolveAsync(tenantContext.TenantId, null, cancellationToken);

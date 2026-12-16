@@ -12,6 +12,8 @@ namespace Event.Application.UnitTests.Features.Events.Queries;
 
 public class GetEventPublishReadinessRequestHandlerTests
 {
+    private static readonly DateTimeOffset FirstSessionStart = new(2026, 8, 26, 12, 0, 0, TimeSpan.Zero);
+
     private readonly IPrivateEventManagementReader _privateManagement;
     private readonly PrivateEventManagementGraph _graph = new();
     private readonly IEventLifecyclePolicyProvider _policyProvider;
@@ -110,8 +112,8 @@ public class GetEventPublishReadinessRequestHandlerTests
         EventStatus = new EventStatus { Id = (int)EventStatusEnum.Draft, FullName = "Draft", MasterCode = "draft" },
         EventFormatId = 1,
         EventFormat = new EventFormat { Id = 1, FullName = "In person", MasterCode = "in_person" },
-        FirstSessionStartUtc = DateTimeOffset.UtcNow.AddDays(1),
-        LastSessionStartUtc = DateTimeOffset.UtcNow.AddDays(1).AddHours(2)
+        FirstSessionStartUtc = FirstSessionStart,
+        LastSessionStartUtc = FirstSessionStart.AddHours(2)
     };
 
     private static Tenant CreateTenant() => new()

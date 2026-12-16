@@ -11,7 +11,7 @@ namespace Event.Api.IntegrationTests.Features;
 /// Guards the served native OpenAPI document: one pipeline, truthful security alternatives, RFC 9457 error
 /// media types and JSON success media types that match runtime content negotiation.
 /// </summary>
-[ClassDataSource<ContractApiFixture>(Shared = SharedType.PerAssembly)]
+[ClassDataSource<OpenApiContractFixture>(Shared = SharedType.PerAssembly)]
 public sealed class OpenApiDocumentContractTests
 {
     private const string NativeOpenApiEndpoint = "/openapi/islamu-event.json";
@@ -51,9 +51,9 @@ public sealed class OpenApiDocumentContractTests
         ("HalCollectionEmbeddedOfOrganizationReviewDto", "HalResourceOfOrganizationReviewDto")
     ];
 
-    private readonly ContractApiFixture _fixture;
+    private readonly OpenApiContractFixture _fixture;
 
-    public OpenApiDocumentContractTests(ContractApiFixture fixture)
+    public OpenApiDocumentContractTests(OpenApiContractFixture fixture)
     {
         _fixture = fixture;
     }

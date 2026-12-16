@@ -17,6 +17,8 @@ priority: high
 
 ## Rules
 
+- Start with a LINQ query or an EF Core write and verify it under the intended database identity. When access fails, review the purpose login, minimum grants, RLS and any mapped view. Follow [Choosing a persistence path](../../../docs/internal/adr/ADR-application-owned-persistence.md#choosing-a-persistence-path) before maintaining provider SQL. Preserve tenant and authorization checks through commit.
+
 - Repositories return entities, never DTOs or `IQueryable`; read-only entity paths prefer `AsNoTracking()`.
 - Named `SoftDelete` and `Tenant` filters remain active by default. Ignore only the exact filter required by the use case so tenant isolation cannot be disabled incidentally.
 - Domain entities and lifecycle rows remain classes. Persist selected semantic values through their existing scalar owner columns unless the model explicitly requires separate identity; do not introduce owned/complex entities or broad converters merely because the Domain API uses a record value.

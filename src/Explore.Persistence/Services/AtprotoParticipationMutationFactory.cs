@@ -13,6 +13,10 @@ namespace Explore.Persistence.Services;
 public sealed class AtprotoParticipationMutationFactory(
     ExploreDbContext context, IPrivacyIdentityFenceAuthority privacy) : IAtprotoParticipationMutationFactory
 {
+    public Task<T> ExecuteEnrollmentAsync<T>(Func<CancellationToken, Task<T>> enrollment,
+        CancellationToken cancellationToken) =>
+        context.ExecuteWithDisclosureGatesAsync(enrollment, cancellationToken);
+
     public async Task<IAtprotoParticipationMutation> AcquireAsync(ProviderAccountKey account, Guid userId,
         Guid externalLoginId, Guid tenantId, CancellationToken cancellationToken)
     {

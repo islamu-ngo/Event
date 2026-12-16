@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Explore.Application.Authorization;
 using Explore.Application.DTOs.StorageObject;
 using Explore.Application.Responses;
@@ -10,6 +11,9 @@ public sealed record CreateStorageUploadSessionCommand : ICommand<BaseCommandRes
 {
     public required CreateStorageUploadSessionDto UploadSessionDto { get; init; }
     public Guid TenantId { get; init; }
+
+    [JsonIgnore]
+    internal AiDraftUploadOrigin? DraftOrigin { get; init; }
 
     string? ISecureRequest.ResourceId => UploadSessionDto.OwningResourceId?.ToString();
 

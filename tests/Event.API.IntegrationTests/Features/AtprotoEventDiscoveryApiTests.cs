@@ -39,7 +39,7 @@ public sealed class AtprotoEventDiscoveryApiTests
     [Test]
     public async Task EventListUsesSourceAwareDiscoveryContract()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await EventDiscoveryTraversalTests.SeedAsync(factory);
         using var response = await client.GetAsync(
@@ -246,7 +246,7 @@ public sealed class AtprotoEventDiscoveryApiTests
     [Test]
     public async Task EventListCannotReusePublicCachedDiscoveryMembership()
     {
-        await using var factory = new NativeEventTagsFactory(relational: true);
+        await using var factory = new NativeEventTagsFactory();
         using var client = factory.CreateClient();
         var seed = await EventDiscoveryTraversalTests.SeedAsync(factory);
         using var response = await client.GetAsync(

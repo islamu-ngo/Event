@@ -23,14 +23,53 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
             .AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken);
 
-    public Task<UserAuthenticationToken?> GetAtprotoSessionForUpdateAsync(
+    public async Task<UserAuthenticationToken?> GetAtprotoSessionForUpdateAsync(
         Guid tenantId,
         Guid userId,
         string provider,
         string subjectDid,
-        CancellationToken cancellationToken = default) =>
-        QueryAtprotoSession(tenantId, userId, provider, subjectDid)
-            .SingleOrDefaultAsync(cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var query = QueryAtprotoSession(tenantId, userId, provider, subjectDid);
+        if (_dbContext.LinkedSignIn is { } linked)
+        {
+            linked.RequireSession(tenantId, userId, provider, subjectDid);
+            // Renewal replaces the entire envelope. Load only its row key and concurrency witness.
+            var existing = await query.Select(row => new { row.Id, row.ConcurrencyStamp })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (existing is null) return null;
+            var replacement = new UserAuthenticationToken
+            {
+                Id = existing.Id,
+                ConcurrencyStamp = existing.ConcurrencyStamp,
+                TenantId = tenantId,
+                Tenant = null!,
+                UserId = userId,
+                User = null!,
+                Provider = provider,
+                SubjectDid = subjectDid,
+                SessionCiphertext = [],
+                EncryptionKeyId = string.Empty,
+                OAuthClientKeyId = string.Empty
+            };
+            _dbContext.Attach(replacement);
+            return replacement;
+        }
+        if (_dbContext.AtprotoEnrollment is { } enrollment)
+        {
+            enrollment.RequireSession(tenantId, userId, provider, subjectDid);
+            if (await query.AnyAsync(cancellationToken))
+                throw new UnauthorizedAccessException("A new enrollment cannot replace an existing session.");
+            return null;
+        }
+        if (_dbContext.SetupOwner is not { } owner)
+            return await query.SingleOrDefaultAsync(cancellationToken);
+
+        owner.RequireFirstSession(_dbContext, tenantId, userId, provider, subjectDid);
+        if (await query.AnyAsync(cancellationToken))
+            throw new UnauthorizedAccessException("Configured first sign-in cannot replace an existing session.");
+        return null;
+    }
 
     public Task DeleteAtprotoSessionAsync(
         Guid tenantId,
@@ -45,6 +84,9 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
         UserAuthenticationToken session,
         CancellationToken cancellationToken = default)
     {
+        _dbContext.SetupOwner?.RequireFirstSession(
+            _dbContext, session.TenantId, session.UserId, session.Provider, session.SubjectDid);
+        _dbContext.AtprotoOwner?.RequireSession(session.TenantId, session.UserId, session.Provider, session.SubjectDid);
         await _dbContext.UserAuthenticationTokens.AddAsync(session, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return session;
@@ -59,6 +101,11 @@ public class UserAuthenticationTokenRepository : GenericRepository<UserAuthentic
             throw new InvalidOperationException("ATProto OAuth session update requires a tracked entity.");
         }
 
+        if (_dbContext.LinkedSignIn is { } linked)
+        {
+            linked.RequireSession(session.TenantId, session.UserId, session.Provider, session.SubjectDid);
+            _dbContext.Entry(session).Property(row => row.ExpiresAt).IsModified = true;
+        }
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 

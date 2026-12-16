@@ -7,6 +7,7 @@ using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Exceptions;
 using Explore.Application.Features.Settings.Requests.Commands;
+using Explore.Domain.Constants;
 using Explore.Domain.Settings;
 using Explore.Infrastructure.Services;
 using Explore.Persistence;
@@ -22,6 +23,16 @@ namespace Event.Api.IntegrationTests.Authentication;
 [NotInParallel]
 public sealed partial class HumanSettingsMutationPreparationTests
 {
+    private static async Task ReplaceLocalBindingAsync(LocalIdentityLifecycleHttpFixture fixture, CancellationToken token)
+    {
+        // Keep the Local credential's foreign key intact while revoking the signed account mapping.
+        await using var writer = await fixture.CreateGlobalContextAsync();
+        string replacement = Guid.CreateVersion7().ToString("D");
+        int changed = await writer.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ProviderKey, replacement), token);
+        await Assert.That(changed).IsEqualTo(1);
+    }
+
     [Test]
     [Arguments("unchanged")]
     [Arguments("revoked-before-acquisition")]
@@ -31,12 +42,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
     [Arguments("callback-skips-guard")]
     [Arguments("forged-rollback")]
     [Arguments("nested-forged-rollback")]
-    [Arguments("genuine-conflict")]
+    [Arguments("domain-conflict")]
+    [Arguments("sqlite-busy")]
     public async Task OriginalCredentialAndOwnerControlSettingsCommit(string change)
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = await Request.CreateAsync(fixture);
-        var services = request.Services;
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
         var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
         var command = new UpdateSettingCommand { Key = "event_list.page_size", Value = "12", Scope = SettingScope.User };
         var proof = await preparation.PrepareAsync(command, "12");
@@ -46,10 +60,21 @@ public sealed partial class HumanSettingsMutationPreparationTests
             subject.PrincipalId, command.Key, HumanSettingsMutationKind.SetValue, "12");
         var lifetime = (await services.GetRequiredService<IHumanAuthenticationLifetimeObserver>()
             .ObserveAsync(request.Context.User, CancellationToken.None))!;
+        var originalKey = await context.UserExternalLogins.AsNoTracking()
+            .Where(login => login.Id == fixture.Binding.ExternalLoginId).Select(login => login.ProviderKey).SingleAsync();
+        var replacementKey = Guid.CreateVersion7().ToString("D");
+        async Task ReplaceBindingAsync(ExploreDbContext writer, CancellationToken token)
+        {
+            // Preserve the Local credential's foreign key while revoking the authenticated account mapping.
+            int changed = await writer.UserExternalLogins
+                .Where(login => login.Id == fixture.Binding.ExternalLoginId && login.ProviderKey == originalKey)
+                .ExecuteUpdateAsync(update => update.SetProperty(login => login.ProviderKey, replacementKey), token);
+            await Assert.That(changed).IsEqualTo(1);
+        }
         if (change == "revoked-before-acquisition")
         {
-            await using var revoke = fixture.Native.CreateDatabase();
-            await revoke.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId).ExecuteDeleteAsync();
+            await using var revoke = await fixture.CreateGlobalContextAsync();
+            await ReplaceBindingAsync(revoke, TestContext.Current!.Execution.CancellationToken);
         }
         if (change == "expired-before-acquisition")
             fixture.Clock.Advance(lifetime.ExpiresAt.Add(lifetime.ClockSkew).AddTicks(1) - fixture.Clock.GetUtcNow());
@@ -71,8 +96,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 CreatedBy = subject.PrincipalId
             });
             if (change == "revoked-in-owner")
-                await context.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
-                    .ExecuteDeleteAsync(token);
+                await ReplaceBindingAsync(context, token);
             if (change == "expired-at-finalization")
                 services.GetRequiredService<IHumanActionCommitFinalizer>().Register(_ =>
                 {
@@ -84,8 +108,10 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 var marker = new HumanMutationAttemptRolledBackException(new InvalidOperationException());
                 throw change == "forged-rollback" ? marker : new AggregateException(new AggregateException(marker));
             }
-            if (change == "genuine-conflict")
-                throw new ConcurrencyConflictException(ConcurrencyConflictException.ConcurrentUpdate, "Owner must roll back.");
+            if (change == "sqlite-busy")
+                throw new Microsoft.Data.Sqlite.SqliteException("Injected SQLITE_BUSY after the preference write.", 5);
+            if (change == "domain-conflict")
+                throw new ConcurrencyConflictException(ConcurrencyConflictException.ConcurrentUpdate, "Domain conflict.");
             return true;
         });
         bool committed = change is "unchanged" or "callback-skips-guard";
@@ -93,17 +119,20 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await Assert.That(await execution).IsTrue();
         else if (change is "forged-rollback" or "nested-forged-rollback")
             await Assert.ThrowsAsync<InvalidOperationException>(() => execution);
-        else if (change == "genuine-conflict")
+        else if (change == "domain-conflict")
+            await Assert.ThrowsAsync<ConcurrencyConflictException>(() => execution);
+        else if (change == "sqlite-busy")
             await Assert.ThrowsAsync<HumanMutationAttemptRolledBackException>(() => execution);
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.UserPreferences.AsNoTracking()
             .Where(row => row.TenantId == effect.TenantId && row.UserId == subject.PrincipalId
                 && row.SettingKey == command.Key).Select(row => row.Value).SingleOrDefaultAsync())
             .IsEqualTo(committed ? "12" : null);
-        await Assert.That(await observer.UserExternalLogins.AnyAsync(row => row.Id == fixture.Binding.ExternalLoginId))
-            .IsEqualTo(change != "revoked-before-acquisition");
+        await Assert.That(await observer.UserExternalLogins.Where(row => row.Id == fixture.Binding.ExternalLoginId)
+            .Select(row => row.ProviderKey).SingleAsync())
+            .IsEqualTo(change == "revoked-before-acquisition" ? replacementKey : originalKey);
         await Assert.That(calls).IsEqualTo(change is "revoked-before-acquisition" or "expired-before-acquisition" ? 0 : 1);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(proof, effect));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -115,12 +144,15 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = await Request.CreateAsync(fixture);
-        var preparation = CreatePreparation(request.Services, fixture);
-        var otherIssuer = CreatePreparation(request.Services, fixture);
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
+        var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
+        var otherIssuer = CreatePreparation(services, fixture);
         var command = new UpdateSettingCommand { Key = "event_list.page_size", Value = "12", Scope = SettingScope.User };
         var proof = await preparation.PrepareAsync(command, "12");
-        var subject = request.Services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
-        var context = request.Services.GetRequiredService<ExploreDbContext>();
+        var subject = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
+        var context = services.GetRequiredService<ExploreDbContext>();
         var effect = new HumanSettingsMutation(HumanSettingsOperation.UserSettings, SettingScope.User, context.TenantFilterTenantId,
             subject.PrincipalId, command.Key, HumanSettingsMutationKind.SetValue, "12");
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(proof, effect));
@@ -151,12 +183,26 @@ public sealed partial class HumanSettingsMutationPreparationTests
                 return true;
             }, token);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(escaped!, effect, token));
+            await WriteAdmittedPreferenceAsync(services, effect);
             return true;
         });
-        await request.Services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
+        await services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => preparation.RequireOwnedAsync(proof, effect, token));
             return true;
+        });
+    }
+
+    private static async Task WriteAdmittedPreferenceAsync(IServiceProvider services, HumanSettingsMutation effect)
+    {
+        await services.GetRequiredService<IUserPreferenceRepository>().Create(new Explore.Domain.UserPreference
+        {
+            TenantId = effect.TenantId!.Value,
+            Tenant = null!,
+            UserId = effect.UserId!.Value,
+            SettingKey = effect.Key,
+            Value = effect.Value!,
+            CreatedBy = effect.UserId.Value
         });
     }
 
@@ -175,8 +221,11 @@ public sealed partial class HumanSettingsMutationPreparationTests
     {
         await using var fixture = await LocalIdentityLifecycleHttpFixture.CreateAsync();
         await using var request = await Request.CreateAsync(fixture);
-        var preparation = request.Services.GetRequiredService<IHumanSettingsMutationPreparation>();
-        var otherIssuer = CreatePreparation(request.Services, fixture);
+        await using var selection = await request.Services.GetRequiredService<IPolicyMutationExecutionScopeFactory>()
+            .CreateAsync(new(PlatformDefaults.DefaultTenantId), CancellationToken.None);
+        var services = selection.Services;
+        var preparation = services.GetRequiredService<IHumanSettingsMutationPreparation>();
+        var otherIssuer = CreatePreparation(services, fixture);
         var command = new UpdateSettingBatchCommand
         {
             Category = "EventList",
@@ -190,8 +239,8 @@ public sealed partial class HumanSettingsMutationPreparationTests
         var proof = await preparation.PrepareAsync(command,
             ImmutableDictionary<string, string>.Empty.Add("event_list.page_size", "12")
                 .Add("event_list.browse_mode", "\"infinite-scroll\""));
-        var subject = request.Services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
-        var context = request.Services.GetRequiredService<ExploreDbContext>();
+        var subject = services.GetRequiredService<IHumanCommitScopePreparation>().Subject!;
+        var context = services.GetRequiredService<ExploreDbContext>();
         var first = new HumanSettingsMutation(HumanSettingsOperation.UserSettings, SettingScope.User,
             context.TenantFilterTenantId, subject.PrincipalId, "event_list.page_size", HumanSettingsMutationKind.SetValue, "12");
         var second = first with { Key = "event_list.browse_mode", Value = "\"infinite-scroll\"" };
@@ -215,10 +264,12 @@ public sealed partial class HumanSettingsMutationPreparationTests
                     throw new InvalidOperationException("The child business operation failed.");
                 }, token));
             await RequireAsync(second, token);
+            await WriteAdmittedPreferenceAsync(services, first);
+            await WriteAdmittedPreferenceAsync(services, second);
             return true;
         });
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RequireAsync(first));
-        await request.Services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
+        await services.GetRequiredService<ISerializableAttemptOwner>().ExecuteAsync(async token =>
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RequireAsync(first, token));
             return true;

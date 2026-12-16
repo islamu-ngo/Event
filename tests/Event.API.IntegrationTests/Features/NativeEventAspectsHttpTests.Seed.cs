@@ -3,8 +3,6 @@ using Event.Api.IntegrationTests.Fixtures;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
-using Explore.Persistence;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Event.Api.IntegrationTests.Features;
 
@@ -12,8 +10,7 @@ public sealed partial class NativeEventAspectsHttpTests
 {
     private static async Task<SeedData> SeedAsync(NativeEventAspectsFactory factory)
     {
-        using var scope = factory.Scope();
-        var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
+        await using var db = await factory.CreateSeedContextAsync();
         var tenant = new TenantBuilder().WithId(PlatformDefaults.DefaultTenantId).WithSlug("event-aspects").Build();
         var foreignTenant = new TenantBuilder().WithSlug("foreign-event-aspects").Build();
         var owner = new UserBuilder().WithEmail($"aspect-owner-{Guid.CreateVersion7():N}@example.test").Build();
@@ -63,6 +60,7 @@ public sealed partial class NativeEventAspectsHttpTests
                 RequiresLaptop = true
             });
         }
+        factory.BindAccounts(db, owner.Id, outsider.Id);
         await db.SaveChangesAsync();
         return new(owner.Id, outsider.Id, actor.Id, otherActor.Id, published.Id, hidden.Id, draft.Id, empty.Id,
             foreign.Id, foreignTenant.Id);

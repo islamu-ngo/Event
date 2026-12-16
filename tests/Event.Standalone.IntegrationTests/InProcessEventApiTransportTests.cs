@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
@@ -26,7 +27,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task InternalBatchesWaitWithinBoundsAndCancelledWorkDoesNotDispatch(int waiting, bool cancel, int expectedDispatches)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         await using var provider = services.BuildServiceProvider();
         using var dispatcher = new InProcessEventApiDispatcher();
         using var cancellation = new CancellationTokenSource();
@@ -89,7 +90,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task InProcessRequestsReachApiWhenHttpsRedirectionIsEnabled()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -117,7 +118,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task HandlerCopiesRequestAndResponseWithoutCookieOrAmbientPrincipal()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         await using var provider = services.BuildServiceProvider();
@@ -165,24 +166,37 @@ public sealed class InProcessEventApiTransportTests
     }
 
     [Test]
-    public async Task CancellationAbortsDispatch()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task CancellationAbortsDispatch(bool cancelBeforeDispatch)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         await using var provider = services.BuildServiceProvider();
         using var dispatcher = new InProcessEventApiDispatcher();
         dispatcher.BindEndpointSelector(_ => Task.CompletedTask);
-        dispatcher.Bind(context => Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dispatcher.Bind(context =>
+        {
+            entered.TrySetResult();
+            return WaitForAbortAsync(context.RequestAborted);
+        });
         using var handler = new InProcessEventApiHttpMessageHandler(
             dispatcher,
             provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<IHttpContextAccessor>());
         using var client = new HttpClient(handler) { BaseAddress = InProcessEventApiDispatcher.InternalBaseAddress };
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        async Task Act() => _ = await client.GetAsync("api/probe", cancellation.Token);
+        if (cancelBeforeDispatch) cancellation.Cancel();
+        var response = client.GetAsync("api/probe", cancellation.Token);
+        if (!cancelBeforeDispatch)
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancellation.Cancel();
+        }
+        async Task Act() => _ = await response.WaitAsync(TimeSpan.FromSeconds(5));
 
         await Assert.That(Act)
             .Throws<OperationCanceledException>();
@@ -192,7 +206,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task ResponseCallbacksRunLifoAroundDispatch()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         await using var provider = services.BuildServiceProvider();
@@ -261,7 +275,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task StartingFailureRejectsResponseAndStillRunsCompletionCallbacks()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         await using var provider = services.BuildServiceProvider();
@@ -293,7 +307,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task RequestBodyStreamsWithoutEagerFullBuffering()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         await using var provider = services.BuildServiceProvider();
@@ -332,7 +346,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task RequestBodyHonorsEndpointSizeCeilingWhileStreaming()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         await using var provider = services.BuildServiceProvider();
@@ -359,7 +373,7 @@ public sealed class InProcessEventApiTransportTests
     public async Task ResponseStreamsBeforeProducerCompletesAndDisposalCancelsIt()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         await using var provider = services.BuildServiceProvider();
@@ -378,7 +392,7 @@ public sealed class InProcessEventApiTransportTests
             {
                 await context.Response.WriteAsync("first", context.RequestAborted);
                 await context.Response.Body.FlushAsync(context.RequestAborted);
-                await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+                await WaitForAbortAsync(context.RequestAborted);
             }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
             {
@@ -403,11 +417,18 @@ public sealed class InProcessEventApiTransportTests
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(2));
     }
 
+    private static async Task WaitForAbortAsync(CancellationToken aborted)
+    {
+        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = aborted.Register(() => signal.TrySetCanceled(aborted));
+        await signal.Task;
+    }
+
     [Test]
     public async Task NamedClientsPreserveAdminAndAtprotoPathsAndHeaders()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(TimeProvider.System, enabled: true));
+        services.AddSingleton(new Explore.ServiceDefaults.EarlyRequestAdmission(new FakeTimeProvider(), enabled: true));
         services.AddLogging();
         services.AddHttpContextAccessor();
         services.AddScoped<ITenantRouteContextAccessor, TenantRouteContextAccessor>();

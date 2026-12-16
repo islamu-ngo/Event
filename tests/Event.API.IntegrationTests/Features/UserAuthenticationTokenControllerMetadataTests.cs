@@ -12,8 +12,8 @@ using Microsoft.AspNetCore.OutputCaching;
 
 namespace Event.Api.IntegrationTests.Features;
 
-[ClassDataSource<ContractApiFixture>(Shared = SharedType.PerAssembly)]
-public sealed class UserAuthenticationTokenControllerMetadataTests(ContractApiFixture fixture)
+[ClassDataSource<OpenApiContractFixture>(Shared = SharedType.PerAssembly)]
+public sealed class UserAuthenticationTokenControllerMetadataTests(OpenApiContractFixture fixture)
 {
     private const string CollectionPath = "/api/userauthenticationtoken";
     private const string OpenApiPath = "/openapi/islamu-event.json";

@@ -165,7 +165,6 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
 
     private sealed class WorkerFactory : AuthenticatedWebApplicationFactory
     {
-        private readonly string databasePath = Path.Combine(Path.GetTempPath(), $"worker-diagnostics-{Guid.CreateVersion7():N}.db");
         internal WorkerLogs Logs { get; } = new();
         internal FaultingMemoryCache Cache { get; } = new();
         protected override bool UsesPostgreSqlContainer => false;
@@ -175,7 +174,9 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
         {
             var factory = new WorkerFactory();
             factory.AdditionalConfiguration["Authorization:Provider"] = "local";
-            factory.AdditionalConfiguration["Cerbos:GrpcEndpoint"] = "";
+            // The SDK validates its target during construction, even for Local.
+            // Keep the transport unavailable without breaking dependency resolution.
+            factory.AdditionalConfiguration["Cerbos:GrpcEndpoint"] = "http://127.0.0.1:1";
             factory.AdditionalConfiguration["OutboxProcessor:Enabled"] = "false";
             factory.AdditionalConfiguration["OutboxProcessor:VerboseLogging"] = "true";
             factory.AdditionalConfiguration["EmailDispatchProcessor:Enabled"] = "false";
@@ -183,11 +184,6 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
             factory.AdditionalConfiguration["AiProvider:Enabled"] = "false";
             try
             {
-                var options = new DbContextOptionsBuilder<ExploreDbContext>();
-                factory.ConfigureDatabase(options);
-                await using var database = new ExploreDbContext(options.Options);
-                await database.Database.EnsureCreatedAsync();
-                await SqliteDatabaseInitializer.InitializeAsync(database, default);
                 _ = factory.Services;
                 return factory;
             }
@@ -198,34 +194,12 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
             }
         }
 
-        private void ConfigureDatabase(DbContextOptionsBuilder options)
-        {
-            PrimaryDatabaseProviderComposition.ConfigureApplication(options, new PrimaryDatabaseConnectionOptions
-            {
-                Role = PrimaryDatabaseRole.Runtime,
-                Provider = PrimaryDatabaseProvider.Sqlite,
-                Database = databasePath
-            });
-            options.UseSnakeCaseNamingConvention();
-        }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveExploreDbContextRegistrations();
-                services.AddDbContextFactory<ExploreDbContext>(ConfigureDatabase);
-                services.RemoveAll<INotificationOutboxAdmissionDbContextFactory>();
-                services.AddSingleton<INotificationOutboxAdmissionDbContextFactory, WorkerAdmissionFactory>();
-                services.AddScoped(serviceProvider =>
-                {
-                    var database = serviceProvider.GetRequiredService<IDbContextFactory<ExploreDbContext>>().CreateDbContext();
-                    database.TenantContext = serviceProvider.GetRequiredService<ITenantContext>();
-                    database.CurrentUserService = serviceProvider.GetRequiredService<ICurrentUserService>();
-                    return database;
-                });
-                GenericOutboxWorkerTestServices.Configure(services);
                 // Cache storage is the fault seam; handlers, repositories, authority and UoW stay native.
                 services.RemoveAll<IMemoryCache>();
                 services.AddSingleton<IMemoryCache>(Cache);
@@ -251,18 +225,9 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
             Cache.FailRemove = false;
             await base.DisposeAsync();
             Cache.Dispose();
-            File.Delete(databasePath);
-            File.Delete(databasePath + "-wal");
-            File.Delete(databasePath + "-shm");
         }
     }
 
-    private sealed class WorkerAdmissionFactory(IDbContextFactory<ExploreDbContext> factory)
-        : INotificationOutboxAdmissionDbContextFactory
-    {
-        public Task<ExploreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
-            factory.CreateDbContextAsync(cancellationToken);
-    }
 
     private sealed class FaultingMemoryCache : IMemoryCache
     {
@@ -308,7 +273,13 @@ public sealed class NativeBackgroundWorkerDiagnosticTests
             foreach (var entry in entries)
             {
                 await Assert.That(entry.Exception).IsNull();
-                await Assert.That(entry.Fields.Keys.Except(allowed, StringComparer.Ordinal).Any()).IsFalse();
+                if (entry.Fields.TryGetValue("SourceContext", out var source))
+                {
+                    var category = source is Serilog.Events.ScalarValue scalar ? scalar.Value : source;
+                    await Assert.That(category as string).IsEqualTo(worker.FullName);
+                }
+                await Assert.That(entry.Fields.Keys.Where(key => key != "SourceContext")
+                    .Except(allowed, StringComparer.Ordinal).Any()).IsFalse();
                 var exported = entry.Rendered + string.Join(" ", entry.Fields.Select(pair => $"{pair.Key}={pair.Value}"));
                 foreach (var value in privateValues)
                     await Assert.That(exported.Contains(value, StringComparison.Ordinal)).IsFalse();

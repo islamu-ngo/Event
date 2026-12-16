@@ -11,11 +11,13 @@ namespace Event.Application.UnitTests.Features.AiAssistant.Prompting;
 
 public sealed class AiPromptContextBuilderTests
 {
+    private static readonly DateTime ConversationTime = new(2026, 8, 25, 12, 0, 0, DateTimeKind.Utc);
+
     [Test]
     public async Task Build_WrapsMessagesWithBoundaryMarkersAndDisablesStreaming()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "  Help plan opening night.  ", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "  Help plan opening night.  ", conversation.UserId, ConversationTime);
 
         var request = new AiPromptContextBuilder().Build(conversation, CreateSettings(), AiProviderDefaults.FakeModelId);
 
@@ -37,8 +39,8 @@ public sealed class AiPromptContextBuilderTests
             "Community Iftar",
             "Public evening program.",
             conversation.UserId,
-            DateTime.UtcNow);
-        conversation.AddMessage(AiMessageRole.User, "Draft from this.", conversation.UserId, DateTime.UtcNow);
+            ConversationTime);
+        conversation.AddMessage(AiMessageRole.User, "Draft from this.", conversation.UserId, ConversationTime.AddSeconds(1));
 
         var request = new AiPromptContextBuilder().Build(conversation, CreateSettings(), AiProviderDefaults.FakeModelId);
 
@@ -54,7 +56,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenToolProposalsEnabled_AddsStructuredCreateEventDraftSchema()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Draft an event", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "Draft an event", conversation.UserId, ConversationTime);
 
         var request = new AiPromptContextBuilder().Build(
             conversation,
@@ -78,7 +80,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenToolProposalsEnabledButRegistryIsEmpty_DoesNotAddActionSchema()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Draft an event", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "Draft an event", conversation.UserId, ConversationTime);
         var builder = new AiPromptContextBuilder(new AiSystemPromptFactory(new AiToolContractRegistry([])));
 
         var request = builder.Build(
@@ -95,7 +97,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenBuildModeButToolSettingDisabled_UsesTextOnlyBuildFallback()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Create an event draft", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "Create an event draft", conversation.UserId, ConversationTime);
 
         var request = new AiPromptContextBuilder().Build(
             conversation,
@@ -115,7 +117,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenAskMode_UsesAskPromptAndSuppressesTools()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Create an event draft", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "Create an event draft", conversation.UserId, ConversationTime);
 
         var request = new AiPromptContextBuilder().Build(
             conversation,
@@ -136,7 +138,7 @@ public sealed class AiPromptContextBuilderTests
 
         for (var index = 1; index <= 40; index++)
         {
-            conversation.AddMessage(AiMessageRole.User, $"Message {index}", conversation.UserId, DateTime.UtcNow.AddSeconds(index));
+            conversation.AddMessage(AiMessageRole.User, $"Message {index}", conversation.UserId, ConversationTime.AddSeconds(index));
         }
 
         var request = new AiPromptContextBuilder().Build(conversation, CreateSettings(), AiProviderDefaults.FakeModelId);
@@ -150,9 +152,9 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenTokenBudgetIsSmall_KeepsNewestMessagesThatFit()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Older message", conversation.UserId, DateTime.UtcNow.AddSeconds(1));
-        conversation.AddMessage(AiMessageRole.Assistant, "Middle message", null, DateTime.UtcNow.AddSeconds(2));
-        conversation.AddMessage(AiMessageRole.User, "Newest message", conversation.UserId, DateTime.UtcNow.AddSeconds(3));
+        conversation.AddMessage(AiMessageRole.User, "Older message", conversation.UserId, ConversationTime.AddSeconds(1));
+        conversation.AddMessage(AiMessageRole.Assistant, "Middle message", null, ConversationTime.AddSeconds(2));
+        conversation.AddMessage(AiMessageRole.User, "Newest message", conversation.UserId, ConversationTime.AddSeconds(3));
         var builder = new AiPromptContextBuilder(new AiSystemPromptFactory(), new FixedAiTokenEstimator(1));
 
         var request = builder.Build(conversation, CreateSettings(maxInputTokens: 3), AiProviderDefaults.FakeModelId);
@@ -167,7 +169,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenActionSchemaExceedsTokenBudget_OmitsActionSchema()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Draft an event", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "Draft an event", conversation.UserId, ConversationTime);
         var builder = new AiPromptContextBuilder(new AiSystemPromptFactory(), new FixedAiTokenEstimator(10));
 
         var request = builder.Build(
@@ -182,8 +184,8 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_ExcludesToolMessagesFromProviderContext()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "User message", conversation.UserId, DateTime.UtcNow);
-        conversation.AddMessage(AiMessageRole.Tool, "Tool output should not be sent", null, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "User message", conversation.UserId, ConversationTime);
+        conversation.AddMessage(AiMessageRole.Tool, "Tool output should not be sent", null, ConversationTime.AddSeconds(1));
 
         var request = new AiPromptContextBuilder().Build(conversation, CreateSettings(), AiProviderDefaults.FakeModelId);
 
@@ -195,7 +197,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_AlwaysIncludesIntentFirstProtocolInSystemPrompt()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "What can you tell me?", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "What can you tell me?", conversation.UserId, ConversationTime);
 
         var request = new AiPromptContextBuilder().Build(conversation, CreateSettings(), AiProviderDefaults.FakeModelId);
 
@@ -208,7 +210,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenToolProposalsEnabled_IncludesToolRestraintGuidance()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Tell me about the program", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "Tell me about the program", conversation.UserId, ConversationTime);
 
         var request = new AiPromptContextBuilder().Build(
             conversation,
@@ -230,12 +232,12 @@ public sealed class AiPromptContextBuilderTests
             "Amir Akrari",
             "Community organizer.",
             conversation.UserId,
-            DateTime.UtcNow);
+            ConversationTime);
         conversation.AddMessage(
             AiMessageRole.User,
             "what info can you get on @Amir Akrari's account?",
             conversation.UserId,
-            DateTime.UtcNow);
+            ConversationTime.AddSeconds(1));
 
         var request = new AiPromptContextBuilder().Build(
             conversation,
@@ -251,7 +253,7 @@ public sealed class AiPromptContextBuilderTests
     public async Task Build_WhenNoSelectedReferences_OmitsReferenceContextGuidance()
     {
         var conversation = CreateConversation();
-        conversation.AddMessage(AiMessageRole.User, "Hello", conversation.UserId, DateTime.UtcNow);
+        conversation.AddMessage(AiMessageRole.User, "Hello", conversation.UserId, ConversationTime);
 
         var request = new AiPromptContextBuilder().Build(conversation, CreateSettings(), AiProviderDefaults.FakeModelId);
 
@@ -265,7 +267,7 @@ public sealed class AiPromptContextBuilderTests
             TenantId = Guid.CreateVersion7(),
             UserId = Guid.CreateVersion7(),
             Status = AiConversationStatus.Active,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = ConversationTime.AddDays(-1),
             ConcurrencyStamp = Guid.CreateVersion7()
         };
 

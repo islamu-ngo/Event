@@ -25,7 +25,7 @@ public sealed class InstanceAdminEmailSettingAuthenticationTests
             instanceAdministrator: true, tenantAdministrator: false, configureServices: services =>
                 services.AddScoped<INotificationHandler<SettingChangedNotification>>(provider =>
                     new CommittedNotifications(provider.GetRequiredService<ExploreDbContext>(), notifications)));
-        await using (var setup = fixture.CreateIndependentContext())
+        await using (var setup = await fixture.CreateIndependentContextAsync())
         {
             var unit = new EfCoreUnitOfWork(setup);
             var writer = new InternalEmailDeliverySettingsWriter(setup,
@@ -38,7 +38,7 @@ public sealed class InstanceAdminEmailSettingAuthenticationTests
                 fixture.Subject.PrincipalId);
             await Assert.That(result.Status).IsEqualTo(EmailDeliverySettingsWriteStatus.Applied);
         }
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         var before = await observer.TenantSettingOverrides
             .IgnoreTenantFilter(TenantFilterBypassReasons.TenantScopedRepositoryExactTenantPredicate).AsNoTracking()
             .SingleAsync(row => row.TenantId == fixture.TenantId && row.SettingKey == GovernanceSettingKeys.Email.SmtpHost);

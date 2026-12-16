@@ -1451,7 +1451,7 @@ public sealed class K6LoadTests
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(
             TestContext.Current!.Execution.CancellationToken);
-        deadline.CancelAfter(TimeSpan.FromMinutes(15));
+        deadline.CancelAfter(OwnedAppHostFixture.FullTopologyTimeout);
         await using var fixture = await OwnedAppHostFixture.CreateAsync(topology, deadline.Token);
         await fixture.StartAsync(deadline.Token);
         await K6LoadRunner.RunAsync(fixture, topology, deadline.Token);
@@ -1468,7 +1468,7 @@ public sealed class K6NativeControlTests
     public async Task OwnedPublicEventSearchAndGuardedWritesHaveIndependentSettledState(string topology)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
-        deadline.CancelAfter(TimeSpan.FromMinutes(15));
+        deadline.CancelAfter(OwnedAppHostFixture.FullTopologyTimeout);
         await using var fixture = await OwnedAppHostFixture.CreateAsync(topology, deadline.Token,
             configuredAdministrator: true, deploymentMode: "MultiTenant");
         await fixture.StartAsync(deadline.Token);
@@ -1486,7 +1486,7 @@ public sealed class K6EventProgrammeTests
     public async Task OwnedEventWorkloadsPreserveSettledStateAcrossLoadAndRecovery(string topology)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
-        deadline.CancelAfter(TimeSpan.FromMinutes(20));
+        deadline.CancelAfter(OwnedAppHostFixture.FullTopologyTimeout);
         await using var fixture = await OwnedAppHostFixture.CreateAsync(topology, true, "MultiTenant", null,
             builder =>
             {

@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using Event.Testing.Persistence;
 using Explore.API.Extensions;
 using Explore.Application;
 using Explore.Application.Contracts.Infrastructure;
@@ -41,15 +43,23 @@ namespace Event.Persistence.IntegrationTests.Fixtures;
 
 internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, ITenantContext
 {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"event-visitor-{Guid.CreateVersion7():N}.db");
+    private readonly string _path;
+    private readonly TestDatabase? _database;
+    private TestDatabase? _privacy;
+
+    private EventVisitorCapabilitySqliteFixture(TestDatabase? database = null)
+    {
+        _database = database;
+        _path = database?.DatabasePath ?? Path.Combine(Path.GetTempPath(), $"event-visitor-{Guid.CreateVersion7():N}.db");
+    }
+
     private ServiceProvider _provider = null!;
     private IServiceCollection _services = null!;
-    private bool _deleteSqliteFiles = true;
     private ExploreDbContext? _seedContext;
     private AsyncServiceScope _scope;
     public Guid TenantId { get; } = Guid.CreateVersion7();
     internal Guid UserId { get; } = Guid.CreateVersion7();
-    internal Guid ActorId { get; } = Guid.CreateVersion7();
+    internal Guid ActorId { get; private set; } = Guid.CreateVersion7();
     internal IServiceProvider Services => _scope.ServiceProvider;
     internal ExploreDbContext Context => _seedContext ?? Services.GetRequiredService<ExploreDbContext>();
     internal string DatabasePath => _path;
@@ -69,30 +79,43 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
         return replica.BuildIsolatedServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    internal static async Task<EventVisitorCapabilitySqliteFixture> CreateAsync(
-        Action<IServiceCollection>? configureServices = null)
+    internal static Task<EventVisitorCapabilitySqliteFixture> CreateAsync(
+        Action<IServiceCollection>? configureServices = null) =>
+        CreateSqliteAsync(configureServices, authenticateLocalOrganizer: false);
+
+    internal static Task<EventVisitorCapabilitySqliteFixture> CreateAuthenticatedAsync(
+        Action<IServiceCollection> configureServices) =>
+        CreateSqliteAsync(configureServices, authenticateLocalOrganizer: true);
+
+    private static async Task<EventVisitorCapabilitySqliteFixture> CreateSqliteAsync(
+        Action<IServiceCollection>? configureServices, bool authenticateLocalOrganizer)
     {
-        var fixture = new EventVisitorCapabilitySqliteFixture();
-        await EmailDispatchSqliteFixture.CreateDatabaseAsync(fixture._path);
-        return await CreateAsync(fixture, new Dictionary<string, string?>
+        var fixture = new EventVisitorCapabilitySqliteFixture(await PersistenceTestDatabases.CloneAsync());
+        try
         {
-            ["Database:Provider"] = "Sqlite",
-            ["Database:Database"] = fixture._path,
-        }, configureServices);
+            await using (var setup = await fixture._database!.CreateGlobalContextAsync())
+                await EmailDispatchSqliteFixture.EnableInstanceEmailAsync(setup);
+            return await CreateAsync(fixture, new Dictionary<string, string?>
+            {
+                ["Database:Provider"] = "Sqlite",
+                ["Database:Database"] = fixture._path,
+            }, configureServices, authenticateLocalOrganizer);
+        }
+        catch
+        {
+            await fixture.DisposeAsync();
+            throw;
+        }
     }
 
-    internal static Task<EventVisitorCapabilitySqliteFixture> CreatePostgreSqlAsync(
+    internal static async Task<EventVisitorCapabilitySqliteFixture> CreatePostgreSqlAsync(
         string connectionString,
         Action<IServiceCollection>? configureServices = null,
         Action<IDictionary<string, string?>>? configureDatabase = null,
-        Func<ExploreDbContext>? createSeedContext = null)
+        Func<ITenantContext, ExploreDbContext>? createSeedContext = null)
     {
         var connection = new NpgsqlConnectionStringBuilder(connectionString);
-        var fixture = new EventVisitorCapabilitySqliteFixture
-        {
-            _deleteSqliteFiles = false,
-            _seedContext = createSeedContext?.Invoke()
-        };
+        var fixture = new EventVisitorCapabilitySqliteFixture();
         var database = new Dictionary<string, string?>
         {
             ["Database:Provider"] = "PostgreSql",
@@ -104,17 +127,33 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
             ["Database:Runtime:Password"] = connection.Password,
             ["Database:TlsMode"] = "Disabled",
         };
-        configureDatabase?.Invoke(database);
-        return CreateAsync(fixture, database, configureServices);
+        try
+        {
+            configureDatabase?.Invoke(database);
+            if (createSeedContext is not null)
+            {
+                fixture._seedContext = createSeedContext(fixture);
+                await fixture._seedContext.Database.OpenConnectionAsync();
+            }
+            return await CreateAsync(fixture, database, configureServices);
+        }
+        catch
+        {
+            await fixture.DisposeAsync();
+            throw;
+        }
     }
 
     private static async Task<EventVisitorCapabilitySqliteFixture> CreateAsync(
         EventVisitorCapabilitySqliteFixture fixture,
         Dictionary<string, string?> databaseConfiguration,
-        Action<IServiceCollection>? configureServices)
+        Action<IServiceCollection>? configureServices,
+        bool authenticateLocalOrganizer = false)
     {
         databaseConfiguration["Authentication:Provider"] = "Local";
         databaseConfiguration["SecretProvider:Provider"] = "Environment";
+        if (authenticateLocalOrganizer)
+            await fixture.ConfigureLocalOrganizerAsync(databaseConfiguration);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(databaseConfiguration).Build();
         var services = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
@@ -158,23 +197,23 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
         services.AddSingleton<ITenantContext>(fixture);
         services.AddSingleton<IHttpContextAccessor>(new FixtureHttpContextAccessor
         {
-            HttpContext = new DefaultHttpContext
+            HttpContext = authenticateLocalOrganizer ? new DefaultHttpContext() : new DefaultHttpContext
             {
                 User = new ClaimsPrincipal(new ClaimsIdentity(
                     [new Claim(ClaimTypes.NameIdentifier, fixture.UserId.ToString())], "fixture"))
             }
         });
-        var authorityOptions = new DbContextOptionsBuilder<EmbeddedPrivacyErasureAuthorityDbContext>()
+        fixture._privacy = await PersistenceTestDatabases.CloneAsync();
+        var authorityOptions = TestDbContextOptions.Create<EmbeddedPrivacyErasureAuthorityDbContext>()
             .UseSqlite(new SqliteConnectionStringBuilder
             {
-                DataSource = fixture._path + "-authority.db",
+                DataSource = fixture._privacy.DatabasePath,
+                Mode = SqliteOpenMode.ReadWrite,
                 Pooling = false
             }.ToString()).UseSnakeCaseNamingConvention().Options;
         var authorityFactory = new FixtureAuthorityFactory(authorityOptions);
-        await using (var authority = authorityFactory.CreateDbContext())
-            await authority.Database.EnsureCreatedAsync();
-        services.AddScoped(_ => new EmbeddedPrivacyErasureAuthorityRepository(
-            authorityFactory, TimeProvider.System, Options.Create(new PrivacyErasureOptions())));
+        services.AddScoped(provider => new EmbeddedPrivacyErasureAuthorityRepository(
+            authorityFactory, provider.GetRequiredService<TimeProvider>(), Options.Create(new PrivacyErasureOptions())));
         services.AddScoped<IPrivacyIdentityFenceAuthority>(provider =>
             provider.GetRequiredService<EmbeddedPrivacyErasureAuthorityRepository>());
         services.AddScoped<IPrivacyErasureAuthority>(provider =>
@@ -184,7 +223,15 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
         fixture._services = services;
         fixture._provider = fixture.CreateReplica();
         fixture._scope = fixture._provider.CreateAsyncScope();
-        var now = DateTime.UtcNow;
+        if (authenticateLocalOrganizer)
+            fixture.Services.GetRequiredService<Explore.Application.Contracts.Services.ITenantContextAccessor>()
+                .SetTenant(fixture.TenantId);
+        var receipt = authenticateLocalOrganizer
+            ? await NativeDraftGraphAuthentication.CreatePendingAsync(fixture.Services, fixture.UserId)
+            : null;
+        if (receipt is not null)
+            fixture.ActorId = receipt.PersonalActorId;
+        var now = fixture.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         fixture.Context.Tenants.Add(new Tenant
         {
             Id = fixture.TenantId,
@@ -196,9 +243,25 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
         fixture.Context.Users.Add(new User
         {
             Id = fixture.UserId,
-            Pii = new UserPii { Email = string.Empty, FirstName = "Visitor", LastName = "Operator" },
+            Pii = new UserPii
+            {
+                Email = receipt is null ? string.Empty : NativeDraftGraphAuthentication.Email(fixture.UserId),
+                FirstName = "Visitor",
+                LastName = "Operator"
+            },
+            EmailVerified = receipt is not null,
             CreatedAt = now
         });
+        if (receipt is not null)
+            fixture.Context.UserExternalLogins.Add(new UserExternalLogin
+            {
+                Id = receipt.ExternalLoginId,
+                UserId = fixture.UserId,
+                User = null!,
+                AuthenticationProviderId = (int)AuthenticationProviderKind.Local,
+                AuthenticationProvider = null!,
+                ProviderKey = fixture.UserId.ToString("D")
+            });
         fixture.Context.Actors.Add(new Actor
         {
             Id = fixture.ActorId,
@@ -222,7 +285,39 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
         });
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
+        if (receipt is not null)
+        {
+            string token = await NativeDraftGraphAuthentication.ActivateAndLoginAsync(fixture.Services, receipt);
+            await NativeDraftGraphAuthentication.AuthenticateRequestAsync(fixture.Services, token, fixture.UserId);
+        }
         return fixture;
+    }
+
+    private async Task ConfigureLocalOrganizerAsync(Dictionary<string, string?> configuration)
+    {
+        string jwt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        configuration["Authentication:Local:JwtKey"] = jwt;
+        configuration["AUTHENTICATION_LOCAL_JWT_KEY"] = jwt;
+        configuration["Authentication:Local:AccessTokenLifetimeMinutes"] = "60";
+        configuration["Authorization:Provider"] = "Local";
+        configuration["IdentityDatabase:Topology"] = "Colocated";
+        configuration["PRIVACY_ERASURE_IDENTITY_FENCE_KEY_ID"] = Guid.CreateVersion7().ToString("N");
+        configuration["PRIVACY_ERASURE_IDENTITY_FENCE_KEY"] =
+            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+        byte[] blocklist = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Version = 1,
+            Revision = Guid.CreateVersion7().ToString("N"),
+            Source = "Runtime-generated Local organizer fixture",
+            License = "Project-owned test data",
+            Passwords = new[] { Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) }
+        });
+        string blocklistPath = _path + "-passwords.json";
+        await File.WriteAllBytesAsync(blocklistPath, blocklist);
+        configuration["Authentication:Local:PasswordBlocklistPath"] = blocklistPath;
+        configuration["Authentication:Local:PasswordBlocklistSha256"] =
+            Convert.ToHexString(SHA256.HashData(blocklist));
     }
 
     internal Task<TResponse> ExecuteAsync<TCommand, TResponse>(TCommand command)
@@ -239,6 +334,7 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
 
     internal async Task<Explore.Domain.Event> SeedEventAsync(bool accountRequired = false, bool published = false)
     {
+        var now = Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         var entity = new Explore.Domain.Event(published ? EventStatusEnum.Published : EventStatusEnum.Draft)
         {
             Id = Guid.CreateVersion7(),
@@ -257,12 +353,12 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
             SessionCount = 1,
             FirstSessionStartUtc = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero),
             LastSessionEndUtc = new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero),
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = now
         };
         ConfigureEventParticipationDto participation = Participation(accountRequired);
         entity.ParticipationConfiguration = EventParticipationConfiguration.Create(entity.Id, TenantId,
             participation.ParticipationHandlingModeId, participation.AdvanceRegistrationObligationId,
-            participation.IdentityAccessModeId, participation.GuestRecoveryPolicy, DateTime.UtcNow);
+            participation.IdentityAccessModeId, participation.GuestRecoveryPolicy, now);
         Context.Events.Add(entity);
         await Context.SaveChangesAsync();
         Context.ChangeTracker.Clear();
@@ -370,19 +466,14 @@ internal sealed class EventVisitorCapabilitySqliteFixture : IAsyncDisposable, IT
     {
         if (_seedContext is not null)
             await _seedContext.DisposeAsync();
-        await _scope.DisposeAsync();
-        await _provider.DisposeAsync();
-        if (_deleteSqliteFiles)
+        if (_provider is not null)
         {
-            using var connection = new SqliteConnection($"Data Source={_path}");
-            SqliteConnection.ClearPool(connection);
-            File.Delete(_path);
-            File.Delete(_path + "-wal");
-            File.Delete(_path + "-shm");
+            await _scope.DisposeAsync();
+            await _provider.DisposeAsync();
         }
+        if (_database is not null) await _database.DisposeAsync();
+        if (_privacy is not null) await _privacy.DisposeAsync();
+        File.Delete(_path + "-passwords.json");
         if (Directory.Exists(_path + "-keys")) Directory.Delete(_path + "-keys", recursive: true);
-        File.Delete(_path + "-authority.db");
-        File.Delete(_path + "-authority.db-wal");
-        File.Delete(_path + "-authority.db-shm");
     }
 }

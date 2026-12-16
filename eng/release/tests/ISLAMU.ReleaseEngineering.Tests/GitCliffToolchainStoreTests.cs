@@ -68,8 +68,7 @@ public sealed class GitCliffToolchainStoreTests
         await Assert.That(missing.Diagnostic).IsEqualTo("required executable is missing: git-cliff");
 
         string executablePath = Path.Combine(fixture.InstallDirectory, ToolName);
-        await File.WriteAllBytesAsync(executablePath, StoreFixture.BuildFakeExecutableBytes("git-cliff 2.14.2 tampered"));
-        File.SetUnixFileMode(executablePath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        TestExecutable.Write(executablePath, StoreFixture.BuildFakeExecutableBytes("git-cliff 2.14.2 tampered"));
 
         ToolchainVerificationResult wrongDigest = GitCliffToolchainStore.VerifyInstalled(
             fixture.LockPath,
@@ -82,7 +81,7 @@ public sealed class GitCliffToolchainStoreTests
         byte[] wrongVersionBinary = StoreFixture.BuildFakeExecutableBytes("git-cliff 2.13.1");
         byte[] wrongVersionArchive = StoreFixture.BuildTarGz([(TarExecutableEntry, wrongVersionBinary, TarEntryType.RegularFile)]);
         fixture.WriteLock(wrongVersionArchive, wrongVersionBinary);
-        await File.WriteAllBytesAsync(executablePath, wrongVersionBinary);
+        TestExecutable.Write(executablePath, wrongVersionBinary);
 
         ToolchainVerificationResult wrongVersion = GitCliffToolchainStore.VerifyInstalled(
             fixture.LockPath,

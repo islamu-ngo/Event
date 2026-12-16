@@ -7,8 +7,11 @@ using Explore.Application.Contracts.Operations;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.Contracts.Services;
 using Explore.Application.Exceptions;
+using Explore.Application.Features.AiAssistant.Requests.Commands;
 using Explore.Application.Features.EventRoleAssignments.Requests.Queries;
+using Explore.Application.Responses;
 using Explore.Domain;
+using Explore.Domain.Ai;
 using Explore.Infrastructure.SupportAccess;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -17,9 +20,9 @@ namespace Explore.Infrastructure.Services;
 
 /// <summary>
 /// Holds original principal, policy route, event assignments and support sources from the
-/// idle provider decision through the physical read and its final disclosure boundary.
+/// idle provider decision through the physical attempt and final disclosure or image settlement.
 /// </summary>
-public sealed class HumanPrivateEventManagementReader(
+public sealed class HumanEventManagementAuthority(
     IHumanCommitScopePreparation humanScope,
     IHttpContextAccessor contexts,
     IHumanAuthenticationLifetimeObserver lifetimeObserver,
@@ -34,10 +37,12 @@ public sealed class HumanPrivateEventManagementReader(
     Func<IHumanEventAssignmentSourceFactory> resolveAssignments,
     Func<IHumanSupportAccessSourceFactory> resolveSupport,
     Func<IPolicySourceSetFence> resolveExclusion,
+    Func<IEventDiscoveryEnrollmentGate> resolveEnrollment,
     Func<ISerializableAttemptOwner> resolveAttempt,
     Func<IHumanActionCommitFinalizer> resolveFinalizer,
     Func<IPrivateEventManagementRepository> resolveRepository,
-    Func<IHumanEventTeamActionPreparation> resolveTeam) : IPrivateEventManagementReader, IPrivateEventManagementReadCustody
+    Func<IHumanEventTeamActionPreparation> resolveTeam)
+    : IPrivateEventManagementReader, IPrivateEventManagementReadCustody, IHumanDraftImageAttachment
 {
     private PrivateEventManagementRead? activeRequest;
     private Action? requireActive;
@@ -166,11 +171,61 @@ public sealed class HumanPrivateEventManagementReader(
         return result.AsReadOnly();
     }
 
-    private async Task<PrivateEventManagementGraph> ReadCoreAsync(
+    public Task<BaseCommandResponse<Guid>> ExecuteAsync(AttachAiDraftImageCommand request,
+        Func<CancellationToken, Task<(BaseCommandResponse<Guid> Response, Guid? UpdatedStamp)>> attach,
+        CancellationToken cancellationToken)
+    {
+        if (request.Identity.TenantId != tenantContext.TenantId || request.EventId == Guid.Empty)
+            throw new UnauthorizedAccessException("Image attachment requires the original tenant and event.");
+        return ExecuteGuardedAsync<BaseCommandResponse<Guid>>(request.EventId, request.Identity.PrincipalUserId,
+            AuthorizationActions.Update, async (_, token) =>
+            {
+                var (response, stamp) = await attach(token);
+                if (stamp.HasValue && (!response.IsSuccess || response.Id != request.EventId))
+                    throw new UnauthorizedAccessException("The draft image write did not settle on its original event.");
+                return (response, stamp);
+            }, cancellationToken, request.Identity.ActionCreatedAt);
+    }
+
+    private Task<PrivateEventManagementGraph> ReadCoreAsync(
         PrivateEventManagementRead request, CancellationToken cancellationToken)
     {
+        bool self = request.Kind is PrivateEventManagementReadKind.MyEvents
+            or PrivateEventManagementReadKind.Templates or PrivateEventManagementReadKind.SessionTemplates
+            or PrivateEventManagementReadKind.SessionAuthorizationTarget;
+        if (!self && request.EventId is not { } || request.EventId == Guid.Empty
+            || !Enum.IsDefined(request.Kind) || request.PageNumber < 1 || request.PageSize is < 1 or > 100)
+            throw new ArgumentException("A private read requires its exact target and bounded page.");
+        string? action = request.Kind switch
+        {
+            PrivateEventManagementReadKind.AuthorizationTarget => null,
+            PrivateEventManagementReadKind.Readiness => AuthorizationActions.Update,
+            PrivateEventManagementReadKind.Registrations => AuthorizationActions.Events.ManageRegistrations,
+            _ => AuthorizationActions.Events.ViewManagement
+        };
+        return ExecuteGuardedAsync<PrivateEventManagementGraph>(self ? null : request.EventId, request.ExpectedUserId,
+            action, async (requireCurrent, token) =>
+            {
+                activeRequest = request;
+                requireActive = requireCurrent;
+                try
+                {
+                    return (await resolveRepository().ReadAsync(request, token), null);
+                }
+                finally
+                {
+                    activeRequest = null;
+                    requireActive = null;
+                }
+            }, cancellationToken);
+    }
+
+    private async Task<T> ExecuteGuardedAsync<T>(Guid? eventId, Guid? expectedUserId, string? action,
+        Func<Action, CancellationToken, Task<(T Result, Guid? UpdatedStamp)>> operation,
+        CancellationToken cancellationToken, DateTime? draftActionCreatedAt = null)
+    {
         if (machine.IsMachineCaller || tenantContext.TenantId == Guid.Empty)
-            throw new UnauthorizedAccessException("Private management reads require the original tenant human.");
+            throw new UnauthorizedAccessException("Event management requires the original tenant human.");
         await humanScope.PrepareAsync(cancellationToken);
         var subject = humanScope.Subject ?? throw new UnauthorizedAccessException("Original human required.");
         var http = contexts.HttpContext ?? throw new UnauthorizedAccessException("Original request required.");
@@ -178,17 +233,11 @@ public sealed class HumanPrivateEventManagementReader(
         var lifetime = await lifetimeObserver.ObserveAsync(authenticated, cancellationToken)
             ?? throw new UnauthorizedAccessException("Authentic credential lifetime required.");
         Guid tenant = tenantContext.TenantId;
-        if (subject.AccountKey != lifetime.AccountKey || request.ExpectedUserId is { } expected && expected != subject.PrincipalId)
-            throw new UnauthorizedAccessException("The selected read cannot substitute another human.");
-        bool self = request.Kind is PrivateEventManagementReadKind.MyEvents
-            or PrivateEventManagementReadKind.Templates or PrivateEventManagementReadKind.SessionTemplates
-            or PrivateEventManagementReadKind.SessionAuthorizationTarget;
-        if (!self && request.EventId is not { } || request.EventId == Guid.Empty
-            || !Enum.IsDefined(request.Kind) || request.PageNumber < 1 || request.PageSize is < 1 or > 100)
-            throw new ArgumentException("A private read requires its exact target and bounded page.");
+        if (subject.AccountKey != lifetime.AccountKey || expectedUserId is { } expected && expected != subject.PrincipalId)
+            throw new UnauthorizedAccessException("Event management cannot substitute another human.");
         var principalSource = resolvePrincipal();
         var routeSource = resolveRoute();
-        var assignmentSource = self ? null : resolveAssignments().Create(tenant, [request.EventId!.Value]);
+        var assignmentSource = eventId is { } id ? resolveAssignments().Create(tenant, [id]) : null;
         var supportSource = await resolveSupport().CreateAsync(cancellationToken);
         var exclusionSource = resolveExclusion();
         var principal = await principalSource.ObserveAsync(cancellationToken);
@@ -196,20 +245,14 @@ public sealed class HumanPrivateEventManagementReader(
         var support = await supportSource.ObserveAsync(cancellationToken);
         var assignments = assignmentSource is null ? null : await assignmentSource.ObserveAsync(cancellationToken);
         DateTime evaluatedAt = clock.GetUtcNow().UtcDateTime;
-        var resource = assignments is null ? null : HumanEventAssignmentProjection.Resource(assignments, request.EventId!.Value);
+        var resource = assignments is null ? null : HumanEventAssignmentProjection.Resource(assignments, eventId!.Value);
         var deployment = HumanAuthorizationRouteDeployment.Capture(authorizationOptions.Value, cerbosOptions.Value);
         HumanAuthorizationRoute Route(HumanAuthorizationRouteFacts facts, HumanPrincipalSourceFacts human) =>
             HumanAuthorizationRouteProjector.Project(facts, deployment, false,
                 lifetime.LocalSession is null || human.LocalSession is not null);
         var route = Route(routeFacts, principal);
-        string action = request.Kind switch
-        {
-            PrivateEventManagementReadKind.Readiness => AuthorizationActions.Update,
-            PrivateEventManagementReadKind.Registrations => AuthorizationActions.Events.ManageRegistrations,
-            _ => AuthorizationActions.Events.ViewManagement
-        };
         var question = resource is null ? null : new AuthorizationRequest(ResourceKinds.Event,
-            resource.EventId.ToString("D"), action, Facts: resource);
+            resource.EventId.ToString("D"), action ?? AuthorizationActions.Events.ViewManagement, Facts: resource);
         object ProviderPrincipal(HumanPrincipalSourceFacts human, HumanEventAssignmentSourceFacts? events, DateTime at) =>
             CerbosPrincipalBuilder.CapturePrincipal(BuildPrincipal(human, events, at));
         Cerbos.Sdk.Builder.Principal BuildPrincipal(HumanPrincipalSourceFacts human,
@@ -222,7 +265,7 @@ public sealed class HumanPrivateEventManagementReader(
         var originalProviderPrincipal = ProviderPrincipal(principal, assignments, evaluatedAt);
         RequireSources(principal, routeFacts, assignments);
         RequireTime(support, clock.GetUtcNow());
-        if (!self && request.Kind != PrivateEventManagementReadKind.AuthorizationTarget)
+        if (eventId.HasValue && action is not null)
         {
             if (question is null) throw new AuthorizationException(ResourceKinds.Event, action);
             bool allowed;
@@ -241,6 +284,8 @@ public sealed class HumanPrivateEventManagementReader(
             if (!allowed) throw new AuthorizationException(question.ResourceKind, question.Action);
         }
         RequireTime(support, clock.GetUtcNow());
+        await using var enrollment = draftActionCreatedAt.HasValue
+            ? await resolveEnrollment().AcquireAsync(cancellationToken) : null;
         return await resolveAttempt().ExecuteAsync(async token =>
         {
             var exclusion = await exclusionSource.AcquireAsync(token);
@@ -251,27 +296,36 @@ public sealed class HumanPrivateEventManagementReader(
             RequireSources(heldPrincipal.Facts, heldRoute.Facts, heldAssignments?.Facts);
             RequireTime(heldSupport.Facts, clock.GetUtcNow());
             HumanSupportAccessSourceFacts? finalSupport = null;
+            Guid? updatedStamp = null;
             resolveFinalizer().Register(async finalToken =>
             {
                 await exclusion.ValidateAsync(finalToken);
-                RequireSources(await heldPrincipal.ValidateAsync(finalToken), await heldRoute.ValidateAsync(finalToken),
-                    heldAssignments is null ? null : await heldAssignments.ValidateAsync(finalToken));
+                var finalPrincipal = await heldPrincipal.ValidateAsync(finalToken);
+                var finalRoute = await heldRoute.ValidateAsync(finalToken);
+                var finalAssignments = heldAssignments is null ? null : await heldAssignments.ValidateAsync(finalToken);
+                // Only this attempt's own event stamp may differ. Replay keeps the original stamp.
+                if (updatedStamp is { } stamp)
+                {
+                    if (assignments?.Events is not [var original] || finalAssignments?.Events is not [var written]
+                        || written.Id != eventId || written.ConcurrencyStamp != stamp)
+                        throw new UnauthorizedAccessException("The draft changed during image attachment.");
+                    finalAssignments = finalAssignments with { Events = [written with { ConcurrencyStamp = original.ConcurrencyStamp }] };
+                }
+                RequireSources(finalPrincipal, finalRoute, finalAssignments);
                 finalSupport = await heldSupport.ValidateAsync(finalToken);
-            }, now => RequireTime(finalSupport
-                ?? throw new UnauthorizedAccessException("Private read final support sources are missing."), now));
+            }, now =>
+            {
+                RequireTime(finalSupport
+                    ?? throw new UnauthorizedAccessException("Final event support sources are missing."), now);
+                if (updatedStamp.HasValue && draftActionCreatedAt is { } createdAt
+                    && !AiProposedAction.IsWithinLifetime(createdAt, now.UtcDateTime))
+                    throw new UnauthorizedAccessException("The proposal expired during image attachment.");
+            });
             if (activeRequest is not null)
-                throw new UnauthorizedAccessException("A private read cannot replace an active operation.");
-            activeRequest = request;
-            requireActive = () => RequireTime(heldSupport.Facts, clock.GetUtcNow());
-            try
-            {
-                return await resolveRepository().ReadAsync(request, token);
-            }
-            finally
-            {
-                activeRequest = null;
-                requireActive = null;
-            }
+                throw new UnauthorizedAccessException("Event management cannot replace an active operation.");
+            var result = await operation(() => RequireTime(heldSupport.Facts, clock.GetUtcNow()), token);
+            updatedStamp = result.UpdatedStamp;
+            return result.Result;
         }, cancellationToken);
 
         void Custody()

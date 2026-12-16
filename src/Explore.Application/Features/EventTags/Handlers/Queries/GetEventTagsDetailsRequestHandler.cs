@@ -19,7 +19,7 @@ public class GetEventTagsDetailsRequestHandler : IQueryHandler<GetEventTagsDetai
 
     public async Task<EventTagsDto> QueryAsync(GetEventTagsDetailsRequest request, CancellationToken cancellationToken)
     {
-        var eventTags = await _eventTagsRepository.GetById(request.Id);
+        var eventTags = await _eventTagsRepository.GetPublicAssignmentAsync(request.Id, cancellationToken);
         // The existing request contract is non-nullable; a missing relationship still returns null.
         return EventMapper.ToDetail(eventTags)!;
     }

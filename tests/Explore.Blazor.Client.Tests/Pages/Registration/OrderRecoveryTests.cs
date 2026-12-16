@@ -5,6 +5,7 @@ using Explore.Blazor.Client.Contracts.Services.Accessibility;
 using Explore.Blazor.Client.Contracts.Interop;
 using Explore.Blazor.Client.Helpers;
 using Explore.Blazor.Client.Pages.Registration;
+using Microsoft.Extensions.Time.Testing;
 using MudBlazor;
 
 namespace Explore.Blazor.Client.Tests.Pages.Registration;
@@ -23,7 +24,7 @@ public sealed class OrderRecoveryTests : IDisposable
     public OrderRecoveryTests()
     {
         _ctx.Services.AddSingleton<TimeProvider>(
-            new FixedTimeProvider(TestTime.UtcNow));
+            new FakeTimeProvider(TestTime.UtcNow));
         _service = _ctx.AddMockService<IRegistrationOrderService>();
         _paymentService = _ctx.AddMockService<IRegistrationPaymentService>();
         _nativeForms = _ctx.AddMockService<INativeRegistrationFormService>();

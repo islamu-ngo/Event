@@ -31,6 +31,7 @@ public static partial class PostgresHumanPrincipalSourceContract
         string roles = string.Join(",", Roles.Select(Text));
         (string Name, string Signature, string Result)[] routines =
             [(Observe, Signature, "jsonb"), (Acquire, Signature, "jsonb"),
+                (BootstrapLock, BootstrapSignature, "void"),
                 (Session, SessionSignature, "jsonb"), (Write, "", "trigger"), (SettingWrite, "", "trigger"),
                 (CatalogueGuardName, "", "void")];
         string routineIds = PostgresContractAttestationSql.RoutineSignatureIdsSql(

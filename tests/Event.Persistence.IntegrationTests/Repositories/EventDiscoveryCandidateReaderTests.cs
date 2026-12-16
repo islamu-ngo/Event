@@ -144,19 +144,7 @@ public sealed class EventDiscoveryCandidateReaderTests
         var second = AddEvent(fixture, "same title", Guid.Parse("00000000-0000-7000-8000-000000000012"));
         AddOwnership(first, Guid.Parse("00000000-0000-7000-8000-0000000000f2"));
         AddOwnership(second, Guid.Parse("00000000-0000-7000-8000-0000000000f1"));
-        var enabled = await fixture.Context.Set<SystemSetting>().SingleOrDefaultAsync(
-            setting => setting.SettingKey == GovernanceSettingKeys.Federation.AtprotoEventsEnabled);
-        if (enabled is null)
-            fixture.Context.Set<SystemSetting>().Add(new()
-            {
-                Id = Guid.CreateVersion7(),
-                SettingKey = GovernanceSettingKeys.Federation.AtprotoEventsEnabled,
-                Value = "true",
-                ValueType = SettingValueType.Boolean,
-                IsLocked = true
-            });
-        else
-            enabled.Value = "true";
+        await EnableFederatedEventsAsync(fixture);
         await SaveAsync(fixture);
         await using var transaction = await fixture.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var reader = CreateReader(fixture);
@@ -258,19 +246,7 @@ public sealed class EventDiscoveryCandidateReaderTests
         await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAsync();
         var local = AddEvent(fixture, "remote", Guid.Parse("ffffffff-ffff-7fff-bfff-ffffffffffff"));
         AddRemote(fixture, Now);
-        var setting = await fixture.Context.Set<SystemSetting>().SingleOrDefaultAsync(
-            value => value.SettingKey == GovernanceSettingKeys.Federation.AtprotoEventsEnabled);
-        if (setting is null)
-            fixture.Context.Set<SystemSetting>().Add(new()
-            {
-                Id = Guid.CreateVersion7(),
-                SettingKey = GovernanceSettingKeys.Federation.AtprotoEventsEnabled,
-                Value = "true",
-                ValueType = SettingValueType.Boolean,
-                IsLocked = true
-            });
-        else
-            setting.Value = "true";
+        await EnableFederatedEventsAsync(fixture);
         await SaveAsync(fixture);
         await using var transaction = await fixture.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         foreach (string sort in new[] { "title", "views", "createdat", "date" })
@@ -473,19 +449,7 @@ public sealed class EventDiscoveryCandidateReaderTests
         await using var fixture = await EventVisitorCapabilitySqliteFixture.CreateAsync();
         AddEvent(fixture, "local");
         AddRemote(fixture, Now.AddMinutes(7));
-        var setting = await fixture.Context.Set<SystemSetting>().SingleOrDefaultAsync(
-            item => item.SettingKey == GovernanceSettingKeys.Federation.AtprotoEventsEnabled);
-        if (setting is null)
-            fixture.Context.Set<SystemSetting>().Add(new()
-            {
-                Id = Guid.CreateVersion7(),
-                SettingKey = GovernanceSettingKeys.Federation.AtprotoEventsEnabled,
-                Value = "true",
-                ValueType = SettingValueType.Boolean,
-                IsLocked = true
-            });
-        else
-            setting.Value = "true";
+        await EnableFederatedEventsAsync(fixture);
         await SaveAsync(fixture);
         await using var transaction = await fixture.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var reader = CreateReader(fixture);
@@ -737,6 +701,14 @@ public sealed class EventDiscoveryCandidateReaderTests
             ReasonCode = "same_event",
             ReviewedAtUtc = Now.UtcDateTime
         });
+
+    private static async Task EnableFederatedEventsAsync(EventVisitorCapabilitySqliteFixture fixture)
+    {
+        var setting = await fixture.Context.Set<AtprotoFederationInstanceSetting>().SingleAsync(
+            row => row.SettingKey == GovernanceSettingKeys.Federation.AtprotoEventsEnabled);
+        setting.SetValue("true", Now.UtcDateTime, updatedBy: null);
+        setting.SetLock(isLocked: true, Now.UtcDateTime, updatedBy: null);
+    }
 
     private static async Task SaveAsync(EventVisitorCapabilitySqliteFixture fixture)
     {

@@ -36,6 +36,11 @@ backup, restore or reconciliation.
 
 ## PostgreSQL login identities during upgrade
 
+The migration worker installs missing system defaults together. An existing
+setting keeps its saved value. If installation fails, resolve the reported
+database error before rerunning the worker. Avoid deleting a setting to retry
+installation, since that would discard the operator's value.
+
 Preserve the exact declared Migrator, Global and Runtime login names when
 restoring or installing native database contracts. Supported punctuation in a
 login name remains identity data. Do not strip punctuation or rename these

@@ -1320,6 +1320,119 @@ with no safe defaults. Split Compose projects them through the API-only
 `database-runtime-env` anchor, preserving the separate selected native mutation
 owners rather than borrowing Runtime, Global, or Migrator credentials.
 
+### Personal AT Protocol enrollment
+
+Configurator revision 5 adds `atprotoEnrollmentUsername` and
+`atprotoEnrollmentPassword` under `/database/postgresRoles`. The API or
+combined host binds them to `Database:AtprotoEnrollment`. Supply only the
+username to migration. Keep the password out of the BFF and migration worker.
+
+Before migration, provision a distinct PostgreSQL login with `NOINHERIT`,
+no memberships, administrative privileges, table grants or row-security bypass.
+Migration installs column grants for creating a personal account, linking its
+DID, joining the selected tenant and storing its first session. It also
+permits advancing that tenant's existing discovery revision. A stolen
+credential could use these grants outside the application. Protect it
+separately from setup, returning sign-in, Runtime and Global credentials.
+
+Drain new registrations before rotation. Change the password on the existing
+login and in the secret authority, then restart all API or combined replicas
+to discard pooled connections. Check a fresh signup, a closed-registration
+denial and Runtime denial of session writes. On failure restore the previous
+password in both places and restart the replicas before reopening registration.
+
+### Linked AT Protocol sign-in
+
+Configurator revision 4 adds `atprotoSignInUsername` and `atprotoSignInPassword`
+under `/database/postgresRoles`. The API and combined host use
+`Database:AtprotoSignIn`. Migration receives the username alone.
+
+Provision a distinct PostgreSQL login without administrative rights, role
+memberships or row-security bypass before migration. Keep this credential
+separate from Runtime, Global and ConfiguredSetup. The migration grants
+column access for an existing personal identity and its tenant session.
+The login can check the presence of a pending moderation record by subject ID.
+It cannot retrieve recognition material, read session ciphertext, install a
+role, change the signing key or complete setup. The API refuses renewal if
+pending evidence exists. Treat the password as sensitive write authority.
+Possession allows direct use of its restricted grants outside the application.
+
+Drain sign-ins before rotation. Change the password on the existing login,
+update the selected secret authority and restart every API or combined host
+to discard pooled connections. Check a returning personal sign-in and direct
+Runtime denial. If either fails, restore the previous credential in PostgreSQL
+and the secret authority and restart the same hosts before resuming.
+
+### Event tag database profile
+
+Configurator revision 3 adds `eventTagMutationUsername` and `eventTagMutationPassword`
+under `/database/postgresRoles`. The API and combined host bind them through
+`Database:EventTagMutation`. Compose gives migration only the username. An
+absent profile leaves private PostgreSQL tag operations unavailable. Public
+queries still use the published event projection.
+
+Provision a distinct PostgreSQL login before migration. The installer grants
+the columns needed for assignment reads and changes, event and tag identity,
+active tenant membership, and the tenant's existing disclosure revision. Row-level
+security limits the selected tenant. The login cannot change the event, tag,
+membership, tenant or identity revision. Runtime receives no assignment table grants.
+
+The C# handler authorizes the original and destination events. EF Core checks the
+assignment's concurrency stamp, saves changes and increments the disclosure
+revision in one serializable transaction. A missing revision causes rollback.
+The session rechecks the signed credential before commit. Initial tags stay
+inside event creation so they can refer to the uncommitted parent.
+
+Treat this login as a write credential. A holder can operate within its column
+grants outside the API and could select a different tenant session setting.
+Database constraints and row-level security cannot authenticate an application
+user or enforce cache invalidation. Keep the password out of Runtime clients,
+administrative tools, migration jobs and logs.
+
+Drain tag writers before changing the password on the existing login. Update
+the secret authority, restart every API and combined replica, then verify a
+fresh authenticated request and Runtime denial. If verification fails, keep
+writers drained and restore the previous password in both places, restart
+and recheck. A username change requires a reviewed enrollment change. Never
+grant Runtime the tag writer's permissions to recover service.
+
+### Configured administrator database profile
+
+Configurator revision 2 adds `DATABASE_CONFIGURED_SETUP_USERNAME` and
+`DATABASE_CONFIGURED_SETUP_PASSWORD` under `/database/postgresRoles`. The two
+coordinates bind to `Database:ConfiguredSetup`. Only API, combined and their
+Compose environment outputs include the password. Compose supplies the migration
+worker with `Database__ConfiguredSetup__Username` alone. Migration acquisition
+masks all password aliases even when a lower-priority source contains one.
+The deployment uses a distinct login to prevent another database purpose from
+acquiring setup privileges. Leave both fields empty for an unused profile.
+
+On PostgreSQL, provision the login before migrating. Migration installs the
+declared column grants, tenant policies and discovery executor membership. The
+executor permits discovery maintenance through its fixed functions. The login
+cannot assume the executor role or grant it to another principal. The installer
+accepts either a clean login or the complete expected grants. If the inventory
+has drifted, restore the original permissions and rerun migration before starting
+the API. Changing the password does not require reinstalling grants.
+
+The initial Global read locates a pending generation. The dedicated connection
+then checks that generation under lock in the tenant transaction. The original
+signed Keycloak identity or verified personal AT Protocol assertion must remain
+current through commit. AT Protocol session issuance occurs before that commit.
+A failed issuance rolls back enrollment, administrator assignment, settings and
+the corresponding provisioning policy revisions together. A lost commit response
+requires reading the recorded completion before retrying with a fresh credential.
+The separate privacy counter connection serializes enrollment. It cannot publish
+an administrator or a session.
+
+The setup credential is privileged. PostgreSQL constrains the tables, columns,
+tenant and settings keys. The application authenticates the claimant and checks
+the generation. A tenant session variable alone cannot establish that identity.
+Keep the credential out of general query tools and rotate it in place. Never
+give Runtime membership in the setup login. This first-sign-in path fails closed
+on pre-existing moderation authority or retained recognition evidence requiring
+an independent review.
+
 ### Tenant retirement database profile
 
 `DATABASE_TENANT_RETIREMENT_USERNAME` and `DATABASE_TENANT_RETIREMENT_PASSWORD`

@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
-using Event.Persistence.IntegrationTests;
-using Explore.Application.Contracts.Infrastructure;
+using Event.Testing.Persistence;
 using Explore.Application.Features.InstanceOnboarding.Requests.Commands;
 using Explore.Application.Features.Settings;
 using Explore.Application.Models.Common;
@@ -8,11 +7,8 @@ using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
 using Explore.Domain.Modules;
-using Explore.Persistence;
-using Explore.Persistence.Database;
 using Explore.Persistence.Database.ProviderPrimitives;
 using Explore.Persistence.Security;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -29,50 +25,22 @@ public sealed partial class HumanSettingsMutationPreparationTests
     public async Task SqliteGovernanceImageRetainsAndUpdatesAnExistingDefaultTenantCapability()
     {
         CancellationToken token = TestContext.Current!.Execution.CancellationToken;
-        var connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = $"typed-governance-{Guid.CreateVersion7():N}",
-            Mode = SqliteOpenMode.Memory,
-            Cache = SqliteCacheMode.Shared,
-            Pooling = false,
-            ForeignKeys = true
-        }.ToString();
-        await using var keepAlive = new SqliteConnection(connectionString);
-        await keepAlive.OpenAsync(token);
-        var options = TestDbContextOptions.Create<ExploreDbContext>()
-            .UseSqlite(connectionString)
-            .UseSnakeCaseNamingConvention()
-            .AddInterceptors(SqliteNamedLockTransactionInterceptor.Instance,
-                SqliteProjectionLockTransactionInterceptor.Instance)
-            .Options;
-        var created = new DateTime(2026, 10, 21, 0, 0, 0, DateTimeKind.Utc);
+        await using var database = await PersistenceTestDatabases.CloneAsync();
+        var created = database.Time.GetUtcNow().UtcDateTime;
         Guid actorId = Guid.CreateVersion7();
-        var status = new TenantStatus
-        {
-            Id = (int)TenantStatusEnum.Active,
-            MasterCode = "ACTIVE",
-            FullName = "Active",
-            IsActiveState = true
-        };
         Tenant Tenant(Guid id, string slug) => new()
         {
             Id = id,
             FullName = slug,
             Slug = slug,
-            TenantStatusId = status.Id,
-            TenantStatus = status,
+            TenantStatusId = (int)TenantStatusEnum.Active,
+            TenantStatus = null!,
             CreatedAt = created
         };
         var defaultTenant = Tenant(PlatformDefaults.DefaultTenantId, "governance-default");
         var foreignTenant = Tenant(Guid.CreateVersion7(), "governance-foreign");
-        var module = new ModuleDefinition
-        {
-            Id = Guid.CreateVersion7(),
-            ModuleKey = "Mod_Tech",
-            Name = "Technology",
-            IsActive = true,
-            CreatedAt = created
-        };
+        await using var seed = await database.CreateGlobalContextAsync(token);
+        var module = await seed.Set<ModuleDefinition>().SingleAsync(row => row.ModuleKey == "Mod_Tech", token);
         TenantCapability Capability(Tenant tenant, string configuration) => new()
         {
             Id = Guid.CreateVersion7(),
@@ -87,23 +55,16 @@ public sealed partial class HumanSettingsMutationPreparationTests
         };
         var originalCapability = Capability(defaultTenant, "{\"retained\":true}");
         var foreignCapability = Capability(foreignTenant, "{\"foreign\":true}");
-        await using (var seed = new ExploreDbContext(options))
-        {
-            seed.BindTenantLease();
-            await seed.Database.EnsureCreatedAsync(token);
-            await SqliteDatabaseInitializer.InitializeAsync(seed, token);
-            seed.AddRange(originalCapability, foreignCapability);
-            await seed.SaveChangesAsync(token);
-        }
+        seed.AddRange(originalCapability, foreignCapability);
+        await seed.SaveChangesAsync(token);
 
         var original = new TypedSettingsOriginal(new UpdateModuleSettingsCommand
         {
             UserId = actorId,
             Patch = new() { EnableTechModule = OptionalUpdate<bool>.Set(true) }
         });
-        await using (var owner = new ExploreDbContext(options))
+        await using (var owner = await database.CreateGlobalContextAsync(token))
         {
-            owner.BindTenantLease();
             await owner.Database.OpenConnectionAsync(token);
             await using var transaction = await owner.Database.BeginTransactionAsync(token);
             var image = JsonNode.Parse(await MixedSettingsDataImage.ReadTypedSqliteAsync(owner, original, token))!.AsObject();
@@ -121,11 +82,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
             await transaction.CommitAsync(token);
         }
 
-        await using var defaultObserver = new ExploreDbContext(options)
-        {
-            TenantContext = new SqliteGovernanceTenant(defaultTenant.Id)
-        };
-        defaultObserver.BindTenantLease();
+        await using var defaultObserver = await database.CreateTenantContextAsync(defaultTenant.Id, token);
         var defaultRows = await defaultObserver.Set<TenantCapability>().AsNoTracking()
             .Where(row => row.ModuleId == module.Id).ToArrayAsync(token);
         await Assert.That(defaultRows.Length).IsEqualTo(1);
@@ -134,11 +91,7 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(updated.Id).IsEqualTo(originalCapability.Id);
         await Assert.That(updated.IsEnabled).IsTrue();
         await Assert.That(updated.ConfigurationJson).IsEqualTo("{\"retained\":true}");
-        await using var foreignObserver = new ExploreDbContext(options)
-        {
-            TenantContext = new SqliteGovernanceTenant(foreignTenant.Id)
-        };
-        foreignObserver.BindTenantLease();
+        await using var foreignObserver = await database.CreateTenantContextAsync(foreignTenant.Id, token);
         var foreignRows = await foreignObserver.Set<TenantCapability>().AsNoTracking()
             .Where(row => row.ModuleId == module.Id).ToArrayAsync(token);
         await Assert.That(foreignRows.Length).IsEqualTo(1);
@@ -149,5 +102,4 @@ public sealed partial class HumanSettingsMutationPreparationTests
         await Assert.That(untouched.ConfigurationJson).IsEqualTo("{\"foreign\":true}");
     }
 
-    private sealed record SqliteGovernanceTenant(Guid TenantId) : ITenantContext;
 }

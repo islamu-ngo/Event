@@ -615,7 +615,7 @@
     {
       "id": "INV-PERSIST-002",
       "title": "Application-owned authority, EF-first persistence",
-      "statement": "Authorization, business rules and workflows live in C# Domain and Application code; persistence uses EF Core, and handwritten SQL is limited to documented storage primitives.",
+      "statement": "Keep authorization, business rules and workflows in C#. Use EF Core and LINQ for ordinary reads and writes. Limit handwritten SQL to documented storage primitives with a demonstrated capability gap. A permission denial alone does not establish such a gap.",
       "polarity": "must",
       "surface_class": "local",
       "area": "persistence",

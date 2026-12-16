@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Event.Api.IntegrationTests.Fixtures;
 
 /// <summary>
-/// Contract test fixture for API surface validation on enrolled PostgreSQL context owners.
+/// Contract test fixture for API surface validation on production context owners.
 /// TestAuthHandler supplies protocol-test tickets; Local admission fixtures exercise native authentication.
 /// Uses <see cref="AuthenticatedWebApplicationFactory"/> with <see cref="StubAuthorizationProvider"/>.
 /// </summary>
@@ -18,13 +18,13 @@ public class ContractApiFixture : IAsyncInitializer, IAsyncDisposable
     public AuthenticatedWebApplicationFactory Factory { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
 
+    protected virtual AuthenticatedWebApplicationFactory CreateFactory() => new();
+
     public Task InitializeAsync()
     {
-        Factory = new AuthenticatedWebApplicationFactory
-        {
-            AuthorizationProviderOverride = new StubAuthorizationProvider(),
-            SeedActiveDefaultTenant = true
-        };
+        Factory = CreateFactory();
+        Factory.AuthorizationProviderOverride = new StubAuthorizationProvider();
+        Factory.SeedActiveDefaultTenant = true;
         var origin = Factory.Services.GetRequiredService<IOptions<EffectiveHostAuthorityOptions>>()
             .Value.GetCanonicalOrigin();
         Client = Factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = origin });
@@ -89,4 +89,15 @@ public class ContractApiFixture : IAsyncInitializer, IAsyncDisposable
         GC.SuppressFinalize(this);
     }
 
+}
+
+/// <summary>Document and route checks need the native HTTP pipeline and a migrated catalog.</summary>
+public sealed class OpenApiContractFixture : ContractApiFixture
+{
+    protected override AuthenticatedWebApplicationFactory CreateFactory() => new SqliteContractWebApplicationFactory();
+}
+
+internal sealed class SqliteContractWebApplicationFactory : AuthenticatedWebApplicationFactory
+{
+    protected override bool UsesPostgreSqlContainer => false;
 }

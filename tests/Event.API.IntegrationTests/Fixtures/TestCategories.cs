@@ -18,6 +18,9 @@ public static class TestCategories
     /// </summary>
     public const string Security = "Security";
 
+    /// <summary>Security cases sharing the migrated setup authority host.</summary>
+    public const string SetupLive = "SetupLive";
+
     /// <summary>
     /// Policy contract tests that exercise Cerbos policies directly via gRPC.
     /// Does not go through the API layer; validates policy decisions in isolation.

@@ -1,6 +1,6 @@
 # I-VSD Report: Test Suite Restoration
 
-Last Updated: 2026-12-06
+Last Updated: 2026-12-11
 
 ## Review Metadata
 - Mode: planning
@@ -12,6 +12,7 @@ Last Updated: 2026-12-06
 - Evidence cutoff: 2026-12-06
 - Reviewed input: working-tree triad `dev/active/test-suite-restoration/` (plan, tasks, context), CTO-refined revision of 2026-12-06 ("CTO Review: Applied & Aligned (2026-12-06)", findings `CTO-01`–`CTO-14`), plus the user's approval of the plan's five recommended decisions on 2026-12-06. Programme: an expedited exposure-defect PR only if triage confirms one, then `PR-SUITE-TRUTH`, `PR-INTEGRATION-GREEN` and `PR-SUITE-QUALITY`.
 - Supersedes: the same report's earlier 2026-12-06 assessment of the pre-CTO draft (history in Review Lifecycle)
+- Delivery mapping revalidated 2026-12-11 against the consolidated plan §§ 3, 5–7 and 9 and the final acceptance ledger. `PR-SUITE-TRUTH` landed via #101; the remaining integration, quality, CI speed and servicing phases share `PR-RESTORATION-FINAL`. No stakeholder, production authority, escalation or assurance protection changed. The evidence cutoff above applies to the original findings, not to the delivery mapping; this refresh is not runtime validation.
 
 ## Executive Summary
 
@@ -42,7 +43,7 @@ It also gets tests their databases the way production does, so a production hard
 
 **Out of scope:**
 - the per-write speed of PostgreSQL catalogue guards (`catalogue-guard-cost-reduction`);
-- the gate manifest, fast-lane parallelism, CodeQL, evidence reuse and release trust (`ci-cd-production-assurance`);
+- the separate gate-manifest redesign, CodeQL, cross-workflow evidence reuse and release trust (`ci-cd-production-assurance`). Fast-lane parallelism is now in this workstream, without authority to remove or narrow any gate, floor or artifact;
 - the content of any individual product fix, which is reviewed under its own intent.
 
 ## Claim Boundary
@@ -142,7 +143,8 @@ The mapping to IVSD-M003 is unchanged: every defect still gets a Red regression 
 **Situation.** This project relies on contributors who pay with their own time and machines. Per-test database reseeding (tens of seconds each), DELETE-based resets that fire every guard trigger, and lanes that exceed their time budget waste that contribution. The CTO-refined plan adds a deliberate new cost: once green, the integration lanes run on every code-changing pull request, so contributors wait for them and the organisation pays for the CI minutes.
 
 **Mechanism and mitigation (IVSD-M004, revised).**
-- Each test gets a clone of a template database that the production migrator provisions once per session. A clone takes milliseconds, against tens of seconds for a reset and reseed. This removes most of today's per-test cost, including the SetupLive fixture's DELETE reset, which this programme now owns.
+- SQLite writer tests clone a production-migrated template. PostgreSQL restores one production-migrated database in place per test cluster; SetupLive remains unsharded. The fixture change retains native role, guard and isolation checks.
+- Parallel CI lanes reduce the wait without skipping or sampling tests: the canonical analyzer build, lane floors, coverage and reporting remain. The replacement verifies exact-head time and complete lane results before handoff.
 - Lanes get measured time budgets, sharding where a lane exceeds its budget, and bounded containers.
 - Change detection keeps documentation-only pull requests from running integration lanes at all.
 - PostgreSQL is aligned with the production major version, so contributors do not chase failures that cannot occur in production.
@@ -158,7 +160,7 @@ The mapping to IVSD-M003 is unchanged: every defect still gets a Red regression 
 | IVSD-M001 | Deletion register; lane floors lowered only with a register row; mutation drill on critical classes | Keep the trust that tests encode | R1.3, R4, § 5.G4; Tasks 3.x, 4.x, 5.x, `QUAL` Phase 1 |
 | IVSD-M002 | Always-running aggregate with a tested decision, per-lane floors, integration lanes promoted into the required check, quarantine as an owned and expiring temporary in the enforced ledger, no retries or skips | Truthful signals | R1, R3, R7; D1, D4, D6; Tasks 1.1–1.6, 2.5–2.7, `INT` 5.1–5.2 |
 | IVSD-M003 | Security-first triage; expedited pull request for confirmed exposures; Red regression test and owning-intent review for every defect; correct public classification | Fairness and privacy for affected people | D5; Task 0.3; expedited-defect section; Tasks 4.4, 4.5, 5.1, 5.3 |
-| IVSD-M004 | Template clones, measured budgets, sharding, bounded containers, change detection, PostgreSQL alignment | Respect contributors' time and the organisation's resources | R6, R7; D2, D6; Phases `TRUTH` 2, `INT` 1, `INT` 3.2, `INT` 4, `INT` 5 |
+| IVSD-M004 | SQLite clones, PostgreSQL in-place reset, parallel lanes with gate parity, measured budgets, bounded containers and PostgreSQL alignment | Respect contributors' time without weakening evidence | R6–R8, D2/D6/D7; `PR-RESTORATION-FINAL` phases 2, 4 and 5 |
 
 **Rejected alternatives (summary):**
 - retry-until-green;
@@ -236,6 +238,7 @@ None for scholarly authority. Engineering escalation:
 | 2026-12-06 | current | stale | Senior CTO review changed the M002, M003 and M004 mappings (quarantine ledger, security-first triage and expedited fixes, integration-lane promotion) | CTO-refined triad |
 | 2026-12-06 | stale | current / plan-aligned | Planning-mode revalidation against the CTO-refined triad and the user's approval of its five recommended decisions | This revision; all four findings re-evaluated, fields normalised to the report contract |
 | 2026-12-06 | current | current / plan-aligned | Refresh trigger: Task 0.3 classified the F003 candidates (no exposure; two defects, two stale tests) | F003 *Task 0.3 result*; mappings unchanged |
+| 2026-12-11 | current (historical input) | current / plan-aligned | One remaining delivery PR; CI-speed and PostgreSQL reset implementation mapped | Plan §§ 3, 5–7 and 9; final acceptance ledger; no claim that open lanes or budgets passed |
 
 **Refresh triggers:**
 - Task 0.3 confirms or rejects an exposure defect: F003.
@@ -247,7 +250,7 @@ None for scholarly authority. Engineering escalation:
 ## Planning Handoff
 - Workstream: test-suite-restoration
 - Status: current
-- Reviewed input: "Test Suite Restoration: Every Lane Green, Honest And Maintainable", CTO-refined revision 2026-12-06, user-approved 2026-12-06
+- Reviewed input: December 11 single-replacement plan and ledger, preserving the December 6 approved protection contracts
 - Findings and mitigations: IVSD-F001 → IVSD-M001; IVSD-F002 → IVSD-M002; IVSD-F003 → IVSD-M003; IVSD-F004 → IVSD-M004
 - Required plan mappings: see the table below and plan § 9
 - Escalations required before: none for planning approval; Task 0.3 must complete before `PR-SUITE-TRUTH` implementation
@@ -258,4 +261,4 @@ None for scholarly authority. Engineering escalation:
 | IVSD-F001 / M001 | R1.3, R4; § 5.G4; Tasks 3.x, 4.x, 5.x, `QUAL` Phase 1 (mutation drill) | Implement |
 | IVSD-F002 / M002 | R1, R3, R7; D1, D4, D6; Tasks 1.1–1.6, 2.5–2.7, `INT` 5.1–5.2 | Implement |
 | IVSD-F003 / M003 | D5; Task 0.3; expedited exposure-defect PR; Tasks 4.4, 4.5, 5.1, 5.3 | Implement |
-| IVSD-F004 / M004 | R6, R7; D2, D6; Phases `TRUTH` 2, `INT` 1, `INT` 3.2, `INT` 4, `INT` 5 | Implement |
+| IVSD-F004 / M004 | R6–R8, D2/D6/D7; `PR-RESTORATION-FINAL` phases 2, 4 and 5; final-head budgets remain open | Implement and verify |

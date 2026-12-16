@@ -33,7 +33,7 @@ public sealed class HumanInstanceTenantEmailConsumerTests
         await using var fixture = await SmtpAuthenticatedFixture.CreateAsync(tenantAdministrator: true);
         const string key = GovernanceSettingKeys.Email.SmtpPort;
         Guid settingId = Guid.CreateVersion7();
-        await using (var seed = fixture.CreateIndependentContext())
+        await using (var seed = await fixture.CreateIndependentContextAsync())
         {
             seed.TenantSettingOverrides.Add(new TenantSetting
             {
@@ -54,7 +54,7 @@ public sealed class HumanInstanceTenantEmailConsumerTests
             interception.Owner = services.GetRequiredService<ExploreDbContext>();
             interception.BeforeOwner = change == "revoked-before-owner" ? async token =>
             {
-                await using var writer = fixture.CreateIndependentContext();
+                await using var writer = await fixture.CreateIndependentContextAsync();
                 if (operation == "batch")
                     await writer.TenantUserRoleGrants.Where(row => row.TenantId == fixture.TenantId
                         && row.TenantUser.UserId == fixture.Subject.PrincipalId).ExecuteDeleteAsync(token);
@@ -100,7 +100,7 @@ public sealed class HumanInstanceTenantEmailConsumerTests
         }, interception, commandInterceptor: new EffectInterception(interception, settingId));
         await Assert.That(interception.BeforeObserved).IsEqualTo(change == "revoked-before-owner");
         await Assert.That(interception.AfterObserved).IsEqualTo(change == "terminal-expiry");
-        await using var observer = fixture.CreateIndependentContext();
+        await using var observer = await fixture.CreateIndependentContextAsync();
         var persisted = await observer.TenantSettingOverrides.AsNoTracking()
             .SingleAsync(row => row.TenantId == fixture.TenantId && row.SettingKey == key);
         await Assert.That(persisted.Value).IsEqualTo(operation is "set" or "batch" && change == "unchanged" ? "2526" : "2525");

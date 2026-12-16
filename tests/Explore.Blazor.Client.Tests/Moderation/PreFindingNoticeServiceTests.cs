@@ -1,4 +1,5 @@
 using Explore.Blazor.Client.Services.Moderation;
+using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using System.Text.Json.Nodes;
 
@@ -156,5 +157,5 @@ public sealed class PreFindingNoticeServiceTests
     }
 
     internal static PreFindingNoticeService Service(HttpClient http) =>
-        new(new ModerationPreFindingNoticesClient(http), new FixedTimeProvider(PreFindingNoticeTransport.Now));
+        new(new ModerationPreFindingNoticesClient(http), new FakeTimeProvider(PreFindingNoticeTransport.Now));
 }

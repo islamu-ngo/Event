@@ -106,6 +106,7 @@ internal sealed class PrivateEventManagementRepository(ExploreDbContext context,
                         .ThenByDescending(row => row.Id).First()).ToListAsync(token));
                 break;
             case PrivateEventManagementReadKind.Program:
+                result.Events.AddRange(await events.Where(parent => parent.Id == id).ToListAsync(token));
                 result.Sessions.AddRange(await context.EventSessions.AsNoTracking().AsSplitQuery().IncludeStandardDetails()
                     .Where(e => e.EventId == id).ToListAsync(token));
                 result.SessionGroups.AddRange(await context.EventSessionGroups.AsNoTracking().Include(e => e.Location).Include(e => e.Room)

@@ -6,6 +6,7 @@ using System.Text.Json;
 using Explore.Blazor.Client.Pages.Admin.Components;
 using Explore.Blazor.Client.Contracts.Services.Accessibility;
 using Explore.Blazor.Client.Serialization;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Explore.Blazor.Client.Tests.Pages.Admin;
 
@@ -22,7 +23,7 @@ public sealed class EmailDeliveryAdminSectionTests
 
         await Assert.That(int.Parse(cut.Find("[data-field='affected-count']").TextContent, CultureInfo.InvariantCulture)).IsEqualTo(1);
         await Assert.That(long.Parse(cut.Find("[data-field='revision']").TextContent, CultureInfo.InvariantCulture)).IsEqualTo(fixture.Transport.Revision);
-        await Assert.That(DateTimeOffset.Parse(cut.Find("time").GetAttribute("datetime")!, CultureInfo.InvariantCulture)).IsEqualTo(fixture.Clock.Now.AddMinutes(5));
+        await Assert.That(DateTimeOffset.Parse(cut.Find("time").GetAttribute("datetime")!, CultureInfo.InvariantCulture)).IsEqualTo(fixture.Clock.GetUtcNow().AddMinutes(5));
         await Assert.That(cut.Find("input").Id).IsNotEmpty();
         await Assert.That(cut.FindAll($"label[for='{cut.Find("input").Id}']").Count).IsEqualTo(1);
         await cut.Find("input").InputAsync(new ChangeEventArgs { Value = "disable email delivery" });
@@ -114,7 +115,7 @@ public sealed class EmailDeliveryAdminSectionTests
         var cut = fixture.Render();
         await cut.Find("[data-action='preview-disable']").ClickAsync(new MouseEventArgs());
         await cut.Find("input").InputAsync(new ChangeEventArgs { Value = EmailDeliveryAdminService.Acknowledgement });
-        fixture.Clock.Now = fixture.Clock.Now.AddMinutes(6);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(6));
         await cut.Find("[data-action='confirm-disable']").ClickAsync(new MouseEventArgs());
         await Assert.That(fixture.Transport.DisableRequests).IsEqualTo(0);
         await Assert.That(cut.FindAll("input").Count).IsEqualTo(0);
@@ -220,7 +221,7 @@ public sealed class EmailDeliveryAdminSectionTests
     private sealed class Fixture : IDisposable
     {
         public BlazorTestContext Context { get; } = new();
-        public TestClock Clock { get; } = new();
+        public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 9, 7, 12, 0, 0, TimeSpan.Zero));
         public DeliveryTransport Transport { get; }
         public EmailDeliveryAdminService Service { get; }
         private readonly HttpClient _http;
@@ -239,13 +240,7 @@ public sealed class EmailDeliveryAdminSectionTests
         public void Dispose() { Context.Dispose(); _http.Dispose(); }
     }
 
-    private sealed class TestClock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class DeliveryTransport(bool instanceScope, TestClock clock) : HttpMessageHandler
+    private sealed class DeliveryTransport(bool instanceScope, TimeProvider clock) : HttpMessageHandler
     {
         public bool Enabled { get; set; } = true;
         public bool Locked { get; set; }
@@ -295,7 +290,7 @@ public sealed class EmailDeliveryAdminSectionTests
                     canDisable = !Locked,
                     affectedScopes = new[] { new { tenantId = instanceScope ? (Guid?)null : TenantId, revision = Revision } },
                     confirmationToken = Token,
-                    expiresAtUtc = clock.Now.AddMinutes(5),
+                    expiresAtUtc = clock.GetUtcNow().AddMinutes(5),
                     _links = AdvertiseDisable ? new Dictionary<string, HalLink> { ["disable"] = new() { Href = Prefix + "/disable", Method = "POST" } } : []
                 });
             }

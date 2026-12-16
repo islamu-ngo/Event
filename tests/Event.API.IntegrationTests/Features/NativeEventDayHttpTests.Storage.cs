@@ -1,15 +1,12 @@
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Claims;
-using Explore.Application.Contracts.Services;
 using Explore.Application.DTOs.EventDay;
 using Explore.Application.Features.EventDays.Requests.Commands;
 using Explore.Application.Responses;
 using Explore.Domain;
 using Explore.Domain.Constants;
 using Explore.Domain.Enums;
-using Explore.Persistence;
 using Explore.Application.Contracts.Operations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -94,10 +91,8 @@ public sealed partial class NativeEventDayHttpTests
         public async Task<Guid> ImageAsync(string visibility = StorageObjectVisibilities.PublicImage,
             string state = StorageObjectLifecycleStates.Active, string contentType = "image/png", string extension = "png", bool foreign = false)
         {
-            using var scope = Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<ExploreDbContext>();
             var tenant = foreign ? ForeignTenantId : PlatformDefaults.DefaultTenantId;
-            scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(tenant);
+            await using var db = await Database.CreateTenantContextAsync(tenant);
             var image = new StorageObject
             {
                 Id = Guid.CreateVersion7(),
@@ -121,17 +116,12 @@ public sealed partial class NativeEventDayHttpTests
 
         public async Task<BaseCommandResponse<Guid>> CreateDayAsync(CreateEventDayCommand command, CancellationToken cancellationToken = default)
         {
-            using var scope = Services.CreateScope();
-            scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
+            await using var scope = Services.CreateAsyncScope();
             var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
             var previous = accessor.HttpContext;
-            accessor.HttpContext = new DefaultHttpContext
-            {
-                User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim("sub", OwnerId.ToString())], "Test"))
-            };
             try
             {
+                await AuthenticateScopeAsync(scope, OwnerId);
                 return await scope.ServiceProvider.GetRequiredService<ICommandHandler<CreateEventDayCommand, BaseCommandResponse<Guid>>>()
                     .ExecuteAsync(command, cancellationToken);
             }

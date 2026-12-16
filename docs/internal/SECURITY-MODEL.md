@@ -730,10 +730,20 @@ manufacture provider verification or transfer provider-owned recovery to Local.
 
 ### ATProto bootstrap and first-party session schemes
 
+After the PDS verifies the DID, `BootstrapAtprotoSessionCommandHandler` enters
+the original context's human-security and discovery gates, in that order.
+The settings lock and identity privacy fence run inside those gates through
+transaction settlement. The configured administrator claim uses the same
+scoped completion operation as account synchronization. It checks the original
+human gate, active privacy enrollment and discovery gate before the existing
+provider, generation and identity checks. An unrelated discovery lease cannot
+start a second configured claim or substitute for proof of account ownership.
+
 The `MultiAuth` policy selector preserves the Keycloak and API-key branches and adds two purpose-separated ATProto schemes:
 
 - `AtprotoBootstrap` is valid only for `POST /api/auth/atproto/session`. The BFF signs a one-minute ES256 assertion with the OAuth-client key ring and binds issuer, audience, tenant, exact DID, explicit Person/Organization/Group classification, method, path, `iat`, expiry, and single-use `jti`. The assertion carries no user authority. Browser-supplied bootstrap headers are stripped, and the BFF injects a server-created assertion only for the private bridge request.
 - The API atomically consumes the bootstrap `jti` in the durable idempotency table before dispatch. PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` makes concurrent replay have exactly one winner across API instances.
+- For configured first-run setup, the API retains the consumed assertion on the original request. The command carries the original principal through independent PDS verification. The settings writer requires both proofs, the same tenant and DID, the selected administrator binding and the unchanged request through physical commit. Setup ends at the earlier of signed expiry or one minute after issuance. This assertion cannot supply an ordinary human session or administrator role.
 - The private bridge is excluded from API discovery and generated browser clients, rate-limited as a write, request-size bounded, and returned with `no-store`. It accepts opaque CarpaNet session material only over the server-to-server BFF boundary.
 - Infrastructure restores the OAuth session through CarpaNet, permits token refresh through the constrained ATProto transport, calls the user's PDS `com.atproto.server.getSession`, and requires the authenticated DID, returned DID, expected authoritative HTTPS PDS, and linked tenant identity to agree before any write.
 - API claim/body boundaries parse live identifiers into `AtprotoDid` before Application dispatch. Verification, current-session, prepared-session, and token-issuer contracts keep that typed value through Domain behavior; only JWT, provider, repository, and response egress unwrap the exact scalar value.
@@ -808,6 +818,16 @@ Exact content downloads (`GetStorageObjectContentRequest`, including the manual 
 Submission accepts only a finalized active private Document with the exact tenant, participation owner kind, participation owner ID, purpose, file type, and content type. Evidence rows use composite tenant foreign keys and retain the document against storage update, deletion, and orphan reconciliation. Tenant administrators review evidence separately; an evidence approval never mutates or auto-approves the participation.
 
 Evidence API and HAL representations expose bounded document display metadata, review state, timestamps, and concurrency only. Protected document download and review actions exist only as authorized HAL links. Provider keys, object URIs, reviewer identity, tenant IDs, participation IDs, and document content are excluded from DTOs, logs, metrics, ProblemDetails, OpenAPI browser inputs, and generated clients.
+
+### AI draft images
+
+The Local-only `AiDraftUploadFacts` grant is issued from a server-side command
+origin and current persisted ownership. Reservation and finalization use the
+same storage commands as ordinary uploads. The reserved `ai_event_draft`
+owner kind and `ai-execution:` key prefix cannot be used through a generic
+request. Machine identities, instance and tenant Cerbos, and emergency safe
+mode receive no draft upload grant. See [draft image custody](AI_AGENT_EXPERIENCE_HARDENING.md)
+for the transaction boundaries and retry checks.
 
 ## Auth Diagnostic Safety
 
@@ -1063,6 +1083,27 @@ certify remaining Local lifecycle, provisioning or support owners.
 
 ### Original Event team terminal admission
 
+Organization creation reads the creator's tenant administrator grant on the
+same tenant-bound connection that writes the organization and participation.
+`AdministrativeAuthorityQuery` shares the active-grant predicate with global
+enumeration. Only the enumeration path ignores the tenant filter. The write
+owner checks the selected tenant again after saving, so a revocation in the
+same transaction also invalidates automatic approval.
+
+The delegation ceiling, ownership check, assignment window and audit timestamp
+read the same injected clock. Assignment expiry is exclusive. A standalone
+permission replacement acquires the human security source gate before opening
+its Serializable transaction. An existing transaction must already hold that
+gate. Discovery-only custody cannot reverse the acquisition order.
+
+`EventRoleAssignmentRepository.SaveTransitionAsync` compares the version read
+before the first domain change. Activation and a window change can advance the
+same assignment twice. The update writes only transition fields and fails if
+another writer has already advanced the row. The original human admission
+covers one attempt. Reconciliation may verify an exact receipt after a lost
+acknowledgement. A `TransactionCommittedCleanupException` reports a committed
+change whose resources failed to release and must reach the caller.
+
 `HumanEventTeamActionPreparation` retains the original authenticated lifetime,
 selected tenant, persisted Event and `Event/manage-team` decision for assign,
 assign-by-email, revoke, team disclosure and assignable-preset disclosure. Their
@@ -1071,9 +1112,15 @@ team definitions before business reads. Assignment and audit saves share that
 owner; final persisted validation precedes synchronous original credential,
 assignment-window and support-horizon admission.
 
-Email resolution binds one exact, once-consumed inner command to the already
-acquired body, without another decorated dispatch or transaction. Exact
-self-revocation retains original authority and permits only the expected revoked
+Email assignment requires an effective `event:manage-team` assignment before
+observing the address. Creator status alone cannot disclose a missing account.
+The missing result requires final admission of the original sources. A match
+binds one exact, once-consumed inner command to the already
+acquired body. Both assignment paths use the native creation boundary. It
+holds the erasure authority while checking actor and recipient and rechecks
+the unique email mapping before commit. An uncertain acknowledgement can be
+resolved only against the original assignment set, audit and qualification
+revision. Exact self-revocation retains original authority and permits only the expected revoked
 status, actor, microsecond timestamp and version increment. Original Local
 creating-user/organization-admin/Event-permission predicates and selected Cerbos
 policy remain; no blanket administrator predicate replaces them. Delegation

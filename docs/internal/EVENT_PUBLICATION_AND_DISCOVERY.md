@@ -26,6 +26,14 @@ rows. Mutation writers accumulate affected tenants across saves and advance thei
 sorted epochs only after source, audit and outbox writes, at transaction commit.
 Snapshot and pure view-count writes do not advance disclosure epochs.
 
+For agenda mutations, event day deletion, administrator rebuilds and drains,
+`DisclosureMutationAttempt` acquires or retains the human security gate and
+then the discovery enrollment gate before starting a Serializable transaction.
+It binds the original human subject before destination authorization can read
+the target event. Both event and session projection updaters check custody
+when joining the transaction. The owner holds the gates through commit or
+rollback and never replays a prepared administrator decision.
+
 Managed-storage reference saves share that Serializable boundary: disclosure
 source anchors are captured before storage-object fences, and storage commit
 stamps retain the existing uncertain-commit verification. Joined saves never
@@ -63,6 +71,45 @@ its separate repository path. Shared enrichment and the final response authority
 remain required. Native installation attests source shape, policies, role graph,
 privileges and compiled body before execution. End-to-end programme acceptance
 of this newly installed path remains pending.
+
+The same PostgreSQL read owner exposes two read-only projections. Runtime
+cannot safely receive direct access to private event, location or address
+tables. These projections enforce that boundary before data crosses the
+connection. They return rows that EF Core can query with LINQ.
+`public_event_program_locations` takes up to 256 normalized placement
+selectors. It joins each placement to its eligible public event in the selected
+tenant and requires a published session, group, agenda item or session agenda
+item with a published parent. A supplied room must match the carrier and venue.
+The reader omits owner identifiers and private-home details. It returns presence
+facts for the C# lifecycle checks even when the original text is suppressed.
+`EventLocationDisclosureService` uses this path only for public programs.
+`EventLocationDisclosureEvaluator` applies the privacy review, reveal time,
+field selection and effective governance before any response is built.
+
+`public_event_tags` applies the same parent eligibility to tag assignments.
+`PublicEventTagQuery` uses LINQ to select assignment details and both
+relationship directions. The event list reuses the existing event detail
+projection. Runtime receives execution rights and no direct table grants.
+The read owner has no tag write privilege.
+
+The managed summary uses the existing authenticated program reader. It loads
+the selected parent, sessions, groups and agenda in the same authorized read.
+The portable repository uses LINQ. PostgreSQL reuses the private program
+projection and its existing grants. The summary handler orders those entities
+and computes readiness warnings in C#. The managed response omits public
+venue disclosure fields, even when it contains draft sessions.
+
+Standalone tag changes use a tenant-bound EF Core context. The command checks
+the persisted source and the destination separately. PostgreSQL supplies
+assignment timestamps with offsets, which the reader converts to UTC before
+evaluating access windows. A successful update consumes its concurrency stamp
+even if both relationships stay the same. The assignment and the tenant's
+disclosure revision commit together. See the [deployment manifest](CONFIGURATION_MANIFEST.md)
+for the dedicated login and rotation procedure.
+
+Recreate development databases with the current migrator before starting the
+updated API. Reinstalling on a database with an earlier routine inventory
+rejects the mismatch. Roll back the application and database together.
 
 The native presentation also carries immutable public tag/category labels.
 It derives unmoderation eligibility from the latest moderation action, ordered

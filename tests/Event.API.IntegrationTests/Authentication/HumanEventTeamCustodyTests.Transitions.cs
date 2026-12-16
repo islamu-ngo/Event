@@ -35,7 +35,7 @@ public sealed partial class HumanEventTeamCustodyTests
         var context = request.Services.GetRequiredService<ExploreDbContext>();
         string roleName;
         int permissionId;
-        await using (var original = fixture.Native.CreateDatabase())
+        await using (var original = await fixture.CreateTenantContextAsync())
         {
             roleName = await original.Roles.Where(row => row.Id == (int)RoleEnum.CheckInStaff).Select(row => row.FullName).SingleAsync();
             permissionId = await original.RolePermissions.Where(row => row.RoleId == (int)RoleEnum.CheckInStaff)
@@ -88,7 +88,7 @@ public sealed partial class HumanEventTeamCustodyTests
         else
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(Assignment(fixture, target.Event)));
         await Assert.That(request.Admission.NativeSourcesReached).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.EventRoleAssignments.AsNoTracking().CountAsync(row => row.EventId == target.Event))
             .IsEqualTo(change == "unchanged" ? 2 : 1);
         await Assert.That(await observer.Roles.Where(row => row.Id == (int)RoleEnum.CheckInStaff)
@@ -138,7 +138,7 @@ public sealed partial class HumanEventTeamCustodyTests
         if (unrelatedGrant) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.ExecuteAsync(command));
         else await Assert.That((await handler.ExecuteAsync(command)).IsSuccess).IsTrue();
         await Assert.That(request.Admission.NativeSourcesReached).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         var persisted = await observer.EventRoleAssignments.AsNoTracking().SingleAsync(row => row.Id == target.Assignment);
         await Assert.That(persisted.Status).IsEqualTo(unrelatedGrant ? EventRoleAssignmentStatus.Active : EventRoleAssignmentStatus.Revoked);
         await Assert.That(persisted.Version).IsEqualTo(unrelatedGrant ? 1L : 2L);
@@ -200,22 +200,14 @@ public sealed partial class HumanEventTeamCustodyTests
                         "target" => inner with { TargetUserId = Guid.CreateVersion7() },
                         _ => inner
                     };
-                    var body = request.Services.GetRequiredService<IHumanEventTeamAssignmentOwner>();
-                    if (change == "scope")
-                    {
-                        await foreign!.Services.GetRequiredService<IHumanEventTeamAssignmentOwner>()
-                            .ExecuteHandoffAsync(inner, prepared, token);
-                    }
-                    var result = await body.ExecuteHandoffAsync(altered, prepared, token);
+                    var issuer = (foreign ?? request).Services.GetRequiredService<IHumanEventTeamActionPreparation>();
+                    issuer.ConsumeHandoff(altered, prepared);
                     if (change == "replay")
-                    {
-                        await Assert.That(result.IsSuccess).IsTrue();
-                        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => body.ExecuteHandoffAsync(inner, prepared, token));
-                    }
-                    return result;
+                        issuer.ConsumeHandoff(inner, prepared);
+                    return true;
                 }));
         }
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         var rows = await observer.EventRoleAssignments.AsNoTracking().Where(row => row.EventId == target.Event
             && row.RoleId == (int)RoleEnum.CheckInStaff).ToListAsync();
         await Assert.That(rows.Count).IsEqualTo(change == "success" ? 1 : 0);
@@ -240,7 +232,7 @@ public sealed partial class HumanEventTeamCustodyTests
         await Assert.ThrowsAsync<IOException>(() =>
             ActivatorUtilities.CreateInstance<AssignEventRoleCommandHandler>(request.Services).ExecuteAsync(Assignment(fixture, target.Event)));
         await Assert.That(failure.ObservedPersistedAssignment).IsTrue();
-        await using var observer = fixture.Native.CreateDatabase();
+        await using var observer = await fixture.CreateTenantContextAsync();
         await Assert.That(await observer.EventRoleAssignments.CountAsync(row => row.EventId == target.Event)).IsEqualTo(1);
         await Assert.That(await observer.AuditLogs.AnyAsync(row => row.EntityType == nameof(EventRoleAssignment)
             && row.ActorId == fixture.Binding.LocalSubjectId)).IsFalse();

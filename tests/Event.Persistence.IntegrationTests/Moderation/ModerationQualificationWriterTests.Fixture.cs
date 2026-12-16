@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Security.Claims;
-using Event.Persistence.IntegrationTests.Fixtures;
+using Event.Testing.Persistence;
+using Event.Testing.Persistence.TestData;
 using Explore.Application.Authentication;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
@@ -12,17 +13,16 @@ using Explore.Domain;
 using Explore.Domain.Enums;
 using Explore.Infrastructure.Identity;
 using Explore.Persistence;
-using Explore.Persistence.Database;
 using Explore.Persistence.Repositories;
 using Explore.Persistence.Services;
 using ISLAMU.Moderation.Domain;
 using ISLAMU.Moderation.Domain.Policies;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Event.Persistence.IntegrationTests.Moderation;
 
@@ -32,23 +32,13 @@ public sealed partial class ModerationQualificationWriterTests
 
     internal sealed partial class SourceDatabase : IAsyncDisposable, ITenantContext
     {
-        private readonly MemoryCache _metadataCache = new(new MemoryCacheOptions());
-        private readonly SqliteConnection _connection;
-        private readonly DbContextOptions<ExploreDbContext> _options;
+        private readonly TestDatabase _database;
         public ModerationNoticePrivacyFixture Privacy { get; private set; } = null!;
 
-        private SourceDatabase(SqliteConnection connection)
+        private SourceDatabase(TestDatabase database)
         {
-            _connection = connection;
-            var builder = TestDbContextOptions.Create<ExploreDbContext>().UseMemoryCache(_metadataCache);
-            PrimaryDatabaseProviderComposition.ConfigureApplicationModel(builder, new Explore.Persistence.Database.PrimaryDatabaseConnectionOptions
-            {
-                Role = Explore.Persistence.Database.PrimaryDatabaseRole.Runtime,
-                Provider = Explore.Persistence.Database.PrimaryDatabaseProvider.Sqlite
-            });
-            _options = builder.UseSqlite(connection)
-                .UseSnakeCaseNamingConvention().AddInterceptors(SqliteNamedLockTransactionInterceptor.Instance,
-                    new ExpireGovernanceOnSave(this)).Options;
+            _database = database;
+            _database.Time.SetUtcNow(Now);
             Instance = AuthorityScope.Instance(
                 AuthorityScope.Solution(AuthorityScope.TrustDomain(Guid.CreateVersion7()), Guid.CreateVersion7()),
                 Guid.CreateVersion7());
@@ -80,52 +70,62 @@ public sealed partial class ModerationQualificationWriterTests
         public bool FlushBeforeUnavailable { get; set; }
         public bool PartialFlushObserved { get; set; }
         public bool ExpireGovernanceAfterSave { get; set; }
-        public DateTimeOffset EvaluationTime { get; set; } = Now;
+        public TimeProvider Clock => _database.Time;
+
+        public DateTimeOffset EvaluationTime
+        {
+            get => _database.Time.GetUtcNow();
+            set => _database.Time.AdjustTime(value);
+        }
         public IEnumerable<IModerationConsumerRuntimeSource> ConsumerRuntimeSources { get; set; } = [];
         public Action? QualificationSaved { get; set; }
         public Guid PartialEvidenceId { get; } = Guid.CreateVersion7();
-        public ExploreDbContext Context(IInterceptor? interceptor = null)
+
+        internal async Task<ExploreDbContext> CreateOtherTenantContextAsync()
         {
-            var context = new ExploreDbContext(interceptor is null ? _options
-                : new DbContextOptionsBuilder<ExploreDbContext>(_options).AddInterceptors(interceptor).Options)
-            { TenantContext = this };
-            context.BindTenantLease();
-            return context;
+            var id = Guid.CreateVersion7();
+            await new TenantBuilder().WithId(id).WithFullName("Other tenant").WithSlug($"other-{id:N}").SaveAsync(_database);
+            return await _database.CreateTenantContextAsync(id);
         }
+
+        public ExploreDbContext Context(IInterceptor? interceptor = null) =>
+            _database.CreateTenantContext(TenantId, interceptor is null
+                ? [new ExpireGovernanceOnSave(this)]
+                : [new ExpireGovernanceOnSave(this), interceptor]);
+
+        public ExploreDbContext Context<TStrategyFactory>(IInterceptor interceptor)
+            where TStrategyFactory : class, IExecutionStrategyFactory =>
+            _database.CreateTenantContext<TStrategyFactory>(TenantId, new ExpireGovernanceOnSave(this), interceptor);
 
         public static async Task<SourceDatabase> CreateAsync()
         {
-            var connection = await SqliteTestDatabaseFactory.CreateOpenIsolatedConnectionAsync();
-            await LocalIdentitySqliteTemplate.CopySeededApplicationToAsync(connection, CancellationToken.None);
-            var database = new SourceDatabase(connection);
-            database.Privacy = await ModerationNoticePrivacyFixture.CreateAsync();
-            await using var context = database.Context();
-            var status = await context.TenantStatuses.SingleAsync(row => row.IsActiveState);
-            context.Tenants.Add(new Tenant
+            var database = new SourceDatabase(await PersistenceTestDatabases.CloneAsync());
+            try
             {
-                Id = database.TenantId,
-                FullName = "Qualification source tenant",
-                Slug = $"source-{database.TenantId:N}",
-                TenantStatusId = status.Id,
-                TenantStatus = status
-            });
+                database.Privacy = await ModerationNoticePrivacyFixture.CreateAsync();
+                await database.SeedAsync();
+                return database;
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
+        }
+
+        private async Task SeedAsync()
+        {
+            await new TenantBuilder().WithId(TenantId).WithFullName("Qualification source tenant")
+                .WithSlug($"source-{TenantId:N}").SaveAsync(_database);
+            await using var context = Context();
             var role = await context.Roles.SingleAsync(row =>
                 row.RoleScopeId == (int)RoleScopeEnum.Platform && row.MasterCode == "platform.admin");
-            foreach (var id in new[] { database.AdministratorId, database.UrgencyAssessorId, database.ReviewerId, database.SubjectId })
+            foreach (var id in new[] { AdministratorId, UrgencyAssessorId, ReviewerId, SubjectId })
             {
-                var user = new User
-                {
-                    Id = id,
-                    Pii = new UserPii
-                    {
-                        UserId = id,
-                        Email = $"{id:N}@example.invalid",
-                        FirstName = "Source",
-                        LastName = "Witness"
-                    }
-                };
-                context.Users.Add(user);
-                if (id != database.SubjectId)
+                var user = await new UserBuilder().WithId(id).WithName("Source", "Witness")
+                    .WithEmail($"{id:N}@example.invalid").SaveAsync(_database);
+                context.Users.Attach(user);
+                if (id != SubjectId)
                     context.PlatformUserRoles.Add(new PlatformUserRole
                     {
                         Id = Guid.CreateVersion7(),
@@ -137,7 +137,7 @@ public sealed partial class ModerationQualificationWriterTests
                 context.TenantUsers.Add(new TenantUser
                 {
                     Id = Guid.CreateVersion7(),
-                    TenantId = database.TenantId,
+                    TenantId = TenantId,
                     Tenant = null!,
                     UserId = id,
                     User = user,
@@ -147,28 +147,27 @@ public sealed partial class ModerationQualificationWriterTests
             var principal = new ServicePrincipal
             {
                 Id = Guid.CreateVersion7(),
-                Code = $"maintenance-{database.TenantId:N}",
+                Code = $"maintenance-{TenantId:N}",
                 DisplayName = "Source maintenance"
             };
             context.ServicePrincipals.Add(principal);
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
-            var identity = Identity(context, database.AdministratorId, false);
+            var identity = Identity(context, AdministratorId, false);
             var setup = await new EstablishModerationAuthoritySourcesCommandHandler(
                 new ModerationAuthoritySourceRepository(context, identity.Admin, identity.Machine))
                 .ExecuteAsync(new EstablishModerationAuthoritySourcesCommand
                 {
-                    HostBindingId = database.HostId,
-                    TrustDomainId = database.Instance.TrustDomainId,
-                    SolutionId = database.Instance.Parent!.Id,
-                    InstanceId = database.Instance.Id,
+                    HostBindingId = HostId,
+                    TrustDomainId = Instance.TrustDomainId,
+                    SolutionId = Instance.Parent!.Id,
+                    InstanceId = Instance.Id,
                     MaintenanceServicePrincipalId = principal.Id,
-                    TenantId = database.TenantId,
-                    EpochId = database.EpochId
+                    TenantId = TenantId,
+                    EpochId = EpochId
                 });
             if (!setup.IsSuccess)
                 throw new InvalidOperationException("The real native authority fixture did not install.");
-            return database;
         }
 
         public OpenModerationCaseSource OpenCase(AuthorityScope? target = null)
@@ -215,7 +214,7 @@ public sealed partial class ModerationQualificationWriterTests
             await using var context = Context();
             var identity = Identity(context, actor, false);
             return await new ModerationPolicyPublicationRepository(
-                context, identity.Admin, identity.Machine, Inventory, null, new FixedClock()).PublishAsync(request);
+                context, identity.Admin, identity.Machine, Inventory, null, new FakeTimeProvider(Now)).PublishAsync(request);
         }
 
         private static (AdminContext Admin, MachinePrincipalAccessor Machine) Identity(
@@ -242,9 +241,14 @@ public sealed partial class ModerationQualificationWriterTests
 
         public async ValueTask DisposeAsync()
         {
-            _metadataCache.Dispose();
-            await Privacy.DisposeAsync();
-            await _connection.DisposeAsync();
+            try
+            {
+                if (Privacy is not null) await Privacy.DisposeAsync();
+            }
+            finally
+            {
+                await _database.DisposeAsync();
+            }
         }
     }
 
@@ -260,10 +264,5 @@ public sealed partial class ModerationQualificationWriterTests
                 database.EvaluationTime = Now.AddHours(1);
             return ValueTask.FromResult(result);
         }
-    }
-
-    private sealed class FixedClock : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

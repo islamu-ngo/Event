@@ -1,3 +1,4 @@
+using Event.Testing.Persistence;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using System.Text.Json;
@@ -20,7 +21,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Configuration;
 
 namespace Event.API.IntegrationTests.Authentication;
 
@@ -46,8 +46,7 @@ public sealed class FederatedEnrollmentAdmissionTests
         await Assert.That(login.ParticipationId).IsEqualTo(enrolled.ParticipationId);
         await Assert.That(login.Token is null).IsFalse();
         await Assert.That(await ReadGraphAsync(factory)).IsEqualTo(before);
-        await using ExploreDbContext stored = factory.CreateDatabase();
-        stored.BindTenantLease();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         UserExternalLogin binding = await stored.UserExternalLogins.AsNoTracking().SingleAsync(
             row => row.AuthenticationProviderId == (int)AuthenticationProviderKind.Atproto
                 && row.ProviderKey == did.Value);
@@ -66,9 +65,8 @@ public sealed class FederatedEnrollmentAdmissionTests
         AtprotoDid did = NewDid();
         AtprotoSessionBootstrapResult enrolled = await BootstrapAsync(factory, did);
         await Assert.That(enrolled.Success).IsTrue().Because(enrolled.FailureCode);
-        await using (ExploreDbContext seed = factory.CreateDatabase())
+        await using (ExploreDbContext seed = await factory.CreateGlobalContextAsync())
         {
-            seed.BindTenantLease();
             // Keep the exact global account, actor and DID binding; only target membership is absent.
             int removed = await seed.TenantUsers.IgnoreQueryFilters().Where(
                 row => row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == enrolled.UserId)
@@ -77,9 +75,8 @@ public sealed class FederatedEnrollmentAdmissionTests
         }
         await CloseRegistrationAsync(factory);
         GraphCounts before = await ReadGraphAsync(factory);
-        await using (ExploreDbContext seed = factory.CreateDatabase())
+        await using (ExploreDbContext seed = await factory.CreateGlobalContextAsync())
         {
-            seed.BindTenantLease();
             await Assert.That(await seed.TenantUsers.IgnoreQueryFilters().AnyAsync(
                 row => row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == enrolled.UserId)).IsFalse();
             await Assert.That(await seed.UserExternalLogins.AnyAsync(
@@ -90,8 +87,7 @@ public sealed class FederatedEnrollmentAdmissionTests
         AtprotoSessionBootstrapResult result = await BootstrapAsync(factory, did);
 
         // Observe committed rows before the result: an issued session must not hide an illicit join.
-        await using ExploreDbContext stored = factory.CreateDatabase();
-        stored.BindTenantLease();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         await Assert.That(await stored.TenantUsers.IgnoreQueryFilters().AnyAsync(
             row => row.TenantId == PlatformDefaults.DefaultTenantId && row.UserId == enrolled.UserId)).IsFalse();
         await Assert.That(await ReadGraphAsync(factory)).IsEqualTo(before);
@@ -117,8 +113,7 @@ public sealed class FederatedEnrollmentAdmissionTests
         AtprotoSessionBootstrapResult result = await BootstrapAsync(factory, did);
 
         await Assert.That(await ReadGraphAsync(factory)).IsEqualTo(before);
-        await using ExploreDbContext stored = factory.CreateDatabase();
-        stored.BindTenantLease();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         await Assert.That(await stored.UserExternalLogins.AnyAsync(
             row => row.AuthenticationProviderId == (int)AuthenticationProviderKind.Atproto
                 && row.ProviderKey == did.Value)).IsFalse();
@@ -135,7 +130,6 @@ public sealed class FederatedEnrollmentAdmissionTests
     {
         await using var factory = await LocalAdmissionWebApplicationFactory.CreateAsync(
             primaryProvider: AuthenticationProviderKind.Keycloak);
-        factory.Services.GetRequiredService<IConfiguration>()["Keycloak:ClientId"] = "native-browser-client";
         await using (var readiness = factory.Services.CreateAsyncScope())
         {
             readiness.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetTenant(PlatformDefaults.DefaultTenantId);
@@ -146,9 +140,8 @@ public sealed class FederatedEnrollmentAdmissionTests
         }
         BaseCommandResponse<Guid> control = await SynchronizeAsync(factory, Guid.CreateVersion7());
         await Assert.That(control.IsSuccess).IsTrue().Because(control.Message);
-        await using (ExploreDbContext stored = factory.CreateDatabase())
+        await using (ExploreDbContext stored = await factory.CreateGlobalContextAsync())
         {
-            stored.BindTenantLease();
             await Assert.That(await stored.UserExternalLogins.AnyAsync(
                 row => row.AuthenticationProviderId == (int)AuthenticationProviderKind.Keycloak
                     && row.UserId == control.Id)).IsTrue();
@@ -161,8 +154,7 @@ public sealed class FederatedEnrollmentAdmissionTests
 
         BaseCommandResponse<Guid> result = await SynchronizeAsync(factory, subject);
 
-        await using ExploreDbContext verification = factory.CreateDatabase();
-        verification.BindTenantLease();
+        await using ExploreDbContext verification = await factory.CreateGlobalContextAsync();
         await Assert.That(await verification.UserExternalLogins.AnyAsync(
             row => row.AuthenticationProviderId == (int)AuthenticationProviderKind.Keycloak
                 && row.ProviderKey == key.Value)).IsFalse();
@@ -249,9 +241,8 @@ public sealed class FederatedEnrollmentAdmissionTests
 
     private static async Task CloseRegistrationAsync(LocalAdmissionWebApplicationFactory factory)
     {
-        await using (ExploreDbContext seed = factory.CreateDatabase())
+        await using (ExploreDbContext seed = await factory.CreateGlobalContextAsync())
         {
-            seed.BindTenantLease();
             seed.Set<TenantSetting>().Add(new TenantSetting
             {
                 Id = Guid.CreateVersion7(),
@@ -259,7 +250,7 @@ public sealed class FederatedEnrollmentAdmissionTests
                 Tenant = await seed.Tenants.SingleAsync(row => row.Id == PlatformDefaults.DefaultTenantId),
                 SettingKey = GovernanceSettingKeys.Tenants.UserRegistrationEnabled,
                 Value = "false",
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = TestDatabase.ClockStart.UtcDateTime
             });
             await seed.SaveChangesAsync();
         }
@@ -274,8 +265,7 @@ public sealed class FederatedEnrollmentAdmissionTests
 
     private static async Task<GraphCounts> ReadGraphAsync(LocalAdmissionWebApplicationFactory factory)
     {
-        await using ExploreDbContext stored = factory.CreateDatabase();
-        stored.BindTenantLease();
+        await using ExploreDbContext stored = await factory.CreateGlobalContextAsync();
         return new GraphCounts(
             await stored.Users.IgnoreQueryFilters().CountAsync(),
             await stored.Actors.IgnoreQueryFilters().CountAsync(),

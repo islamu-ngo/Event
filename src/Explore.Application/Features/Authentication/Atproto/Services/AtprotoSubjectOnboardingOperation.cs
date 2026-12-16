@@ -107,6 +107,8 @@ public sealed class AtprotoSubjectOnboardingOperation(
 
         if (participationMutation is not null)
             await participationMutation.FenceActorAsync(represented.Id, cancellationToken).ConfigureAwait(false);
+        if (request.Classification == AtprotoSubjectClassification.Person)
+            return AtprotoSubjectOnboardingResult.Succeeded(represented.Id, tenantUser.Id);
         var participationId = await EnsureParticipationAsync(request.Classification, represented, tenantUser, user, tenantId, await tenantRoles.IsTenantAdminInCurrentTenantAsync(tenantId, user.Id, cancellationToken).ConfigureAwait(false), at, participationMutation, cancellationToken).ConfigureAwait(false);
         return AtprotoSubjectOnboardingResult.Succeeded(represented.Id, participationId);
     }
@@ -207,7 +209,6 @@ public sealed class AtprotoSubjectOnboardingOperation(
 
     private async Task<Guid> EnsureParticipationAsync(AtprotoSubjectClassification classification, Actor represented, TenantUser tenantUser, User user, Guid tenantId, bool isTenantAdmin, DateTime at, IAtprotoParticipationMutation? mutation, CancellationToken ct)
     {
-        if (classification == AtprotoSubjectClassification.Person) return tenantUser.Id;
         if (classification == AtprotoSubjectClassification.Organization)
         {
             var id = represented.OrganizationId!.Value;

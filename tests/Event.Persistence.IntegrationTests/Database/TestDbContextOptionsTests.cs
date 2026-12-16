@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Explore.Persistence;
 using Explore.Persistence.Database;
 using Explore.Persistence.Schema;
@@ -30,7 +31,7 @@ public sealed class TestDbContextOptionsTests
                 Database = "policy_model_only",
                 Schema = $"policy_schema_{index}",
                 Username = "unused",
-                Password = "unused",
+                Password = RandomNumberGenerator.GetHexString(64),
                 TlsMode = PrimaryDatabaseTlsMode.Disabled,
             });
             using var raw = new DbContext(rawOptions.Options);

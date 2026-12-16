@@ -54,7 +54,7 @@ public sealed partial class ModerationContentNoticeCommitTests
                 new ContentCaptureCommit(checkpoint)).Options)
         { TenantContext = database };
         await using var shared = colocated
-            ? await ModerationNoticePrivacyFixture.CreateColocatedAsync(context, new ContentCaptureCommit(checkpoint)) : null;
+            ? ModerationNoticePrivacyFixture.ReuseColocated(context, new ContentCaptureCommit(checkpoint)) : null;
         var clock = new CommitClock(database);
         var privacy = (shared ?? database.Privacy).Authority(context, clock);
         var (admin, machine) = ContentIdentity(context, database.ReviewerId);

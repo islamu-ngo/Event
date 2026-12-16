@@ -67,7 +67,10 @@ public sealed class ConfiguredAdministratorBootstrapProvider(
             snapshot.Generation,
             snapshot.SelectorFingerprint!,
             snapshot.Settings!,
-            snapshot.AdministratorProfile!);
+            snapshot.AdministratorProfile!)
+        {
+            PendingSetupId = current.Status == InstanceBootstrapStatus.Pending ? current.Id : null
+        };
     }
 
     internal ConfigurationSnapshot ReadConfiguration()

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Explore.Application.Authorization;
 using Explore.Application.Contracts.Infrastructure;
 using Explore.Application.Contracts.Persistence;
 using Explore.Application.DTOs.StorageObject;
@@ -30,6 +31,7 @@ public class CreateStorageUploadSessionCommandHandler
     private readonly BusinessMetrics _metrics;
     private readonly IStorageProviderBindingService _bindings;
     private readonly TimeProvider _clock;
+    private readonly IAiEventDraftRecoveryRepository? _draftRecovery;
 
     public CreateStorageUploadSessionCommandHandler(
         IStoragePolicyResolver storagePolicyResolver,
@@ -41,7 +43,8 @@ public class CreateStorageUploadSessionCommandHandler
         IUnitOfWork unitOfWork,
         BusinessMetrics metrics,
         IStorageProviderBindingService bindings,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAiEventDraftRecoveryRepository? draftRecovery = null)
     {
         _storagePolicyResolver = storagePolicyResolver;
         _uploadSessionRepository = uploadSessionRepository;
@@ -53,6 +56,7 @@ public class CreateStorageUploadSessionCommandHandler
         _metrics = metrics;
         _bindings = bindings;
         _clock = clock ?? TimeProvider.System;
+        _draftRecovery = draftRecovery;
     }
 
     public async Task<BaseCommandResponse<StorageUploadSessionDto>> ExecuteAsync(
@@ -111,7 +115,7 @@ public class CreateStorageUploadSessionCommandHandler
         }
 
         var response = await _unitOfWork.ExecuteSerializableAsync(
-            async ct => await ReserveSessionAsync(request.UploadSessionDto, tenantId, userId, policy, ct),
+            ct => ReserveSessionAsync(request, tenantId, userId, policy, ct),
             cancellationToken);
 
         RecordCreateMetrics(response, policy.Provider, request.UploadSessionDto.ExpectedSizeBytes);
@@ -145,7 +149,7 @@ public class CreateStorageUploadSessionCommandHandler
     }
 
     private async Task<BaseCommandResponse<StorageUploadSessionDto>> ReserveSessionAsync(
-        CreateStorageUploadSessionDto dto,
+        CreateStorageUploadSessionCommand request,
         Guid tenantId,
         Guid? userId,
         ResolvedStoragePolicy policy,
@@ -156,6 +160,9 @@ public class CreateStorageUploadSessionCommandHandler
             return FencedFailure();
         }
 
+        var dto = request.UploadSessionDto;
+        if (request.DraftOrigin is { } origin)
+            await AiDraftUploadFacts.ResolveAsync(origin, tenantId, _draftRecovery, _uploadSessionRepository, request, cancellationToken);
         var idempotencyKey = dto.IdempotencyKey.Trim();
         var existing = await _uploadSessionRepository.GetByTenantAndIdempotencyKeyForUpdateAsync(
             tenantId,
@@ -164,6 +171,14 @@ public class CreateStorageUploadSessionCommandHandler
 
         if (existing is not null)
         {
+            if (request.DraftOrigin is not null || AiDraftUploadFacts.IsReserved(existing.OwningResourceKind, existing.IdempotencyKey))
+            {
+                if (request.DraftOrigin is null || existing.UserId != userId || existing.ExpectedResourceVersion.HasValue
+                    || existing.OwningResourceKind != dto.OwningResourceKind || existing.OwningResourceId != dto.OwningResourceId
+                    || existing.Purpose != dto.Purpose || existing.Visibility != dto.Visibility
+                    || existing.ExpectedSizeBytes != dto.ExpectedSizeBytes || existing.ContentType != NormalizeContentType(dto.ContentType))
+                    throw new Explore.Application.Exceptions.AuthorizationException(ResourceKinds.StorageObject, AuthorizationActions.Create);
+            }
             var existingCounter = await _usageCounterRepository.GetByTenantAndProviderAsync(
                 tenantId,
                 existing.Provider,

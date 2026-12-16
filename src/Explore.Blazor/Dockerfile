@@ -1,13 +1,13 @@
 # The selected host-owned SecretKit authority prepares frontend secrets before startup.
 # Supports zero-downtime deployments with Coolify
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0.0@sha256:529e320c926237e4e65460db697c580d8f83c0c573bb340e6846a7e8d46cb8bf AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
 EXPOSE 8081
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0.100@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 ARG BUILD_CONFIGURATION=Release
 ARG TARGETARCH
 WORKDIR /src
@@ -35,13 +35,8 @@ RUN dotnet restore "./src/Explore.Blazor/Explore.Blazor.csproj" -a $TARGETARCH -
 RUN dotnet tool restore
 COPY . .
 WORKDIR "/src/src/Explore.Blazor"
-RUN dotnet build "./Explore.Blazor.csproj" -c $BUILD_CONFIGURATION -o /app/build \
-      -a $TARGETARCH \
-      --no-restore
 
-FROM build AS publish
-ARG BUILD_CONFIGURATION=Release
-ARG TARGETARCH
+# Keep the compile target under /src for assurance metadata; only publish output goes to /app.
 RUN dotnet publish "./Explore.Blazor.csproj" -c $BUILD_CONFIGURATION -o /app/publish \
       -a $TARGETARCH \
       /p:UseAppHost=false \
@@ -51,7 +46,7 @@ FROM base AS final
 WORKDIR /app
 
 # Copy published application and legal notices
-COPY --from=publish /app/publish .
+COPY --from=build /app/publish .
 COPY --from=build /src/LICENSE /app/LICENSE
 COPY --from=build /src/THIRD-PARTY-NOTICES.md /app/THIRD-PARTY-NOTICES.md
 COPY --from=build /src/vendor/secretkit /app/vendor/secretkit

@@ -15,28 +15,32 @@ namespace Event.Api.IntegrationTests.Features;
 public sealed partial class NativeEventAspectsHttpTests
 {
     [Test]
-    public async Task CancelledAuthority_ReachesAllEightProtectedOperationsWithoutMutation()
+    [Arguments("before-dispatch")]
+    [Arguments("during-authorization")]
+    public async Task CancelledAuthority_ReachesAllEightProtectedOperationsWithoutMutation(string phase)
     {
-        CancellationToken observed = default;
+        CancellationToken? observed = null;
+        CancellationTokenSource? active = null;
         var provider = Substitute.For<IAuthorizationProvider>();
         provider.AuthorizeAsync(Arg.Any<AuthorizationRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
-            observed = call.Arg<CancellationToken>();
-            return observed.IsCancellationRequested
-                ? Task.FromCanceled<AuthorizationDecision>(observed)
+            var received = call.Arg<CancellationToken>();
+            observed = received;
+            active?.Cancel();
+            return received.IsCancellationRequested
+                ? Task.FromCanceled<AuthorizationDecision>(received)
                 : Task.FromResult(AuthorizationDecision.Allow(AuthorizationProviderMetadata.Cerbos));
         });
         await using var factory = new NativeEventAspectsFactory { AuthorizationProviderOverride = provider };
         var data = await SeedAsync(factory);
-        using var scope = factory.Scope(data.OwnerId);
+        using var scope = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(scope, data.OwnerId);
         var services = scope.ServiceProvider;
         var islamic = services.GetRequiredService<IQueryHandler<GetManagedEventIslamicAspectRequest, EventIslamicAspectDto?>>();
         var tech = services.GetRequiredService<IQueryHandler<GetManagedEventTechAspectRequest, EventTechAspectDto?>>();
         var beforeIslamic = await islamic.QueryAsync(new() { EventId = data.PrivateId }, default);
         var beforeTech = await tech.QueryAsync(new() { EventId = data.PrivateId }, default);
-        using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
-        var token = cancellation.Token;
+        CancellationToken token = default;
         Func<Task>[] operations =
         [
             async () => { await services.GetRequiredService<ICommandHandler<CreateEventIslamicAspectCommand, BaseCommandResponse<Guid>>>()
@@ -56,11 +60,20 @@ public sealed partial class NativeEventAspectsHttpTests
         ];
         foreach (var operation in operations)
         {
-            observed = default;
-            await Assert.That(operation).Throws<OperationCanceledException>();
-            await Assert.That(observed).IsEqualTo(token);
+            using var cancellation = new CancellationTokenSource();
+            token = cancellation.Token;
+            observed = null;
+            if (phase == "before-dispatch") await cancellation.CancelAsync();
+            else active = cancellation;
+            var failure = await Assert.ThrowsAsync<OperationCanceledException>(operation);
+            ArgumentNullException.ThrowIfNull(failure);
+            active = null;
+            await Assert.That(failure.CancellationToken).IsEqualTo(token);
+            if (phase == "during-authorization" || observed.HasValue)
+                await Assert.That(observed).IsEqualTo((CancellationToken?)token);
         }
-        using var fresh = factory.Scope(data.OwnerId);
+        using var fresh = factory.Services.CreateScope();
+        await factory.AuthenticateScopeAsync(fresh, data.OwnerId);
         var freshIslamic = fresh.ServiceProvider.GetRequiredService<IQueryHandler<GetManagedEventIslamicAspectRequest, EventIslamicAspectDto?>>();
         var freshTech = fresh.ServiceProvider.GetRequiredService<IQueryHandler<GetManagedEventTechAspectRequest, EventTechAspectDto?>>();
         await Assert.That(await freshIslamic.QueryAsync(new() { EventId = data.PrivateId }, default)).IsEqualTo(beforeIslamic);

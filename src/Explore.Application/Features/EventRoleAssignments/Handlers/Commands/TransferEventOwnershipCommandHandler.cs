@@ -38,7 +38,8 @@ public sealed class TransferEventOwnershipCommandHandler
         IMachinePrincipalAccessor machine,
         ITenantContext tenant,
         IAuthorizationProvider authorization,
-        IEventOwnershipTransferMutationBoundary mutation) : base(identity, machine, tenant, authorization)
+        IEventOwnershipTransferMutationBoundary mutation,
+        TimeProvider clock) : base(identity, machine, tenant, authorization, clock)
     {
         _assignmentRepository = assignmentRepository;
         _eventRepository = eventRepository;
@@ -138,7 +139,7 @@ public sealed class TransferEventOwnershipCommandHandler
             return Failure("You do not have ownership transfer authority for this event.", "event_ownership_transfer_forbidden");
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = UtcNow;
         var currentOwner = await _assignmentRepository.GetById(request.CurrentOwnerAssignmentId);
         if (currentOwner is null ||
             currentOwner.TenantId != request.TenantId ||
@@ -179,13 +180,14 @@ public sealed class TransferEventOwnershipCommandHandler
         }
         else
         {
+            long originalVersion = existingNewOwner.Version;
             if (existingNewOwner.Status == EventRoleAssignmentStatus.Pending)
             {
                 existingNewOwner.Activate(utcNow);
             }
 
             existingNewOwner.UpdateValidityWindow(request.StartsAtUtc, request.ExpiresAtUtc, utcNow);
-            await _assignmentRepository.Update(existingNewOwner);
+            await _assignmentRepository.SaveTransitionAsync(existingNewOwner, originalVersion, cancellationToken);
             newOwner = existingNewOwner;
         }
 
@@ -194,8 +196,9 @@ public sealed class TransferEventOwnershipCommandHandler
             throw new InvalidOperationException("Replacement owner assignment must be effective at transfer time.");
         }
 
+        long previousOwnerVersion = currentOwner.Version;
         currentOwner.Revoke(actorUserId, utcNow);
-        await _assignmentRepository.Update(currentOwner);
+        await _assignmentRepository.SaveTransitionAsync(currentOwner, previousOwnerVersion, cancellationToken);
         await WriteAuditAsync(
             _auditLogRepository,
             request.TenantId,
@@ -207,7 +210,7 @@ public sealed class TransferEventOwnershipCommandHandler
                 CurrentOwnerAssignmentId = currentOwner.Id,
                 CurrentOwnerUserId = currentOwner.UserId,
                 CurrentOwnerStatus = EventRoleAssignmentStatus.Active,
-                CurrentOwnerVersion = currentOwner.Version - 1
+                CurrentOwnerVersion = previousOwnerVersion
             },
             newValues: new
             {

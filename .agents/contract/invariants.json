@@ -677,10 +677,10 @@
       "owner": "platform-persistence",
       "status": "planned",
       "target": {
-        "by": "programme:catalogue-guard-cost-reduction",
-        "description": "PR-GUARD-MODEL enforces it through the census family inline-catalogue-sql."
+        "by": "backlog:guard-contract-model",
+        "description": "If recurring drift justifies a shared model, verify equivalent decisions before introducing the inline-catalogue-sql census."
       },
-      "deferral": "See docs/internal/adr/ADR-catalogue-guard-attestation.md. The shared declaration model and migration of existing emitters are separate changes.",
+      "deferral": "See docs/internal/adr/ADR-catalogue-guard-attestation.md. The cost fix retains existing emitters. A shared declaration model and migration are deferred pending evidence of need.",
       "sources": [
         "NEW"
       ]

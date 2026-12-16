@@ -84,7 +84,10 @@ public static partial class PostgresManagedProviderProvisioningContract
         ExploreDbContext context, PostgresNativeQueueEnrollment enrollment) =>
         new(Prefix + "changed", Prefix + "changed", SourceTable, Stamp,
             Sources.Select(source => (source.Type, 62)).ToArray(),
-            Privileges(context, enrollment), ChangedBody(context, enrollment));
+            Privileges(context, enrollment), ChangedBody(context, enrollment))
+        {
+            AdditionalTables = [AttemptTable]
+        };
 
     // This is a leaf: never call Guard, SourceCatalog, OriginalSources or another
     // owner's body builder here. Sibling writer bodies embed this exact assertion.

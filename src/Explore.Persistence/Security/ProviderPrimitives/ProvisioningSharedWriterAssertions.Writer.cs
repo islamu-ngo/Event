@@ -11,12 +11,17 @@ internal static partial class ProvisioningSharedWriterAssertions
         PostgresPrivilegeGuard.Contract Privileges, string Body, bool PrecedesProvisioning = false,
         PostgresPrivilegeGuard.Contract? AdmissionPrivileges = null)
     {
+        internal IReadOnlyList<string> AdditionalTables { get; init; } = [];
+
         internal string Presence(ExploreDbContext context)
         {
             var sql = new HumanPrincipalSourceSql(context);
+            string tables = string.Join("\n                OR ",
+                AdditionalTables.Prepend(Anchor).Distinct(StringComparer.Ordinal)
+                    .Select(table => $"pg_catalog.to_regclass({Text(sql.Name(table))}) IS NOT NULL"));
             return $"""
                 EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname IN ({string.Join(",", Privileges.GuardedRoles.Select(Text))}))
-                OR pg_catalog.to_regclass({Text(sql.Name(Anchor))}) IS NOT NULL
+                OR {tables}
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_namespace n ON n.oid = f.pronamespace
                     WHERE n.nspname = {Text(sql.Schema)} AND f.proname IN ({string.Join(",", Privileges.Routines.Select(routine => Text(routine.Name)))}))
                 OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid

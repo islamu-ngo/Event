@@ -13,6 +13,23 @@ The [getting-started checklist](../administration-and-branding/admin-guide.md#ge
 then separates disclosure, paid-event and recommended work. Provider and deployment
 requirements still apply; the wizard never silently substitutes another provider.
 
+## Choosing a primary database
+
+For a new installation, choose **PostgreSQL** for a server or Split deployment.
+Choose **SQLite** for a small [Standalone installation](docker-standalone.md)
+with one replica and persistent local storage.
+
+These are the two databases we are focusing on before release. SQL Server,
+MariaDB and MySQL still appear in configuration, but further qualification is
+deferred. We do not recommend them for new installations at this stage.
+This decision does not change an existing database or require a data migration.
+
+**How many database logins do I need?** SQLite needs none. PostgreSQL still
+requires [independent credentials](../configuration-and-operations/environment-variables.md#independent-database-credentials)
+for the selected purposes. A single-login option for independent self-hosters
+is planned, not available. Hardened installations and ISLAMU's own instance
+will retain separate logins.
+
 ## Deployment paths
 
 | Path                                                       | Best fit                                                | Primary constraint                                                     |
@@ -28,7 +45,7 @@ requirements still apply; the wizard never silently substitutes another provider
 | Decision Factor | Standalone Container (`Event.Standalone`) | Docker Compose Split Stack |
 |---|---|---|
 | **Ideal For** | Individual mosques, local non-profits, lowest RAM | Multi-tenant organizations, high-traffic ticket releases |
-| **Database** | Built-in SQLite (zero external dependencies) | PostgreSQL 16 server (dedicated container) |
+| **Database** | Built-in SQLite (zero external dependencies) | PostgreSQL server (dedicated container) |
 | **Container Count** | **1 container** | **3–6 containers** (API, UI, Migrator, PostgreSQL, Keycloak) |
 | **Resource Footprint** | Lowest RAM (runs on 2 GB VM) | Standard RAM (recommended 4–8 GB VM) |
 | **Horizontal Scaling** | Single replica only | Multiple API replicas behind load balancer |

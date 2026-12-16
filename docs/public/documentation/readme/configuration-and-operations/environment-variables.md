@@ -184,6 +184,11 @@ environment maps only the first optional proxy/network/instance-host/base slot.
 
 ### Independent database credentials
 
+**Current requirement:** PostgreSQL uses separate database accounts. The planned
+`Unified` profile is not available yet. Do not repeat a single login across
+roles or omit a required credential. If you need a small installation without
+server database accounts, see [Standalone with SQLite](../self-hosting/docker-standalone.md).
+
 For server databases, inject independent `DATABASE_RUNTIME_USERNAME/PASSWORD`,
 `DATABASE_GLOBAL_USERNAME/PASSWORD`, and `DATABASE_MIGRATOR_USERNAME/PASSWORD`
 through the selected approved secret authority. Omission and an explicit empty
@@ -381,6 +386,13 @@ Renewal and changes require coordinated restart/drain, not live mutation.
 
 ## 2. Database & Relational Persistence
 
+For the primary application database, use `PostgreSql` for server deployments
+or `Sqlite` for a small, single-replica Standalone installation. `SqlServer`,
+`MariaDb` and `MySql` remain recognized values, but further qualification is
+deferred. See [Choosing a primary database](../self-hosting/README.md#choosing-a-primary-database).
+External identity and privacy-erasure storage have their own configuration and
+recovery requirements.
+
 Migration and credential-bearing EF tooling use the explicitly selected
 `SECRET_PROVIDER` and migration-purpose acquisition. Supply database variables
 to the actual command's process; launching Aspire does not inject a different
@@ -423,7 +435,7 @@ and selected secret authority, restart API processes to replace their pool.
 
 | Variable | Status | Default | Description |
 |---|---|---|---|
-| `DATABASE_PROVIDER` | **Baseline** | `PostgreSql` | Selected provider: `PostgreSql`, `Sqlite`, `SqlServer`, `MariaDb`, or `MySql`. |
+| `DATABASE_PROVIDER` | **Baseline** | `PostgreSql` | Primary database. Current focus: `PostgreSql`, `Sqlite`. Deferred: `SqlServer`, `MariaDb`, `MySql`. |
 | `DATABASE_HOST` | **Baseline** | `postgres` | Hostname or IP of the database server. |
 | `DATABASE_PORT` | **Baseline** | `5432` | Database port (`5432` for PostgreSQL, `1433` for SQL Server, `3306` for MySQL). |
 | `DATABASE_NAME` | **Baseline** | `islamu_event_db` | Target database name. |

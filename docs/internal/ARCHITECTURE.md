@@ -183,6 +183,11 @@ DDL rather than an EF Core migration.
 
 ## Persistence Capability Ladder
 
+The [primary database decision](adr/ADR-database-provider-priorities.md) prioritizes
+PostgreSQL for server deployments and SQLite for single-replica Standalone.
+SQL Server, MariaDB and MySQL qualification is deferred. Keep the application
+portable without treating the list of existing adapters as a feature-parity promise.
+
 ### Authority belongs to the application
 
 The accepted direction is **a C# application with a database storage engine, not

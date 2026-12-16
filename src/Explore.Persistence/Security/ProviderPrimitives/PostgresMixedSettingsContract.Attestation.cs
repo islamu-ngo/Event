@@ -81,11 +81,7 @@ public static partial class PostgresMixedSettingsContract
     {
         var mixed = Privileges(context, enrollment);
         var email = PostgresEmailDeliveryPolicyContract.BuildPrivilegeContract(context, enrollment);
-        return new(mixed.Schema,
-            [.. mixed.GuardedRoles, .. email.GuardedRoles],
-            [.. mixed.Routines, .. email.Routines],
-            [.. mixed.Relations, .. email.Relations],
-            [.. mixed.Memberships, .. email.Memberships]);
+        return mixed.Combine(email);
     }
 
     private static string SourceGuard(ExploreDbContext context, PostgresNativeQueueEnrollment enrollment)
@@ -267,12 +263,12 @@ public static partial class PostgresMixedSettingsContract
                 AND NOT a.atthasdef AND a.attcollation = 0)
             THEN RAISE EXCEPTION 'mixed_settings_receipt_column_drift' USING ERRCODE = '55000'; END IF;
             """));
+        var creatorTargets = PostgresTenantCreationPermissions.GlobalInsertTargets(context);
+        var workerTargets = PostgresManagedTenantWorkerCreationPermissions.GlobalInsertTargets(context);
         string writeTargets = string.Join(",", AllWriteTypes.Select(type =>
         {
-            bool creator = PostgresTenantCreationPermissions.TryGetGlobalColumns(context, type, out _, out var creatorInsert)
-                && creatorInsert.Count != 0;
-            bool worker = PostgresManagedTenantWorkerCreationPermissions.TryGetGlobalColumns(context, type, out _, out var workerInsert, out _)
-                && workerInsert.Count != 0;
+            bool creator = creatorTargets.GetValueOrDefault(type);
+            bool worker = workerTargets.GetValueOrDefault(type);
             return $"({Text(sql.Table(type))}::regclass,{creator.ToString().ToLowerInvariant()},{worker.ToString().ToLowerInvariant()})";
         }));
         // The creator proof contains the same worker proof. Share only the
@@ -298,16 +294,20 @@ public static partial class PostgresMixedSettingsContract
                         AND NOT (target.relation={Text(sql.Table(typeof(Explore.Domain.SystemSetting)))}::regclass
                             AND (SELECT ready FROM mixed_settings_writer))) AS insert_write
                 FROM mixed_write_targets target),
+            mixed_requirements AS (
+                SELECT pg_catalog.bool_or(table_write OR column_write) IS NOT TRUE AS scalar_allowed,
+                    pg_catalog.bool_or(creator_source AND insert_write) AS needs_creator,
+                    pg_catalog.bool_or(worker_source AND insert_write) AS needs_worker
+                FROM mixed_write_authority),
             mixed_catalogues AS MATERIALIZED (
-                SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM mixed_write_authority WHERE table_write OR column_write)
-                        AND EXISTS (SELECT 1 FROM mixed_write_authority WHERE creator_source AND insert_write)
+                SELECT CASE WHEN scalar_allowed AND needs_creator
                     THEN ({PostgresTenantCreationPermissions.OptionalGlobalCataloguePredicate(context, enrollment,
                         workerCataloguePredicate: workerProof, setupCompletionCataloguePredicate: completion)}) IS TRUE
                     ELSE false END AS creator_current,
-                    CASE WHEN NOT EXISTS (SELECT 1 FROM mixed_write_authority WHERE table_write OR column_write)
-                        AND EXISTS (SELECT 1 FROM mixed_write_authority WHERE worker_source AND insert_write)
+                    CASE WHEN scalar_allowed AND needs_worker
                     THEN {workerProof} IS TRUE
-                    ELSE false END AS worker_current)
+                    ELSE false END AS worker_current
+                FROM mixed_requirements)
             SELECT EXISTS (SELECT 1 FROM mixed_write_authority authority CROSS JOIN mixed_catalogues catalogue
                 WHERE authority.table_write OR authority.column_write
                     OR (authority.insert_write AND NOT (
@@ -317,8 +317,7 @@ public static partial class PostgresMixedSettingsContract
             """;
         return $"""
             {SourceGuard(context, enrollment)}
-            {PostgresManagedProviderProvisioningContract.SharedWriterAssertionSql(context, enrollment)}
-            {PostgresPrivilegeGuard.BuildAssertSql(ComposedPrivileges(context, enrollment))}
+            {PostgresManagedProviderProvisioningContract.AssertWithSiblingPrivileges(context, enrollment, ComposedPrivileges(context, enrollment))}
             {routines}
             {triggers}
             {policies}

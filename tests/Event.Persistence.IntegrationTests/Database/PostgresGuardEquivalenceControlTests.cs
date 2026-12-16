@@ -120,11 +120,38 @@ public sealed class PostgresGuardEquivalenceControlTests(PostgreSqlContainerFixt
     }
 
     [Test]
+    [Arguments("event_role_assignments", "human_event_assignment_source_epoch", "event_human_assignment_source_owner")]
+    [Arguments("module_definitions", "mixed_settings_source", "event_mixed_settings_owner")]
+    public async Task SharedWriterKeepsBothPrivilegeInventoriesAndOriginalRefusalOrder(
+        string source, string anchor, string owner)
+    {
+        var token = TestContext.Current!.Execution.CancellationToken;
+        await using var connection = await GuardProbe.OpenAsync(fixture, token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        string statement = $"UPDATE islamu_event.{source} SET id = id WHERE false";
+        string removeSiblingRead = $"REVOKE SELECT (id) ON islamu_event.{anchor} FROM {owner}";
+        const string removeProvisioningRead =
+            "REVOKE SELECT (id) ON islamu_event.human_provisioning_source FROM event_human_provisioning_owner";
+        const string missingWriter =
+            "ALTER TABLE islamu_event.tenants DISABLE TRIGGER human_provisioning_changed";
+
+        await RejectChangeAsync(connection, transaction,
+            new(statement, removeSiblingRead, "native_privilege_guard_not_ready"), token);
+        await RejectChangeAsync(connection, transaction,
+            new(statement, removeProvisioningRead, "native_privilege_guard_not_ready"), token);
+        await RejectChangeAsync(connection, transaction,
+            new(statement, $"{missingWriter}; {removeSiblingRead}", "human_provisioning_shared_writer_drift"), token);
+        await transaction.RollbackAsync(token);
+    }
+
+    [Test]
     [Arguments("GRANT UPDATE (id) ON islamu_event.system_settings TO event_provider_configuration_owner")]
     [Arguments("REVOKE SELECT (id) ON islamu_event.system_settings FROM event_provider_configuration_owner")]
     [Arguments("GRANT SELECT (id) ON islamu_event.system_settings TO event_provider_configuration_owner WITH GRANT OPTION")]
     [Arguments("GRANT DELETE ON islamu_event.system_settings TO event_provider_configuration_owner")]
     [Arguments("GRANT MAINTAIN ON islamu_event.system_settings TO event_provider_configuration_owner")]
+    [Arguments("GRANT SELECT (id) ON islamu_event.system_settings TO PUBLIC")]
+    [Arguments("GRANT SELECT ON islamu_event.system_settings TO PUBLIC")]
     public async Task DeclaredColumnAndTablePrivilegesRemainExact(string mutation)
     {
         var token = TestContext.Current!.Execution.CancellationToken;

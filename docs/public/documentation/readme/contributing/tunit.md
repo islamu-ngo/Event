@@ -157,6 +157,57 @@ Author tests that guard real platform invariants:
 > * Scraping raw source code or CSS class text.
 > * Testing underlying third-party framework behavior (e.g. testing whether EF Core honors cancellation tokens).
 
+### PostgreSQL catalogue checks
+
+When changing a database guard, check both the decision and its cost.
+`ExternalTenantEnrollmentPermissionTests` verifies that the installer
+accepts the expected schema but rejects a required provider key made
+nullable, without repairing the schema or changing grants. The test rolls
+back its change on a disposable database. Run `PostgresGuardCostBudgetTests`
+separately from diagnostic profiling: it measures each guard against its
+own ceiling. A faster write does not establish that the refusal still works.
+
+Keep the PostgreSQL image, fixture, catalogue size and test selection comparable
+when reporting a speedup. Report the full setup run separately from the median
+for each trigger: nested timings overlap. A missed limit needs investigation,
+not a longer timeout or fewer checks.
+
+For `SetupLiveAuthoritySecurityTests`, compare the same case names, not
+just the count. Record host startup and the first fixture arrangement
+separately. Later `fixture-ready` times include database restore and cache
+refresh. They are already part of the test durations. A completed local
+run without coverage cannot establish the hosted coverage result.
+
+`PostgresGuardEquivalenceControlTests` checks both owners when assignment
+or mixed settings shares a catalogue scan with provisioning. It removes
+one required read at a time, then checks that a missing provisioning
+writer still takes priority over a missing sibling read. Each case restores
+the original state and repeats the write on the same connection.
+
+For tenant creation, run `TenantCreationPermissionsNativeTests` as well.
+The membership baseline case distinguishes the permitted tenant status update
+from an unrelated slug update. It verifies that reinstalling refuses the
+extra permission without changing it and that removing it restores admission.
+
+When changing the shared Global read checks, run `PostgresAdministrativeAuthorityTests`
+and `UserTenantMembershipReadEnrollmentTests` for the expected reads. Also run
+`AdministrativeStorageEnrollmentRejectsDriftWithoutRepair` in
+`PostgresAuthenticationLookupAuthorityTests` and the full `UserMembershipReadPortTests`.
+These cover cases a successful read alone cannot prove: a grant to `PUBLIC`,
+a grant option, access through a non-inheriting role and a system-column grant.
+The installer must refuse drift without silently repairing it.
+
+For trusted setup settings, use `PostgresBootstrapStartupStorageTests` →
+`GlobalSetupSettingsRetainPrivateRowIsolationAndOriginalTransaction`.
+It checks access to allowed settings on the original connection, denial of
+private rows, and refusal of a changed read policy on admission and reinstall.
+
+For bootstrap permissions, run `HumanProvisioningSharedWriterCompositionTests` →
+`ProvisioningRejectsChangesToInstalledBootstrapRights`. Check all three cases:
+a missing update right, an extra right and a grant option. Each starts from
+a valid installation and verifies readiness again after rollback. A refusal
+before the test changes anything means the starting installation is broken.
+
 ---
 
 ## 3. Documentation-Only Work

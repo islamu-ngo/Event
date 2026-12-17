@@ -50,7 +50,8 @@ internal static class VerificationCommand
             if (hash != VerificationInputs.HashFile(Path.Combine(directory, "plan.json")) ||
                 !int.TryParse(Environment.GetEnvironmentVariable("EVENT_VERIFY_GENERATION"),
                     System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int seen) ||
-                (next = journal.Recover(seen, plan.Projects)) < 0)
+                (next = journal.Recover(seen, plan.Projects)) < 0 ||
+                !CompletedProjectsMatch(plan, inputs, journal, next / 3))
                 return Finish(request, "refused", 4);
             Publish(request, "state", "resumed");
         }
@@ -70,11 +71,16 @@ internal static class VerificationCommand
             if (verdict != "passed") return Finish(directory, verdict, verdict == "failed" ? 1 : 4);
         }
         if (inputs != VerificationInputs.Capture() || journal.Recover(6, plan.Projects) != 6 ||
-            plan.Projects.Any(project => !new VerificationBuildPlan(project, inputs).OutputsMatch()))
+            !CompletedProjectsMatch(plan, inputs, journal, plan.Projects.Length) || inputs != VerificationInputs.Capture())
             return Finish(directory, "incomplete", 4);
         journal.Seal();
         return Finish(directory, "passed", 0);
     }
+
+    private static bool CompletedProjectsMatch(CapabilitySelection plan, VerificationInputs inputs,
+        VerificationRecovery journal, int count) =>
+        plan.Projects.Take(count).Select((project, index) => new VerificationBuildPlan(project, inputs)
+            .OutputsMatch(journal.BuildDigest(index * 3), reevaluate: true)).All(matches => matches);
 
     private static string Verify(VerificationRecovery journal, Selection selection, VerificationInputs inputs, int step, int next)
     {
@@ -85,7 +91,7 @@ internal static class VerificationCommand
             string result = build.Prepare(journal, step);
             if (result != "passed") return result;
         }
-        else if (!build.OutputsMatch(reevaluate: true)) return "drift";
+        else if (!build.OutputsMatch(journal.BuildDigest(step), reevaluate: true)) return "drift";
         string binary = VerificationInputs.HashFile(selection.Binary);
         if (next <= step + 1)
         {
@@ -105,7 +111,8 @@ internal static class VerificationCommand
         string binary, int step, string[] arguments, bool discover)
     {
         var build = new VerificationBuildPlan(selection, inputs);
-        if (inputs != VerificationInputs.Capture() || !build.OutputsMatch() ||
+        string? proof = journal.BuildDigest(step - step % 3);
+        if (inputs != VerificationInputs.Capture() || !build.OutputsMatch(proof) ||
             binary != VerificationInputs.HashFile(selection.Binary)) return "drift";
         var expected = VerificationEvidence.For(selection);
         var attempt = journal.Begin(step, arguments);
@@ -131,7 +138,7 @@ internal static class VerificationCommand
                 verdict = expected.Inspect(selection, results, attempt.Started, DateTimeOffset.UtcNow, out digest);
                 if (exit != 0 && verdict != "failed") verdict = "runner-incomplete";
             }
-            if (inputs != VerificationInputs.Capture() || !build.OutputsMatch() ||
+            if (inputs != VerificationInputs.Capture() || !build.OutputsMatch(proof) ||
                 binary != VerificationInputs.HashFile(selection.Binary)) verdict = "drift";
         }
         finally

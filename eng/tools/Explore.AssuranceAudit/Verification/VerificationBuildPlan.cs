@@ -42,12 +42,19 @@ internal sealed class VerificationBuildPlan(Selection selection, VerificationInp
             evaluation + "\n" + digest, replace: true);
     }
 
-    internal bool OutputsMatch(bool reevaluate = false)
+    internal static bool Matches(string? receipt, string evaluation) =>
+        evaluation.Length == 64 && (receipt == "compiled:" + evaluation || receipt == "reused:" + evaluation);
+
+    internal static bool IsCopied(JsonElement item) =>
+        item.TryGetProperty("CopyToOutputDirectory", out var copy) &&
+        copy.GetString() is not (null or "" or "Never");
+
+    internal bool OutputsMatch(string? receipt, bool reevaluate = false)
     {
         var file = new FileInfo(Cache);
         if (!file.Exists || file.LinkTarget != null || file.Length != 130) return false;
         string? evaluation = reevaluate ? Evaluate() : File.ReadLines(Cache).FirstOrDefault();
-        return evaluation is { Length: 64 } && CanReuse(evaluation);
+        return evaluation is not null && Matches(receipt, evaluation) && CanReuse(evaluation);
     }
 
     internal string Prepare(VerificationRecovery journal, int step)
@@ -56,32 +63,34 @@ internal sealed class VerificationBuildPlan(Selection selection, VerificationInp
             "--verbosity", "quiet", "-p:RestoreLockedMode=true", "--no-incremental",
             "-p:RestoreSources=" + Path.GetFullPath("vendor/secretkit/feed")];
         var attempt = journal.Begin(step, ["evaluate-or-build", .. build[..^1], "-p:RestoreSources=<local>"]);
-        bool candidate = File.Exists(Cache) && File.Exists(selection.Binary)
-            && File.Exists(Path.Combine(Path.GetDirectoryName(selection.Project)!, "obj", "project.assets.json"));
-        string evaluation = candidate ? Evaluate(attempt) : "";
-        bool reuse = candidate && CanReuse(evaluation);
-        int exit = reuse ? 0 : VerificationCommand.Execute("dotnet", build, attempt: candidate ? null : attempt);
+        string evaluation = Evaluate(attempt, out string before);
+        bool reuse = CanReuse(evaluation);
+        int exit = reuse ? 0 : VerificationCommand.Execute("dotnet", build);
         string verdict = exit != 0 ? "build-failed" : inputs != VerificationInputs.Capture() ? "drift" : "passed";
         if (!reuse && verdict == "passed")
         {
-            string after = Evaluate();
-            if (inputs != VerificationInputs.Capture()) verdict = "drift";
-            else Remember(after);
+            evaluation = Evaluate(null, out string after);
+            if (before != after || inputs != VerificationInputs.Capture()) verdict = "drift";
+            else Remember(evaluation);
         }
         string action = reuse ? "reused" : "compiled";
-        attempt.Complete(verdict, exit, verdict == "passed" ? VerificationInputs.HashFile(selection.Binary) : "", action);
+        attempt.Complete(verdict, exit, verdict == "passed" ? VerificationInputs.HashFile(selection.Binary) : "",
+            action + ":" + evaluation);
         Console.WriteLine($"{selection.Assembly}: {action} ({verdict})");
         return verdict;
     }
 
     // Evaluate the graph for this configuration, including linked items and imported
     // build logic. Do not retain evaluated XML, paths or arbitrary MSBuild properties.
-    private string Evaluate(VerificationRecovery.Attempt? witness = null)
+    private string Evaluate() => Evaluate(null, out _);
+
+    private string Evaluate(VerificationRecovery.Attempt? witness, out string sourceDigest)
     {
         var projects = new Queue<string>();
         projects.Enqueue(Path.GetFullPath(selection.Project));
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var files = new HashSet<string>(StringComparer.Ordinal);
+        var sourceFiles = new HashSet<string>(StringComparer.Ordinal);
         var evaluations = new SortedSet<string>(StringComparer.Ordinal);
         while (projects.TryDequeue(out var project))
         {
@@ -96,7 +105,7 @@ internal sealed class VerificationBuildPlan(Selection selection, VerificationInp
                 files.Add(assets);
                 AddPackages(assets, files);
             }
-            byte[] items = Inspect(project, witness, "-getItem:Compile,EmbeddedResource,ProjectReference,AdditionalFiles,Analyzer,EditorConfigFiles,AssemblyAttribute",
+            byte[] items = Inspect(project, witness, "-getItem:Compile,EmbeddedResource,ProjectReference,AdditionalFiles,Analyzer,EditorConfigFiles,AssemblyAttribute,None,Content",
                 "-getProperty:DefineConstants,LangVersion,Nullable,Optimize,DebugType,PlatformTarget,TargetFramework,RunAnalyzers,RunAnalyzersDuringBuild,EnableNETAnalyzers,AnalysisMode,NoWarn,WarningsAsErrors,TreatWarningsAsErrors,MSBuildVersion,NETCoreSdkVersion,UseSharedCompilation,BuildInParallel");
             witness = null;
             string imports = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Inspect(project, null, "-preprocess")));
@@ -106,15 +115,30 @@ internal sealed class VerificationBuildPlan(Selection selection, VerificationInp
             foreach (var item in group.Value.EnumerateArray())
             {
                 if (group.NameEquals("AssemblyAttribute")) continue;
+                bool runtime = group.NameEquals("Content") || group.NameEquals("None");
+                if (runtime && !IsCopied(item)) continue;
                 string path = item.GetProperty("FullPath").GetString() ?? throw new InvalidDataException();
-                if (group.NameEquals("ProjectReference")) projects.Enqueue(path);
+                if (runtime)
+                {
+                    if (!path.StartsWith(Environment.CurrentDirectory + "/", StringComparison.Ordinal) ||
+                        Path.GetExtension(path) is not (".json" or ".txt" or ".csv" or ".xml") ||
+                        Path.GetFileName(path).StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) ||
+                        path.Contains("/secrets/", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException();
+                    sourceFiles.Add(path);
+                }
+                else if (group.NameEquals("ProjectReference")) projects.Enqueue(path);
                 else if (Path.GetExtension(path) is ".cs" or ".resx" or ".dll" or ".editorconfig" or ".globalconfig"
                     || path == Path.GetFullPath("schemas/moderation-capabilities.json"))
-                    files.Add(path);
+                {
+                    if (group.NameEquals("Analyzer")) files.Add(path);
+                    else sourceFiles.Add(path);
+                }
                 else throw new InvalidDataException();
             }
         }
-        return VerificationInputs.Digest(string.Join('\n', evaluations) + VerificationInputs.HashFiles(files));
+        sourceDigest = VerificationInputs.HashFiles(sourceFiles);
+        return VerificationInputs.Digest(string.Join('\n', evaluations) + sourceDigest + VerificationInputs.HashFiles(files));
     }
 
     private static string Metadata(JsonElement evaluation)
@@ -132,6 +156,7 @@ internal sealed class VerificationBuildPlan(Selection selection, VerificationInp
                 writer.WriteStartArray(group.Name);
                 foreach (var item in group.Value.EnumerateArray())
                 {
+                    if ((group.NameEquals("Content") || group.NameEquals("None")) && !IsCopied(item)) continue;
                     writer.WriteStartObject();
                     foreach (var entry in item.EnumerateObject())
                         if (entry.Name is not ("AccessedTime" or "CreatedTime" or "ModifiedTime")) entry.WriteTo(writer);

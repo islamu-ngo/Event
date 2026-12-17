@@ -130,6 +130,11 @@ change. A missing stamp or output forces compilation; an unreadable graph cannot
 Test discovery and execution still run on a hit. This costs more than a timestamp check but
 protects against removed items, stale generated files and stale test assemblies.
 
+The build receipt binds the evaluated graph, including runtime-copy metadata and supported
+fixture bytes. Resume and finalization evaluate completed projects again. A newer cache
+entry cannot certify a previous attempt. An unsupported copy input blocks verification
+rather than allowing the helper to inspect private configuration.
+
 Prepare the pinned SDK and locked dependencies first. The helper uses only the local feed and
 existing package cache for restore. If either is incomplete, restore the named project with
 `dotnet restore PROJECT --locked-mode` in a trusted, connected environment before starting a new run.

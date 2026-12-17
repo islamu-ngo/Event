@@ -86,6 +86,8 @@ internal sealed class VerificationRecovery(string directory, string planHash)
         return JsonSerializer.Deserialize<T>(File.ReadAllBytes(file)) ?? throw new InvalidDataException();
     }
 
+    internal string? BuildDigest(int step) => Read<Completion>(Path.Combine(directory, $"step-{step}.done")).Digest;
+
     internal int Recover(int generation, Selection[] projects)
     {
         string statePath = Path.Combine(directory, "state");

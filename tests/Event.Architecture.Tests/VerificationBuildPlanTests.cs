@@ -1,10 +1,31 @@
 using Explore.AssuranceAudit.Verification;
+using System.Text.Json;
 
 namespace Event.Architecture.Tests;
 
 [Category("Governance")]
 public sealed class VerificationBuildPlanTests
 {
+    [Test]
+    [Arguments("Always", true)]
+    [Arguments("PreserveNewest", true)]
+    [Arguments("IfDifferent", true)]
+    [Arguments("Never", false)]
+    public async Task RuntimeFixtureCopyMetadataDeterminesMembership(string policy, bool expected)
+    {
+        var fixture = JsonSerializer.SerializeToElement(new { CopyToOutputDirectory = policy, FullPath = "fixture.json" });
+        await Assert.That(VerificationBuildPlan.IsCopied(fixture)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task ReplacedCacheCannotSettleAnOlderProjectReceipt()
+    {
+        string original = new('a', 64);
+        string changed = new('b', 64);
+        await Assert.That(VerificationBuildPlan.Matches("compiled:" + original, original)).IsTrue();
+        await Assert.That(VerificationBuildPlan.Matches("reused:" + original, changed)).IsFalse();
+    }
+
     [Test]
     public async Task ReplacingALinkedInputUnderTheSameRevisionInvalidatesTheBuild()
     {

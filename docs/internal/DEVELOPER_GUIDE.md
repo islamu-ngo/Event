@@ -1,17 +1,14 @@
-ABOUTME: Primary orientation and mental model guide for human contributors.
-ABOUTME: Explains the big picture, role-based learning paths, and the 8 unbreakable system invariants.
-
 # Developer Orientation & Mental Model Guide
 
-**Start here:** [Event draft → publish](#create-or-publish-an-event) · [API key issuance → recovery](#issue-or-recover-an-api-key) · [Focused checks](#focused-pilot-checks) · [Current vs approved](#pilot-decisions)
+> **Audience:** Contributors | Developers | Evaluators | AI agents
+> **Status:** Mixed
+> **Owner:** Contributor Experience
+> **Last Verified:** 2026-12-17
+> **Source Anchors:** [Architecture](ARCHITECTURE_OVERVIEW.md), [Event lifecycle](../../src/Explore.API/Controllers/EventLifecycleController.cs), [Key issuance](API.md#bounded-key-issuance-and-metadata-recovery), [Quick reference](QUICK_REFERENCE.md)
+
+**Start here:** [Event draft → publish](#create-or-publish-an-event) · [API key issuance → recovery](#issue-or-recover-an-api-key) · [Focused checks](#focused-pilot-checks) · [Current contract and restoration targets](#pilot-decisions)
 
 > **[Request flows](REQUEST_FLOWS.md) Flow 1 is conceptual.** Its route, draft outbox and response are stale. [EventLifecycleController.Create](../../src/Explore.API/Controllers/EventLifecycleController.cs) accepts `POST /api/Event` and returns `201` with `BaseCommandResponse<Guid>`, not an `EventDto` with links. Saving a draft does not enqueue publication fanout.
-
-> **Audience:** Contributors | Developers | Evaluators | AI agents
-> **Status:** Implemented
-> **Owner:** Contributor Experience
-> **Last Verified:** 2026-08-16
-> **Source Anchors:** [Architecture](ARCHITECTURE_OVERVIEW.md), [Request flows](REQUEST_FLOWS.md), [Recipes](CONTRIBUTOR_RECIPES.md), [Quick reference](QUICK_REFERENCE.md)
 
 Welcome to **ISLAMU Event**! If you are a developer looking to contribute to this codebase without needing an AI agent or getting lost in 80+ reference documents, this guide is your starting point.
 
@@ -172,9 +169,16 @@ dotnet test --project "$project" --configuration Release --no-build --verbosity 
 
 ### Pilot decisions
 
-Source and fixture expectations at `f18a6b9246` (2026-12-17), **not executed results**. The approved column is the restoration target, not a released contract. Rows isolate one condition; characterize combined failures, expiry and unavailable authority at ingress before inferring precedence.
+Source and fixture expectations at `f18a6b9246` (2026-12-17), **not executed results**. The last column describes restoration targets, not a change to the published API. Rows isolate one condition; characterize combined failures, expiry and unavailable authority at ingress before inferring precedence.
 
-| Request | Current evidence | Approved HTTP outcome and durable effect |
+**Issuing a key is different from using one.** The [issuance contract](API.md#bounded-key-issuance-and-metadata-recovery)
+and [public guide](../public/documentation/readme/security-and-identity/authentication.md#api-key-issuance-and-lost-response-recovery)
+specify `400` when a tenant-bound key is requested without a trusted tenant.
+The [authentication flow](API.md#external-api-keys-direct-callers) describes `404 tenant_required`
+when an **existing** instance-admin key is used for a tenant-scoped API or MCP call without an execution tenant.
+That middleware outcome is not the issuance contract.
+
+| Request | Current evidence | Restoration target and durable effect |
 |---|---|---|
 | Create draft | Creation skips publication block; native draft fixture expects zero outbox rows. | 201; committed graph and appropriate owner, no publication fanout or public draft. |
 | Create Published / publish saved draft | `CreatedAtRoute` / `Ok`; already published returns success before stamp comparison. | 201 / 200; one fanout and required federation effects, no duplicates. Verify both independently: signed management readback within 30 s, permitted discovery only, no foreign graph. |
@@ -182,12 +186,16 @@ Source and fixture expectations at `f18a6b9246` (2026-12-17), **not executed res
 | Direct publication not ready | Lifecycle failure is `event_publish_readiness_failed`; an unscheduled child can fail DTO validation earlier (`Sessions[0].StartTime`). | 400 with authoritative readiness code for lifecycle failure; no partial graph. Expired approval cannot authorize publication. |
 | Key: unauthenticated, otherwise valid | Controller requires authentication. | 401 `authentication_required`; no owner probe, receipt or metadata. |
 | Authenticated malformed header, invalid scopes or missing mandatory owner ID, including on global host | MVC `Create_WithUnresolvedTenant_RejectsTenantOwnedIssuance` supplies a valid header and nonblank scopes. Only Organization and Group omit required IDs. The handler returns early for an empty tenant, so the expected 400 and zero pairs do **not** isolate header, scope or missing-ID validation. | 400 `validation_failed`; no key, receipt or authority-dependent disclosure. Keep malformed controls separate. |
-| Complete tenant-bound request on global-only host | Published contract and empty-tenant handler path say 400. MVC User and Tenant need no extra ID. Signed `MultiTenantGlobalHostIssuesOnceAndRejectsTenantlessUserOwnership` expects 403 for User after global issuance; it proves neither the wire code nor zero new key/receipt pairs for that refusal. | 403 `tenant_required` for User, Tenant and separate Organization / Group cases with `OrganizationId` / `GroupId` respectively. No default tenant or credential. Reconcile before changing assertions. |
+| Complete tenant-bound issuance on a global-only host | Contract and empty-tenant handler: **400**, no key or receipt. User and Tenant need no extra ID. Signed `MultiTenantGlobalHostIssuesOnceAndRejectsTenantlessUserOwnership` expects **403** for User after global issuance; it does not establish the problem code or a zero change in both tables at refusal. | **Proposed change: 403 `tenant_required`**, not a published guarantee. Cover User, Tenant and complete Organization / Group requests with `OrganizationId` / `GroupId` respectively. No inferred tenant, key or receipt. |
 | Resolved but unauthorized, including revoked owner | Initial or commit authorization denies access. | 403 `forbidden`; no metadata or writes. |
 | Authorized global instance admin or permitted tenant owner | New operation stores one key/receipt pair. | 200 `Issued`; raw `apiKey` only on first acknowledged creation, never stored for replay. |
 | Same committed operation and normalized policy, still authorized | Receipt matches and key remains usable. | 200 `PreviouslyIssued`; same `id` and `keyId`, `apiKey = null`, no second pair. |
 | Same operation, changed normalized policy / unusable key with current authority | Digest conflict / internal `not_found` mapped by [descriptor](../../src/Explore.API/ExceptionHandling/ApiProblemDescriptor.cs). | 409 `concurrency_conflict` / 404 `resource_not_found` respectively; no duplicate or secret. |
 | Lost acknowledgement during **event creation only** | `ExecuteCreationAsync` → `VerifyAsync` compares the recorded graph and qualification revision. [Key recovery](#issue-or-recover-an-api-key) uses a reauthorized issuance receipt instead. | Exact after-graph and revision confirm commit; exact before-graph and revision permit only the existing authorized retry. Anything else is unknown, not absent. |
+
+For the disputed issuance row, the API and security owners must [reconcile the conflicting evidence](adr/ADR-contribution-feedback.md#when-evidence-disagrees)
+before changing expectations. If they adopt the proposed response, update the handler, signed and MVC cases,
+internal contract and public guide together in the restoration change. Keep malformed requests as separate `400` controls.
 
 ### Project directories
 

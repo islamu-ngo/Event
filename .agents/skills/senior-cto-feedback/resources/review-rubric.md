@@ -251,7 +251,7 @@ Check:
 Check:
 
 - `plan.md` distinguishes verified evidence from assumptions and defines high-level architectural phase exit criteria without embedding granular task execution checklists, `- [ ]` checkboxes, or session handoffs.
-- `context.md` (when present) has current progress, next step, blockers, validation baseline, and dated handoffs.
+- Follow `context.md` through the PR registry. For active work, the [live Restart section](../../implementation-plan/resources/operational-artifacts.md#restart-template) identifies the owner, progress, next action, blockers and validation baseline. Check its date at handoff. For planned work, check readiness instead. A second handoff log is not required.
 - `tasks.md` maps cleanly to phases and contains the hot execution ledger (Red/Green task sequence, phase-owned paths, verification disposition, concrete planned declarative commit contracts, tightly governed overrides, and immediate commit checkboxes).
 - Status across all artifacts agrees.
 - Another implementation agent could resume without re-asking the user for core context.

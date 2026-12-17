@@ -193,5 +193,5 @@ Reject:
 For `/dev-docs` workstreams, make sure operational impact appears in the right file:
 
 - `plan.md`: architecture, migration, rollout, observability, recovery, and docs impact;
-- `context.md`: current operator-related risks or blockers;
-- `tasks.md`: explicit docs/internal/config/runbook update tasks and verification commands.
+- `context.md`: pointer to the registry and selected ledger;
+- `tasks.md`: explicit docs/internal/config/runbook update tasks and verification commands; current operator risks or blockers in the live Restart section.

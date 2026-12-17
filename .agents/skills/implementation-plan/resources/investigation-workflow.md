@@ -155,11 +155,11 @@ Link `islamic-value-sensitive-design/workstreams/i-vsd-<task-name>.md` from the 
 
 Write the maintenance contract into the artifacts themselves so implementation agents do not need to reload this skill repeatedly:
 
-- Maintain strict single responsibility: `plan.md` defines architectural phase boundaries and exit criteria without embedding granular task checklists (`- [ ]`) or session handoffs; `tasks.md` is the sole hot execution ledger; `context.md` is the sole active memory and handoff log.
+- `plan.md` defines architectural phase boundaries and exit criteria without execution checkboxes or session handoffs. `context.md` points to the registry and the selected ledger.
 - `tasks.md` is the hot execution ledger and must be updated during implementation, not by a later cleanup command.
 - A substantial task is checked immediately after its implementation acceptance criteria are met; small related tasks may be reconciled together, but never later than phase end.
 - Phase verification checkboxes remain separate from implementation checkboxes, and the phase becomes complete only after its gate is resolved and its commit succeeds. A PR is complete only after merge and acceptance reconciliation; the programme only under the contract's completion rule.
-- `context.md` is refreshed after a phase, a meaningful decision, a blocker, validation failure, scope discovery, or handoff.
+- Follow the [maintenance cadence](operational-artifacts.md#progressive-maintenance-cadence) for the live Restart section. Keep the pointer current without copying the ledger.
 - `plan.md` changes only when scope, architecture, phase order, acceptance criteria, risk, or validation strategy changes.
 - On initial implementation and cold resume, agents read task-owned context first, select the active PR scope from the registry (an Implementing or In review scope, its pending finalization, or else the earliest Planned candidate that passes readiness), then read that scope's current task and only the plan heading it names. Never select work from the first phase or first unchecked historical task.
 - On an uninterrupted session, agents must not reread unchanged artifacts after every task; they use the current task entry and only reopen the exact section needed.

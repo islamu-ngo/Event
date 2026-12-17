@@ -11,7 +11,8 @@ An index, not a rulebook. It holds no rule of its own; every rule has one home.
 
 Start at [AGENTS.md](../../AGENTS.md#work) → [intent and four authorization examples](../../.agents/contract/README.md#one-denial-four-tasks)
 → [capability compass](DEVELOPER_GUIDE.md#4-codebase-navigation-compass) → relevant provider detail
-→ [decision history](adr/). Resuming work? [Recover the live owner first](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#selection-and-topology).
+→ [decision history](adr/). Resuming work? [Find the live owner](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#selection-and-topology),
+then [recover any pending check](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#recover-a-pending-action).
 
 | Question | Go to |
 |---|---|

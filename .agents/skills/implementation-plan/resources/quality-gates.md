@@ -61,7 +61,7 @@
 - Every task includes observable acceptance criteria, dependencies, effort, and required guidance.
 - Phases are reviewable slices with rollback or failure-diagnosis guidance.
 - **Clean Architecture Slicing & Proportional Verification**: verification follows the [Verification Gates](#verification-gates) below.
-- **Yak-Shaving Quarantine Rule**: The plan must forbid agents from absorbing, debugging, or fixing pre-existing test rot or broken fixtures outside the task scope. When unrelated tests fail, agents must reproduce on clean base, log under `*-context.md` / `dev/backlog/`, quarantine the failure as a registered, expiring `quarantined_test` temporary ([`TESTING.md` § Quarantine](../../../../docs/internal/TESTING.md#quarantine)), and proceed with the assigned deliverable.
+- **Yak-Shaving Quarantine Rule**: The plan must forbid agents from absorbing, debugging, or fixing pre-existing test rot or broken fixtures outside the task scope. When unrelated tests fail, agents must reproduce on clean base, record the evidence in the live ledger and the follow-up in `dev/backlog/`, quarantine the failure as a registered, expiring `quarantined_test` temporary ([`TESTING.md` § Quarantine](../../../../docs/internal/TESTING.md#quarantine)), and proceed with the assigned deliverable.
 - Tests are specified against public contracts (native CQS requests, HTTP routes, ProblemDetails RFC 7807, database states) rather than private implementation details.
 - Every phase then ends with a self-sufficient declarative commit contract. If a phase touches dozens or hundreds of files or multiple separable layers, it sequences multiple atomic commit contracts following `conventional-commit`. The commit stages and commits strictly phase-owned files on the selected PR's task branch, accounting for remaining working-tree changes before completing the phase. Normal execution does not reload `conventional-commit`.
 - Message overrides are limited to explicit user-driven outcome changes, atomic phase splits, material implementation divergence, changed breaking/change-fragment classification, or a planned message that became factually false. Stylistic preference is never sufficient.
@@ -71,28 +71,28 @@
 
 ## Verification Gates
 
-These gates apply the authoritative [verification policy](../../../../docs/internal/OPERATIONS.md#verification-policy), [testing rings](../../../../docs/internal/TESTING.md) and [AGENTS.md §8](../../../../AGENTS.md#8-verification-baseline) to PR-scoped programmes; they do not weaken any product check.
+These gates apply the [verification policy](../../../../AGENTS.md#verification), [three-ring model](../../../../docs/internal/OPERATIONS_REFERENCE.md#1-verification) and [testing guidance](../../../../docs/internal/TESTING.md) to PR-scoped programmes; they do not weaken any product check.
 
 - **Ring 1 (inner loop, < 2s)**: subtasks use in-memory TUnit slicing (`--treenode-filter "/*/*/*<TestClass>/*"`) in Domain or Application unit tests; no containers or network I/O. Required security invariant-breaker Red tests run once before their implementation.
 - **Phase gate (Ring 2, < 15s)**: one targeted Release build and at most one fastest relevant project test against one selected provider. Never plan provider matrices or container sweeps at intermediate phases.
 - **PR acceptance gate**: before review handoff and merge, every check the PR's changed surface and matched intents require — the applicable provider matrix and migrations for persistence changes, architecture tests, security invariant-breakers, integration or UI verification mandated by a path rule such as the [Blazor workflow](../../../../docs/internal/BLAZOR_DEV_WORKFLOW.md). Checks cannot be deferred merely because more programme PRs remain; a later PR never owns the first validation of merged changes.
 - **Programme acceptance**: cross-capability scenarios are planned once, after their prerequisite scopes merge, and must be resolved before the programme retires.
 - **Tier 4**: documentation and agent-context scopes use metadata, link, schema and diff checks; never .NET builds or tests.
-- **Execution profile**: builds and tests run sequentially one project at a time under the selected resource profile (AGENTS rule 21).
-- **User overrides**: an explicit programme-specific verification override is recorded in plan Section 7 and context, never generalized to other programmes, and each PR handoff discloses the checks it left unrun.
+- **Execution profile**: builds and tests run sequentially one project at a time under the selected resource profile.
+- **User overrides**: record explicit programme-specific verification overrides in plan Section 7, reference them from the affected ledger and disclose unrun checks at each PR handoff. Never generalize them to other programmes.
 
 ## Continuity Gate
 
 - The stable task name and `Last Updated: YYYY-MM-DD Europe/Brussels` appear in all three files.
-- Plan, context, and tasks agree on status, PR scope IDs, registry state, current priority, next action, blockers, task ids, decisions, risks, and verification.
+- Follow the context pointer through the registry to the selected ledger. Scope, task IDs, decisions, risks and required verification agree with the plan.
 - Plan, context, and tasks agree on I-VSD path, status/disposition, CTO-review status, and user-approval status.
-- **Dev-Doc Triad Single Responsibility**: `plan.md` defines architectural phase exit criteria without embedding granular task execution checklists, checkboxes (`- [ ]`), or session handoffs; `tasks.md` is the sole hot execution ledger; `context.md` is the ephemeral session memory and handoff log.
-- Context puts resume state and blockers near the top.
+- **Single responsibility**: `plan.md` defines architectural phase exit criteria without execution checkboxes or handoffs. `context.md` points to the registry and one live `tasks.md` ledger, not a second status log.
+- For active work, the [Restart section](operational-artifacts.md#restart-template) identifies the owner, current priority, blockers, verification evidence and next authorized action. Before execution, check the candidate's readiness row instead.
 - Tasks are checkable and mirror the plan's phases.
 - The implementation-agent contract makes `tasks.md` the hot ledger, batches task updates at phase milestones, and separates implementation completion, verification disposition, and the phase commit.
 - Every phase records exact phase-owned paths, a concrete planned declarative commit contract, and post-verification commit checkboxes; completed phases account for remaining working-tree changes.
 - Executive summaries, planned commit messages, and decision briefs pass the [shared readability check](../../conventional-commit/resources/reader-first-writing.md#readability-check): concrete meaning first, sufficient technical detail next.
-- Context and plan update triggers are narrow enough to prevent documentation churn, while a dated handoff remains mandatory before pause or transfer.
+- Before pause or transfer, reconcile affected tasks and date the live Restart section. Check the pointer still resolves; do not require a separate handoff in context.
 - Resume guidance is context-first: it selects the active PR scope from the registry (active or in-review scope first, then the earliest Planned candidate passing readiness), never the first phase or first unchecked historical task, and reads only that scope's ledger and named plan sections.
 - No instruction moves the whole triad into a worktree, keeps two editable full copies, or retires the programme when one PR merges.
 
@@ -118,7 +118,7 @@ git diff --check -- .agents/skills .agents/contract
 
 Validate changed machine-consumed manifests with their repository parser; run product tests only when executable behavior changed.
 
-Run the planned implementation test suite only during implementation, not while producing the plan. Record known baseline failures honestly in context and tasks.
+Run the planned implementation test suite only during implementation, not while producing the plan. Record known baseline failures in the affected task ledger.
 
 ## Final Response (Self-Contained Executive Plan Brief)
 

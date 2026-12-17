@@ -18,7 +18,7 @@
 The repository maintains an explicit operational boundary between **Macro Project Tracking** and **Micro Engineering Execution**:
 
 - **Macro project plane** (`event/work/active-<task>.yaml` and the native Git Development panel): one item per separately merged PR scope (S programme = 1 Work Item; M programme = 1 parent + 2–5 Sub-items), Epic parent UUID, native dependencies/relations, acceptance criteria and human-visible progress. Branches (`feat/EVENT-XXX-<slug>`), commits (`Refs: EVENT-XXX`) and PRs (`[EVENT-XXX]`) link natively.
-- **Micro execution plane** (canonical triad plus the selected scope's execution copy): plan holds architecture and RFC 2119 scenario contracts; tasks hold the PR registry and Red/Green/Refactor loops; context holds working memory; phase commits are declarative Conventional Commits.
+- **Micro execution plane** (canonical triad plus the selected scope's execution copy): plan holds architecture and RFC 2119 scenario contracts; tasks hold the PR registry, live Restart section and Red/Green/Refactor loops; context points to them. Phase commits are declarative Conventional Commits.
 - The canonical triad and the shared active Plane file survive intermediate merges and retire only under the [contract's completion rule](pr-scope-contract.md#completion-and-retention).
 
 ## Review State Contract
@@ -37,22 +37,28 @@ The I-VSD report owns moral analysis; the CTO review owns technical-readiness de
 ## Context File
 
 The canonical context is a pointer. A scoped context, if present, points into the same selected ledger;
-neither keeps a separate handoff log. Keep the pointer and restart section together within 200 lines
-and under 15 KB; 100–200 lines is a ceiling range, not a length target. Use fewer lines when sufficient.
+neither keeps a separate handoff log. Keep the pointer and Restart section together under 15 KB
+and at most 200 lines. A shorter handoff is preferable when it answers the same questions.
 
 ```markdown
 # <Human Title> — Context
 
+Last Updated: YYYY-MM-DD Europe/Brussels
+
+## Review State
+<Compact shared review state as above.>
+
 ## Programme Resume Pointer
 - **Active capability / scope:** <descriptive outcome and scope ID, or no active scope>
 - **PR registry:** <file and heading; owns delivery, reconciliation, cleanup and delegation>
-- **Live ledger:** <file and Restart heading named by that registry row; or not delegated>
+- **Live ledger:** <selected tasks file and Restart heading, including in-tree work; or readiness row if not yet active>
 ```
 
 ### Restart Template
 
 Place this section at the top of the selected `*-tasks.md` section or its delegated execution copy.
-Link to the owning phase row or receipt instead of restating details.
+Refresh it in place before pause or transfer. Link to the owning phase row or receipt instead of
+restating details. A reviewer follows the pointer to this record; a delegated snapshot is not live.
 
 ```markdown
 ## Restart
@@ -60,8 +66,8 @@ Link to the owning phase row or receipt instead of restating details.
   active phase/task and accountable owner; last updated with time zone>
 - **Checkout and changed inputs:** <literal path, branch, observed HEAD, target/baseline,
   delegated plan revision/digest; owned changes, index and unrelated residue; changed inputs and impact>
-- **Evidence:** <pending, passed, failed, unrun or unknown; exact command and cwd, input identity,
-  run/receipt handle, result or missing proof, artifact path, cause and affected obligation>
+- **Evidence:** <pending, running, passed, failed, unrun or unknown; owner, exact command and cwd,
+  input identity, run/receipt handle, result or missing proof, artifact path, cause and affected obligation>
 - **Live holds:** <scope/action fenced, owner, start, event that ends it, expiry, live proof
   and how to recover it; or none established after checking>
 - **Decisions and constraints:** <kind, authority/source, scope, consequence and current applicability;
@@ -70,6 +76,14 @@ Link to the owning phase row or receipt instead of restating details.
   prerequisite evidence, and expected result; or specific reconciliation needed>
 - **Do not:** <scope-specific prohibitions and authorization boundaries; what must not be repeated>
 ```
+
+For a check that can outlive the session, save **pending** in Restart before launching it.
+Record the owner, command, working directory, revision and changed inputs, plus a unique
+attempt reference and where to look for evidence. If that record cannot be saved, do not launch.
+As soon as a handle is available, attach it to the same attempt and mark it **running**.
+Record the terminal result against those inputs. A pending record without a handle does not
+prove that launch never happened; [recover the attempt](../../implement-tasks/resources/pr-execution-lifecycle.md#recover-a-pending-action)
+before considering a retry (`INV-VERIFY-002`).
 
 Classify a person preference as guidance, project policy by its current repository authority, a programme
 decision by its approved scope and source, and a temporary lease as a scoped coordination hold with the
@@ -207,6 +221,7 @@ Use the lightest update that keeps repository state truthful:
 | Trigger | Required update | Do not do |
 |---|---|---|
 | Task(s) completed | Batch checkbox updates at logical phase milestones or phase verification | Churn status on every minor edit |
+| Before a resumable check, at launch and at exit | Update the [same Restart attempt](#restart-template) immediately: pending → handle → result | Wait for phase end to record the launch or infer failure from a lost observer |
 | Phase implementation completed | Reconcile phase tasks and run the applicable phase gate once | Repeat full-project checks after individual tasks |
 | Phase verification resolved | Use planned declarative contract without loading `conventional-commit`, commit exact phase-owned paths on the PR branch | Reload/recompose truthful contract, defer to new session, or record commit hashes |
 | PR review handoff or merge | Reconcile delivery into the canonical scope section and registry; patch only delegated sections and justified shared decisions | Replace the canonical triad with the execution copy or mark delivery complete from checkboxes |
@@ -214,7 +229,7 @@ Use the lightest update that keeps repository state truthful:
 | New task discovered | Add it under the owning phase with acceptance criteria and dependencies | Hide it in chat or context only |
 | Blocker or validation failure | Mark affected work blocked and record cause plus recovery action in tasks; investigate root cause | Claim the repository is green without resolving failure |
 | Scope, architecture, sequence, risk, or acceptance changed | Update plan, then mirror task impact | Re-baseline unchanged sections |
-| Phase, blocker, failure, decision or handoff (including compaction/close) | Refresh the Restart section; change context only if its pointer changed; retire ended holds under the lifecycle | Append another handoff or leave incomplete work undocumented |
+| Phase, blocker, failure, decision or handoff (including compaction/close) | Refresh and date Restart; change context only for a changed pointer or shared review state; retire ended holds under the lifecycle | Append another handoff or leave incomplete work undocumented |
 
 Implementation completion, verification disposition, phase completion and PR completion are distinct. Check an implementation task when its acceptance criteria are satisfied. The phase completes only after its own verification is green and all phase-owned Conventional Commits succeed. The PR completes only after its acceptance gate, verified merge and acceptance reconciliation; cleanup is a separate authorized step.
 

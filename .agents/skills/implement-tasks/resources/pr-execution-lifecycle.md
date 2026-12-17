@@ -68,8 +68,11 @@ session state is unavailable.
    missing execution location calls for scoped reconciliation, not recreation,
    switching or replay. Preserve unrelated work and keep historical receipts tied
    to their original inputs.
-2. Locate the pending command, its input identity, owner and existing run or
-   receipt. Reattach to the recorded run or ask its owner for the terminal result.
+2. Match the pending attempt to its owner, command, checkout and inputs. If the
+   session stopped between launch and handle capture, use the attempt reference
+   and recorded evidence location to find the native run or receipt. Reattach
+   to a matching run or ask its owner for the terminal result. A missing handle,
+   an empty directory or a reused process ID cannot establish that nothing ran.
    A missing exit is **unknown**; an older pass on different inputs does not
    settle it. Do not relaunch while ownership or execution is unresolved. After
    reconciliation, run only the missing or invalidated check if authorized.
@@ -123,6 +126,8 @@ not by rereading the whole programme every session.
   require alignment. Optional unrelated work may graduate to backlog; required
   scope remains visible in this programme unless the user removes it.
 - Separate implemented tasks, verification disposition and successful commits.
+  Follow the [Restart checkpoint sequence](../../implementation-plan/resources/operational-artifacts.md#restart-template)
+  before launching a resumable check, when its handle arrives and at completion.
   Update Restart at phase, blocker, failure, decision and handoff checkpoints;
   use the template's budget and evidence routes rather than a second history.
 - Apply Ring 1 in-memory slices and Ring 2 single-project/single-provider phase

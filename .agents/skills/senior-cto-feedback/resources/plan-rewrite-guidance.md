@@ -38,7 +38,7 @@ Do not rewrite only the strategy and leave the other two files stale.
 When improving a workstream:
 
 1. tighten `...-plan.md` to reflect the real architecture and sequence;
-2. update `...-context.md` so the current status, next step, and risks match the rewritten plan;
+2. verify that `...-context.md` points to the right registry and ledger after the rewrite;
 3. update `...-tasks.md` so each undelegated PR scope, phase and verification step maps to the rewritten plan and the registry reflects scope changes;
 4. remove or rename tasks that no longer match the recommended direction;
 5. compare the rewrite against I-VSD refresh triggers and synchronize review state;
@@ -56,8 +56,8 @@ Every piece of architectural analysis, risk profiling, adversarial stress-testin
 | **Source-Free Research & Seams Evidence** | `plan.md` §2 Source-Grounded Current State (Evidence Log, Seams) | Codebase reality, verified types, callers/callees, extension seams, and AST evidence live directly in §2.1–§2.9 of the plan. |
 | **Socratic Stress-Testing Challenges**<br>(Scenarios, Questions, Edge Cases) | `plan.md` §3 Proposed Future State & §5 Architecture Decisions | Converts Socratic challenges directly into explicit RFC 2119 requirements (WHEN/THEN behavior rules) and concrete architectural invariants. |
 | **"The Worst Break" Catastrophic Failure Mode** | `plan.md` §7.1 Testing Strategy / §9 Security & `tasks.md` Phase Red Tasks | Documents the catastrophic production failure mode in the testing strategy, and immediately translates it into failing Invariant-Breaker specification tests in Phase Red before implementation. |
-| **Ranked Top Risks & Minimum Acceptable Fixes**<br>(Blocker, Critical, Major) | `plan.md` §13/§14.2 Risk Register & `context.md` Known Risks | Preserves ranked risks with concrete mitigations, severity tiers, and verification triggers in the risk register rather than an isolated review document. |
-| **Breaking Deletions & Legacy Elimination** | `plan.md` §12 Migration & Compatibility Plan & `context.md` Key Decisions | Explicitly records obsolete code, endpoints, tables, and adapter shims marked for outright deletion under greenfield development principles. |
+| **Ranked Top Risks & Minimum Acceptable Fixes**<br>(Blocker, Critical, Major) | `plan.md` §13/§14.2 Risk Register | Keep mitigations, severity and verification triggers here. Reference active blockers from Restart. |
+| **Breaking Deletions & Legacy Elimination** | `plan.md` §12 Migration & Compatibility Plan | Record obsolete code, endpoints, tables and adapters to delete, with the operator impact. |
 | **PR Scope Boundaries & Readiness** | `plan.md` §6 scope definitions & `tasks.md` PR Registry | Stable scope IDs, independently mergeable outcomes, prerequisites and readiness conditions survive across sessions; delegated snapshots are left for their live owner. |
 | **Test-First Sequences & Atomic Commits** | `tasks.md` Phase Checklist & Planned Commit Contracts | Turns architectural advice into an executable, verifiable sequence of Red -> Green -> Refactor tasks with path-limited Conventional Commits. |
 | **Plane Tracking Plan** | `plan.md` §0 Plane Tracking Plan, `tasks.md` Plane Tracking checkboxes & `event/work/active-<task-slug>.yaml` | Right-sizes the items the plan owns (one per separately merged PR; no phase, test, or review items; at most 6 new items without approval), fixes Epic parent, labels, priority, and module, and sets state `Backlog` -> `Ready` on approval so plan approval and the Plane board agree. |
@@ -144,34 +144,12 @@ Phase-close commit outcome: <benefit-led phase outcome>
 
 ## Required `context.md` Rewrite Shape
 
-Ensure the context file remains implementation-resumable:
-
-```markdown
-# <Workstream Name> — Context
-
-Last Updated: YYYY-MM-DD Europe/Brussels
-
-## SESSION PROGRESS (YYYY-MM-DD Europe/Brussels)
-### ✅ COMPLETED
-### 🟡 IN PROGRESS
-### ⏭️ NEXT
-### ⚠️ BLOCKERS
-
-## Quick Resume
-## Programme Resume Pointer
-## Key Files And Responsibilities
-## Key Decisions
-## Constraints And Rules To Remember
-## Validation Baseline
-## Current Known Risks / Unknowns
-## Handoff Notes
-```
-
-Rewrite rules:
-
-- `NEXT` and Quick Resume must name the active PR scope (an Implementing or In review scope or its pending finalization) or, failing that, the earliest Planned candidate and its readiness conditions; never a hard-coded first phase or first unchecked historical task.
-- blockers must be current, not historical clutter.
-- key decisions must include any breaking-change choice and operator impact.
+Use the [context pointer and shared review state](../../implementation-plan/resources/operational-artifacts.md#context-file).
+Follow the registry to the active scope, including review or pending finalization. Otherwise identify
+the earliest planned candidate and its readiness conditions. Never select by checkbox order.
+The [Restart section](../../implementation-plan/resources/operational-artifacts.md#restart-template)
+belongs to the live ledger. Verify current blockers and evidence there without duplicating them
+in context. A proposal for a delegated owner is not a change to that owner's live status.
 
 ## Required `tasks.md` Rewrite Shape
 
@@ -186,6 +164,7 @@ Last Updated: YYYY-MM-DD Europe/Brussels
 ## PR Registry
 ## Implementation Maintenance Rules
 ## PR-<OUTCOME>: ... (readiness; live or delegated snapshot)
+### Restart (live scope only)
 ### Phase 1: ...
 ### Phase 2: ...
 ### Phase N Verification — targeted phase gate (Tier 4: documentation checks)

@@ -49,7 +49,7 @@ flowchart TB
     subgraph DevDocTriad["Active Workstream (dev/active/<task>/)"]
         PlanMD["<task>-plan.md\n(Architecture & Scenarios)"]
         TasksMD["<task>-tasks.md\n(Execution Ledger + Commit Packets)"]
-        ContextMD["<task>-context.md\n(Working Memory & Handoffs)"]
+        ContextMD["<task>-context.md\n(Resume pointer)"]
     end
 
     subgraph Verification["Verification & Quality Gates"]
@@ -129,7 +129,7 @@ flowchart TD
     subgraph Stage2["Stage 2: Implementation Planning & Interrogation (User-Invoked)"]
         IVSDDoc --> PlanTrigger["User Prompt:\n'Create implementation plan for <feature>'"]
         PlanTrigger --> PlanSkill["implementation-plan Skill\n• Ingests i-vsd Deliverable\n• Runs /grill-me Technical Socratic Interrogation\n• Plane Tracking Plan: 1 item per merged PR\n• Reuse search: event/work/ + MCP PQL\n• Authors event/work/active-<task>.yaml locally (Backlog, parent only under a committed Epic)\n• Dependencies: conventional-commit for commit contracts\n• (If Major Fork: robin-neutral Steelmanning)"]
-        PlanSkill --> DevDocTriadInit["Initializes dev/active/<task>/\n• <task>-plan.md (Scenarios & Architecture)\n• <task>-tasks.md (Tests + Declarative Commit Contracts)\n• <task>-context.md (Ephemeral Working Memory)\n• Plane Tracking Plan in plan.md §0\n• Plane action checkboxes in tasks.md"]
+        PlanSkill --> DevDocTriadInit["Initializes dev/active/<task>/\n• <task>-plan.md (Scenarios & Architecture)\n• <task>-tasks.md (Tests + Declarative Commit Contracts)\n• <task>-context.md (Resume pointer)\n• Plane Tracking Plan in plan.md §0\n• Plane action checkboxes in tasks.md"]
     end
 
     subgraph Stage3["Stage 3: Adversarial CTO Audit & Socratic Stress-Test (User-Invoked)"]
@@ -205,8 +205,10 @@ flowchart TD
 ## 3. Zero-Knowledge Cold-Start & Classification Lifecycle
 
 For a fresh task, follow the question until you can name the decision owner and the evidence
-that would show a wrong result. For interrupted work, [recover ownership](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#selection-and-topology)
-before taking action. The order below guides retrieval, not precedence over required reads.
+that would show a wrong result. For interrupted work, [locate the selected checkout and owner](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#selection-and-topology),
+then [recover the pending action](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#recover-a-pending-action)
+before resuming. Finding the worktree does not establish that a check ended.
+The order below guides retrieval, not precedence over required reads.
 
 1. **Always on:** [constitution](../../AGENTS.md#authority), local constraints and [registry](INVARIANTS.md).
    Separate [boundaries, defaults and preferences](GOVERNANCE.md#decision-framework).
@@ -298,7 +300,7 @@ stateDiagram-v2
     state "dev/active/<task>/" as ActiveWorkstream {
         state "plan.md (Authoritative Design)" as PlanDoc
         state "tasks.md (Hot Execution Ledger)" as TasksDoc
-        state "context.md (Ephemeral Working Memory)" as ContextDoc
+        state "context.md (Resume Pointer)" as ContextDoc
         
         PlanDoc: • Architectural Decisions & ADRs
         PlanDoc: • RFC 2119 Behavioral Contract
@@ -310,11 +312,11 @@ stateDiagram-v2
         TasksDoc: • Test-First Order (Red -> Green -> Refactor)
         TasksDoc: • Declarative Commit Contracts
         TasksDoc: • Hot execution status ([ ], [x])
+        TasksDoc: • Live Restart — owner, blockers, evidence and next action
         TasksDoc: ❌ NO commit hash recording
         
-        ContextDoc: • Quick Resume State & Priority
-        ContextDoc: • Active Blockers & Investigation Notes
-        ContextDoc: • Ephemeral Session Handoffs (Optional)
+        ContextDoc: • Programme scope and review state
+        ContextDoc: • Registry and live ledger location
         ContextDoc: ❌ NO commit hash recording
     }
 
@@ -347,8 +349,9 @@ The canonical unit is the **root programme** in `dev/active/<programme>/`. It co
 | Artifact | Authoritative Responsibility | Strictly Forbidden Content | Update Frequency |
 |---|---|---|---|
 | `*-plan.md` | High-level architecture, design decisions, RFC 2119 contracts, `WHEN`/`THEN` scenarios, phase exit criteria, rollback handling. | Granular task checklists, `- [ ]` checkboxes, dynamic statuses (`IN PROGRESS`), ephemeral session progress. | Only when architectural direction or scope shifts. |
-| `*-tasks.md` | PR scope registry (delivery, reconciliation, cleanup, delegation, PR identity, retained obligations), hot execution ledger for undelegated scopes or delegated snapshots, granular Red/Green/Refactor tasks, exact phase-owned paths, verification commands, declarative planned commit contracts, and task statuses (`[ ]`, `[x]`). | Long architectural narratives, trade-off debates, session handoff logs, commit hash recording. | During planning, after each subtask, and after each phase commit. |
-| `*-context.md` | Programme resume pointer and ephemeral working memory for session pauses/handoffs, quick resume state, active blockers, loaded evidence ledger, validation baseline results. | Duplicate task checklists, full source code copies, redundant documentation paste, commit hash recording. | At start of session, on blockers, and before handoff/pause. |
+| `*-tasks.md` | PR registry, delegated snapshots, Red/Green/Refactor tasks, owned paths, verification commands and planned commits. The selected live ledger owns [Restart](../../.agents/skills/implementation-plan/resources/operational-artifacts.md#restart-template): owner, pending checks, blockers, evidence and next action. | Duplicate live copies, chronological logs and architectural debates. | [Maintenance cadence](../../.agents/skills/implementation-plan/resources/operational-artifacts.md#progressive-maintenance-cadence), including before launch and transfer. |
+| `*-context.md` | Programme resume pointer to the registry and selected ledger, plus compact review state. | A second checklist, handoff log or validation history. | When the pointer or shared review state changes. |
+
 ### The Triad As The Sole Inter-Session Serialization Protocol
 
 Because implementation workflows span distinct sessions (Planner $\rightarrow$ Adversarial Review $\rightarrow$ Implementer), **the Dev-Doc Triad (`plan.md`, `context.md`, `tasks.md`) serves as the stateless serialization wire between agents**.
@@ -367,8 +370,8 @@ Instead, **100% of the CTO review's analytical depth and research findings are a
 | **Source-Free Research & Seams Evidence** | `plan.md` §2 Source-Grounded Current State (§2.1–§2.9) | Verified codebase reality, AST types, callers/callees, extension seams, and AST evidence live directly in the plan's current state report. |
 | **Socratic Stress-Testing Challenges**<br>*(Scenarios, Questions, Edge Cases)* | `plan.md` §3 Proposed Future State & §5 Architecture Decisions | Translates Socratic challenges into explicit RFC 2119 requirements (`WHEN`/`THEN` behavioral contracts) and concrete architectural invariants. |
 | **"The Worst Break" Catastrophic Failure Mode** | `plan.md` §7.1 Testing Strategy / §9 Security & `tasks.md` Phase Red Tasks | Documents the catastrophic production failure mode in the testing strategy, and immediately translates it into failing Invariant-Breaker specification tests in Phase Red before implementation. |
-| **Ranked Top Risks & Minimum Acceptable Fixes**<br>*(Blocker, Critical, Major)* | `plan.md` §13/§14.2 Risk Register & `context.md` Known Risks | Preserves ranked risks with concrete mitigations, severity tiers, and verification triggers in the active risk register. |
-| **Breaking Deletions & Legacy Elimination** | `plan.md` §12 Migration & Compatibility Plan & `context.md` Key Decisions | Explicitly records obsolete code, endpoints, tables, and adapter shims marked for outright deletion under greenfield development principles. |
+| **Ranked Top Risks & Minimum Acceptable Fixes**<br>*(Blocker, Critical, Major)* | `plan.md` §13/§14.2 Risk Register | Keep mitigations, severity and verification triggers here. Reference active blockers from Restart. |
+| **Breaking Deletions & Legacy Elimination** | `plan.md` §12 Migration & Compatibility Plan | Record obsolete code, endpoints, tables and adapters to delete, with the operator impact. |
 | **Test-First Sequences & Atomic Commits** | `tasks.md` Phase Checklist & Planned Commit Contracts | Turns architectural advice into an executable, verifiable sequence of Red -> Green -> Refactor tasks with path-limited Conventional Commits. |
 
 ### The Dual-Plane Cognitive Model (Dev-Doc Triad vs Project-as-Code)
@@ -392,7 +395,7 @@ flowchart LR
         DevDocTriad["dev/active/<task>/\n(Gitignored Ephemeral Working Memory)"]
         PlanMD["<task>-plan.md (Scenarios & ADRs)"]
         TasksMD["<task>-tasks.md (Red/Green/Refactor Ledger)"]
-        ContextMD["<task>-context.md (Session Handoffs)"]
+        ContextMD["<task>-context.md (Resume Pointer)"]
         
         DevDocTriad --> PlanMD
         DevDocTriad --> TasksMD
@@ -572,7 +575,7 @@ The agent reads canonical `dev/active/<programme>/*-context.md` first, resolves 
 #### 2. Resume Protocol & Working Memory Discipline
 
 When cold-starting or resuming an in-flight workstream:
-1. **Scoped Orientation**: On session start, read `*-context.md` (resume pointer, blockers), resolve the selected scope in `*-tasks.md`, then load only that scope's named design headings, shared invariants and downstream contracts. In the execution location, inspect `git log -n 5 --oneline`, dirty files and the index. Agents never implement blind to the dependency contracts the selected scope affects.
+1. **Scoped Orientation**: Follow `*-context.md` through the registry to the live Restart section. Check blockers and [recover pending actions](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#recover-a-pending-action). Load only the scope's named design headings, shared invariants and downstream contracts. In the execution location, inspect `git log -n 5 --oneline`, dirty files and the index.
 2. **Execution Economy**: Don't reread the whole programme every session. Load the active phase plus the design and contracts it references.
 3. **Re-Orientation Triggers**: Expand retrieval when a concrete contradiction, changed dependency, blocker or developer redirect needs it.
 4. **Baseline Sanity**: Establish upstream freshness and the required baseline once before a product edit. Never pull into a dirty shared checkout or switch it for a comparison. Documentation-only scopes use document checks instead of a sliced test.
@@ -597,7 +600,7 @@ Each phase follows a rigorous Red $\rightarrow$ Green $\rightarrow$ Refactor cyc
 4. **Three-Tier Failure Triage**:
    - **Class A (Direct Feature Regressions)**: Failing assertions in code touched by this feature. Must resolve in-phase before commit.
    - **Class B (Feature-Induced Integration Ripple)**: Unmodified callers/fixtures broken by changed contracts. If minor (< 15m), align immediately. If structural/cross-domain, pause with a Decision Brief before absorbing.
-   - **Class C (Pre-Existing Baseline Rot)**: Environment quirks, unmigrated table assumptions, or failures reproducing on clean `origin/develop`. Run the same real `dotnet test --project ...` in a clean authorized comparison location (`git test` isn't a command). If it reproduces on the clean base, log under `## Quarantined Baseline Failures` in `*-context.md` and quarantine immediately. Never derail the task to fix pre-existing baseline rot.
+   - **Class C (Pre-Existing Baseline Rot)**: Environment quirks, unmigrated table assumptions, or failures reproducing on clean `origin/develop`. Run the same real `dotnet test --project ...` in a clean authorized comparison location (`git test` isn't a command). If it reproduces, record the comparison in the live ledger and follow [quarantine eligibility and reporting](TESTING.md#quarantine). Never derail the task to fix pre-existing baseline rot.
 5. **Declarative Phase Commit**: Stage owned files (`git add -- <paths>`) and commit using the planned Conventional Commit contract from `tasks.md` without loading `conventional-commit` or logging commit hashes in markdown.
 6. **Reconcile Ledger**: Batch task checkbox updates in `tasks.md`.
 
@@ -661,7 +664,7 @@ Before declaring work complete or pushing, the agent promotes durable knowledge 
    - **Partitioned Workstream Summary**:
      - *Delivered Features*: Capabilities and behaviors added by the approved plan.
      - *Integration Repairs*: Necessary mechanical adjustments to fixtures/callers matching new contracts.
-     - *Quarantined Baseline Issues*: Pre-existing repo rot or flaky suites logged in `context.md` / `dev/backlog/` and excluded from this PR.
+     - *Quarantined Baseline Issues*: Pre-existing failures recorded in the live ledger with follow-up in `dev/backlog/` and excluded from this PR.
    - Observed CI and automated reviewer status; label unavailable or unstarted checks honestly.
    - Clear instruction to user: report review comments or CI failures, or give merge/finalization direction.
 5. **Post-Merge Reconciliation**: On merge direction, verify the actual merged state with native evidence (`gh pr view <number> --json state,mergedAt,mergeCommit,baseRefName,headRefName,url` plus refreshed target history). Approval or Closed unmerged is not delivery; squash and rebase merges are proven by merge metadata and target content, not original-tip ancestry. Reconcile final reviewed changes, keep unmet acceptance as retained obligations, and correct affected future contracts.
@@ -737,7 +740,7 @@ flowchart TD
     CheckScope -->|"Yes"| OwnedTest["Phase-Owned Defect:\nFix immediately in current task"]
     CheckScope -->|"No"| ReproCheck["Base Branch Reproduction Check:\nRun failing test on untouched develop worktree"]
     ReproCheck --> Reproduces{"Reproduces on\nclean base?"}
-    Reproduces -->|"Yes (Pre-existing)"| QuarantineAction["Yak-Shaving Quarantine Rule:\n1. Strictly FORBIDDEN from fixing in this task\n2. Record in *-context.md under Pre-Existing Technical Debt\n3. File dev/backlog/<slug>.md\n4. Quarantine category + quarantined_test\nentry in temporaries.json; proceed"]
+    Reproduces -->|"Yes (Pre-existing)"| QuarantineAction["Yak-Shaving Quarantine Rule:\n1. Strictly FORBIDDEN from fixing in this task\n2. Record comparison in the live ledger\n3. File dev/backlog/<slug>.md\n4. For eligible cases: Quarantine category + quarantined_test\nentry in temporaries.json; proceed"]
     Reproduces -->|"No (Regression)"| RegressionAction["True Blast Radius Defect:\nInvestigate task's unintended side effects via graph"]
 ```
 
@@ -749,7 +752,7 @@ flowchart TD
 4. **No Interface Bypassing**: Tests must verify state transitions through the public interface. A test must not bypass the domain aggregate to assert directly against raw database tables.
 5. **Mock Boundary Rule**: Mock **ONLY** external third-party infrastructure (payment gateways, external email delivery, system clock, random generators). **NEVER mock internal domain entities, aggregate roots, repositories, or native CQS handlers.** Use real domain entities and in-memory or Testcontainers-backed databases.
 6. **The 3-Ring Progressive Verification Hierarchy**: Subtasks run fast in-memory sliced tests (< 2s). Phase exits run single-project Release builds + single designated provider tests (< 15s). Each PR runs the affected provider matrix, migration and architecture checks at its acceptance gate before merge, and final programme acceptance covers cross-capability promises. Tier 4 docs scopes skip .NET suites; explicit user overrides apply only within their stated boundaries.
-7. **The Yak-Shaving Quarantine Rule**: Unrelated pre-existing test suite rot or container flakiness is quarantined as a registered, expiring `quarantined_test` temporary that still runs in the reporting-only `quarantined-tests` job, logged under `*-context.md` / `dev/backlog/`, and never repaired during unrelated feature work, skipped or retried ([Testing § Quarantine](TESTING.md#quarantine)).
+7. **The Yak-Shaving Quarantine Rule**: Record unrelated pre-existing failures in the live ledger with follow-up in `dev/backlog/`. Eligible quarantines require a registered, expiring `quarantined_test` temporary and continued execution in the reporting-only `quarantined-tests` job. Never repair them in unrelated feature work, skip them or retry to green ([Testing § Quarantine](TESTING.md#quarantine)).
 8. **Pure Domain Invariants over Persistence Queries**: 90%+ of algorithmic, normalization, validation, and state-machine checks live in `Event.Domain.UnitTests` without Docker dependencies.
 
 ---

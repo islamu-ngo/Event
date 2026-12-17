@@ -9,8 +9,14 @@ internal sealed class VerificationRecovery(string directory, string planHash)
     internal static string Plan(string id, CapabilitySelection plan, VerificationInputs inputs) =>
         JsonSerializer.Serialize(new
         {
-            Version = 1, id, Root = VerificationInputs.Digest(Environment.CurrentDirectory), inputs,
-            Lane = "pure", plan, Expected = plan.Projects.Select(VerificationEvidence.For), CapabilitySelection.Omissions
+            Version = 1,
+            id,
+            Root = VerificationInputs.Digest(Environment.CurrentDirectory),
+            inputs,
+            Lane = "pure",
+            plan,
+            Expected = plan.Projects.Select(VerificationEvidence.For),
+            CapabilitySelection.Omissions
         });
 
     internal void Seal()
@@ -141,9 +147,15 @@ internal sealed class VerificationRecovery(string directory, string planHash)
             string start = Path.Combine(directory, $"step-{step}.starting");
             var result = new Completion
             {
-                StartHash = VerificationInputs.HashFile(start), Verdict = verdict, Binary = binary, Digest = digest,
-                End = DateTimeOffset.UtcNow, Duration = Stopwatch.GetElapsedTime(_clock),
-                Exit = exit, Executed = executed, Cleanup = cleanup
+                StartHash = VerificationInputs.HashFile(start),
+                Verdict = verdict,
+                Binary = binary,
+                Digest = digest,
+                End = DateTimeOffset.UtcNow,
+                Duration = Stopwatch.GetElapsedTime(_clock),
+                Exit = exit,
+                Executed = executed,
+                Cleanup = cleanup
             };
             VerificationCommand.Publish(directory, $"step-{step}.done", JsonSerializer.Serialize(result));
             if (verdict == "passed" && cleanup == "complete")

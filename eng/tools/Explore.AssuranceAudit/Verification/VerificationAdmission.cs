@@ -9,9 +9,9 @@ internal static class VerificationAdmission
     internal static string Check(long memory, long disk, long required, long engine) =>
         (memory, disk, required, engine) switch
         {
-            (< 0, _, _, _) => "unknown-host",
+            ( < 0, _, _, _) => "unknown-host",
             (_, < 0, _, _) => "unknown-disk",
-            (< 4096, _, _, _) => "insufficient-host",
+            ( < 4096, _, _, _) => "insufficient-host",
             (_, < 2048, _, _) => "insufficient-disk",
             (_, _, 0, _) => "admitted",
             (_, _, < 0, _) or (_, _, _, < 0) => "unknown-engine",

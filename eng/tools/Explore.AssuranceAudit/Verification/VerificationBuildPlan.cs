@@ -112,30 +112,30 @@ internal sealed class VerificationBuildPlan(Selection selection, VerificationInp
             using var json = JsonDocument.Parse(items);
             evaluations.Add(project + "|" + imports + "|" + Metadata(json.RootElement));
             foreach (var group in json.RootElement.GetProperty("Items").EnumerateObject())
-            foreach (var item in group.Value.EnumerateArray())
-            {
-                if (group.NameEquals("AssemblyAttribute")) continue;
-                bool runtime = group.NameEquals("Content") || group.NameEquals("None");
-                if (runtime && !IsCopied(item)) continue;
-                string path = item.GetProperty("FullPath").GetString() ?? throw new InvalidDataException();
-                if (runtime)
+                foreach (var item in group.Value.EnumerateArray())
                 {
-                    if (!path.StartsWith(Environment.CurrentDirectory + "/", StringComparison.Ordinal) ||
-                        Path.GetExtension(path) is not (".json" or ".txt" or ".csv" or ".xml") ||
-                        Path.GetFileName(path).StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) ||
-                        path.Contains("/secrets/", StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException();
-                    sourceFiles.Add(path);
+                    if (group.NameEquals("AssemblyAttribute")) continue;
+                    bool runtime = group.NameEquals("Content") || group.NameEquals("None");
+                    if (runtime && !IsCopied(item)) continue;
+                    string path = item.GetProperty("FullPath").GetString() ?? throw new InvalidDataException();
+                    if (runtime)
+                    {
+                        if (!path.StartsWith(Environment.CurrentDirectory + "/", StringComparison.Ordinal) ||
+                            Path.GetExtension(path) is not (".json" or ".txt" or ".csv" or ".xml") ||
+                            Path.GetFileName(path).StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) ||
+                            path.Contains("/secrets/", StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException();
+                        sourceFiles.Add(path);
+                    }
+                    else if (group.NameEquals("ProjectReference")) projects.Enqueue(path);
+                    else if (Path.GetExtension(path) is ".cs" or ".resx" or ".dll" or ".editorconfig" or ".globalconfig"
+                        || path == Path.GetFullPath("schemas/moderation-capabilities.json"))
+                    {
+                        if (group.NameEquals("Analyzer")) files.Add(path);
+                        else sourceFiles.Add(path);
+                    }
+                    else throw new InvalidDataException();
                 }
-                else if (group.NameEquals("ProjectReference")) projects.Enqueue(path);
-                else if (Path.GetExtension(path) is ".cs" or ".resx" or ".dll" or ".editorconfig" or ".globalconfig"
-                    || path == Path.GetFullPath("schemas/moderation-capabilities.json"))
-                {
-                    if (group.NameEquals("Analyzer")) files.Add(path);
-                    else sourceFiles.Add(path);
-                }
-                else throw new InvalidDataException();
-            }
         }
         sourceDigest = VerificationInputs.HashFiles(sourceFiles);
         return VerificationInputs.Digest(string.Join('\n', evaluations) + sourceDigest + VerificationInputs.HashFiles(files));

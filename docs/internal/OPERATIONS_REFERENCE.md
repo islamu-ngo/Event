@@ -54,6 +54,13 @@ dotnet run eng/tools/render-governance.cs                                       
 
 ### Execution profiles
 
+On Linux, use `eng/verify scope event-creation` or `eng/verify scope api-key-issuance` from the checkout.
+Append `--plan` to bootstrap the audit tool and preview the ordered pure selections without running tests.
+The launcher uses the private scratch directory below and tries `event-restoration-verification.lock` once.
+Exit 75 means busy: consult the owner rather than queueing another build. Exit 2 rejects a selection;
+3 indicates a prerequisite failure. A completed process is not proof of the selected cases (exit 4).
+These checks omit infrastructure, live authority and required CI.
+
 `ISLAMU_EXECUTION_PROFILE` selects `constrained`, `balanced` (default) or `performance`. All TUnit assemblies inherit
 memory-aware concurrency through `BoundedTestDiscoveryHook` and `TestExecutionProfile`; Testcontainers builders bind
 RAM and JVM ceilings through `ContainerResourceBounds`. On low-RAM or multi-tasking machines and in agent sessions:

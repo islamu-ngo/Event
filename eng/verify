@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Linux entry point. The audit executable alone resolves test recipes.
+set -euo pipefail
+umask 077
+cd -P -- "$(dirname -- "$0")/.."
+invalid() { echo 'usage: eng/verify scope NAME [--plan]' >&2; exit 2; }
+[[ ${1-} == scope && ${2-} =~ ^[a-z][a-z-]{0,47}$ ]] || invalid
+[[ $# == 2 || ( $# == 3 && $3 == --plan ) ]] || invalid
+
+day=$(date -u +%Y%m%d)
+run=$day-$(< /proc/sys/kernel/random/uuid)
+dir=.omo/evidence/$day-contribution-feedback-loop/$run
+for part in .omo .omo/evidence "${dir%/*}"; do
+    [[ ! -L $part && ( ! -e $part || -O $part ) ]] || exit 3
+    mkdir -p "$part"
+done
+mkdir "$dir"
+printf '1\n%s\n%s\n%s\n' "$PWD" "$2" "${3-run}" >"$dir/request"
+state() { printf '%s\n' "$1" >"$dir/state.tmp"; mv -T "$dir/state.tmp" "$dir/state"; echo "$run $1"; }
+state pending
+scratch=$HOME/.cache/agent-tmp
+[[ ${TMPDIR-$scratch} == "$scratch" && $(realpath -e "$scratch") == "$scratch" &&
+   -O $scratch && $(stat -c %a "$scratch") == 700 ]] || { state blocked-scratch; exit 3; }
+export TMPDIR=$scratch ISLAMU_EXECUTION_PROFILE=constrained DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+export MSBUILDDISABLENODEREUSE=1 DOTNET_GCConserveMemory=5 DOTNET_CLI_TELEMETRY_OPTOUT=1
+slot=$scratch/event-restoration-verification.lock
+[[ ! -L $slot && ( ! -e $slot || ( -O $slot && -f $slot ) ) ]] || exit 3
+exec 9>>"$slot"
+flock -n 9 || { state blocked-busy; exit 75; }
+state bootstrap
+tool=eng/tools/Explore.AssuranceAudit
+dotnet build "$tool/Explore.AssuranceAudit.csproj" --configuration Release -m:1 -nr:false \
+    --no-incremental --verbosity quiet -p:RestoreLockedMode=true 9>&- >/dev/null 2>&1 ||
+    { state blocked-bootstrap; exit 3; }
+export EVENT_VERIFY_RUN=$run
+dotnet "$tool/bin/Release/net10.0/Explore.AssuranceAudit.dll" . --verify "$@" 9>&-

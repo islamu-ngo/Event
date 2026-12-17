@@ -5,7 +5,7 @@ namespace Explore.AssuranceAudit.Verification;
 
 internal sealed record VerificationInputs(string Head, string Index, string Sources, string Tool)
 {
-    public string Profile => "Release/net10.0/constrained/pure/v1";
+    public string Profile { get; } = "Release/net10.0/constrained/pure/v1";
 
     internal static VerificationInputs Capture()
     {
@@ -44,19 +44,27 @@ internal sealed record VerificationInputs(string Head, string Index, string Sour
 
     internal static IEnumerable<string> Tree(string directory, bool buildInputs)
     {
-        if (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException();
+        CheckedAttributes(directory);
         foreach (string path in Directory.EnumerateFileSystemEntries(directory))
         {
-            var attributes = File.GetAttributes(path);
-            if (attributes.HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException();
+            var attributes = CheckedAttributes(path);
             if (!attributes.HasFlag(FileAttributes.Directory))
             {
                 if (!buildInputs || IsBuildInput(path)) yield return path;
                 continue;
             }
-            if (buildInputs && Path.GetFileName(path) is "bin" or "obj" or "TestResults") continue;
+            if (buildInputs && IsGeneratedDirectory(path)) continue;
             foreach (var file in Tree(path, buildInputs)) yield return file;
         }
+    }
+
+    private static bool IsGeneratedDirectory(string path) => Path.GetFileName(path) is "bin" or "obj" or "TestResults";
+
+    private static FileAttributes CheckedAttributes(string path)
+    {
+        var attributes = File.GetAttributes(path);
+        if (attributes.HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException();
+        return attributes;
     }
 
     internal static string HashFiles(IEnumerable<string> paths)
@@ -72,7 +80,7 @@ internal sealed record VerificationInputs(string Head, string Index, string Sour
 
     internal static string HashFile(string path)
     {
-        if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException();
+        CheckedAttributes(path);
         using var input = File.OpenRead(path);
         return Convert.ToHexStringLower(SHA256.HashData(input));
     }

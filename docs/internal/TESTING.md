@@ -130,10 +130,16 @@ change. A missing stamp or output forces compilation; an unreadable graph cannot
 Test discovery and execution still run on a hit. This costs more than a timestamp check but
 protects against removed items, stale generated files and stale test assemblies.
 
+The helper restores locked assets before evaluation. On a miss it builds without another
+restore and compares the full evaluation before and after compilation. A changed import,
+compiler setting or package input prevents publication of a new receipt.
 The build receipt binds the evaluated graph, including runtime-copy metadata and supported
 fixture bytes. Resume and finalization evaluate completed projects again. A newer cache
 entry cannot certify a previous attempt. An unsupported copy input blocks verification
 rather than allowing the helper to inspect private configuration.
+These two project graphs use declared build inputs. If adding a custom target that reads
+undeclared files during compilation, use a fresh direct build instead until those inputs
+are represented in the evaluation. The helper does not trace arbitrary target execution.
 
 Prepare the pinned SDK and locked dependencies first. The helper uses only the local feed and
 existing package cache for restore. If either is incomplete, restore the named project with

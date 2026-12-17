@@ -20,10 +20,20 @@ public sealed class VerificationBuildPlanTests
     [Test]
     public async Task ReplacedCacheCannotSettleAnOlderProjectReceipt()
     {
-        string original = new('a', 64);
-        string changed = new('b', 64);
-        await Assert.That(VerificationBuildPlan.Matches("compiled:" + original, original)).IsTrue();
-        await Assert.That(VerificationBuildPlan.Matches("reused:" + original, changed)).IsFalse();
+        using var project = new ProjectFixture();
+        var receipt = project.Receipt("constrained");
+        string original = project.Evaluation();
+        await Assert.That(receipt.TryRemember(original, original)).IsTrue();
+        await Assert.That(receipt.Confirms("compiled:" + original, original)).IsTrue();
+        await File.WriteAllTextAsync(project.Import, "changed");
+        string changed = project.Evaluation();
+        await Assert.That(receipt.TryRemember(original, changed)).IsFalse();
+        await Assert.That(receipt.CanReuse(changed)).IsFalse();
+        await Assert.That(receipt.CanReuse(original)).IsTrue();
+        await Assert.That(receipt.TryRemember(changed, changed)).IsTrue();
+        await Assert.That(receipt.Confirms("reused:" + original, changed)).IsFalse();
+        await Assert.That(receipt.Confirms("compiled:" + original, null)).IsFalse();
+        await Assert.That(receipt.Confirms("reused:" + changed, changed)).IsTrue();
     }
 
     [Test]
@@ -34,13 +44,13 @@ public sealed class VerificationBuildPlanTests
         {
             string linked = Path.Combine(directory, "shared.cs");
             string untracked = Path.Combine(directory, "new.cs");
-            File.WriteAllText(linked, "before");
+            await File.WriteAllTextAsync(linked, "before");
             string baseline = VerificationInputs.HashFiles([linked]);
-            File.WriteAllText(linked, "after!");
+            await File.WriteAllTextAsync(linked, "after!");
             File.SetLastWriteTimeUtc(linked, DateTime.UnixEpoch);
             await Assert.That(VerificationInputs.HashFiles([linked])).IsNotEqualTo(baseline);
-            File.WriteAllText(linked, "before");
-            File.WriteAllText(untracked, "");
+            await File.WriteAllTextAsync(linked, "before");
+            await File.WriteAllTextAsync(untracked, "");
             await Assert.That(VerificationInputs.HashFiles([linked, untracked])).IsNotEqualTo(baseline);
         }
         finally
@@ -57,35 +67,56 @@ public sealed class VerificationBuildPlanTests
     [Arguments("wrong-profile", false)]
     [Arguments("changed-import", false)]
     [Arguments("changed-output", false)]
+    [Arguments("added", false)]
+    [Arguments("missing-stamp", false)]
+    [Arguments("changed-linked", false)]
     public async Task ReuseRequiresCurrentMembershipContentsProfileAndOutputs(string change, bool reusable)
     {
-        string directory = Directory.CreateTempSubdirectory().FullName;
-        try
+        using var project = new ProjectFixture();
+        string before = project.Evaluation();
+        await Assert.That(project.Receipt("constrained").TryRemember(before, before)).IsTrue();
+        switch (change)
         {
-            string source = Path.Combine(directory, "linked.cs");
-            string import = Path.Combine(directory, "build.props");
-            string binary = Path.Combine(directory, "generated.dll");
-            File.WriteAllText(source, "old");
-            File.WriteAllText(import, "a");
-            File.WriteAllText(binary, "image");
-            var baseline = VerificationBuildPlan.Key(directory, "constrained");
-            switch (change)
-            {
-                case "older-content":
-                    File.WriteAllText(source, "new");
-                    File.SetLastWriteTimeUtc(source, DateTime.UnixEpoch);
-                    break;
-                case "removed": File.Delete(source); break;
-                case "missing-output": File.Delete(binary); break;
-                case "changed-output": File.WriteAllText(binary, "other"); break;
-                case "changed-import": File.WriteAllText(import, "b"); break;
-            }
-            string profile = change == "wrong-profile" ? "balanced" : "constrained";
-            await Assert.That(VerificationBuildPlan.Key(directory, profile) == baseline).IsEqualTo(reusable);
+            case "older-content":
+                await File.WriteAllTextAsync(project.Source, "new");
+                File.SetLastWriteTimeUtc(project.Source, DateTime.UnixEpoch);
+                break;
+            case "added": await File.WriteAllTextAsync(project.Source + ".cs", "added"); break;
+            case "removed": File.Delete(project.Source); break;
+            case "missing-output": File.Delete(project.Binary); break;
+            case "missing-stamp": File.Delete(project.Cache); break;
+            case "changed-output": await File.WriteAllTextAsync(project.Binary, "other"); break;
+            case "changed-import": await File.WriteAllTextAsync(project.Import, "b"); break;
+            case "changed-linked": await File.WriteAllTextAsync(project.Linked, "other"); break;
         }
-        finally
+        var current = project.Receipt(change == "wrong-profile" ? "balanced" : "constrained");
+        string evaluation = project.Evaluation();
+        await Assert.That(current.CanReuse(evaluation)).IsEqualTo(reusable);
+        await Assert.That(current.Confirms("compiled:" + before, evaluation)).IsEqualTo(reusable);
+    }
+
+    private sealed class ProjectFixture : IDisposable
+    {
+        private readonly string _root = Directory.CreateTempSubdirectory().FullName;
+        public string Source => Path.Combine(_root, "src", "test.cs");
+        public string Linked => Path.Combine(_root, "shared.cs");
+        public string Import => Path.Combine(_root, "build.props");
+        public string Binary => Path.Combine(_root, "bin", "test.dll");
+        public string Cache => Path.Combine(_root, "receipt");
+        private string Assets => Path.Combine(_root, "project.assets.json");
+
+        public ProjectFixture()
         {
-            Directory.Delete(directory, recursive: true);
+            Directory.CreateDirectory(Path.Combine(_root, "src"));
+            Directory.CreateDirectory(Path.Combine(_root, "bin"));
+            foreach (string path in new[] { Source, Linked, Import, Binary, Assets,
+                Path.ChangeExtension(Binary, ".deps.json"), Path.ChangeExtension(Binary, ".runtimeconfig.json") })
+                File.WriteAllText(path, "initial");
         }
+
+        public BuildReceipt Receipt(string profile) => new(Binary, Assets, Cache, profile);
+        public string Evaluation() => VerificationInputs.HashFiles(
+            [.. Directory.GetFiles(Path.Combine(_root, "src")), Linked, Import, Assets]);
+        public void Dispose() => Directory.Delete(_root, recursive: true);
     }
 }

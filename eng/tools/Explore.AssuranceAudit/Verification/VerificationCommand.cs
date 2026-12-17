@@ -8,8 +8,26 @@ internal static class VerificationCommand
 {
     internal static int Run(string root, string[] args)
     {
+        try
+        {
+            return args is ["doctor"] ? VerificationDoctor.Report() : RunSelection(root, args);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or InvalidDataException or JsonException or KeyNotFoundException or FormatException)
+        {
+            Console.Error.WriteLine("Verification unavailable or interrupted; evidence incomplete. Check the SDK, checkout and recorded owner.");
+            return 4;
+        }
+    }
+
+    private static int RunSelection(string root, string[] args)
+    {
         bool resume = args is ["resume", _];
-        if (!resume && CapabilitySelection.Parse(args) is null) return 2;
+        if (!resume && CapabilitySelection.Parse(args) is null)
+        {
+            Console.Error.WriteLine("Invalid selection. Only pure event-creation and api-key-issuance checks are available.");
+            return 2;
+        }
         string id = Environment.GetEnvironmentVariable("EVENT_VERIFY_RUN") ?? "";
         string target = resume ? args[1] : id;
         const string pattern = @"\A[0-9]{8}-[a-f0-9-]{36}\z";
@@ -17,54 +35,45 @@ internal static class VerificationCommand
         string Location(string run) => Path.Combine(root, ".omo", "evidence", run[..8] + "-contribution-feedback-loop", run);
         string directory = Location(target);
         string request = Location(id);
-        try
+        if (!File.Exists(Path.Combine(request, "request"))) return 3;
+        var plan = CapabilitySelection.Parse(resume ? ["scope", VerificationRecovery.Scope(directory)] : args);
+        if (plan is null) return Finish(request, "refused", 2);
+        string admission = VerificationAdmission.Verify(id, plan);
+        if (admission != "admitted") return Finish(request, admission, 3);
+        var inputs = VerificationInputs.Capture();
+        string manifest = VerificationRecovery.Plan(target, plan, inputs);
+        string hash = VerificationInputs.Digest(manifest + "\n");
+        var journal = new VerificationRecovery(directory, hash);
+        int next = 0;
+        if (resume)
         {
-            if (!File.Exists(Path.Combine(request, "request"))) return 3;
-            var plan = CapabilitySelection.Parse(resume ? ["scope", VerificationRecovery.Scope(directory)] : args);
-            if (plan is null) return Finish(request, "refused", 2);
-            string admission = VerificationAdmission.Verify(id, plan);
-            if (admission != "admitted") return Finish(request, admission, 3);
-            var inputs = VerificationInputs.Capture();
-            string manifest = VerificationRecovery.Plan(target, plan, inputs);
-            string hash = VerificationInputs.Digest(manifest + "\n");
-            var journal = new VerificationRecovery(directory, hash);
-            int next = 0;
-            if (resume)
-            {
-                if (hash != VerificationInputs.HashFile(Path.Combine(directory, "plan.json")) ||
-                    !int.TryParse(Environment.GetEnvironmentVariable("EVENT_VERIFY_GENERATION"),
-                        System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int seen) ||
-                    (next = journal.Recover(seen, plan.Projects)) < 0)
-                    return Finish(request, "refused", 4);
-                Publish(request, "state", "resumed");
-            }
-            else Publish(directory, "plan.json", manifest);
-            Console.WriteLine("Pure · Release · constrained · serial build then test · TRX");
-            foreach (var selection in plan.Projects)
-                Console.WriteLine($"{selection.Project} {selection.Filter} minimum={selection.Minimum} {selection.Reason}");
-            Console.WriteLine(CapabilitySelection.Omissions);
-            if (plan.Preview) return Finish(directory, "preview", 0);
+            if (hash != VerificationInputs.HashFile(Path.Combine(directory, "plan.json")) ||
+                !int.TryParse(Environment.GetEnvironmentVariable("EVENT_VERIFY_GENERATION"),
+                    System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int seen) ||
+                (next = journal.Recover(seen, plan.Projects)) < 0)
+                return Finish(request, "refused", 4);
+            Publish(request, "state", "resumed");
+        }
+        else Publish(directory, "plan.json", manifest);
+        Console.WriteLine("Pure · Release · constrained · serial build then test · TRX");
+        foreach (var selection in plan.Projects)
+            Console.WriteLine($"{selection.Project} {selection.Filter} minimum={selection.Minimum} {selection.Reason}");
+        Console.WriteLine(CapabilitySelection.Omissions);
+        if (plan.Preview) return Finish(directory, "preview", 0);
 
-            if (!resume) Publish(directory, "state", "ready-0");
-            for (int project = next / 3; project < plan.Projects.Length; project++)
-            {
-                var selection = plan.Projects[project];
-                var verdict = Verify(journal, selection, inputs, project * 3, next);
-                Console.WriteLine($"{selection.Class}: {verdict}");
-                if (verdict != "passed") return Finish(directory, verdict, verdict == "failed" ? 1 : 4);
-            }
-            if (inputs != VerificationInputs.Capture() || journal.Recover(6, plan.Projects) != 6 ||
-                plan.Projects.Any(project => !new VerificationBuildPlan(project, inputs).OutputsMatch()))
-                return Finish(directory, "incomplete", 4);
-            journal.Seal();
-            return Finish(directory, "passed", 0);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
-            or System.ComponentModel.Win32Exception or InvalidDataException or JsonException or KeyNotFoundException or FormatException)
+        if (!resume) Publish(directory, "state", "ready-0");
+        for (int project = next / 3; project < plan.Projects.Length; project++)
         {
-            Console.Error.WriteLine("Verification interrupted; evidence incomplete.");
-            return 4;
+            var selection = plan.Projects[project];
+            var verdict = Verify(journal, selection, inputs, project * 3, next);
+            Console.WriteLine($"{selection.Class}: {verdict}");
+            if (verdict != "passed") return Finish(directory, verdict, verdict == "failed" ? 1 : 4);
         }
+        if (inputs != VerificationInputs.Capture() || journal.Recover(6, plan.Projects) != 6 ||
+            plan.Projects.Any(project => !new VerificationBuildPlan(project, inputs).OutputsMatch()))
+            return Finish(directory, "incomplete", 4);
+        journal.Seal();
+        return Finish(directory, "passed", 0);
     }
 
     private static string Verify(VerificationRecovery journal, Selection selection, VerificationInputs inputs, int step, int next)

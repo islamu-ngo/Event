@@ -8,19 +8,48 @@ if [[ $(ps -o sid= -p "$$" | tr -d ' ') != "$$" ]]; then
     exec setsid --wait "$0" "$@"
 fi
 cd -P -- "$(dirname -- "$0")/.."
-invalid() { echo 'usage: eng/verify scope NAME [--plan] | status | evidence RUN | resume RUN'; exit 2; }
+invalid() { echo 'usage: eng/verify scope NAME [--plan] | status | evidence RUN | resume RUN | doctor'; exit 2; }
+export GIT_MASTER=1 GIT_PAGER=cat DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true DOTNET_CLI_TELEMETRY_OPTOUT=1
+tool=eng/tools/Explore.AssuranceAudit
+output=$tool/bin/Release/net10.0
+stamp=.omo/evidence/verify-tool.sha256
+tool_source() {
+    git rev-parse --verify HEAD || return 1
+    sha256sum eng/verify global.json Directory.Build.props Directory.Packages.props .editorconfig NuGet.Config || return 1
+    find . eng eng/tools -maxdepth 1 \( -name '*.props' -o -name '*.targets' -o -name '*.rsp' \
+        -o -name .editorconfig -o -name '*.globalconfig' -o -name global.json \) -print0 |
+        LC_ALL=C sort -z | xargs -0 sha256sum || return 1
+    find "$tool" \( -name obj -o -name bin \) -prune -o \
+        \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name packages.lock.json \) \
+        -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+}
+fingerprint() {
+    [[ -d $output && $(realpath -e "$output") == "$PWD/$output" && -f $output/Explore.AssuranceAudit.dll ]] || return 1
+    [[ -z $(find "$output" -type l -print -quit) ]] || return 1
+    {
+        printf '%s\n' "$1"
+        find "$output" -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+    } | sha256sum | cut -d' ' -f1
+}
+unavailable() {
+    echo 'Verification tool unavailable or stale. No build or test attempted.'
+    echo 'Use docs/internal/DEVELOPER_GUIDE.md (Focused pilot checks): event-creation and api-key-issuance.'
+    echo 'Graph: native-search. C#: targeted-compiler. YAML: owning-parser. SDK and selectors unverified.'
+    exit 3
+}
 valid_id() { [[ $1 =~ ^[0-9]{8}-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$ ]]; }
 private_file() {
     [[ -f $1 && ! -L $1 && -O $1 && $(stat -c '%a:%h' "$1") == 600:1 && $(stat -c %s "$1") -le $2 ]]
 }
 inspect() {
-    local id=$1 path value scope hash
+    local id=$1 path value scope hash record root
     valid_id "$id" || return 1
     path=.omo/evidence/${id:0:8}-contribution-feedback-loop/$id
     [[ -d $path && -O $path && $(realpath -e "$path") == "$PWD/$path" &&
         $(stat -c %a "$path") == 700 ]] || return 1
     private_file "$path/state" 64 || return 1
     read -r value <"$path/state" || return 1
+    [[ $(stat -c %s "$path/state") == $((${#value}+1)) ]] || return 1
     case $value in
         passed)
             private_file "$path/seal" 65 || return 1
@@ -31,7 +60,17 @@ inspect() {
             hash=$(sha256sum "$path/plan.json" "$path"/step-{0..5}.{starting,running,done} |
                 cut -d' ' -f1 | sha256sum | cut -d' ' -f1) || return 1
             [[ $hash == "$(< "$path/seal")" ]] || return 1
-            scope=$(jq -er 'select(.Version==1 and .Lane=="pure") | .plan.Scope' "$path/plan.json") || return 1
+            root=$(printf %s "$PWD" | sha256sum | cut -d' ' -f1) || return 1
+            scope=$(jq -ers --arg id "$id" --arg root "$root" '
+                select(length==7) | .[0] as $plan |
+                select($plan.Version==1 and $plan.id==$id and $plan.Root==$root and
+                       $plan.Lane=="pure" and $plan.plan.Preview==false and
+                       ($plan.plan.Projects|length)==2 and
+                       all(.[1:][]; .Verdict=="passed" and .Cleanup=="complete" and .Exit==0) and
+                       .[3].Executed==$plan.plan.Projects[0].Minimum and
+                       .[6].Executed==$plan.plan.Projects[1].Minimum and
+                       all(.[3,6]; (.Executed|type)=="number" and .Executed>0)) |
+                $plan.plan.Scope' "$path/plan.json" "$path"/step-{0..5}.done) || return 1
             [[ $scope == event-creation || $scope == api-key-issuance ]] || return 1
             echo "$id passed $scope (historical pure checks only)"
             if [[ ${2-} == detail ]]; then
@@ -40,14 +79,22 @@ inspect() {
             fi
             ;;
         pending|bootstrap|starting-[0-5]) echo "$id $value (outcome unknown)" ;;
-        ready-[0-6]|blocked-*|preview|interrupted|drift|failed|build-failed|discovery-incomplete|runner-incomplete|incomplete|cleanup-failed|resumed|refused)
-            [[ $value =~ ^[a-z0-9-]{1,32}$ ]] || return 1
-            echo "$id $value" ;;
+        blocked-busy|blocked-home|blocked-scratch|blocked-owner|blocked-surviving-owner|blocked-cgroup|blocked-capacity|\
+        blocked-profile|blocked-prerequisites|blocked-bootstrap|ready-[0-6]|preview|interrupted|drift|failed|build-failed|\
+        discovery-incomplete|runner-incomplete|incomplete|cleanup-failed|resumed|refused) echo "$id $value" ;;
         *) return 1 ;;
     esac
 }
 unset EVENT_VERIFY_GENERATION
 case ${1-} in
+    doctor)
+        [[ $# == 1 ]] || invalid
+        private_file "$stamp" 65 && [[ $(realpath -e "$stamp") == "$PWD/$stamp" ]] || unavailable
+        type -P dotnet | awk 'END {exit NR!=1}' || unavailable
+        source_id=$(tool_source | sha256sum | cut -d' ' -f1) || unavailable
+        current=$(fingerprint "$source_id") || unavailable
+        [[ $(< "$stamp") == "$current" ]] || unavailable
+        exec dotnet "$output/Explore.AssuranceAudit.dll" . --verify doctor ;;
     status)
         [[ $# == 1 ]] || invalid
         shopt -s nullglob
@@ -97,8 +144,7 @@ scratch=$home/.cache/agent-tmp
 [[ ${TMPDIR-$scratch} == "$scratch" && $(realpath -e "$scratch") == "$scratch" &&
    -O $scratch && $(stat -c %a "$scratch") == 700 ]] || { state blocked-scratch; exit 3; }
 export TMPDIR=$scratch ISLAMU_EXECUTION_PROFILE=constrained DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
-export MSBUILDDISABLENODEREUSE=1 DOTNET_GCConserveMemory=5 DOTNET_CLI_TELEMETRY_OPTOUT=1
-export DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true GIT_MASTER=1 GIT_PAGER=cat
+export MSBUILDDISABLENODEREUSE=1 DOTNET_GCConserveMemory=5
 unset TUNIT_MAX_PARALLEL_TESTS ISLAMU_TEST_PARALLEL_LIMIT
 slot=$scratch/event-restoration-verification.lock
 [[ ! -L $slot && ( ! -e $slot || ( -O $slot && -f $slot ) ) ]] || exit 3
@@ -148,9 +194,15 @@ disk=$(df -Pm "$scratch" . | awk 'NR==2 || (NR>2 && $4<min) {min=$4} END {print 
 [[ $disk =~ ^[0-9]+$ && $disk -ge 2048 && $memory -ge 4096 ]] || blocked capacity
 export EVENT_VERIFY_MEMORY=$memory EVENT_VERIFY_DISK=$disk
 state bootstrap
-tool=eng/tools/Explore.AssuranceAudit
+source_id=$(tool_source | sha256sum | cut -d' ' -f1) || blocked bootstrap
 dotnet build "$tool/Explore.AssuranceAudit.csproj" --configuration Release -m:1 -nr:false \
     --no-incremental --verbosity quiet -p:RestoreLockedMode=true "-p:RestoreSources=$PWD/vendor/secretkit/feed" 9<&- |& tail -n 0 ||
     { state blocked-bootstrap; exit 3; }
 export EVENT_VERIFY_RUN=$run
-dotnet "$tool/bin/Release/net10.0/Explore.AssuranceAudit.dll" . --verify "$@"
+after=$(tool_source | sha256sum | cut -d' ' -f1) || blocked bootstrap
+[[ $source_id == "$after" ]] || blocked bootstrap
+fingerprint "$source_id" | publish "$stamp" || blocked bootstrap
+result=0
+dotnet "$output/Explore.AssuranceAudit.dll" . --verify "$@" || result=$?
+if (( result == 2 )); then state refused; fi
+exit "$result"

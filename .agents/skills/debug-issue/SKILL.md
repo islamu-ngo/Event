@@ -10,6 +10,12 @@ priority: high
 
 # Debug Issue: Disciplined Diagnosis Loop
 
+For the [focused pilots](../../../docs/internal/DEVELOPER_GUIDE.md#focused-pilot-checks),
+use `eng/verify doctor` to separate unavailable tools from a product failure. A C# language
+server error calls for the targeted Release compiler; missing YAML support calls for the
+owning parser. Check selector and discovery before attributing an empty run to product code.
+Record any unverified diagnostics; a fallback does not certify the missing tool.
+
 A disciplined 6-phase protocol for diagnosing defects and regressions. Never skip phases without explicit justification.
 
 ## Phase 1: Build a Deterministic Red Feedback Loop (Spend 90% of Effort Here)

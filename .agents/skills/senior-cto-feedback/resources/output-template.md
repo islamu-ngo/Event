@@ -41,13 +41,11 @@ The finishing chat response must follow this structure:
 - **Metadata**: Updated CTO Review status to `Applied & Aligned (YYYY-MM-DD)`
 
 #### 2. Context (`<task>-context.md`)
-- **Quick Resume & Status**: [Synchronized active status; NEXT names the active PR scope, or the earliest Planned candidate and its readiness conditions]
+- **Resume pointer**: [Checked the route to the registry and live Restart section, or the next candidate's readiness row]
 - **Delegated Scope Amendments**: [Amendments recorded for live owners of Implementing/In review scopes, or "none delegated"]
-- **Key Decisions**: [Recorded architectural forks, breaking change positions, and scoping boundaries]
-- **Validation Baseline**: [Updated targeted test commands and baseline verification checks]
-- **Blockers & Risks**: [Removed stale items, documented active dependency gates]
 
 #### 3. Task Checklist (`<task>-tasks.md`)
+- **Restart**: [Verified current blockers, evidence and next action against the live ledger; flag discrepancies to its owner. Link decisions to the plan.]
 - **Test-First Invariant Ordering**: [Restructured tasks into explicit Task N.1 Red Phase (failing tests) -> Task N.2 Green Phase (handler) -> Task N.3 Refactor]
 - **Anti-Tautology**: [Replaced shallow mock assertions with domain invariant and contract assertions]
 - **Atomic Commit Contracts**: [Authored complete Conventional Commit packets for every phase, with path-limited git commands and benefit-led titles]

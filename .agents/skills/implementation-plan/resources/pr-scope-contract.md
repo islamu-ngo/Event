@@ -18,7 +18,7 @@ The complete `dev/active/<programme>/` triad remains canonical in the main check
 |---|---|
 | `*-plan.md` | Original requested outcomes, shared architecture/invariants, scenarios, PR boundaries and dependency contracts |
 | `*-tasks.md` | PR registry, delegation metadata, retained obligations, detailed tasks for undelegated scopes and snapshots for delegated scopes |
-| `*-context.md` | Programme resume pointer, material decisions, blockers and concise evidence |
+| `*-context.md` | Programme resume pointer to the registry and selected ledger, plus compact shared review state |
 
 One selected PR has one live detailed execution owner. Its scoped execution copy
 owns that PR's tasks, necessary discoveries and session memory. Mark the canonical
@@ -139,7 +139,7 @@ The tasks registry records these mutable fields for every scope:
 | Delegation | Canonical source revision, execution location, branch, owner and live-ledger location |
 | PR / blockers / obligations | Actual PR identity and target when known; missing evidence and unmet criteria with owners |
 
-These fields belong in tasks/context, not dynamic status inside plan design.
+The registry owns these fields. Context points to it; the live ledger's [Restart section](operational-artifacts.md#restart-template) owns current handoff evidence, not the plan design.
 Readiness and merge do not imply acceptance, reconciliation, or cleanup.
 
 ## Selection And Readiness

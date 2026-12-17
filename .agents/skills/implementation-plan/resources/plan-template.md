@@ -221,7 +221,7 @@ Follow the [PR sizing default](pr-scope-contract.md#pr-sizing-default-and-anti-o
 > - `plan.md` defines **architectural phases, goals, component files, phase-level acceptance criteria, verification commands, and rollback strategy**.
 > - Do **NOT** include granular `#### Task N.M:` execution blocks, task descriptions/effort, or `[ ]` / `[x]` checkboxes in `plan.md`.
 > - All granular task breakdowns (`Task N.M`), Red/Green/Refactor task sequences, and actionable execution checklists belong **strictly in `tasks.md`**.
-> - Ephemeral session progress, shared working-tree dirty scopes, test pass counts, and handoffs belong **strictly in `context.md`**.
+> - Progress, dirty paths, check results and handoff evidence belong in the selected task ledger. `context.md` points to its Restart section.
 
 #### Behavioral Slice Rule: Invariant-First Slicing (in `tasks.md`)
 To prevent **Post-Hoc Test Tautology ("The Ugly Mirror")** on critical paths while avoiding excessive test toil on standard orchestration, structure tasks in `tasks.md` with appropriate rigor:
@@ -301,7 +301,7 @@ Keep this section short and high-leverage (strict **Quality over Quantity**):
    - **PR acceptance gate**: before merge, every check the PR's changed surface and matched intents require — for example the applicable provider matrix and migrations for a persistence PR, security invariant-breakers, integration or UI verification a path rule mandates. A later PR never owns the first validation of already merged changes.
    - **Programme acceptance**: cross-capability scenarios run once their prerequisite scopes have merged.
    - **Tier 4**: documentation and agent-context PRs run metadata, link, schema and diff checks, never .NET builds or tests.
-   - **User overrides**: an explicit programme-specific verification override is recorded in this section and context, applies only to this programme, and every PR handoff discloses the checks it left unrun.
+   - **User overrides**: record explicit verification overrides here and reference them in the affected ledger. They apply only to this programme. Disclose the checks left unrun at each PR handoff.
 
 Record additional intent-mandated projects as contract requirements and assign each to the gate of the PR that changes its surface; do not create artificial test-only phases or add runtime checks no rule or changed surface requires.
 
@@ -367,7 +367,7 @@ Require future implementation agents to:
 4. Treat `tasks.md` as the hot execution ledger: batch task checkbox completions at logical phase milestones or phase verification gates rather than churning status on every minor edit.
 5. Keep implementation-task, phase-verification, and phase-commit checkboxes separate; the phase is complete only after verification is resolved and its phase-owned commit succeeds.
 6. Update the task status summary, phase task list, and deferred work whenever task state changes.
-7. Update `context.md` only when pausing, transferring across sessions, or handling unexpected blockers; do not churn it for trivial progress.
+7. Keep the context pointer and shared review state current. Record active blockers and pending checks in the live ledger, not in context.
 8. Update the plan only when scope, architecture, phase order, acceptance criteria, risks, or validation strategy changes.
 9. Record failed validation with the known cause and next recovery action in tasks; resolve all phase failures before committing.
 10. Stage only phase-owned paths modified for this plan on the selected PR's task branch.
@@ -376,7 +376,7 @@ Require future implementation agents to:
 13. Load `conventional-commit` only when a permitted material divergence means the planned contract will not be used, recording the reason and replacement contract.
 14. Stage exact phase-owned paths and account for remaining working-tree changes before completing the phase.
 15. Stop at the selected PR's review handoff after reconciling delivery into the canonical scope section; never continue into the next PR in the same branch.
-16. Before pausing, compaction, or session transfer, reconcile affected tasks and add a concise dated handoff in `context.md`.
+16. Before pausing, compaction or transfer, reconcile affected tasks and update the dated Restart section in place. Verify that the context pointer and registry lead to it.
 17. Never report completion when repository reality and the task ledger disagree.
 
 Require every implementation summary to teach:

@@ -82,7 +82,7 @@ When the plan claims to follow `implementation-plan`, verify these concrete thin
 
 - `Last Updated: YYYY-MM-DD Europe/Brussels` exists in each file;
 - `plan.md` includes current state, future state, constraints, decisions, PR scopes with their phases, testing, docs/internal/ops/security/multi-tenancy/risk/success sections, and no mutable registry or delegation state;
-- `context.md` includes session progress, quick resume, key files, decisions, constraints, validation baseline, risks, and handoff notes;
+- `context.md` points to the registry and selected ledger; the [live Restart section](../../implementation-plan/resources/operational-artifacts.md#restart-template) carries the current handoff, blockers, next action and evidence references once work starts;
 - `tasks.md` includes implementation-maintenance rules, a PR registry with delivery, reconciliation, cleanup and delegation fields, phases grouped under stable scope IDs, a targeted gate at each phase end, an acceptance gate per PR, and remaining required work assigned to later scopes;
 - each scope is independently mergeable and states prerequisites and readiness conditions; later scopes may carry rolling detail but retain required outcomes, dependencies and acceptance;
 - context resume selects the active or next eligible PR scope from the registry, not a hard-coded first phase or first unchecked historical task;

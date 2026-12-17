@@ -321,6 +321,73 @@ intents:
       mandatory_reviewers:
         - backend-engineer-agent
 
+  - id: change-local-verification-tooling
+    title: "Change how the local verification helper selects, runs or reports checks"
+    category: infrastructure
+    triggers:
+      - "change the local verification helper"
+      - "modify local test selection"
+      - "change local verification evidence reporting"
+      - "repair local verification run recovery"
+    must_read_docs:
+      - AGENTS.md
+      - docs/internal/OPERATIONS_REFERENCE.md
+      - docs/internal/TESTING.md
+      - docs/internal/adr/ADR-contribution-feedback.md
+    load_skills: [debug-issue, review-pr]
+    load_rules:
+      - .agents/rules/tests.md
+      - .agents/rules/work-criticality-matrix.md
+    paths_in_scope:
+      - "eng/tools/Explore.AssuranceAudit/**/*.cs"
+      - "tests/Explore.Diagnostic.UnitTests/Execution/**"
+      - "tests/Event.Architecture.Tests/AssuranceAuditTests.cs"
+      - "docs/internal/OPERATIONS_REFERENCE.md"
+      - "docs/internal/TESTING.md"
+    paths_forbidden:
+      - "src/**"
+      - ".github/workflows/**"
+      - ".ci/**"
+      - "eng/enforcement/**"
+      - "eng/tools/Explore.AssuranceAudit/Governance/**"
+      - "eng/tools/Explore.AssuranceAudit/PersistenceCapabilityAudit.cs"
+      - "deploy/**"
+      - ".env*"
+      - "secrets/**"
+    minimum_tests: [Explore.Diagnostic.UnitTests, Event.Architecture.Tests]
+    docs_to_update: [docs/internal/OPERATIONS_REFERENCE.md, docs/internal/TESTING.md]
+    unique_acceptance:
+      - "Only helper changes qualify. Investigate an empty result read-only with debug-issue; correcting navigation is governance work. A fixture repair stays with the affected suite."
+      - "Match requested and executed cases on the same inputs. Prove a known selection and reject an empty, stale or mismatched result; interrupted work with no exit remains unknown."
+      - "Preserve serial execution, resource bounds, independent assertions, redaction and the affected provider obligations. Local feedback cannot replace required CI."
+    pr_checklist:
+      - "Show actual selection, counts, exit, elapsed time and omitted proofs for positive and negative controls. Check the real entry point and review the evidence for disclosure."
+    forbidden_without_approval:
+      - "Expanding to a second runner, changing required gates or weakening an execution floor"
+      - "Changing authority, tenant isolation, credential handling, product behavior or persisted data"
+    related_intents: [change-governance-document, test-suite-rationalization, change-build-or-ci-enforcement]
+    surface_class: build
+    invariant_ids: [INV-TOOL-001, INV-BUILD-001, INV-BUILD-002, INV-GOV-003, INV-VERIFY-001, INV-VERIFY-002, INV-SECRET-001]
+    preflight:
+      - "Trace the current assurance entry point and its callers, native project and case selectors, resource profile, output custody and any live owner before changing execution."
+      - "Separate CI enforcement and test portfolio changes. Reclassify authority or personal-data changes under the security or privacy owner before editing."
+    criticality:
+      tier: security
+      required_model_tier: advanced
+      verification_depth: extended
+      tenancy_scope: system_level
+      rollback_strategy: atomic_revert
+      intake_clarification_mode: standard_qa
+      exploration_protocol: bounded_caller_callee
+      testing_strategy: adversarial_concurrency_invariant_breakers
+      review_protocol: adversarial_invariant_check
+      safety_gates: [selection_integrity, bounded_execution, private_evidence]
+    verification_commands:
+      - "dotnet build tests/Explore.Diagnostic.UnitTests/Explore.Diagnostic.UnitTests.csproj --configuration Release -m:1 -nr:false --verbosity quiet"
+      - "dotnet test --project tests/Explore.Diagnostic.UnitTests/Explore.Diagnostic.UnitTests.csproj --configuration Release --no-build --verbosity quiet"
+      - "dotnet build tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release -m:1 -nr:false --verbosity quiet"
+      - "dotnet test --project tests/Event.Architecture.Tests/Event.Architecture.Tests.csproj --configuration Release --no-build --verbosity quiet"
+
   - id: test-suite-rationalization
     title: "Rationalize repository test architecture without changing product behavior"
     category: cross-cutting
@@ -1135,6 +1202,7 @@ intents:
     category: cross-cutting
     triggers:
       - "change governance document"
+      - "audit the contributor guide"
       - "governance document"
       - "agent governance"
       - "agents.md"
@@ -1169,6 +1237,8 @@ intents:
       - ".agents/CONTEXT_ENGINEERING.md"
       - ".agents/contract/**"
       - ".agents/benchmarks/cold-start-tasks.yaml"
+      - ".agents/benchmarks/README.md"
+      - "docs/internal/adr/ADR-contribution-feedback.md"
       - ".agents/rules/**"
       - ".omo/rules/**"
       - ".agents/skills/**"

@@ -131,9 +131,12 @@ mkdir "$dir"
 # Publish a complete record or none; util-linux rename stays on the same filesystem.
 publish() {
     local stage
-    stage=$(mktemp "$1.XXXXXXXX")
-    install -m 600 /dev/stdin "$stage"
-    rename --last -- "${stage#"$1"}" '' "$stage"
+    stage=$(mktemp "$1.XXXXXXXX") || return 1
+    if ! install -m 600 /dev/stdin "$stage" ||
+        ! rename --last -- "${stage#"$1"}" '' "$stage"; then
+        if [[ -e $stage ]]; then unlink -- "$stage"; fi
+        return 1
+    fi
 }
 printf '1\n%s\n%s\n%s\n' "$PWD" "$2" "${3-$1}" | publish "$dir/request"
 state() { printf '%s\n' "$1" | publish "$dir/state"; echo "$run $1"; }
@@ -206,7 +209,9 @@ dotnet build "$tool/Explore.AssuranceAudit.csproj" --configuration Release -m:1 
 export EVENT_VERIFY_RUN=$run
 after=$(tool_source | sha256sum | cut -d' ' -f1) || blocked bootstrap
 [[ $source_id == "$after" ]] || blocked bootstrap
-fingerprint "$source_id" | publish "$stamp" || blocked bootstrap
+current=$(fingerprint "$source_id") || blocked bootstrap
+[[ $current =~ ^[0-9a-f]{64}$ ]] || blocked bootstrap
+printf '%s\n' "$current" | publish "$stamp" || blocked bootstrap
 result=0
 dotnet "$output/Explore.AssuranceAudit.dll" . --verify "$@" || result=$?
 if (( result == 2 )); then state refused; fi

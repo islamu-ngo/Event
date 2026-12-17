@@ -202,8 +202,21 @@ credentials, raw user payloads, private run logs or personal evaluations are nee
 - Workstream: contribution-feedback-loop
 - Status: current / plan-aligned (report r3)
 - Reviewed input: contribution-feedback-loop r4, E8–E10
-- Findings and mitigations: IVSD-F001 → IVSD-M001; IVSD-F002 → IVSD-M002; IVSD-F003 → IVSD-M003; IVSD-F004 → IVSD-M004; IVSD-F005 → IVSD-M005; IVSD-F006 → IVSD-M006.
-- Required plan mappings: IVSD-M001 → S03–05,13–14 (06,17–19); IVSD-M002 → S06–08 (11,16,20); IVSD-M003 → S07–12,15 (12–15,21–24); IVSD-M004 → S02,05 (02,08); IVSD-M005 → S01,16 (04,20,25). See the named tasks and escalation owners in plan §9.
-- IVSD-M006 → S17–18, recovery admission, R01–R05, RESTORE and post-merge observation. The historical restoration ledger cannot authorize work.
-- Escalations required before: changing migrator attribution, introducing a test revoker, publishing or merging, or varying the limits above.
 - Refresh triggers: changed roles, data use, retention, exported diagnostics, recovery/retry decisions, provider scope, product defaults or reassignment of a mitigation.
+
+### Escalation owners
+
+The local plan is not part of a fresh checkout. Use the role and decision below to route a concern;
+the scenario and task numbers identify the corresponding work for maintainers.
+
+| Finding → mitigation | Scenarios and tasks | Escalate to | Before |
+|---|---|---|---|
+| IVSD-F001 → IVSD-M001 | S03–05, S13–14 · evidence 06.2, smoke 17.2, result integrity 18.2, parity 19.2 | Build owners | Waiving a check or accepting missing proof |
+| IVSD-F002 → IVSD-M002 | S06–08 · redaction 11.2, setup 16.2, comparisons 20.2 | Privacy owners | Exporting, retaining or linking additional data |
+| IVSD-F003 → IVSD-M003 | S07–12, S15 · isolation 12.2, publication 13.2, issuance 14.2, ownership 15.2, authority 21.1–24.2 | Security and persistence owners | Changing grants, tenancy, recovery or identity |
+| IVSD-F004 → IVSD-M004 | S02, S05 · expiry 02.2, restart 08.2 | Maintainers | Acting with conflicting ownership or assuming consent |
+| IVSD-F005 → IVSD-M005 | S01, S16 · baseline 04.2, paired costs 20.2, product outcome 25.2 | Product steward | Monitoring individuals or displacing product priorities |
+| IVSD-F006 → IVSD-M006 | S17–18 · recovery admission, R01–R05, RESTORE and post-merge observation | Restoration, security and release owners | Continuing after a recovery mismatch, changing migrator attribution, introducing a test revoker, publishing or merging |
+
+The historical restoration ledger cannot authorize work. Keep the two permission decisions separate
+and escalate any proposed change to these limits before acting.

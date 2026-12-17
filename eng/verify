@@ -174,10 +174,13 @@ start=$(awk '{print $22}' "/proc/$$/stat")
 printf '1 %s %s %s %s %s\n' "$boot" "$$" "$start" "$run" "$EVENT_VERIFY_NONCE" | publish "$owner"
 
 memory=$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)
-group=$(awk -F: '$1=="0" {print $3}' /proc/self/cgroup)
+group=$(awk -F: '
+    $1 != "0" && $2 ~ /(^|,)memory(,|$)/ {exit 1}
+    $1 == "0" {print substr($0, 4)}
+' /proc/self/cgroup) || blocked cgroup
 [[ $memory =~ ^[0-9]+$ && $group == /* && $group != *..* ]] || blocked capacity
-while [[ $group != / && -n $group ]]; do
-    base=/sys/fs/cgroup$group
+while :; do
+    base=/sys/fs/cgroup${group%/}
     [[ -d $base ]] || blocked cgroup
     if [[ -e $base/memory.max ]]; then
         limit=$(< "$base/memory.max")
@@ -188,7 +191,9 @@ while [[ $group != / && -n $group ]]; do
             if (( available < memory )); then memory=$available; fi
         fi
     fi
+    [[ $group != / ]] || break
     group=${group%/*}
+    group=${group:-/}
 done
 disk=$(df -Pm "$scratch" . | awk 'NR==2 || (NR>2 && $4<min) {min=$4} END {print min}')
 [[ $disk =~ ^[0-9]+$ && $disk -ge 2048 && $memory -ge 4096 ]] || blocked capacity

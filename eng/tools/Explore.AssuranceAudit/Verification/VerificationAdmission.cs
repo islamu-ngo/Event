@@ -25,7 +25,7 @@ internal static class VerificationAdmission
     internal static string Verify(string id, CapabilitySelection plan)
     {
         string scratch = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "agent-tmp");
-        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("TMPDIR") != scratch ||
+        if (!PrivateScratch(scratch, Path.GetTempPath()) ||
             Environment.GetEnvironmentVariable("ISLAMU_EXECUTION_PROFILE") != "constrained")
             return "blocked-profile";
         string slot = Path.Combine(scratch, "event-restoration-verification.lock");
@@ -40,12 +40,16 @@ internal static class VerificationAdmission
                 && line.Contains("FLOCK", StringComparison.Ordinal) && line.Contains("WRITE", StringComparison.Ordinal)))
             return "blocked-owner";
 
-        foreach (var selection in plan.Projects)
-            if (!File.Exists(selection.Project) || !File.Exists($"tests/{selection.Assembly}/packages.lock.json"))
-                return "blocked-prerequisites";
+        if (plan.Projects.Any(selection => !File.Exists(selection.Project) ||
+            !File.Exists($"tests/{selection.Assembly}/packages.lock.json"))) return "blocked-prerequisites";
 
         return Check(Budget("EVENT_VERIFY_MEMORY"), Budget("EVENT_VERIFY_DISK"), required: 0, engine: -1);
     }
+
+    internal static bool PrivateScratch(string scratch, string effectivePath) =>
+        OperatingSystem.IsLinux() && Path.TrimEndingDirectorySeparator(effectivePath) == scratch &&
+        new DirectoryInfo(scratch) is { Exists: true, LinkTarget: null } &&
+        File.GetUnixFileMode(scratch) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
     private static long Budget(string key) =>
         long.TryParse(Environment.GetEnvironmentVariable(key), NumberStyles.None, CultureInfo.InvariantCulture, out long value)

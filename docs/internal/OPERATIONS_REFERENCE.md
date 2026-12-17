@@ -63,6 +63,8 @@ These checks omit infrastructure, live authority and required CI.
 
 Use the login user's canonical `$HOME/.cache/agent-tmp` (0700), not a per-checkout alias.
 Allow at least 4 GiB available memory after cgroup limits and 2 GiB free in scratch and the checkout.
+The launcher checks cgroup v2 up to and including the visible root. A v1 memory controller
+on a hybrid host blocks admission because the v2 hierarchy cannot show its memory budget.
 These are admission minima, not guaranteed peak bounds. A private `.owner` pointer beside the existing
 slot records the boot, session, start ticks, request and nonce. A surviving session blocks another
 bootstrap even if its parent exited. Resolve an unknown owner before proceeding; never remove a lock

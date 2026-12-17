@@ -6,6 +6,30 @@ namespace Event.Architecture.Tests;
 public sealed class VerificationAdmissionTests
 {
     [Test]
+    public async Task OnlyThePrivateEffectiveScratchDirectoryCanAdmitWork()
+    {
+        var scratch = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = scratch.FullName;
+            await Assert.That(VerificationAdmission.PrivateScratch(path, path + Path.DirectorySeparatorChar))
+                .IsEqualTo(OperatingSystem.IsLinux());
+            await Assert.That(VerificationAdmission.PrivateScratch(path, Path.GetTempPath())).IsFalse();
+            if (OperatingSystem.IsLinux())
+            {
+                var link = Directory.CreateSymbolicLink(Path.Combine(path, "alias"), path);
+                await Assert.That(VerificationAdmission.PrivateScratch(link.FullName, link.FullName)).IsFalse();
+                File.SetUnixFileMode(path, File.GetUnixFileMode(path) | UnixFileMode.GroupRead);
+                await Assert.That(VerificationAdmission.PrivateScratch(path, path)).IsFalse();
+            }
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    [Test]
     [Arguments(8192, 4096, 0, -1, "admitted")]
     [Arguments(8192, 4096, 4096, 2048, "insufficient-engine")]
     [Arguments(8192, 4096, 4096, -1, "unknown-engine")]

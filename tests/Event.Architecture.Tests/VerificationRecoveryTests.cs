@@ -57,11 +57,14 @@ public sealed class VerificationRecoveryTests
         string directory = Directory.CreateTempSubdirectory().FullName;
         try
         {
-            var journal = new VerificationRecovery(directory, "fixture");
+            var journal = new VerificationRecovery(directory, Fixture);
             journal.Begin(0, ["build"]);
-            var recovered = new VerificationRecovery(directory, "fixture");
+            var recovered = new VerificationRecovery(directory, Fixture);
             await Assert.That(recovered.Status(0, out _)).IsEqualTo("interrupted");
             await Assert.That(() => recovered.Begin(0, ["build"])).Throws<IOException>();
+            await Assert.That(Directory.GetFiles(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal)
+                .SequenceEqual(["state", "step-0.starting"])).IsTrue();
+            await Assert.That(recovered.Status(0, out _)).IsEqualTo("interrupted");
         }
         finally
         {

@@ -193,12 +193,21 @@ internal static class VerificationCommand
     {
         string target = Path.Combine(directory, name);
         string temp = target + "." + Guid.NewGuid().ToString("N");
-        using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
         {
-            stream.Write(System.Text.Encoding.UTF8.GetBytes(content + "\n"));
-            stream.Flush(flushToDisk: true);
+            using (stream)
+            {
+                stream.Write(System.Text.Encoding.UTF8.GetBytes(content + "\n"));
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temp, target, overwrite: name == "state" || replace);
         }
-        File.Move(temp, target, overwrite: name == "state" || replace);
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
     }
 
     private static int Finish(string directory, string state, int exit)

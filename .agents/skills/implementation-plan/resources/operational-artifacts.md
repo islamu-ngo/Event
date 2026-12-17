@@ -9,7 +9,7 @@
 |---|---|---|
 | `dev/active/<task>/<task>-plan.md` (canonical, main checkout) | Original requested outcomes, current-state evidence, shared architecture and invariants, scenarios, PR scope boundaries and dependency contracts, phase-level exit criteria | Granular task checklists (`- [ ]`), registry or delegation state, dynamic execution statuses, session handoffs, dirty worktree logs |
 | `dev/active/<task>/<task>-tasks.md` (canonical) | PR registry and delegation metadata, retained obligations, detailed Red/Green/Refactor tasks for undelegated scopes, delegated snapshots for delegated scopes, phase gates | Lengthy architectural narrative, design trade-off debates, deep security/I-VSD analysis |
-| `dev/active/<task>/<task>-context.md` (canonical) | Programme resume pointer (active scope, execution location), material decisions, blockers, concise evidence, dated handoffs | Granular task execution checklists, full architectural specifications |
+| `dev/active/<task>/<task>-context.md` (canonical) | Programme resume pointer: active outcome and route to the registry and live ledger | Mutable task status, blockers and receipts already held in the live ledger; full architectural specifications |
 | Scoped execution copy (executor-created) | The one live detailed ledger and session memory for a delegated PR, with its canonical path, source revision, scope ID and owner | Future-scope task detail, a second editable copy of the whole triad |
 | `event/work/active-<task>.yaml` | The Plane items this plan owns (the S item, or an M parent plus its Sub-items once execution creates them): canonical `EVENT-XXX` (minted by the first execution push), acceptance criteria, `parent:` Epic UUID, labels, priority, state, native `dependencies`/`relations`; folded into `work/workitems.yaml` only after final programme acceptance and reconciliation. | Granular inner-loop Red/Green/Refactor subtasks, commit logs, PR URLs (handled natively by Plane Git Development panel via `EVENT-XXX`), temporary test scratch. |
 
@@ -36,75 +36,50 @@ The I-VSD report owns moral analysis; the CTO review owns technical-readiness de
 
 ## Context File
 
-Use this structure for `dev/active/<task-name>/<task-name>-context.md`:
+The canonical context is a pointer. A scoped context, if present, points into the same selected ledger;
+neither keeps a separate handoff log. Keep the pointer and restart section together within 200 lines
+and under 15 KB; 100–200 lines is a ceiling range, not a length target. Use fewer lines when sufficient.
 
 ```markdown
 # <Human Title> — Context
 
-Last Updated: YYYY-MM-DD Europe/Brussels
-
-## Review State
-<Use the shared Review State Contract above.>
-
-## SESSION PROGRESS (YYYY-MM-DD Europe/Brussels)
-
-### ✅ COMPLETED
-- Planning created or re-baselined.
-- Current-state report completed with evidence.
-
-### 🟡 IN PROGRESS
-- Awaiting user review of the implementation plan.
-
-### ⏭️ NEXT
-1. User reviews and corrects or approves the plan.
-2. Implementation evaluates the earliest Planned PR scope <ID: outcome> against its readiness conditions and starts it only once Ready.
-3. Refresh context after each PR reconciliation checkpoint.
-
 ## Programme Resume Pointer
-- **Active scope:** <PR ID and outcome, or none>
-- **Delivery / reconciliation / cleanup:** <registry values>
-- **Execution location / owner / live ledger:** <path, branch, owner, or not delegated>
-- **Canonical source revision delegated:** <revision or n/a>
-
-### ⚠️ BLOCKERS
-- None known, or the exact decision/evidence blocker.
-
-## Quick Resume
-1. Read this context, then the PR registry in `<task-name>-tasks.md`.
-2. Resume an Implementing or In review scope or its pending finalization; otherwise evaluate the earliest Planned candidate whose required predecessors are merged and reconciled. A missing execution location is recovery, never automatic recreation.
-3. Read only the selected scope's live ledger and the plan headings it names; do not reread the full unchanged plan on every resume.
-4. Never pick work from the first phase or first unchecked historical task; old checked tasks prove neither topology nor delivery.
-5. Keep the live ledger current during implementation and update context/plan only at their defined triggers.
-
-## Key Files And Responsibilities
-Table: Path, Existing/New, Layer, Purpose, Notes.
-
-## Key Decisions
-Concise decision log synchronized with the plan.
-
-## Constraints And Rules To Remember
-Matched intents, relevant rules/skills, and task-specific invariants.
-
-## Validation Baseline
-Record the actual results of each phase gate and PR acceptance gate defined in plan Section 7 (or the Tier 4 documentation checks), with exact commands. Record any proven unrelated shared-tree failure separately from the scope-owned verification result; never relabel it green. Record any explicit user verification override and the checks it leaves unrun.
-
-## Current Known Risks / Unknowns
-Short list with owning task ids.
-
-## Handoff Notes
-
-### Handoff — YYYY-MM-DD Europe/Brussels
-- **Current state:**
-- **Next action:**
-- **Blockers:**
-- **Modified files:**
-- **Validation:**
-- **Documentation impact:**
-- **Risks:**
-- **Notes for next contributor/agent:**
+- **Active capability / scope:** <descriptive outcome and scope ID, or no active scope>
+- **PR registry:** <file and heading; owns delivery, reconciliation, cleanup and delegation>
+- **Live ledger:** <file and Restart heading named by that registry row; or not delegated>
 ```
 
-Put immediately actionable state at the top. Replace template status with investigated reality; never leave “None” when a blocker or failed baseline is known.
+### Restart Template
+
+Place this section at the top of the selected `*-tasks.md` section or its delegated execution copy.
+Link to the owning phase row or receipt instead of restating details.
+
+```markdown
+## Restart
+- **Capability / status / owner:** <scope and outcome; implementing, reviewing or finalizing;
+  active phase/task and accountable owner; last updated with time zone>
+- **Checkout and changed inputs:** <literal path, branch, observed HEAD, target/baseline,
+  delegated plan revision/digest; owned changes, index and unrelated residue; changed inputs and impact>
+- **Evidence:** <pending, passed, failed, unrun or unknown; exact command and cwd, input identity,
+  run/receipt handle, result or missing proof, artifact path, cause and affected obligation>
+- **Live holds:** <scope/action fenced, owner, start, event that ends it, expiry, live proof
+  and how to recover it; or none established after checking>
+- **Decisions and constraints:** <kind, authority/source, scope, consequence and current applicability;
+  rejected hypothesis + evidence only if it prevents a wrong restart; risks/blockers and owner>
+- **Next authorized action:** <exact command or observable action, literal cwd/paths,
+  prerequisite evidence, and expected result; or specific reconciliation needed>
+- **Do not:** <scope-specific prohibitions and authorization boundaries; what must not be repeated>
+```
+
+Classify a person preference as guidance, project policy by its current repository authority, a programme
+decision by its approved scope and source, and a temporary lease as a scoped coordination hold with the
+fields above. Neither a preference nor a historical decision is fresh authorization. Lease recovery and
+expiry follow the [execution lifecycle](../../implement-tasks/resources/pr-execution-lifecycle.md#recover-a-pending-action).
+
+Keep exact receipts and long logs in existing ignored evidence locations; keep superseded handoff facts in
+the existing ignored archive when needed for traceability. Keep original outcomes, required verification and
+unmet obligations in their owning plan or ledger. Route enduring architectural decisions to ADRs and reusable
+findings to `dev/_journal/`; use Git for commit history. Preserve evidence and redact secrets when compacting.
 
 ## Tasks File
 
@@ -136,7 +111,7 @@ Delivery values: Planned, Ready, Implementing, In review, Merged, Closed unmerge
 - Close every verified phase immediately on the selected PR's task branch using the planned declarative Conventional Commit contract(s); for large phases (touching dozens or hundreds of files) or multi-concern scopes, sequence multiple atomic commits following `conventional-commit` rules 1 & 13.
 - Use the planning-authored default title, description, changelog treatment, and trailers unchanged when they remain truthful; do not spend implementation context recomposing them.
 - Do not load `conventional-commit` merely to reuse the approved contract; load it only when a permitted material divergence requires replacement contracts.
-- Update `context.md` only when pausing, transferring across sessions, or handling unexpected blockers.
+- Update `context.md` when its resume pointer changes; update live execution state in Restart.
 - Update the plan only when scope, architecture, sequencing, acceptance criteria, or risk strategy changes.
 - Keep required Ring 1 slices and Red invariant checks; do not repeat full-project gates after individual tasks. Run the planned phase gate once at phase end and the PR acceptance gate before review handoff. Add no browser, container or live-service check that no rule or changed surface requires.
 - Planning never creates branches or worktrees; the canonical triad stays in the root `dev/active/` for the whole programme.
@@ -151,11 +126,13 @@ Delivery values: Planned, Ready, Implementing, In review, Merged, Closed unmerge
 - [ ] **Each PR start (M plans):** that Sub-item → `In Progress` with assignee.
 - [ ] **Each PR opened:** its item → `Review Needed`; PR `## Issues` lists `- Plane: [EVENT-<item>]` (an M parent unbracketed).
 - [ ] **Each PR merged with reconciled acceptance evidence:** its item → `Done`; the M parent → `Done` after every Sub-item and retained programme obligation.
-- [ ] **Programme close (after the final reconciled PR only):** fold the active file into `event/work/workitems.yaml`, delete it, and confirm `plane push --work-only --dry-run` reports no changes.
+- [ ] **Programme close:** after final programme acceptance, reconcile all retained obligations and obtain explicit authorization to retire and delete the active file. Only then fold it into `event/work/workitems.yaml` and delete it. Run `plane validate --offline` and confirm `plane push --work-only --dry-run` reports no changes.
 
 ## PR-<OUTCOME>: <Descriptive outcome>
 **Readiness:** <conditions from the plan scope; mark Ready only when all hold>
 **Snapshot state:** Live here | Delegated snapshot — owner <owner>, live ledger <location>
+
+<Use the Restart section above only where this scope is live.>
 
 ### Invariant Card
 Copied from plan § 5.G2/5.G3 at execution start; review verifies evidence for every row before handoff.
@@ -215,9 +192,8 @@ After writing all three artifacts, compare:
 - planning and overall status;
 - PR scope IDs, registry state, delegation metadata and the programme resume pointer;
 - phase/task ids and names;
-- blockers and unknowns;
-- decisions and constraints;
-- validation baseline;
+- blockers, unknowns and validation baseline against their live evidence, without copying state into context;
+- decisions and constraints against their owning sources;
 - phase-owned paths, verification disposition, planned declarative commit contract, and override reason;
 - deferred work and risks;
 - I-VSD path/status, CTO review, and user approval.
@@ -238,7 +214,7 @@ Use the lightest update that keeps repository state truthful:
 | New task discovered | Add it under the owning phase with acceptance criteria and dependencies | Hide it in chat or context only |
 | Blocker or validation failure | Mark affected work blocked and record cause plus recovery action in tasks; investigate root cause | Claim the repository is green without resolving failure |
 | Scope, architecture, sequence, risk, or acceptance changed | Update plan, then mirror task impact | Re-baseline unchanged sections |
-| Pause, compaction, or session transfer | Reconcile affected tasks and add a concise context handoff | Leave incomplete work undocumented |
+| Phase, blocker, failure, decision or handoff (including compaction/close) | Refresh the Restart section; change context only if its pointer changed; retire ended holds under the lifecycle | Append another handoff or leave incomplete work undocumented |
 
 Implementation completion, verification disposition, phase completion and PR completion are distinct. Check an implementation task when its acceptance criteria are satisfied. The phase completes only after its own verification is green and all phase-owned Conventional Commits succeed. The PR completes only after its acceptance gate, verified merge and acceptance reconciliation; cleanup is a separate authorized step.
 
@@ -252,4 +228,4 @@ Implementation completion, verification disposition, phase completion and PR com
 
 ## Stale-State Recovery
 
-If an agent inherits stale docs, perform one bounded reconciliation for the current scope using the conversation, changed files, validation, phase commits and native PR/merge evidence already available; never infer delivery or topology from checkbox state alone. Update the plan first only when strategy drifted, then reconcile context and task checkboxes. Do not sweep unrelated `dev/active/` workstreams, absorb unrelated dirty files into a recovery commit, rerun already-green commands, or turn the journal into a session log; record a journal entry only for a non-obvious durable finding likely to recur.
+If an agent inherits stale docs, perform one bounded reconciliation for the current scope using the conversation, changed files, validation, phase commits and native PR/merge evidence already available; never infer delivery or topology from checkbox state alone. Update the plan first only when strategy drifted, then reconcile the live tasks and any invalid pointer. Do not sweep unrelated `dev/active/` workstreams, absorb unrelated dirty files into a recovery commit, rerun still-valid checks, or turn the journal into a session log; record a journal entry only for a non-obvious durable finding likely to recur.

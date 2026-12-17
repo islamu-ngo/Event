@@ -55,6 +55,38 @@ canonical selected checklist a delegated snapshot and record the live-ledger pat
 For explicit in-tree execution, record that the canonical selected section remains
 live instead. Do not automatically copy the whole programme.
 
+## Recover a pending action
+
+Follow the context pointer and registry to the single live Restart section
+([template](../../implementation-plan/resources/operational-artifacts.md#restart-template)).
+The registry owns delivery and delegation; the selected ledger owns phase progress,
+receipts and the next action. Use these files and native evidence if graph or
+session state is unavailable.
+
+1. Compare the recorded checkout, branch, HEAD, target and delegated inputs to
+   the actual checkout and inspect dirty paths and the index. A stale branch or
+   missing execution location calls for scoped reconciliation, not recreation,
+   switching or replay. Preserve unrelated work and keep historical receipts tied
+   to their original inputs.
+2. Locate the pending command, its input identity, owner and existing run or
+   receipt. Reattach to the recorded run or ask its owner for the terminal result.
+   A missing exit is **unknown**; an older pass on different inputs does not
+   settle it. Do not relaunch while ownership or execution is unresolved. After
+   reconciliation, run only the missing or invalidated check if authorized.
+3. Use current proof to distinguish an active lease from one that has ended.
+   At task or session close, reconcile the end event and expiry against actual
+   execution. Retire a completed or confirmed-ended hold from the live section
+   without deleting its receipt. A completed, expired assignment does not block
+   unrelated work; an elapsed timestamp alone does not prove a job ended.
+   Missing or conflicting owner proof fences the conflicting action until
+   reconciled, not independent work. Never infer approval from a lease, a prior
+   session, or an archive entry.
+4. Record the observed disposition and exact next authorized action (or the
+   proof needed, from whom) in the live ledger. Leave rejected hypotheses and
+   prior passes as historical evidence, not current blockers or permission.
+
+## Worktree setup and custody
+
 Set every command's working directory and every edit path to the recorded execution
 location. In an isolated execution directory, copy root `AGENTS.local.md` if missing,
 never move it. Copy root `.env` only if missing, with `install -m 600`, without
@@ -91,8 +123,8 @@ not by rereading the whole programme every session.
   require alignment. Optional unrelated work may graduate to backlog; required
   scope remains visible in this programme unless the user removes it.
 - Separate implemented tasks, verification disposition and successful commits.
-  Keep context below 200-300 lines / 15 KB; store durable lessons in the journal
-  and decisions in ADRs. Git history owns commit history, not a Markdown hash diary.
+  Update Restart at phase, blocker, failure, decision and handoff checkpoints;
+  use the template's budget and evidence routes rather than a second history.
 - Apply Ring 1 in-memory slices and Ring 2 single-project/single-provider phase
   checks as applicable, with explicit programme overrides retained. Compile once
   with `dotnet build <Project.csproj> --configuration Release -m:1 -nr:false --verbosity quiet`;
@@ -115,7 +147,7 @@ unrun checks and resulting limitations rather than silently generalizing it.
 
 Attribute failures before repair: Class A is a direct regression and must be fixed;
 Class B is induced caller/fixture drift, aligned when mechanical or escalated when
-structural; Class C reproduces on untouched base and is quarantined in context.
+structural; Class C reproduces on untouched base and its quarantine is recorded in the ledger.
 Use a real `dotnet test --project ...` in a clean authorized comparison location;
 `git test` is not a command. Do not repair unrelated baseline rot. Above ten failures,
 cluster by root cause; widespread architectural mismatch requires a decision brief
@@ -135,9 +167,13 @@ Account for residual dirty work; clean status alone does not prove preservation.
 
 1. Graduate durable architecture/lessons and explicitly optional follow-ups before
    publication. Do not relocate unmet requested work to backlog.
-2. Complete the Invariant Card: every row carries the gate command actually run and
-   its outcome (see `implement-tasks` § Reporting). A missing or unevidenced card
-   blocks the handoff for `wire`, `seam` and `build` scopes.
+2. Complete the Invariant Card (see `implement-tasks` § Reporting). For each required
+   executable gate, record its command and observed outcome, or mark it unrun with
+   the reason and outstanding obligation. For planned controls without an executable
+   gate, record the review target, manual counterexample actually exercised and its
+   outcome, or mark the evidence pending. Record actual Tier 4 document checks and
+   outcomes as document evidence, not as executable gate results or waivers. A missing
+   or unevidenced card blocks the handoff for `wire`, `seam` and `build` scopes.
 3. Run the selected PR's exit checks once. Fetch and update its isolated branch
    against the current target using native Git; do not rewrite published mainline,
    force-push or rebase published history without current explicit authority.

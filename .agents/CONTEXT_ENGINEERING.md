@@ -41,7 +41,7 @@ retrieving anything, check the ledger and the current conversation.
 
 ## Retrieval Order
 
-1. Resolve only the matching intent entry; never load the full intent registry as task context.
+1. Resolve the primary intent and any applicable additive routing entries; never load the full intent registry as task context.
 2. Resolve the invariants the intent cites (`invariant_ids`) from [`docs/internal/INVARIANTS.md`](../docs/internal/INVARIANTS.md).
 3. Use the knowledge graph or a structural outline to locate owners, symbols, callers and tests.
 4. Retrieve only the required symbol, Markdown heading or bounded line range.
@@ -175,14 +175,14 @@ separate from delivery: it requires current user authorization, native merge evi
 local work. The final step for a reviewed PR targeting `develop` is a separate user invocation of
 [`pr-cleanup #<PR number>`](skills/pr-cleanup/SKILL.md).
 
-A handoff written into the task-owned context contains only: the current outcome and next action; decisions and
-unresolved risks; modified paths; verification commands and results; evidence locations; unrelated dirty-worktree
-notes. Generic dev-directory README and handoff templates are intentionally absent because directory-context systems
-may inject them into every nested read.
-
-**Rolling compaction (< 200–300 lines, < 15 KB).** `*-context.md` is ephemeral working memory, not a diary. As
-milestones complete, summarize them into one line under `## Quick Resume`, archive durable lessons to `dev/_journal/`
-or `docs/internal/adr/`, and prune session logs. Git history is the only durable record of commits.
+Context is a pointer, not a chronological handoff log. Use the
+[Restart template](skills/implementation-plan/resources/operational-artifacts.md#restart-template) and its
+[context budget](skills/implementation-plan/resources/operational-artifacts.md#context-file)
+in the one live task ledger for capability, status, evidence and next action. Use the
+[recovery procedure](skills/implement-tasks/resources/pr-execution-lifecycle.md#recover-a-pending-action)
+to reconcile ownership and retire only ended holds; history stays evidence, not authority. Retrieve long evidence
+by its recorded path only when needed. Generic dev-directory README and handoff templates are intentionally absent
+because directory-context systems may inject them into every nested read.
 
 ## Multi-Harness Rules
 

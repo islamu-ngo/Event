@@ -10,6 +10,7 @@ internal static class TrxEvidenceReader
 {
     private const int MaxReportCharacters = 8 * 1024 * 1024;
     private const string Incomplete = "incomplete";
+    // XML namespace identifier, not a network endpoint. Changing its scheme rejects native TRX.
     private static readonly XNamespace Trx = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
 
     internal static string Read(
@@ -60,28 +61,7 @@ internal static class TrxEvidenceReader
 
             var methods = new Dictionary<Guid, string>();
             var executions = new Dictionary<Guid, Guid>();
-            var executionIds = new HashSet<Guid>();
-            foreach (var definition in definitions.Elements())
-            {
-                if (methods.Count >= expectedCount ||
-                    definition.Name != Trx + "UnitTest" ||
-                    !TryId(definition, "id", out var testId) ||
-                    SingleChild(definition, "Execution") is not { } execution ||
-                    !TryId(execution, "id", out var executionId) ||
-                    !executions.TryAdd(testId, executionId) || !executionIds.Add(executionId) ||
-                    SingleChild(definition, "TestMethod") is not { } method ||
-                    !MatchesAssembly(definition, "storage", assembly, StringComparison.OrdinalIgnoreCase) ||
-                    !MatchesAssembly(method, "codeBase", assembly, StringComparison.Ordinal) ||
-                    (string?)method.Attribute("className") is not { } className || !IsIdentityPart(className) ||
-                    (string?)method.Attribute("name") is not { } methodName || !IsIdentityPart(methodName))
-                {
-                    return Incomplete;
-                }
-
-                methods.Add(testId, className + "." + methodName);
-            }
-
-            if (methods.Count != expectedCount ||
+            if (!ReadDefinitions(definitions, assembly, expectedCount, methods, executions) ||
                 !HasExactExecutions(entries, "TestEntry", executions) ||
                 !HasExactExecutions(results, "UnitTestResult", executions) ||
                 HasRunError(summary))
@@ -89,29 +69,7 @@ internal static class TrxEvidenceReader
                 return Incomplete;
             }
 
-            int failed = 0;
-            foreach (var result in results.Elements())
-            {
-                if (!TryTimestamp(result, "startTime", out var caseStart) ||
-                    !TryTimestamp(result, "endTime", out var caseEnd) ||
-                    caseStart < runStart || caseEnd > runFinish || caseStart > caseEnd ||
-                    result.Element(Trx + "InnerResults") is not null)
-                {
-                    return Incomplete;
-                }
-
-                switch ((string?)result.Attribute("outcome"))
-                {
-                    case "Passed":
-                        break;
-                    case "Failed":
-                        failed++;
-                        break;
-                    default:
-                        return Incomplete;
-                }
-            }
-
+            if (CountFailures(results, runStart, runFinish) is not int failed) return Incomplete;
             string? outcome = (string?)summary.Attribute("outcome");
             if ((failed == 0 ? outcome is not ("Completed" or "Passed") : outcome != "Failed") ||
                 !HasExactCounters(summary, expectedCount, failed) || !matches(methods))
@@ -126,6 +84,51 @@ internal static class TrxEvidenceReader
         {
             return Incomplete;
         }
+    }
+
+    private static bool ReadDefinitions(XElement definitions, string assembly, int expectedCount,
+        Dictionary<Guid, string> methods, Dictionary<Guid, Guid> executions)
+    {
+        var executionIds = new HashSet<Guid>();
+        foreach (var definition in definitions.Elements())
+        {
+            if (methods.Count >= expectedCount ||
+                definition.Name != Trx + "UnitTest" ||
+                !TryId(definition, "id", out var testId) ||
+                SingleChild(definition, "Execution") is not { } execution ||
+                !TryId(execution, "id", out var executionId) ||
+                !executions.TryAdd(testId, executionId) || !executionIds.Add(executionId) ||
+                SingleChild(definition, "TestMethod") is not { } method ||
+                !MatchesAssembly(definition, "storage", assembly, StringComparison.OrdinalIgnoreCase) ||
+                !MatchesAssembly(method, "codeBase", assembly, StringComparison.Ordinal) ||
+                (string?)method.Attribute("className") is not { } className || !IsIdentityPart(className) ||
+                (string?)method.Attribute("name") is not { } methodName || !IsIdentityPart(methodName))
+                return false;
+
+            methods.Add(testId, className + "." + methodName);
+        }
+        return methods.Count == expectedCount;
+    }
+
+    private static int? CountFailures(XElement results, DateTimeOffset runStart, DateTimeOffset runFinish)
+    {
+        int failed = 0;
+        foreach (var result in results.Elements())
+        {
+            if (!TryTimestamp(result, "startTime", out var caseStart) ||
+                !TryTimestamp(result, "endTime", out var caseEnd) ||
+                caseStart < runStart || caseEnd > runFinish || caseStart > caseEnd ||
+                result.Element(Trx + "InnerResults") is not null)
+                return null;
+
+            switch ((string?)result.Attribute("outcome"))
+            {
+                case "Passed": break;
+                case "Failed": failed++; break;
+                default: return null;
+            }
+        }
+        return failed;
     }
 
     private static XElement? SingleChild(XElement parent, string name)

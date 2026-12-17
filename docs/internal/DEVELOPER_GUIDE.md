@@ -3,11 +3,15 @@ ABOUTME: Explains the big picture, role-based learning paths, and the 8 unbreaka
 
 # Developer Orientation & Mental Model Guide
 
+**Start here:** [Event draft → publish](#create-or-publish-an-event) · [API key issuance → recovery](#issue-or-recover-an-api-key) · [Focused checks](#focused-pilot-checks) · [Current vs approved](#pilot-decisions)
+
+> **[Request flows](REQUEST_FLOWS.md) Flow 1 is conceptual.** Its route, draft outbox and response are stale. [EventLifecycleController.Create](../../src/Explore.API/Controllers/EventLifecycleController.cs) accepts `POST /api/Event` and returns `201` with `BaseCommandResponse<Guid>`, not an `EventDto` with links. Saving a draft does not enqueue publication fanout.
+
 > **Audience:** Contributors | Developers | Evaluators | AI agents
 > **Status:** Implemented
 > **Owner:** Contributor Experience
 > **Last Verified:** 2026-08-16
-> **Source Anchors:** `docs/ARCHITECTURE_OVERVIEW.md`, `docs/REQUEST_FLOWS.md`, `docs/CONTRIBUTOR_RECIPES.md`, `docs/QUICK_REFERENCE.md`
+> **Source Anchors:** [Architecture](ARCHITECTURE_OVERVIEW.md), [Request flows](REQUEST_FLOWS.md), [Recipes](CONTRIBUTOR_RECIPES.md), [Quick reference](QUICK_REFERENCE.md)
 
 Welcome to **ISLAMU Event**! If you are a developer looking to contribute to this codebase without needing an AI agent or getting lost in 80+ reference documents, this guide is your starting point.
 
@@ -64,10 +68,9 @@ ISLAMU Event is a self-hostable, multi-tenant event management and discovery pla
    - The API evaluates Cerbos permissions on the fly and embeds hypermedia affordances (`_links.edit`, `_links.delete`) in the response JSON.
    - If `_links.edit` exists, the UI renders the Edit button; if absent, the button is not rendered.
 4. **Multi-Tenancy by Default**:
-   - Every tenant data query is automatically isolated at the database level using EF Core named global query filters (`TenantId == CurrentTenantId`).
+   - Follow the [tenant boundary](OPERATIONS_REFERENCE.md#4-multi-tenancy-inv-tenant-001) from trusted context to the selected database scope. Query filters alone do not prove authorization.
 5. **Transactional Outbox Pattern**:
-   - Side effects (emails, webhooks, search indexing, federation sync) are never executed inline during HTTP requests.
-   - Instead, an `OutboxMessage` row is saved in the exact same database transaction as the entity mutation, and background workers (Quartz) dispatch them reliably.
+   - For [event publication](#create-or-publish-an-event), the transaction records work for later dispatch. [Key issuance](#issue-or-recover-an-api-key) uses a receipt instead of replaying a response.
 
 ---
 
@@ -78,7 +81,7 @@ Depending on what you want to work on, follow these curated paths:
 ### 🅰️ Backend Developer Roadmap
 If you are adding business logic, database entities, background workers, or API endpoints:
 1. **Read Core Architecture**: [ARCHITECTURE_OVERVIEW.md](ARCHITECTURE_OVERVIEW.md) — understand the Clean Architecture layers and dependency directions.
-2. **Understand Execution Flows**: [REQUEST_FLOWS.md](REQUEST_FLOWS.md) — see how Commands and Queries flow through native CQS handlers and EF Core.
+2. **Trace a write**: Follow [event creation and publication](#create-or-publish-an-event) through native commands and persistence.
 3. **Follow the Blueprints**: [CONTRIBUTOR_RECIPES.md](CONTRIBUTOR_RECIPES.md) — step-by-step recipes for creating entities, CQRS handlers, and API controllers.
 4. **Learn EF Core Invariants**: [CODEBASE_INSIGHTS.md](CODEBASE_INSIGHTS.md#2-dbcontext-pooling-property-injection-and-partial-class-decomposition) — understand pooled DbContext factory, property injection, and named query filters.
 5. **Testing**: [TESTING.md](TESTING.md) — write unit tests with TUnit and integration tests with Testcontainers.
@@ -87,12 +90,12 @@ If you are adding business logic, database entities, background workers, or API 
 If you are building pages, dialogs, forms, or navigation in Blazor:
 1. **Read UI Architecture**: [BLAZOR.md](BLAZOR.md) — understand the Blazor Server BFF + WASM Client hybrid architecture.
 2. **Master Design System & CSS**: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — learn the 6-tier CSS `@layer` system, `var(--isl-*)` tokens, and MudBlazor component wrappers.
-3. **Understand Action Affordances**: [REQUEST_FLOWS.md](REQUEST_FLOWS.md#flow-2-query-read--hateoas-affordance-flow) — learn how HAL `_links` control button visibility.
+3. **Understand Action Affordances**: [REQUEST_FLOWS.md](REQUEST_FLOWS.md#2-flow-2-query-read--hateoas-affordance-flow-read-operations) — learn how HAL `_links` control button visibility.
 4. **DTO Sync Workflow**: [CONTRIBUTING.md](CONTRIBUTING.md#dto-change-workflow-api--blazor-client) — understand how the NSwag generated client (`IEventApiClient`) stays in sync with API OpenAPI schemas.
 
 ### 🅲 Full-Stack Contributor Roadmap
 1. Start with this guide and [ARCHITECTURE_OVERVIEW.md](ARCHITECTURE_OVERVIEW.md).
-2. Trace [REQUEST_FLOWS.md](REQUEST_FLOWS.md) Flow 1 (Command) and Flow 2 (Query).
+2. Trace [event creation](#create-or-publish-an-event) and [Flow 2 (query)](REQUEST_FLOWS.md#2-flow-2-query-read--hateoas-affordance-flow-read-operations).
 3. Use [CONTRIBUTOR_RECIPES.md](CONTRIBUTOR_RECIPES.md) to implement your feature across all layers from Domain to Razor components.
 4. Verify your change using the [Pull Request Checklist](CONTRIBUTING.md#pull-request-checklist).
 
@@ -103,7 +106,7 @@ Maintainers track work in a single Plane project, `EVENT`. If your change has a 
 
 ## 3. The 8 Unbreakable Invariants ("Gotchas")
 
-These are the strict architectural rules enforced by CI and architecture tests. Violating them will break the build or fail code review:
+Use these examples for orientation. The [invariant registry](INVARIANTS.md) identifies each rule, owner and actual enforcement status. Choose [checks by change scope](OPERATIONS_REFERENCE.md#1-verification).
 
 | # | Rule | Why It Matters | What to Do Instead |
 |---|---|---|---|
@@ -119,6 +122,74 @@ These are the strict architectural rules enforced by CI and architecture tests. 
 ---
 
 ## 4. Codebase Navigation Compass
+
+### Create or publish an event
+
+[Published program contract](../public/documentation/readme/events-and-ticketing/publication-and-sessions.md#preparing-a-program-during-event-creation) · [Pilot decisions](#pilot-decisions) · [Outbox ADR](adr/ADR-002-outbox-pattern.md) · [Federation ADR](adr/ADR-015-atproto-event-federation-ownership.md)
+
+Start at [EventLifecycleController](../../src/Explore.API/Controllers/EventLifecycleController.cs). Both actions require authentication. The command chooses the permission; the persistence boundary checks whether the write can still commit.
+
+1. **New graph:** `POST /api/Event` → `Create` → `CreateEventDraftRequestDto.ToCreateEventDto()` → [CreateEventCommand](../../src/Explore.Application/Features/Events/Requests/Commands/CreateEventCommand.cs) (`create`, proposed organization/group) → [CreateEventCommandHandler.ExecuteAsync](../../src/Explore.Application/Features/Events/Handlers/Commands/CreateEventCommandHandler.cs). `CreateEventDtoValidator` checks the graph; `IEventActorResolver` resolves the publisher. `EventStatusId` selects Draft by default or Published **inside this handler**, not via another POST.
+2. **Create transaction:** [EventRoleAssignmentMutationBoundary.ExecuteCreationAsync](../../src/Explore.Persistence/Services/EventRoleAssignmentMutationBoundary.InitialCreation.cs) repeats create authorization, locks submission/approval settings and rechecks human, tenant, privacy, publisher and graph. `EventRepository` and child repositories save together, including an `EventOwner` assignment except for community reports. Direct publication also checks approval policy, readiness and moderation through commit.
+3. **Saved draft:** `POST /api/Event/{id}/publish` → `Publish` → [PublishEventCommand](../../src/Explore.Application/Features/Events/Requests/Commands/PublishEventCommand.cs) (`publish` on that event) → [PublishEventCommandHandler](../../src/Explore.Application/Features/Events/Handlers/Commands/PublishEventCommandHandler.cs) → [EventPublicationExecutor.ExecuteAsync](../../src/Explore.Application/Features/Events/EventPublicationExecutor.cs) in `Ordinary` mode. `PublishEventRequestDtoValidator` requires `ExpectedConcurrencyStamp`. Under settings locks, [EventPublicationMutationBoundary.ExecuteAsync](../../src/Explore.Persistence/Services/EventPublicationMutationBoundary.cs) owns the transaction and rechecks identity, tenant, privacy, authority sources and moderation. The executor reloads the event, checks stamp, transition, visitor policy, approval and readiness including locations, then updates it. `approve-publish` is a separate permission.
+4. **Effects:** Both publication paths write notification fanout via `IOutboxRepository` and ask `AtprotoEventPublicationPlanner.PlanEventAsync` for eligible PDS sync in the same transaction. After an uncertain create, reconcile managed events rather than resubmitting. For a known ID use authenticated [GET `/api/Event/{id}/management-detail`](../../src/Explore.API/Controllers/EventManagementReadController.cs), not public discovery.
+
+**[Focused checks](#focused-pilot-checks):** [CreateEventDraftGraphTests](../../tests/Event.Persistence.IntegrationTests/Repositories/CreateEventDraftGraphTests.cs) uses `NativeDraftGraphAuthentication` and fresh contexts for owner, schedule, visibility, foreign isolation and rollback. [EventPublicationModerationMutationTests](../../tests/Event.Persistence.IntegrationTests/Moderation/EventPublicationModerationMutationTests.cs) exercises both modes (positive outbox count, not exact effects). [RealRuntimeApiFixture](../../tests/Event.API.IntegrationTests/Features/ApprovePublishEventRealRuntimeTests.cs) contrasts ordinary refusal with privileged approval and one fanout. Protect `INV-TENANT-001`, `INV-PERSIST-002`, `INV-PERSIST-003`.
+
+### Issue or recover an API key
+
+[Published issuance contract](../public/documentation/readme/security-and-identity/authentication.md#api-key-issuance-and-lost-response-recovery) · [Pilot decisions and tenantless discrepancy](#pilot-decisions) · [Authorization ADR](adr/ADR-001-authorization-provider-architecture.md) · [Persistence ADR](adr/ADR-application-owned-persistence.md)
+
+1. **Entry:** Authenticated `POST /api/ExternalApiKey` → [ExternalApiKeyController.Create](../../src/Explore.API/Controllers/ExternalApiKeyController.cs) → `CreateExternalApiKeyCommand` → [CreateExternalApiKeyCommandHandler.ExecuteAsync](../../src/Explore.Application/Features/ExternalApiKeys/Handlers/Commands/CreateExternalApiKeyCommandHandler.cs). MVC binds one `Idempotency-Key`; [IdempotencyMiddleware](../../src/Explore.API/Middleware/IdempotencyMiddleware.cs) skips generic replay. The handler checks operation syntax, platform identity, nonblank scopes and trusted tenant before incomplete-owner validation. `CheckOwnerAuthorityAsync` checks self, tenant admin, `OrganizationManage`, `GroupManage` or instance admin.
+2. **Commit or recover:** `ExecuteAtCommitAsync` serializes privacy checks around a serializable `EfCoreUnitOfWork` transaction. [ExternalApiKeyIssuanceAuthority.IsAuthorizedForCommitAsync](../../src/Explore.Persistence/Services/ExternalApiKeyIssuanceAuthority.cs) fences persisted identity, active tenant and membership/owner rights. Global self-issuance instead uses [InstanceApiKeyExecutionScopeFactory.CreateIssuanceAsync](../../src/Explore.Persistence/Database/InstanceApiKeyExecutionScopeFactory.cs), `instance.api-keys.issue` (`Update`) and [InstanceApiKeyCapabilityStore](../../src/Explore.Persistence/Services/InstanceApiKeyCapabilityStore.cs).
+3. **Receipt, not outbox:** Look up the principal/tenant/owner/operation fingerprint **after** reauthorization. On a miss, `CreateExternalApiKeyDtoValidator` validates new issuance; the [tenant repository](../../src/Explore.Persistence/Repositories/ExternalApiKeyIssuanceReceiptRepository.cs) or instance store saves key hash and digest receipt together. `RecoverAsync` compares normalized policy then reads usable metadata. `RecoverCommittedAsync` re-enters authority after an ambiguous non-cancellation failure.
+4. **Lost response:** Only if the outcome is unknown, deliberately retry with the same operation key and unchanged policy. Never automatically replay a rejection or mint a replacement. If issuance is confirmed but the secret is lost, revoke before deliberately replacing it.
+
+**[Focused checks](#focused-pilot-checks):** [IssuanceHost](../../tests/Event.API.IntegrationTests/Features/ExternalApiKeyIssuanceHttpTests.cs) tests MVC validation; [IngressHost](../../tests/Event.API.IntegrationTests/Features/ExternalApiKeyIssuanceIngressTests.cs) tests signed API and combined hosting. [IssuanceFixture](../../tests/Event.Persistence.IntegrationTests/Repositories/ExternalApiKeyIssuanceTests.cs) covers five owners, races and policy conflicts. Protect `INV-AUTH-001`, `INV-AUTH-002`, `INV-FAILURE-001`, `INV-TENANT-001`, `INV-SECRET-001`.
+
+### Focused pilot checks
+
+**Both cards:** [ApplicationServicesRegistration](../../src/Explore.Application/ApplicationServicesRegistration.cs) registers the executor and planner and calls [AddNativeOperations](../../src/Explore.Application/OperationServicesRegistration.cs) for scoped command handlers and authorization. [PersistenceServicesRegistration](../../src/Explore.Persistence/PersistenceServicesRegistration.cs) binds both mutation boundaries, repositories, unit of work, issuance authority and instance scope factory.
+
+For code work, use the [project verification profile](../../PROJECTS.md) and [integration setup](TESTING.md). From the root, copy **one** selection below, then run the shared block. Build once per unchanged project/input. Floors count declared cases, not observed passes. Documentation-only corrections use document checks.
+
+```bash
+# Draft graph; direct publication rollback; saved draft publication
+suite=Persistence; focus=CreateEventDraftGraphTests/NativeDraftCreation_PreservesNullSchedulesMetadataAndExplicitReferences; floor=3
+suite=Persistence; focus=CreateEventDraftGraphTests/NativeDraftCreation_PreCommitPublicationFailureRollsBackWrittenGraphAndOutbox; floor=1
+suite=Persistence; focus=EventPublicationModerationMutationTests/AbsentHumanPublishAdoptionPreservesReadyEventPublication; floor=2
+# Tenantless MVC controls; signed global issuance and recovery; committed pairs
+suite=API; focus=ExternalApiKeyIssuanceHttpTests/Create_WithUnresolvedTenant_RejectsTenantOwnedIssuance; floor=4
+suite=API; focus=ExternalApiKeyIssuanceIngressTests/MultiTenantGlobalHostIssuesOnceAndRejectsTenantlessUserOwnership; floor=2
+suite=Persistence; focus=ExternalApiKeyIssuanceTests/SameOperationRecoversOnlyCommittedMetadata; floor=5
+```
+
+```bash
+project="tests/Event.$suite.IntegrationTests/Event.$suite.IntegrationTests.csproj"
+dotnet build "$project" --configuration Release -m:1 -nr:false --verbosity quiet &&
+dotnet test --project "$project" --configuration Release --no-build --verbosity quiet -- --treenode-filter "/*/*/$focus" --minimum-expected-tests "$floor"
+```
+
+### Pilot decisions
+
+Source and fixture expectations at `f18a6b9246` (2026-12-17), **not executed results**. The approved column is the restoration target, not a released contract. Rows isolate one condition; characterize combined failures, expiry and unavailable authority at ingress before inferring precedence.
+
+| Request | Current evidence | Approved HTTP outcome and durable effect |
+|---|---|---|
+| Create draft | Creation skips publication block; native draft fixture expects zero outbox rows. | 201; committed graph and appropriate owner, no publication fanout or public draft. |
+| Create Published / publish saved draft | `CreatedAtRoute` / `Ok`; already published returns success before stamp comparison. | 201 / 200; one fanout and required federation effects, no duplicates. Verify both independently: signed management readback within 30 s, permitted discovery only, no foreign graph. |
+| Stale stamp on unpublished event | `Publish` maps executor conflict separately. | 409 `event_publish_concurrency_conflict`; no partial publication or revision. |
+| Direct publication not ready | Lifecycle failure is `event_publish_readiness_failed`; an unscheduled child can fail DTO validation earlier (`Sessions[0].StartTime`). | 400 with authoritative readiness code for lifecycle failure; no partial graph. Expired approval cannot authorize publication. |
+| Key: unauthenticated, otherwise valid | Controller requires authentication. | 401 `authentication_required`; no owner probe, receipt or metadata. |
+| Authenticated malformed header, invalid scopes or missing mandatory owner ID, including on global host | MVC `Create_WithUnresolvedTenant_RejectsTenantOwnedIssuance` supplies a valid header and nonblank scopes. Only Organization and Group omit required IDs. The handler returns early for an empty tenant, so the expected 400 and zero pairs do **not** isolate header, scope or missing-ID validation. | 400 `validation_failed`; no key, receipt or authority-dependent disclosure. Keep malformed controls separate. |
+| Complete tenant-bound request on global-only host | Published contract and empty-tenant handler path say 400. MVC User and Tenant need no extra ID. Signed `MultiTenantGlobalHostIssuesOnceAndRejectsTenantlessUserOwnership` expects 403 for User after global issuance; it proves neither the wire code nor zero new key/receipt pairs for that refusal. | 403 `tenant_required` for User, Tenant and separate Organization / Group cases with `OrganizationId` / `GroupId` respectively. No default tenant or credential. Reconcile before changing assertions. |
+| Resolved but unauthorized, including revoked owner | Initial or commit authorization denies access. | 403 `forbidden`; no metadata or writes. |
+| Authorized global instance admin or permitted tenant owner | New operation stores one key/receipt pair. | 200 `Issued`; raw `apiKey` only on first acknowledged creation, never stored for replay. |
+| Same committed operation and normalized policy, still authorized | Receipt matches and key remains usable. | 200 `PreviouslyIssued`; same `id` and `keyId`, `apiKey = null`, no second pair. |
+| Same operation, changed normalized policy / unusable key with current authority | Digest conflict / internal `not_found` mapped by [descriptor](../../src/Explore.API/ExceptionHandling/ApiProblemDescriptor.cs). | 409 `concurrency_conflict` / 404 `resource_not_found` respectively; no duplicate or secret. |
+| Lost acknowledgement during **event creation only** | `ExecuteCreationAsync` → `VerifyAsync` compares the recorded graph and qualification revision. [Key recovery](#issue-or-recover-an-api-key) uses a reauthorized issuance receipt instead. | Exact after-graph and revision confirm commit; exact before-graph and revision permit only the existing authorized retry. Anything else is unknown, not absent. |
+
+### Project directories
 
 Here is where the most common code files live in the repository:
 
@@ -169,7 +240,7 @@ src/
 ## 5. Next Steps
 
 - **Want to understand how components interact?** Continue to [ARCHITECTURE_OVERVIEW.md](ARCHITECTURE_OVERVIEW.md).
-- **Want to trace real execution flows?** Read [REQUEST_FLOWS.md](REQUEST_FLOWS.md).
+- **Tracing a write?** Start with [event publication](#create-or-publish-an-event) or [key recovery](#issue-or-recover-an-api-key).
 - **Ready to write code?** Follow the recipes in [CONTRIBUTOR_RECIPES.md](CONTRIBUTOR_RECIPES.md).
 - **Need local setup instructions?** See [GETTING_STARTED.md](GETTING_STARTED.md).
 - **Changing configuration portability?** Follow

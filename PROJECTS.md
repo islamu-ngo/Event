@@ -7,6 +7,8 @@
 
 ---
 
+**Trace a write:** [Event draft → publish](docs/internal/DEVELOPER_GUIDE.md#create-or-publish-an-event) · [API key issuance → recovery](docs/internal/DEVELOPER_GUIDE.md#issue-or-recover-an-api-key) · [Checks](docs/internal/DEVELOPER_GUIDE.md#focused-pilot-checks) · [Decisions](docs/internal/DEVELOPER_GUIDE.md#pilot-decisions)
+
 ## 1. First-Use Project Map Workflow
 
 `PROJECTS.md` is the authoritative map of verified solution structure, project responsibilities, protected paths, and targeted verification commands.

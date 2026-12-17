@@ -1,11 +1,17 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Explore.AssuranceAudit.Verification;
 
 internal static class VerificationCommand
 {
+    private const string Passed = "passed";
+    private const string Drift = "drift";
+
+    internal static bool ValidId(string value) =>
+        value.Length == 45 && value[8] == '-' && value[..8].All(char.IsAsciiDigit) &&
+        Guid.TryParseExact(value.AsSpan(9), "D", out var guid) && value[9..] == guid.ToString("D");
+
     internal static int Run(string root, string[] args)
     {
         try
@@ -30,8 +36,7 @@ internal static class VerificationCommand
         }
         string id = Environment.GetEnvironmentVariable("EVENT_VERIFY_RUN") ?? "";
         string target = resume ? args[1] : id;
-        const string pattern = @"\A[0-9]{8}-[a-f0-9-]{36}\z";
-        if (!Regex.IsMatch(id, pattern) || !Regex.IsMatch(target, pattern) || root != Environment.CurrentDirectory) return 3;
+        if (!ValidId(id) || !ValidId(target) || root != Environment.CurrentDirectory) return 3;
         string Location(string run) => Path.Combine(root, ".omo", "evidence", run[..8] + "-contribution-feedback-loop", run);
         string directory = Location(target);
         string request = Location(id);
@@ -47,15 +52,28 @@ internal static class VerificationCommand
         int next = 0;
         if (resume)
         {
-            if (hash != VerificationInputs.HashFile(Path.Combine(directory, "plan.json")) ||
-                !int.TryParse(Environment.GetEnvironmentVariable("EVENT_VERIFY_GENERATION"),
-                    System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int seen) ||
-                (next = journal.Recover(seen, plan.Projects)) < 0 ||
-                !CompletedProjectsMatch(plan, inputs, journal, next / 3))
-                return Finish(request, "refused", 4);
+            next = Resume(directory, hash, plan, inputs, journal);
+            if (next < 0) return Finish(request, "refused", 4);
             Publish(request, "state", "resumed");
         }
         else Publish(directory, "plan.json", manifest);
+        return RunPlan(directory, plan, inputs, journal, next, resume);
+    }
+
+    private static int Resume(string directory, string hash, CapabilitySelection plan, VerificationInputs inputs,
+        VerificationRecovery journal)
+    {
+        if (hash != VerificationInputs.HashFile(Path.Combine(directory, "plan.json")) ||
+            !int.TryParse(Environment.GetEnvironmentVariable("EVENT_VERIFY_GENERATION"),
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int seen))
+            return -1;
+        int next = journal.Recover(seen, plan.Projects);
+        return next >= 0 && CompletedProjectsMatch(plan, inputs, journal, next / 3) ? next : -1;
+    }
+
+    private static int RunPlan(string directory, CapabilitySelection plan, VerificationInputs inputs,
+        VerificationRecovery journal, int next, bool resume)
+    {
         Console.WriteLine("Pure · Release · constrained · serial build then test · TRX");
         foreach (var selection in plan.Projects)
             Console.WriteLine($"{selection.Project} {selection.Filter} minimum={selection.Minimum} {selection.Reason}");
@@ -68,13 +86,13 @@ internal static class VerificationCommand
             var selection = plan.Projects[project];
             var verdict = Verify(journal, selection, inputs, project * 3, next);
             Console.WriteLine($"{selection.Class}: {verdict}");
-            if (verdict != "passed") return Finish(directory, verdict, verdict == "failed" ? 1 : 4);
+            if (verdict != Passed) return Finish(directory, verdict, verdict == "failed" ? 1 : 4);
         }
         if (inputs != VerificationInputs.Capture() || journal.Recover(6, plan.Projects) != 6 ||
             !CompletedProjectsMatch(plan, inputs, journal, plan.Projects.Length) || inputs != VerificationInputs.Capture())
             return Finish(directory, "incomplete", 4);
         journal.Seal();
-        return Finish(directory, "passed", 0);
+        return Finish(directory, Passed, 0);
     }
 
     private static bool CompletedProjectsMatch(CapabilitySelection plan, VerificationInputs inputs,
@@ -84,21 +102,21 @@ internal static class VerificationCommand
 
     private static string Verify(VerificationRecovery journal, Selection selection, VerificationInputs inputs, int step, int next)
     {
-        if (inputs != VerificationInputs.Capture()) return "drift";
+        if (inputs != VerificationInputs.Capture()) return Drift;
         var build = new VerificationBuildPlan(selection, inputs);
         if (next <= step)
         {
             string result = build.Prepare(journal, step);
-            if (result != "passed") return result;
+            if (result != Passed) return result;
         }
-        else if (!build.OutputsMatch(journal.BuildDigest(step), reevaluate: true)) return "drift";
+        else if (!build.OutputsMatch(journal.BuildDigest(step), reevaluate: true)) return Drift;
         string binary = VerificationInputs.HashFile(selection.Binary);
         if (next <= step + 1)
         {
             string[] discovery = [selection.Binary, "--list-tests", "json", "--treenode-filter", selection.Filter,
                 "--results-directory", "<private>"];
             string result = RunTests(journal, selection, inputs, binary, step + 1, discovery, discover: true);
-            if (result != "passed") return result;
+            if (result != Passed) return result;
         }
         string[] test = ["test", "--project", selection.Project, "--configuration", "Release", "--no-build",
             "--verbosity", "quiet", "--", "--treenode-filter", selection.Filter, "--minimum-expected-tests",
@@ -112,8 +130,9 @@ internal static class VerificationCommand
     {
         var build = new VerificationBuildPlan(selection, inputs);
         string? proof = journal.BuildDigest(step - step % 3);
-        if (inputs != VerificationInputs.Capture() || !build.OutputsMatch(proof) ||
-            binary != VerificationInputs.HashFile(selection.Binary)) return "drift";
+        bool IsCurrent() => inputs == VerificationInputs.Capture() && build.OutputsMatch(proof) &&
+            binary == VerificationInputs.HashFile(selection.Binary);
+        if (!IsCurrent()) return Drift;
         var expected = VerificationEvidence.For(selection);
         var attempt = journal.Begin(step, arguments);
         string results = attempt.Results;
@@ -128,9 +147,9 @@ internal static class VerificationCommand
             using var buffer = discover ? new MemoryStream() : null;
             arguments[Array.IndexOf(arguments, "<private>")] = results;
             exit = Execute("dotnet", arguments, buffer, attempt);
-            if (discover)
+            if (buffer is not null)
             {
-                verdict = exit == 0 && expected.Matches(selection, buffer!.ToArray()) ? "passed" : "discovery-incomplete";
+                verdict = exit == 0 && expected.Matches(selection, buffer.ToArray()) ? Passed : "discovery-incomplete";
                 digest = expected.Discovery;
             }
             else
@@ -138,17 +157,22 @@ internal static class VerificationCommand
                 verdict = expected.Inspect(selection, results, attempt.Started, DateTimeOffset.UtcNow, out digest);
                 if (exit != 0 && verdict != "failed") verdict = "runner-incomplete";
             }
-            if (inputs != VerificationInputs.Capture() || !build.OutputsMatch(proof) ||
-                binary != VerificationInputs.HashFile(selection.Binary)) verdict = "drift";
+            if (!IsCurrent()) verdict = Drift;
         }
         finally
         {
-            try { Directory.Delete(results, recursive: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { cleanup = "cleanup-failed"; }
+            cleanup = CleanResults(results);
             attempt.Complete(verdict, exit, binary, digest,
-                !discover && verdict is "passed" or "failed" ? selection.Minimum : null, cleanup);
+                !discover && verdict is Passed or "failed" ? selection.Minimum : null, cleanup);
         }
         return cleanup == "complete" ? verdict : cleanup;
+    }
+
+    private static string CleanResults(string results)
+    {
+        try { Directory.Delete(results, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "cleanup-failed"; }
+        return "complete";
     }
 
     internal static string Git(params string[] args)
@@ -185,7 +209,8 @@ internal static class VerificationCommand
         byte[] chunk = new byte[16384];
         int size;
         while ((size = await source.ReadAsync(chunk).ConfigureAwait(false)) > 0)
-            if (capture?.Length <= limit) capture.Write(chunk, 0, size);
+            if (capture is not null && capture.Length <= limit)
+                await capture.WriteAsync(chunk.AsMemory(0, size)).ConfigureAwait(false);
         if (capture?.Length > limit) throw new InvalidDataException();
     }
 

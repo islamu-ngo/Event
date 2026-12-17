@@ -10,13 +10,24 @@ public sealed class VerificationSelectionTests
     [Arguments("api-key-issuance", "ExternalApiKeyIssuanceReceiptTests", 42, "ExternalApiKeyIssuanceAuthorityTests", 10)]
     public async Task PreviewSelectsOnlyTheTwoOwningProjects(string scope, string domain, int first, string application, int second)
     {
-        var plan = CapabilitySelection.Parse(["scope", scope, "--plan"])!;
+        var plan = CapabilitySelection.Parse(["scope", scope, "--plan"]) ?? throw new InvalidOperationException();
         await Assert.That(plan.Preview).IsTrue();
         await Assert.That(plan.Projects.Select(x => (x.Assembly, x.Class, x.Minimum))
             .SequenceEqual([("Event.Domain.UnitTests", domain, first), ("Event.Application.UnitTests", application, second)]))
             .IsTrue();
     }
 
+    [Test]
+    [Arguments("20261217-4236b768-de38-4d6b-83eb-0aa84a9b7856", true)]
+    [Arguments("20261217-------------------------------------", false)]
+    [Arguments("20261217-4236B768-de38-4d6b-83eb-0aa84a9b7856", false)]
+    [Arguments("20261217-4236b768-de38-4d6b-83eb-0aa84a9b7856/..", false)]
+    public async Task RecoveryAcceptsOnlyLauncherShapedRunIds(string id, bool valid)
+    {
+        await Assert.That(VerificationCommand.ValidId(id)).IsEqualTo(valid);
+    }
+
+    /// <summary>EVENT-6909: a malformed verification request must not run a file audit instead.</summary>
     [Test]
     [Arguments("")]
     [Arguments("unknown")]

@@ -1,6 +1,3 @@
-<!-- ABOUTME: Schema every SKILL.md in this repo must satisfy. -->
-<!-- ABOUTME: Defines routing-first descriptions, progressive disclosure, and practical skill content. -->
-
 # Skill Schema (Authoritative)
 
 > Every `.agents/skills/*/SKILL.md` MUST conform when it is created or materially revised.
@@ -37,6 +34,10 @@ All five fields are **required** for project-authored skills. The description is
 - Do not start with vague verbs such as “apply,” “guide,” or “support” unless the objects and triggers are concrete.
 - Do not repeat the description's routing logic inside the loaded body.
 
+Check [four tasks](../contract/README.md#one-denial-four-tasks) from descriptions alone: `debug-issue`
+for unknown cause, `auth-patterns` for changed permissions even under “test”, neither from a topic alone.
+Skills give procedure, not authority. Preserve intent loads and path rules.
+
 ## 3. Loaded Content
 
 The body exists to change execution after the skill has loaded. Keep only instructions the agent would not reliably infer from the task, repository contract, or normal engineering practice.
@@ -67,21 +68,21 @@ Section names beyond these are allowed when they communicate the domain more dir
 
 ## 5. Progressive Disclosure And Reuse
 
-- Follow [Context Engineering](../CONTEXT_ENGINEERING.md).
-- `SKILL.md` is the only default load. Resource indexes route deeper retrieval; resource files load only for the named unresolved decision.
-- Do not reread `AGENTS.md`, the resolved intent, a skill, rule, document heading, or source symbol already present at the same revision.
+- Follow [Context Engineering](../CONTEXT_ENGINEERING.md#retrieval-order) and its revision ledger.
+- `SKILL.md` is the only default skill load. Route from the capability to provider detail only for the unresolved decision; historical rationale comes last.
 - Prefer links and exact headings over copied governing rules. Repetition with different wording is still duplication.
 - Broad read-only discovery belongs to an economical scout using the cap in [Context Engineering](../CONTEXT_ENGINEERING.md); the main agent owns decisions and synthesis.
 
 ### Human-facing output guidance
 
-Skills that produce commit/PR text, reports, or decision requests follow [Reader-First Technical Communication](../../docs/internal/GOVERNANCE.md#reader-first-technical-communication). Route to the [shared writing guide](conventional-commit/resources/reader-first-writing.md) rather than copying its rules. Examples must add concrete explanations while preserving technical terminology, mechanisms, constraints, and evidence; vague benefits and unexplained internal jargon both fail review. Do not impose brevity that removes substance.
+For commits, PRs, reports and requests follow [Reader-First Technical Communication](../../docs/internal/GOVERNANCE.md#reader-first-technical-communication).
+Link the [writing guide](conventional-commit/resources/reader-first-writing.md); explain mechanisms and evidence rather than cutting detail.
 
 ## 6. Forbidden Content
 
 - Activation sections or trigger lists already represented in `description`.
 - Stack/tech-overview paragraphs (reference `AGENTS.md`).
-- Duplicated invariants from `docs/internal/QUICK_REFERENCE.md` (link, don't copy).
+- Duplicated invariants (cite the stable ID and link to [INVARIANTS.md](../../docs/internal/INVARIANTS.md)).
 - Fixed-count lists created to satisfy a shape rather than the skill's real decisions.
 - ASCII diagrams (per `docs/internal/DOCUMENTATION_STYLE_GUIDE.md`).
 - "Why clean architecture matters" prose or similar meta-content.

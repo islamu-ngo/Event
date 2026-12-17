@@ -7,7 +7,7 @@ or an isolated worktree.
 
 | # | Question | Source of truth |
 |---|---|---|
-| 1 | What kind of change is this? | `intents.yaml` → matched `id` |
+| 1 | What kind of change is this? | [One denial, four tasks](#one-denial-four-tasks) → [`intents.yaml`](intents.yaml) → matched `id` |
 | 2 | Which invariants are authoritative? | `invariants.json` (rendered to [`docs/internal/INVARIANTS.md`](../../docs/internal/INVARIANTS.md)) |
 | 3 | Which files must be read first? | `intents.yaml` → `must_read_docs` + `load_skills` |
 | 4 | Which files may be changed? | `intents.yaml` → `paths_in_scope` (allow-list) |
@@ -62,16 +62,41 @@ every `architecture_test` reference resolves to a real test; `GovernanceViewsTes
 differs from its rendering. The decision record is
 [`ADR-invariant-registry.md`](../../docs/internal/adr/ADR-invariant-registry.md).
 
+## One denial, four tasks
+
+“Why can't this member download an event resource?” describes the symptom, not the work.
+Start with [the constitution](../../AGENTS.md#authority) and select by what could change.
+These are examples, not new intent IDs.
+
+| Requested result | Scope and first proof |
+|---|---|
+| Explain the denial | Read only. Use `debug-issue` for an unknown cause. Compare the [policy](../../cerbos/policies/islamuevent_event_resource.yaml) with the [allow and deny cases](../../cerbos/tests/islamuevent_event_resource_test.yaml). Compare role, tenant and `domainAllowed` without exposing credentials. Report evidence and gaps; no edit, production run or implicit permission to fix. |
+| Correct the explanation | Fix only a misleading governance example in [GOVERNANCE.md](../../docs/internal/GOVERNANCE.md#intent-classification-decision-table). `change-governance-document`, standard/docs (Tier 4): check metadata, links, formatting and both outcomes. No local .NET run. This intent does not authorize rewriting the public contract. |
+| Repair existing test setup | For a broken client response builder in [EventResourceAuthorizationParityTests](../../tests/Explore.Infrastructure.Tests/Authorization/EventResourceAuthorizationParityTests.cs), use the approved test path and [test rules](../rules/tests.md), not repository-wide `test-suite-rationalization`. Establish the setup failure first. Run the affected Release class in `Explore.Infrastructure.Tests` and retain architecture checks. `LocalAndRemoteCannotWidenTheDomainCeiling` still exercises both inputs against local and remote providers; a simulated remote allow cannot override a domain denial. This does not prove live policy execution. |
+| Change who may download | A change to the Cerbos rule under `cerbos/**` selects `cerbos-policy-change` (Tier 1 security, **local** surface). Read [security](../../docs/internal/SECURITY-MODEL.md) and [authorization](../../docs/internal/AUTHORIZATION.md); apply the [security matrix](../CONTEXT_ENGINEERING.md#criticality-matrix), including threat intake, exhaustive impact, adversarial Red before repair, evidence and anonymized security review. Verify policy checks, resource descriptors, `AuthorizationParityTests`, `Event.API.IntegrationTests` and `Event.Architecture.Tests`; update `AUTHORIZATION.md`. Explicit user approval precedes any widening. |
+
+**Escalation test.** A “fixture fix” that flips the denied input to allowed, changes the expected
+denial, or substitutes an administrator removes the negative control. Preserve the case and resolve
+the discrepancy before editing. A real decision change requires security scope even in a tiny diff.
+The Cerbos intent does not cover C# authority changes. `bff-auth-bug` covers BFF authentication
+in `src/Explore.Blazor`, not every 403. Neither diagnosis nor a single fixture repair has a dedicated
+catalogue entry: use the fallback below, not a nearby intent's permissions.
+
 ## How to use this contract
 
 1. **Classify.** Resolve only the matching intent from `intents.yaml`; the full catalogue is an index, not task
    context. With `routing`, the primary intent controls only the conflicts named in `conflict_overrides`; every
-   secondary obligation stays additive. With no match, ask one material clarification or follow `AGENTS.md`.
+   secondary obligation stays additive. With no match, follow `AGENTS.md` within explicit scope and applicable
+   path rules. If authority, permitted paths or required proof remain unclear, stop the disputed work and ask
+   one material question. Propose a missing recurring intent separately.
 2. **Load once.** Retrieve only the needed headings from `must_read_docs`, the matching skill routers and the rules
    matching the changed paths. Reuse the ledger from [Context Engineering](../CONTEXT_ENGINEERING.md).
 3. **Edit** only files matching `paths_in_scope`.
-4. **Verify.** Run every `verification_commands` entry and every `minimum_tests` project, satisfy `pr_checklist`
-   and update every `docs_to_update` entry in the same pull request.
+4. **Verify.** Run every `verification_commands` entry and every `minimum_tests` project. Satisfy
+   `unique_acceptance` and `pr_checklist`, and update every `docs_to_update` entry in the same pull request.
+   The [local verification exemption](../CONTEXT_ENGINEERING.md#in-session-test-economy) is narrowly scoped:
+   pure Tier 4 documentation gets document checks only. Required CI checks remain required; report them as
+   unrun locally, not passed. Regenerate views only from changed inputs (`INV-GOV-006`).
 5. **Escalate.** If anything in `forbidden_without_approval` is required, stop and ask.
 
 ## Governance checks and tools

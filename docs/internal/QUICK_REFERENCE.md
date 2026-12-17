@@ -2,12 +2,16 @@
 doc_type: reference
 owner: maintainers
 source_of_truth: .agents/contract/invariants.json
-last_verified: 2026-12-04
+last_verified: 2026-12-17
 ---
 
 # Quick Reference
 
 An index, not a rulebook. It holds no rule of its own; every rule has one home.
+
+Start at [AGENTS.md](../../AGENTS.md#work) → [intent and four authorization examples](../../.agents/contract/README.md#one-denial-four-tasks)
+→ [capability compass](DEVELOPER_GUIDE.md#4-codebase-navigation-compass) → relevant provider detail
+→ [decision history](adr/). Resuming work? [Recover the live owner first](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#selection-and-topology).
 
 | Question | Go to |
 |---|---|
@@ -20,6 +24,7 @@ An index, not a rulebook. It holds no rule of its own; every rule has one home.
 | Which rules apply to the file I am editing? | [`.agents/rules/`](../../.agents/rules/README.md) |
 | How do I plan, execute, review and commit? | [`.agents/skills/`](../../.agents/skills/) |
 | Conventions and record policy | [GOVERNANCE.md](GOVERNANCE.md) |
+| Boundary, engineering default or workflow preference? | [Decision framework](GOVERNANCE.md#decision-framework) |
 | Project roles and targeted test commands | [`PROJECTS.md`](../../PROJECTS.md) |
 
 ## Most-cited invariants

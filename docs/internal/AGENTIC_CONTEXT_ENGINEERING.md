@@ -1,11 +1,9 @@
-<!-- ABOUTME: Comprehensive reference and visual guide to ISLAMU Event's Agentic Context Engineering system. -->
-<!-- ABOUTME: Visualizes cold start, multi-harness rules, dev-doc state, self-sufficient phase packets, verification, and improvement priorities. -->
-
 # Agentic Context Engineering & AI Workflow Architecture
 
-> **Audience:** Contributors | AI Agents | Platform Architects | Maintainers  
-> **Status:** Implemented for governance: the six layers in Section 1A are enforced by the `Governance` category of `Event.Architecture.Tests` and the census in the required build (verified 2026-12-05). The multi-PR programme lifecycle (Sections 2 and 5) remains authored policy until an operational pilot records end-to-end evidence.
-> **Last Updated:** 2026-12-05 Europe/Brussels<br>
+> **Audience:** Contributors, agents, architects and maintainers<br>
+> **Owner:** Maintainers · **Last verified:** 2026-12-17 (routing)<br>
+> **Status:** Reference. Registry status distinguishes automated gates from review targets.
+> The multi-PR lifecycle remains authored policy pending operational evidence.<br>
 > **Source Anchors:** [`AGENTS.md`](../../AGENTS.md), [`pr-scope-contract`](../../.agents/skills/implementation-plan/resources/pr-scope-contract.md), [`pr-execution-lifecycle`](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md), [`.agents/CONTEXT_ENGINEERING.md`](../../.agents/CONTEXT_ENGINEERING.md), [`.agents/contract/intents.yaml`](../../.agents/contract/intents.yaml), [`implementation-plan`](../../.agents/skills/implementation-plan/SKILL.md), [`senior-cto-feedback`](../../.agents/skills/senior-cto-feedback/SKILL.md), [`implement-tasks`](../../.agents/skills/implement-tasks/SKILL.md), [`conventional-commit`](../../.agents/skills/conventional-commit/SKILL.md), [`plan-tracking`](../../.agents/skills/plane-compose/resources/plan-tracking.md), [`i-vsd`](../../.agents/skills/i-vsd/SKILL.md), [`INVARIANTS.md`](INVARIANTS.md), [`exemplars/`](exemplars/README.md)
 
 ---
@@ -71,12 +69,12 @@ flowchart TB
 
 ## 1A. The Six-Layer Governance Model
 
-Governance is executable: a rule that matters fails something in the workflow that gates a merge. Six layers, each a
-real artifact, carry that guarantee.
+Governance combines automated checks and human review. A resolvable gate is not proof that it ran;
+a planned gate leaves a review obligation, not permission to ignore the invariant.
 
 | Layer | Artifact | Holds | Enforced by |
 |---|---|---|---|
-| 1. Constitution | [`AGENTS.md`](../../AGENTS.md) (≤150 lines) | Prohibitions citing `INV-*` ids, authority order, verification commands | `ContextSurfaceTests` (budget, typed frontmatter, no prose-only rules), `InvariantRegistryTests` (every id reachable) |
+| 1. Constitution | [`AGENTS.md`](../../AGENTS.md) | Prohibitions citing `INV-*` ids, authority order, verification route | `ContextSurfaceTests` ([budgets](../../eng/enforcement/context-surface.json), typed frontmatter, registered citations) |
 | 2. Gates | `Event.Architecture.Tests` (`Governance` category), `Explore.AssuranceAudit --census`, analyzers in the required build | What fails when an invariant breaks | `EnforcementParityTests` (gates run unconditionally, fail closed, analyzers execute), [`ci-gates.json`](../../eng/enforcement/ci-gates.json) |
 | 3. Inventories | [`invariants.json`](../../.agents/contract/invariants.json) → [`INVARIANTS.md`](INVARIANTS.md); allowlists and temporaries → [`DEBT_REGISTER.md`](DEBT_REGISTER.md); census history → [`DRIFT_TREND.md`](DRIFT_TREND.md); [`API_CONTRACT_INVENTORY.md`](API_CONTRACT_INVENTORY.md) | Every rule and every known deviation, machine-readable first | `InvariantRegistryTests`, `TemporariesGovernanceTests`, `CensusRatchetTests`, `GovernanceViewsTests` |
 | 4. Exemplars | [`exemplars/`](exemplars/README.md) | The correct shape to copy for controllers, seams, wire DTOs, queries, error mapping and gates | Linked from path rules and registry entries |
@@ -206,49 +204,33 @@ flowchart TD
 
 ## 3. Zero-Knowledge Cold-Start & Classification Lifecycle
 
-When an AI agent starts work in this repository, it follows a deterministic cold-start sequence.
+For a fresh task, follow the question until you can name the decision owner and the evidence
+that would show a wrong result. For interrupted work, [recover ownership](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md#selection-and-topology)
+before taking action. The order below guides retrieval, not precedence over required reads.
 
-```mermaid
-flowchart TD
-    Start(["New User Request"]) --> Classify["1. CLASSIFY\nMatch intent in .agents/contract/intents.yaml\nResolve Criticality Tier (0–4)"]
-    
-    Classify --> CheckTier{"Criticality Tier"}
-    
-    CheckTier -->|"Tier 0: Sovereign\nTier 1: Security\nTier 2: Privacy"| HighCritIntake["2A. HIGH-CRITICALITY INTAKE\n• Load i-vsd and author i-vsd report\n• Proactive Socratic /grill-me session\n• Identify 'Worst Break' catastrophic scenario"]
-    CheckTier -->|"Tier 3: Domain State"| StandardIntake["2B. STANDARD INTAKE\n• Bounded caller/callee tracing\n• Resolve open questions if ambiguous"]
-    CheckTier -->|"Tier 4: UI / Docs"| AutonomousIntake["2C. AUTONOMOUS INTAKE\n• Local file reading only\n• Zero unnecessary interruptions"]
-    
-    HighCritIntake --> BlastRadius["3. ZERO-TURN BLAST RADIUS\nRun code-review-graph MCP\n(get_impact_radius_tool, get_affected_flows_tool)\nInject ~1KB Structural Context Slice"]
-    StandardIntake --> BlastRadius
-    AutonomousIntake --> DevDocsInit
-    
-    BlastRadius --> DevDocsInit["4. DEV-DOC INITIALIZATION\nCreate dev/active/<programme>/\n• plan.md: RFC 2119 + WHEN/THEN Scenarios + PR scopes\n• tasks.md: PR registry, TDD Tasks + Commit Contracts\n• context.md: Ephemeral session pause memory"]
-    
-    DevDocsInit --> TDDExecution["5. BEHAVIOR-BOUND TDD EXECUTION\n(Driven by implement-tasks + /goal)\n• PR scope selection & topology\n• Task N.1 (Red): Failing Invariant Tests + Compilable Stubs\n• Task N.2 (Green): Minimal Production Logic\n• Task N.3 (Refactor): Clean Architecture & DI Slicing"]
-    
-    TDDExecution --> LayerVerification["6. 3-RING PROGRESSIVE VERIFICATION\n• Ring 1 (Inner Loop, <2s): dotnet run -- --treenode-filter\n• Ring 2 (Phase Exit, <15s): 1 Release Build + 1 Project Test\n• Tier 0–2: Capture QA Evidence to .omo/evidence/"]
-    
-    LayerVerification --> FailureOwnership{"7. THREE-TIER FAILURE TRIAGE\nClass A / B / C?"}
-    FailureOwnership -->|"Class A: Direct feature regression"| TDDExecution
-    FailureOwnership -->|"No failure"| PhaseCommit["8. PHASE COMMIT\n• Stage owned paths\n• Commit via declarative tasks.md contract\n• No skill reload, no hash logging"]
-    FailureOwnership -->|"Class B: Caller ripple (<15m align / Decision Brief)"| PhaseCommit
-    FailureOwnership -->|"Class C: Pre-existing baseline rot (quarantine in context.md)"| PhaseCommit
-    PhaseCommit --> MorePhases{"More phases in the selected PR?"}
-    MorePhases -->|"Yes"| TDDExecution
-    MorePhases -->|"No"| ReviewTeaching["9. PR SCOPE EXIT & TEACHING SUMMARY\n• Graduate durable decisions/lessons (ADRs, dev/_journal/)\n• PR acceptance gate: checks affected by this PR\n• Pre-review reconciliation\n• Pre-flight ## Release Impact PR\n• Park scope worktree for review\n• Comprehensive Teaching Summary"]
-    
-    ReviewTeaching --> Done(["PR Scope Submitted & Parked"])
-```
+1. **Always on:** [constitution](../../AGENTS.md#authority), local constraints and [registry](INVARIANTS.md).
+   Separate [boundaries, defaults and preferences](GOVERNANCE.md#decision-framework).
+2. **Intent:** [classify by effect](../../.agents/contract/README.md#one-denial-four-tasks). Resolve scope,
+   criticality, surface, preflight, path rules, skills and proof before editing.
+3. **Capability:** use the [project map](../../PROJECTS.md) and [compass](DEVELOPER_GUIDE.md#4-codebase-navigation-compass)
+   to locate entry, decision, data owner, proof, smallest check and at-risk invariants. Use the graph first;
+   if unavailable, record the gap and trace those same relationships with bounded source reads.
+4. **Provider detail:** follow the actual registration only where needed. A mocked policy response can
+   demonstrate an application ceiling, not the policy engine's decision. Compare the policy and its own cases.
+5. **History:** use [ADRs](adr/) and journal evidence to resolve remaining rationale or drift.
+   A historical pass, preference or completed assignment is not current authorization.
+
+Stop expanding when the question and all applicable obligations are covered. Diagnosis ends with findings,
+not an implementation plan. Documentation-only work ends with document checks. Sections 5–9 describe
+applicable programme and implementation procedures, not a mandatory sequence for every request.
 
 ### Criticality Tier Matrix
 
-| Criticality Tier | Target Domain & Scope | Intake & Inquiry Protocol | Exploration Budget | Test & Verification Strategy | Multi-Agent Review Protocol |
-|---|---|---|---|---|---|
-| **Tier 0: Sovereign** | Money, payments, checkout, RSVPs, capacity holds, refund authority | Mandatory `/grill-me` on concurrency, hold expiration, rollback | Exhaustive Knowledge Graph (callers, callees, outbox, DB locks, ADRs) | Invariant-Breaker concurrency tests + real PostgreSQL evidence | Anonymized Epistemic MAD (Weighted Voting) |
-| **Tier 1: Security** | Auth, Cerbos policies, tenant boundaries, migrations, tokens | Mandatory `/grill-me` on threat models, fail-closed auth, tenant spoofing | Exhaustive Graph + Policy filters + Global query filters | Invariant-Breakers + multi-provider DB and fail-closed authorization tests | Anonymized Epistemic MAD (Weighted Voting) |
-| **Tier 2: Privacy** | PII fields, erasure, AI context gateway, export, audit redaction | Mandatory `/grill-me` on erasure authority, anti-resurrection, receipt tokens | Exhaustive Data Flow tracing (`*Pii`, log sinks, vector DBs) | Invariant-Breakers + log sink PII scans + purge verification | Anonymized Epistemic MAD (Weighted Voting) |
-| **Tier 3: Domain State** | Aggregate root domain logic, native CQS command/query handlers | Standard Q&A (only if requirements are ambiguous) | Bounded caller/callee tracing of target aggregate/handler | Behavioral CQRS unit and integration tests | Peer Review (`backend-engineer-agent`) |
-| **Tier 4: Standard UI / Docs** | Blazor client components, CSS isolation, Markdown docs, agent context | Autonomous defaults (zero unnecessary interruptions) | Local surface reading (target razor/css/doc file only) | Affordance & component render tests; Markdown schema checks | Lightweight Self-Check (`presentation-engineer-agent`) |
+Apply the [criticality matrix](../../.agents/CONTEXT_ENGINEERING.md#criticality-matrix) and
+[evidence requirements](../../.agents/CONTEXT_ENGINEERING.md#qa-evidence-gate) alongside the intent.
+For Tiers 0–2 retain threat intake, I-VSD analysis and report, the worst-break scenario, adversarial
+invariant tests and anonymized review. A local policy edit can be Tier 1. Conversely `wire`, `seam`
+and `build` require adversarial invariant review even at a lower criticality.
 
 ---
 
@@ -601,11 +583,10 @@ When cold-starting or resuming an in-flight workstream:
 - **Permitted Mutations**: Check off completed tasks, append atomic verification sub-bullets, and keep implemented tasks, verification disposition and successful commits distinct.
 - **Necessary Discovered Work**: Track work the selected outcome genuinely needs under that outcome, with acceptance, dependencies and owned paths, before verification. Material scope or trust changes need a Decision Brief first.
 - **No Sprawl**: Don't inflate the ledger with unrelated findings. Optional unrelated ideas may graduate to `dev/backlog/`; required scope stays visible in the programme unless the user removes it.
-- **Rolling Context Compaction Invariant (< 200–300 lines / < 15KB)**:
-  `*-context.md` is strictly **ephemeral working memory**, NOT a permanent historical log. In multi-phase or multi-cohort migrations, agents must NEVER accumulate dozens of pages of detailed commit logs, compiler traces, or test output digests in `context.md` (which exhausts token budgets upon cold resume). Once a phase or cohort is integrated and committed to Git:
-  1. Summarize the completed milestone into a concise 1-line checkpoint under `## Quick Resume`.
-  2. Archive detailed findings or lessons to `dev/_journal/` or the PR description.
-  3. Prune old ephemeral session logs from `context.md`. The Git commit history (`git log`) is the sole durable source of truth for commits, never markdown text dumps.
+- **Restart:** use the [operational artifacts](../../.agents/skills/implementation-plan/resources/operational-artifacts.md)
+  for the bounded restart pointer and [execution lifecycle](../../.agents/skills/implement-tasks/resources/pr-execution-lifecycle.md)
+  for recovery. Keep the live owner, evidence location and exact next action visible. Unknown exit means
+  recover the result before relaunching, not assume failure or success. Preserve history outside the pointer.
 
 #### 4. Phase-by-Phase Execution Cadence & Three-Tier Failure Triage
 
@@ -901,9 +882,9 @@ gh pr create --base <target> --title "<type>(<scope>): <title>" --body "<body-wi
 ### Critical Negative Constraints (What is FORBIDDEN)
 
 > [!CAUTION]
-> **Enforced Repository Invariants:**
+> **Registry boundaries and execution safeguards** (see [status and gates](INVARIANTS.md)):
 > - ❌ **NO Ad-hoc Python/Node.js Scripts**: Agents must never generate or run `python`, `python3`, `node`, `npm` scratch scripts. Use native agent tools and POSIX Bash. Persistent dev tools belong in `eng/scripts/` or `eng/tools/` as C# scripts (`dotnet run eng/.../*.cs`).
-> - ❌ **NO Hard-Coded Secrets**: Never put passwords, connection strings, or tokens in source code, `AppHost.cs`, or test fixtures. Secrets originate strictly from **Infisical** or **`.env`**.
+> - **Secret custody:** use the selected authority under `INV-SECRET-001`, not embedded credentials.
 > - ❌ **NO Repositories Returning DTOs**: Repositories return Domain Entities only. DTO mapping belongs strictly in Application CQS handlers.
 > - ❌ **NO DI for Validators**: FluentValidation validators must be manually instantiated in handlers.
 > - ❌ **NO Hand-Editing EF Migrations**: Migrations are generated artifacts (`dotnet ef migrations add`). Never manually edit migration files or model snapshots.
@@ -915,9 +896,9 @@ gh pr create --base <target> --title "<type>(<scope>): <title>" --body "<body-wi
 > - ❌ **NO Force As A Shortcut**: Never force-push, force-delete a branch or prune siblings to unblock work. A rejected push or `git branch -d` refusal needs diagnosis.
 > - ❌ **NO Moving Or Wholesale Replacing The Canonical Triad**: `dev/active/<programme>/` stays in the main checkout; reconciliation patches only the selected section.
 > - ❌ **NO Cross-Programme Worktree Tampering**: Agents must never inspect, modify, or delete worktrees or branches outside their `<programme>` namespace. `git worktree list` output must be filtered to that namespace.
-> - ❌ **NO Context Ledger Inflation**: Agents must never allow `*-context.md` to balloon into a multi-megabyte or hundreds-of-lines log of every commit. Use rolling checkpoints (< 200–300 lines) and delegate durable records to `dev/_journal/` or the Git commit graph.
+> - **Restart evidence:** follow the [context contract](../../.agents/CONTEXT_ENGINEERING.md), not a commit diary.
 > - ❌ **NO Dynamic Scope Creep in `tasks.md`**: Only work the selected outcome genuinely needs is tracked under it, with acceptance and owned paths; material scope changes need a Decision Brief. Unrelated optional ideas go to `dev/backlog/`, and required work is never moved there to shrink a PR.
-> - ❌ **NO Yak-Shaving Unrelated Test Rot**: Never derail feature tasks to fix pre-existing failures in unrelated test suites. Isolate on clean base, log under `*-context.md` / `dev/backlog/`, and quarantine.
+> - **Unrelated failures:** a note alone is not quarantine. Follow [verification](OPERATIONS_REFERENCE.md#1-verification) and [test rules](../../.agents/rules/tests.md) for baseline evidence, eligibility, owner, expiry and continued reporting (`INV-VERIFY-001`, `INV-TEST-004`).
 
 ---
 

@@ -1,14 +1,8 @@
-ABOUTME: Project governance rules that normalize architecture, naming, and contribution standards for this repository.
-ABOUTME: Replaces generic template guidance with repo-specific constraints and links to the authoritative docs.
-
 # Code Conventions & Governance
 
-> **Standards and Conventions for .NET Clean Architecture Projects**
->
-> This document defines naming conventions, organizational patterns, and architectural decisions.
-> For code examples and implementation patterns, see the relevant skills in `.agents/skills/`.
-
-**Last Updated**: 2026-08-24
+> **Audience:** Contributors and reviewers<br>
+> **Status:** Engineering reference · **Owner:** Maintainers · **Last verified:** 2026-12-17 (routing)<br>
+> **Source anchors:** [Invariant registry](INVARIANTS.md), [contribution contract](../../.agents/contract/README.md)
 
 ---
 
@@ -29,24 +23,11 @@ ABOUTME: Replaces generic template guidance with repo-specific constraints and l
 
 ## Critical Rules Summary
 
-These rules are **non-negotiable**. Violations break architectural integrity.
-
-| # | Rule | Rationale |
-|---|------|-----------|
-| 1 | Repositories return **entities**, never DTOs | Single responsibility; mapping belongs in handlers |
-| 2 | Validators use **manual instantiation**, not DI | Fine-grained control; consistent pattern |
-| 3 | Navigation properties are **readonly for writes** | Tenant isolation; explicit repository operations |
-| 4 | Use `Guid` for core aggregates, `int` for most lookups, `long` only for large size/cursor fields | Matches current domain and persistence conventions |
-| 5 | No default values in entity properties | Explicit initialization; clear value origins |
-| 6 | Do not delete seemingly unused `using` statements blindly | Verify with build/tests before cleanup |
-| 7 | Create/update commands typically return `BaseCommandResponse<Guid>` | Matches current CQRS response contracts |
-| 8 | GET = AllowAnonymous, Write = Authorize | Public discovery; protected writes |
-| 9 | UserId extraction fallback is `sub` -> `nameidentifier` -> `sid` | Provider compatibility; claim name variations |
-| 10 | Use file-scoped namespaces | C# 10+ convention; cleaner code |
-| 11 | Source code is self-documenting; legacy ABOUTME retired for code | Clean Architecture naming + XML doc summaries; see [policy below](#header--file-metadata-policy-natural-metadata--code-retirement) |
-| 12 | C# owns business authority; persistence is EF-first storage | Domain/Application own rules, authorization, workflows and concurrency; database safeguards support legitimate application work, not a competing SQL application. See [the accepted decision](adr/ADR-application-owned-persistence.md). |
-
-**For detailed examples**: See `QUICK_REFERENCE.md` and relevant skills.
+Use [the constitution](../../AGENTS.md#prohibitions) for the boundaries and [the registry](INVARIANTS.md)
+for exact statements, owners, exceptions and proof. For example, a GET can be privileged. Check
+[endpoint classification](#endpoint-classification) and the approved exceptions, not the verb alone
+(`INV-AUTH-001`). Use the shared principal extensions rather than rebuilding claim fallback (`INV-AUTH-002`).
+See [exemplars](exemplars/README.md) for implementation shapes.
 
 ---
 
@@ -286,6 +267,15 @@ Lifecycle state changes are semantic aggregate operations. Application coordinat
 
 ## Decision Framework
 
+| What kind of instruction is this? | How to use it |
+|---|---|
+| Mandatory boundary | Security, tenant isolation, secrets, layer direction, repository writes and every other registered invariant apply even without an automated gate. Only the recorded exception applies. Conflicts go to the owner, not to a local waiver (`INV-GOV-002`). |
+| Engineering default | Follow the established pattern within those boundaries. For example, choose EF Core and LINQ first. A provider primitive needs the [documented capability gap and coverage](adr/ADR-application-owned-persistence.md#choosing-a-persistence-path), not a permission workaround (`INV-PERSIST-002`). Record the rationale and obtain required review before departing. |
+| Adaptive workflow | Choose relevant headings, illustrative examples and handoff length for the unresolved question. Adjust presentation, not approval, required reads, proof, review or budget ceilings. A prior session's preference cannot grant authority. |
+
+Check existing return contracts before selecting a command response and verify seemingly unused imports
+with the affected build and tests before removal. Neither a familiar example nor a historical deviation defines a rule.
+
 ### Choosing The Secrets-Authority Contribution Intent
 
 | Change | Primary intent | Additive secondary intent |
@@ -390,7 +380,7 @@ authority trust boundaries.
 
 - Concrete controller class — **generic CRUD or lookup base controllers (`CrudControllerBase<...>`, `LookupControllerBase<...>`) are strictly banned**. Controllers are HTTP transport adapters; generic action inheritance creates an inflexible "framework inside a framework", obscures route names, and breaks OpenAPI metadata fidelity.
 - Inherit `EventControllerBase` for request identity (`CurrentUserId`/`RequiredUserId`) and strong ETag concurrency parsing (`TryParseConcurrencyStamp`), or a domain-family base class when split controllers share an exact multi-step domain protocol.
-- Route attribute with version (`[Route("api/[controller]")]`)
+- Explicit route template, not a controller-name substitution (`INV-ROUTE-001`)
 - Explicit OpenAPI and route name attributes on every action (`Name = RouteNames.Xxx`, `[EndpointSummary]`, `[EndpointDescription]`, `[ProducesResponseType]`)
 - Authorization attributes matching the action's `EndpointClassification`
 - Proper HTTP status codes with ProblemDetails for error bodies (via `CommandFailurePolicy` or `MapCommandResponse`)
@@ -413,7 +403,7 @@ Version is negotiated via **three equal-status readers**, never via URL segment:
 | Query string | `?api-version=0.1` | Webhooks, ad-hoc tools, browser debugging |
 | Custom header | `X-Api-Version: 0.1` | Service-to-service integrations that cannot set media type |
 
-The URL-segment pattern (`/api/v0.1/...`) is **banned**. It is the root cause of duplicate OpenAPI operations, it clutters HATEOAS links, and it prevents content negotiation from being the source of truth. Controllers carry exactly one `[Route("api/[controller]")]` attribute. Runtime requests to `/api/v{n}/...` must return 404.
+The URL-segment pattern (`/api/v0.1/...`) is **banned**. It duplicates OpenAPI operations and clutters HATEOAS links. Use one explicit controller route without a version segment (`INV-ROUTE-001`). Runtime requests to `/api/v{n}/...` must return 404.
 
 ### Endpoint Classification
 
@@ -521,7 +511,7 @@ Key rules:
 
 ## Related Documentation
 
-- **[QUICK_REFERENCE.md](QUICK_REFERENCE.md)** - Critical rules with examples
+- **[QUICK_REFERENCE.md](QUICK_REFERENCE.md)** — Index of governing sources and examples
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - System architecture overview
 - **[NAMING_CONVENTIONS.md](NAMING_CONVENTIONS.md)** - OperationId naming policy and exceptions
 - **[TEMPLATE_GLOSSARY.md](TEMPLATE_GLOSSARY.md)** - Placeholder definitions
@@ -559,7 +549,7 @@ For detailed code patterns and examples, see:
 
 ## AI Contribution Routing
 
-Every change — human or agent — routes through the Contribution Contract before editing. The contract answers **eight** deterministic questions (intent, rules, must-read files, may-change paths, must-run tests, docs-to-update, PR checklist, forbidden-without-approval). See [`AGENTS.md`](../../AGENTS.md) §1 and [`.agents/contract/README.md`](../../.agents/contract/README.md).
+Start with [AGENTS.md](../../AGENTS.md#work) and the [Contribution Contract](../../.agents/contract/README.md).
 
 ### Reader-First Technical Communication
 
@@ -571,26 +561,17 @@ Use the shared [reader-first writing guide](../../.agents/skills/conventional-co
 
 ### Work Tracking in Plane
 
-Substantive changes are tracked in the single `EVENT` project with one item per separately merged pull request: a single-PR change owns one Work Item, and a change landing as 2–5 pull requests owns one parent Work Item with one Sub-item per pull request. A work item is a completable vertical deliverable under a capability Epic, never a code layer, a plan phase, or a perpetual area. Tests, migrations, and docs caused by a feature belong to its Definition of Done, not to separate tickets. Traceability uses the uppercase work-item ID in the branch (`feat/EVENT-XXX-<slug>`), commit trailers (`Refs: EVENT-XXX`), and PR (`- Plane: [EVENT-XXX]`). The sizing rules are in the [work-item taxonomy standard](project-management/work-item-taxonomy-and-granularity-report.md); the binding decisions are in the [Plane project management ADR](adr/ADR-plane-project-management-standardization.md); and agents follow `INV-TRACK-001` (see `AGENTS.md`) with the [`plane-compose`](../../.agents/skills/plane-compose/SKILL.md) and [`plane-mcp`](../../.agents/skills/plane-mcp/SKILL.md) skills.
+Track one deliverable per separately merged PR in `EVENT`, including its tests, migrations and docs.
+Only `plane push` mints IDs. An Epic is optional, not an area label (`INV-TRACK-001`, `INV-TRACK-002`).
+For sizing, parentage and branch, trailer and PR references use the [taxonomy](project-management/work-item-taxonomy-and-granularity-report.md),
+[Plane ADR](adr/ADR-plane-project-management-standardization.md) and [tracking procedure](../../.agents/skills/plane-compose/resources/plan-tracking.md).
 
 ### Intent Classification (Decision Table)
 
-| Signal You Observe | Primary Intent | Must-Read Starts With |
-|---|---|---|
-| Adding read endpoint | `add-get-endpoint` | `docs/API.md`, `.agents/rules/api-controllers.md` |
-| Adding/modifying mutation endpoint | `add-write-endpoint` | `docs/API.md`, `.agents/rules/api-controllers.md`, `auth-patterns` |
-| Adding HAL affordance / link-based button | `add-hal-link` | `.agents/rules/api-hateoas.md`, `auth-patterns` |
-| New native command/query | `add-cqrs-handler` | `cqrs-guidelines`, `.agents/rules/application-layer.md` |
-| New EF Core migration | `add-ef-migration` | `dotnet-efcore-guidelines`, `.agents/rules/efcore-migrations.md` |
-| Repository query change | `update-repository-query` | `dotnet-efcore-guidelines`, `.agents/rules/efcore-persistence.md` |
-| Repository-wide test architecture refactor | `test-suite-rationalization` | `docs/TESTING.md`, `.agents/rules/tests.md`, `refactor-safely` |
-| Blazor component affordance gated by HAL links | `blazor-component-affordance` | `blazor-ui-conventions`, `blazor-bff-patterns` |
-| 401/403 BFF/API auth issue | `bff-auth-bug` | `auth-patterns`, `blazor-bff-patterns`, `docs/SECURITY-MODEL.md` |
-| Cerbos policy change | `cerbos-policy-change` | `docs/AUTHORIZATION_PATTERNS.md`, `auth-patterns` |
-| OpenAPI contract / breaking change | `openapi-contract-change` | `docs/API.md`, `docs/API_CHANGELOG.md` |
-| Setup-time external provider or infrastructure bootstrap | `external-infrastructure-bootstrap` | `docs/SECURITY-MODEL.md`, `docs/SECRETS.md`, `auth-patterns` |
-
-If no intent matches, stop and propose a new one per `.agents/contract/README.md`. Do not improvise.
+Use [one denial, four tasks](../../.agents/contract/README.md#one-denial-four-tasks) before selecting
+an [intent](../../.agents/contract/intents.yaml). A member denied a resource download might need an
+explanation, a corrected guide, a repaired fixture or a policy decision. Changing who qualifies is
+security work whatever the filename. A status code alone does not identify a BFF defect.
 
 ### Path → Rule File (Auto-Loaded)
 
@@ -610,4 +591,5 @@ If no intent matches, stop and propose a new one per `.agents/contract/README.md
 
 - Benchmark scenarios live in `.agents/benchmarks/cold-start-tasks.yaml` to measure cold-start agent success.
 
-If a rule in `.agents/rules/` appears to conflict with `QUICK_REFERENCE.md` or this file, the primary documentation wins and the rule file must be fixed per [`AGENTS.md`](../../AGENTS.md) §4.
+Resolve conflicts by [authority order](../../AGENTS.md#authority). This reference and the quick index
+do not override path rules. Reconcile stale guidance at its source, not in generated twins (`INV-GOV-006`).

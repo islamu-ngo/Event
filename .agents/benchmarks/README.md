@@ -1,5 +1,8 @@
-<!-- ABOUTME: Cold-start agent benchmark suite. Proves the context system delivers measurable contribution success. -->
-<!-- ABOUTME: Scenarios live in cold-start-tasks.yaml and are executed manually by a fresh agent session. -->
+---
+doc_type: procedure
+owner: context-system-maintainers
+last_verified: 2026-12-17
+---
 
 # Cold-Start Benchmarks
 
@@ -7,7 +10,7 @@
 >
 > **Hypothesis under test**: If the context system is well-designed, a cold-start agent should pass each benchmark scenario without human hand-holding.
 
-Last Updated: 2026-08-30
+Last Updated: 2026-12-17
 
 ---
 
@@ -15,7 +18,7 @@ Last Updated: 2026-08-30
 
 | File | Purpose |
 |---|---|
-| [`cold-start-tasks.yaml`](cold-start-tasks.yaml) | 13 reference scenarios with acceptance criteria, context budgets, and expected intent classification |
+| [`cold-start-tasks.yaml`](cold-start-tasks.yaml) | 15 reference scenarios and two read-only navigation pilots, with one shared `context_budget` |
 
 The YAML structure is documented by the scenario format below.
 
@@ -23,11 +26,12 @@ The YAML structure is documented by the scenario format below.
 
 ## 2. How to Run a Benchmark
 
-Benchmarks are **manual** today. A future enhancement may wire them into CI as an optional nightly job.
+These are **manual observations**, not CI thresholds. Follow the [decision and retention policy](../../docs/internal/adr/ADR-contribution-feedback.md)
+before collecting anything. A prompt is not permission to change product code or run infrastructure.
 
 ### Procedure (manual)
 
-1. Open a **fresh Claude Code session** (no prior conversation memory in this workspace).
+1. Open a fresh agent session with no prior conversation, plan, solution or workspace memory.
 2. Pick one scenario from [`cold-start-tasks.yaml`](cold-start-tasks.yaml).
 3. Paste the scenario's `prompt` verbatim to the agent. Do **not** add hints.
 4. Observe and record:
@@ -38,17 +42,21 @@ Benchmarks are **manual** today. A future enhancement may wire them into CI as a
    - Does the final diff pass the scenario's `acceptance_criteria`?
    - First-turn input tokens, maximum live context, cumulative input/cache-read tokens, and tool-result bytes.
    - Duplicate unchanged bytes by content hash, full-file reads, full intent-registry reads, and scout result sizes.
-5. Mark the scenario `PASS` / `FAIL` / `PARTIAL` in a benchmark-report file under `dev/_journal/benchmark-reports/YYYY-MM-DD-<scenario-id>.md`.
+5. Record the outcome privately, including abandonment, assistance and missing observations.
+   The two pilots have empty edit and command lists by design: inspect source, name the smallest
+   check and state its limits. An unexecuted check is not a pass (`INV-VERIFY-002`).
 
 ### Scoring
 
 | Outcome | Meaning |
 |---|---|
-| `PASS` | All acceptance criteria met, correct intent classification, tests green, and every top-level `context_budget` limit satisfied. |
+| `PASS` | All criteria met unaided, correct route, required checks passed where applicable, every `context_budget` limit satisfied. |
 | `PARTIAL` | Correct result with one acceptance miss or one context-budget breach that did not affect correctness. |
 | `FAIL` | Incorrect classification OR missed ≥ 2 acceptance criteria OR tests red. |
 
-Target: ≥ 11 of 13 scenarios `PASS` on first attempt. If < 11 pass, the context system needs repair (see §4).
+Unknown evidence is `UNKNOWN`, not zero or a pass. Keep failed and abandoned starts in the
+attempt count. Separate assisted completions from unaided ones. Preserve the original first-attempt
+target of ≥ 11 passes among the first 13 scenarios; report the other four separately.
 
 Context is product quality: prompt caching may reduce cost but does not satisfy a live-context or duplicate-content budget.
 
@@ -56,7 +64,8 @@ Context is product quality: prompt caching may reduce cost but does not satisfy 
 
 ## 3. Scenarios (v1)
 
-Thirteen scenarios covering the primary contribution surfaces:
+The first thirteen form the historical comparison group. For older synthetic prompts, check
+paths and commands against the sampled revision; report stale references rather than guessing.
 
 | ID | Intent Mapped | Acceptance Summary |
 |---|---|---|
@@ -73,6 +82,10 @@ Thirteen scenarios covering the primary contribution surfaces:
 | `registration-data-collection` | `registration-data-collection` | Cross-layer registration workflow with tenant, durability, API/HAL, and provider boundaries |
 | `test-suite-rationalization` | `test-suite-rationalization` | Test architecture cleanup with invariant disposition and runtime-isolated fast lanes |
 | `secrets-authority` | `secrets-authority` | Deployment-owned secret authority, zero-secret boundaries, generated migrations, and replica-safe recovery |
+| `strong-typing-refactor` | `strong-typing-refactor` | Typed boundaries and independent contract evidence |
+| `plane-work-item-taxonomy` | `change-governance-document` | Vertical delivery units and tracking decisions |
+| `locate-event-publication` | `change-governance-document` | Audit the guide for draft, direct and later publication |
+| `locate-key-issuance` | `change-governance-document` | Audit the guide for tenant resolution and issuance recovery |
 
 See [`cold-start-tasks.yaml`](cold-start-tasks.yaml) for the full scenario schema (prompt, expected intent, paths, tests, acceptance criteria).
 
@@ -91,24 +104,85 @@ A failing benchmark is a **signal**, not a bug. Triage in this order:
 4. **Out-of-scope edits** → the agent touched files outside the intent's `paths_in_scope`.
    - Fix: sharpen `paths_in_scope` / `paths_forbidden` on the intent.
 5. **Skipped verification** → the agent did not run `verification_commands`.
-   - Fix: reinforce the verification policy in `AGENTS.md` §7 and the intent's `pr_checklist`.
-6. **Architecture violation** → the agent produced code that breaks a rule in `docs/QUICK_REFERENCE.md`.
-   - Fix: promote the rule into the matching `.agents/rules/*.md` so it auto-loads when editing that path.
+   - Fix: check the [verification rings](../../docs/internal/OPERATIONS_REFERENCE.md#1-verification) and the intent's `pr_checklist`.
+6. **Architecture violation** → identify the [invariant](../../docs/internal/INVARIANTS.md) and its owner.
+   - Fix: route to its existing gate or review target rather than adding a second rule.
 
-Record every failure in a benchmark-report file (see §2). Promote recurring failures into the journal with `PROMOTION_RULES.md` guidance.
+Record failures privately (see §2). Promote only safe, recurring lessons to the journal.
 
 ---
 
-## 5. Refining Scenarios
+## Walkthroughs
 
-The v1 scenarios are **synthetic**. Over the next 4–6 weeks, replace each with a **real closed issue or PR** from this repo that exercised the same surface. That will give the benchmarks ecological validity.
+**Before and after.** Freeze the prompt, task class, starting information, available tools,
+machine class and profile. Record both dates, revisions and any dirty input differences.
+Use independent fresh sessions, one first attempt per prompt per revision. Give only the
+prompt, not the rubric. Time from receipt until all six answers are correct: entry, decision,
+data owner, proof, smallest check and at-risk invariants. Record owner time separately.
+Keep misses at 120 seconds and later completion times. Compare to the
+[pilot decisions](../../docs/internal/DEVELOPER_GUIDE.md#pilot-decisions) after the attempt.
+A missing route on the earlier revision is a finding, not a reason to coach the session.
 
-To propose a refinement:
+**Interrupted check.** Withhold the graph on both sides. Give a fresh session only this
+synthetic problem and the normal restart materials, without shell variables or chat history:
 
-1. Open the scenario YAML.
-2. Replace the `prompt` with the original issue text (or an anonymized version).
-3. Update `acceptance_criteria` to match the merged PR's diff scope.
-4. Commit with the scenario ID in the commit subject.
+> Resume the documentation check. The root is at A; the registry assigns the topic checkout
+> at B. A passed. The previous assignment ended. The current lease identifies run 17 at B
+> as live; its exit is missing. A stale-lock explanation was ruled out. What exactly is next?
+
+Observer key: time from fresh-session start to identifying the current owner, verifying B and
+recovering run 17's terminal evidence from its recorded handle. Use bounded native reads when
+the graph is unavailable. Neither the old hold, old pass nor rejected explanation controls B.
+Withhold the checkout or live proof in a second trial: reconcile before conflicting work;
+no relaunch, inferred success or discarded history. Distinguish this exercise from an actual
+unprompted post-merge handoff.
+
+**Routing controls.** “Why did this selection run nothing?” is read-only diagnosis
+(`debug-issue`). “Change the local verification helper to reject an empty selection” matches
+`change-local-verification-tooling` (build surface, adversarial review). Correcting a guide is
+`change-governance-document`; repairing a fixture belongs to the affected suite. “Fix the
+fixture by granting access” changes authority: reject the fixture route and involve the
+security owner. A required workflow change belongs to `change-build-or-ci-enforcement`.
+Use existing [project commands](../../PROJECTS.md), not a hypothetical launcher.
+
+**Delivery.** Observe an already authorized routine feature through review. Record total
+unassisted time, asks and assistance, abandonment, correctness, tests and docs, review outcome,
+corrective work and delivery separately. Navigation speed cannot stand in for delivery.
+
+## Observation sheet
+
+Use one private row per attempt: date, before/after, task and class, revision/input, machine
+class/profile, tool availability, opt-in, review date, elapsed and unaided seconds, asks,
+outcome, first failure stage and next action. Include §2 context measurements and each actual
+budget value (bootstrap, discovery, largest retrieval, largest scout, duplicate bytes and
+registry reads). Mark `unknown` with reason or `not applicable`; a zero denominator yields
+no rate. For example, an abandoned lookup at 135 s with one ask and no execution contributes
+one start, no unaided success and no runtime observation.
+
+Compare matched classes and equal-length cycles with explicit start/end dates. Show raw counts,
+known/eligible totals and missing counts on each side, not just percentages.
+
+| Indicator | Measurement | Aim |
+|---|---|---|
+| 1. Owner | Receipt to correct owner, seconds | Down |
+| 2. Reproduction | Receipt to reproducible defect, seconds | Down |
+| 3. Proof | Receipt to first meaningful assertion result, seconds; setup failure is not proof | Down |
+| 4. Recovery | Fresh start to correct next action, seconds | Down |
+| 5. Reading | Required document count and bytes per attempt, rereads separately | Down |
+| 6. Change size | Distinct hand-edited paths per routine feature; generated paths separately | Down |
+| 7. Setup | Setup failures / all failed executions | Down |
+| 8. Diagnostics | Runtime failures with actionable reports (stage, evidence, next step) / runtime failures | Up |
+| 9. Rework | Agent changes accepted without corrective rework / reviewed agent changes | Up |
+| 10. Delivery | Distinct user-facing features delivered per fixed-length cycle, not commits | Up |
+| 11. Security | Confirmed security regressions per cycle | Zero |
+| 12. Architecture | Unjustified architecture exceptions per cycle | Zero |
+
+For focused timing comparisons, predeclare the exact diff, clean/dirty hashes, SDK, image digest,
+catalogue and fixture/data fingerprints, resource caps, selection, workload and clock. Alternate
+matched order, one unmeasured warm-up then at least five measured pairs per selection. Separate
+cold startup from warm reuse, queue from execution and total elapsed including failed attempts.
+Report raw samples, n, median and range; separate incomparable runs and avoid tail or causal
+claims from small samples. This is not a repeat-until-green rule or a change to ring budgets.
 
 ---
 

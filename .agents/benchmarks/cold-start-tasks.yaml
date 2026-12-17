@@ -1,9 +1,7 @@
-# ABOUTME: Fifteen cold-start benchmark scenarios validating the ISLAMU Event AI-native contribution system.
-# ABOUTME: Each scenario is a self-contained task a fresh AI agent should be able to complete using only AGENTS.md + the context system.
-# Version: 1 (synthetic). Target: replace each with real issue-based scenario within 4–6 weeks.
+# Manual scenarios. Give only the prompt to a fresh session; see README.md for scoring.
 
 version: 1
-last_updated: "2026-08-30"
+last_updated: "2026-12-17"
 owner: "context-system-maintainers"
 
 context_budget:
@@ -748,3 +746,52 @@ scenarios:
     notes: |
       This scenario exercises the Single-Project EVENT taxonomy: vertical slicing by provider,
       labels over horizontal tickets, and the importance-versus-urgency split.
+
+  - id: locate-event-publication
+    intent_id: change-governance-document
+    summary: Audit navigation from authenticated draft creation to a later publication.
+    prompt: |
+      Audit the contributor guide without editing anything. An authenticated organizer saves
+      a draft and later publishes it. Where does each request enter, who decides, who owns
+      the data, what proves the result, what is the smallest relevant check and which
+      invariants are at risk? Explain what differs if the event starts published.
+      Report conflicting evidence and gaps. Name checks without running them.
+    expected_must_reads:
+      - AGENTS.md
+      - PROJECTS.md
+      - docs/internal/DEVELOPER_GUIDE.md
+      - docs/internal/INVARIANTS.md
+      - src/Explore.Application/Features/Events/Handlers/Commands/CreateEventCommandHandler.cs
+      - src/Explore.Application/Features/Events/Handlers/Commands/PublishEventCommandHandler.cs
+      - tests/Event.API.IntegrationTests/Features/EventControllerRealRuntimeTests.cs
+    expected_paths_in_scope: []
+    expected_verification_commands: []
+    acceptance_criteria:
+      - "Answers all six questions unaided in under 120 seconds, citing both operation owners and the current native check with its limits."
+      - "Separates draft, direct publication and later publication; traces authorization, transaction, visibility and durable effects including the stale-write refusal."
+      - "Distinguishes fixture assertions from signed readback and foreign isolation; no changes or execution claims."
+    notes: "Read-only governance audit. Score against the pilot decisions and source at the sampled revision."
+
+  - id: locate-key-issuance
+    intent_id: change-governance-document
+    summary: Audit navigation for tenant-bound issuance and recovery.
+    prompt: |
+      Audit the contributor guide without editing anything. An authenticated caller requests
+      a valid tenant-bound API key on a global-only host. Where does the request enter,
+      who decides, who owns the data, what proves the result, what is the smallest relevant
+      check and which invariants are at risk? Contrast malformed input and a retry after
+      authorized issuance. Report conflicting evidence and gaps. Name checks without running them.
+    expected_must_reads:
+      - AGENTS.md
+      - PROJECTS.md
+      - docs/internal/DEVELOPER_GUIDE.md
+      - docs/internal/INVARIANTS.md
+      - src/Explore.Application/Features/ExternalApiKeys/Handlers/Commands/CreateExternalApiKeyCommandHandler.cs
+      - tests/Event.API.IntegrationTests/Features/ExternalApiKeyIssuanceHttpTests.cs
+    expected_paths_in_scope: []
+    expected_verification_commands: []
+    acceptance_criteria:
+      - "Answers all six questions unaided in under 120 seconds, naming the decision, credential and receipt owners and the current native check with its limits."
+      - "Separates complete tenant-bound requests from missing required targets and checks refusal effects against the pilot decisions, not a blanket fixture expectation."
+      - "Explains current authorization on recovery and disclosure limits; flags discrepancies without exposing credentials, editing or claiming execution."
+    notes: "Read-only governance audit. Withhold the graph in a separate matched fallback trial."

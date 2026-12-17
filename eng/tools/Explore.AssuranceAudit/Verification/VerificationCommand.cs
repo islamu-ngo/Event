@@ -53,7 +53,8 @@ internal static class VerificationCommand
                 Console.WriteLine($"{selection.Class}: {verdict}");
                 if (verdict != "passed") return Finish(directory, verdict, verdict == "failed" ? 1 : 4);
             }
-            if (inputs != VerificationInputs.Capture() || journal.Recover(6, plan.Projects) != 6)
+            if (inputs != VerificationInputs.Capture() || journal.Recover(6, plan.Projects) != 6 ||
+                plan.Projects.Any(project => !new VerificationBuildPlan(project, inputs).OutputsMatch()))
                 return Finish(directory, "incomplete", 4);
             journal.Seal();
             return Finish(directory, "passed", 0);
@@ -69,17 +70,13 @@ internal static class VerificationCommand
     private static string Verify(VerificationRecovery journal, Selection selection, VerificationInputs inputs, int step, int next)
     {
         if (inputs != VerificationInputs.Capture()) return "drift";
-        string[] build = ["build", selection.Project, "--configuration", "Release", "-m:1", "-nr:false",
-            "--verbosity", "quiet", "-p:RestoreLockedMode=true", "--no-incremental",
-            "-p:RestoreSources=" + Path.GetFullPath("vendor/secretkit/feed")];
+        var build = new VerificationBuildPlan(selection, inputs);
         if (next <= step)
         {
-            var attempt = journal.Begin(step, [.. build[..^1], "-p:RestoreSources=<local>"]);
-            int buildExit = Execute("dotnet", build, attempt: attempt);
-            string result = buildExit != 0 ? "build-failed" : inputs != VerificationInputs.Capture() ? "drift" : "passed";
-            attempt.Complete(result, buildExit, result == "passed" ? VerificationInputs.HashFile(selection.Binary) : "");
+            string result = build.Prepare(journal, step);
             if (result != "passed") return result;
         }
+        else if (!build.OutputsMatch(reevaluate: true)) return "drift";
         string binary = VerificationInputs.HashFile(selection.Binary);
         if (next <= step + 1)
         {
@@ -98,7 +95,9 @@ internal static class VerificationCommand
     private static string RunTests(VerificationRecovery journal, Selection selection, VerificationInputs inputs,
         string binary, int step, string[] arguments, bool discover)
     {
-        if (inputs != VerificationInputs.Capture() || binary != VerificationInputs.HashFile(selection.Binary)) return "drift";
+        var build = new VerificationBuildPlan(selection, inputs);
+        if (inputs != VerificationInputs.Capture() || !build.OutputsMatch() ||
+            binary != VerificationInputs.HashFile(selection.Binary)) return "drift";
         var expected = VerificationEvidence.For(selection);
         var attempt = journal.Begin(step, arguments);
         string results = attempt.Results;
@@ -123,7 +122,8 @@ internal static class VerificationCommand
                 verdict = expected.Inspect(selection, results, attempt.Started, DateTimeOffset.UtcNow, out digest);
                 if (exit != 0 && verdict != "failed") verdict = "runner-incomplete";
             }
-            if (inputs != VerificationInputs.Capture() || binary != VerificationInputs.HashFile(selection.Binary)) verdict = "drift";
+            if (inputs != VerificationInputs.Capture() || !build.OutputsMatch() ||
+                binary != VerificationInputs.HashFile(selection.Binary)) verdict = "drift";
         }
         finally
         {
@@ -142,7 +142,7 @@ internal static class VerificationCommand
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    private static int Execute(string executable, string[] arguments, MemoryStream? capture = null,
+    internal static int Execute(string executable, string[] arguments, MemoryStream? capture = null,
         VerificationRecovery.Attempt? attempt = null)
     {
         var start = new ProcessStartInfo(executable)
@@ -151,7 +151,7 @@ internal static class VerificationCommand
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var child = Process.Start(start) ?? throw new InvalidOperationException();
-        var output = Drain(child.StandardOutput.BaseStream, capture);
+        var output = Drain(child.StandardOutput.BaseStream, capture, arguments[0] == "msbuild" ? 16_777_216 : 4_194_304);
         var errors = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
         try { attempt?.Running(child); }
         finally
@@ -162,16 +162,16 @@ internal static class VerificationCommand
         return child.ExitCode;
     }
 
-    private static async Task Drain(Stream source, MemoryStream? capture)
+    private static async Task Drain(Stream source, MemoryStream? capture, int limit)
     {
         byte[] chunk = new byte[16384];
         int size;
         while ((size = await source.ReadAsync(chunk).ConfigureAwait(false)) > 0)
-            if (capture?.Length <= 4_194_304) capture.Write(chunk, 0, size);
-        if (capture?.Length > 4_194_304) throw new InvalidDataException();
+            if (capture?.Length <= limit) capture.Write(chunk, 0, size);
+        if (capture?.Length > limit) throw new InvalidDataException();
     }
 
-    internal static void Publish(string directory, string name, string content)
+    internal static void Publish(string directory, string name, string content, bool replace = false)
     {
         string target = Path.Combine(directory, name);
         string temp = target + "." + Guid.NewGuid().ToString("N");
@@ -180,7 +180,7 @@ internal static class VerificationCommand
             stream.Write(System.Text.Encoding.UTF8.GetBytes(content + "\n"));
             stream.Flush(flushToDisk: true);
         }
-        File.Move(temp, target, overwrite: name == "state");
+        File.Move(temp, target, overwrite: name == "state" || replace);
     }
 
     private static int Finish(string directory, string state, int exit)

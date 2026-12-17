@@ -121,6 +121,19 @@ The reader joins definitions, entries and terminal results and checks timestamps
 Exit 4 means missing proof or drift, not a passing assertion. Disposable runner output can contain
 arguments; share neither that output nor the private evidence directory. Keep only the bounded receipt.
 
+### Reusing focused builds
+
+A compatible run can reuse a Release build, **not** its test result. The local stamp includes
+MSBuild evaluation, imported project text, linked files, selected compiler settings, resolved
+package assets and the output tree. Changing a file without advancing its timestamp is still a
+change. A missing stamp or output forces compilation; an unreadable graph cannot certify a result.
+Test discovery and execution still run on a hit. This costs more than a timestamp check but
+protects against removed items, stale generated files and stale test assemblies.
+
+Prepare the pinned SDK and locked dependencies first. The helper uses only the local feed and
+existing package cache for restore. If either is incomplete, restore the named project with
+`dotnet restore PROJECT --locked-mode` in a trusted, connected environment before starting a new run.
+
 All TUnit assemblies in `tests/` and `eng/` (the set registered in `Explore.slnx`, proven equal to the discovered set by `TestExecutionGovernanceArchitectureTests`) share `tests/Shared/Execution/TestExecutionProfile.cs` and `tests/Shared/Execution/BoundedTestDiscoveryHook.cs` to replace TUnit's unconstrained `4 * CPU cores` concurrency default with memory-aware parallelism:
 
 | Profile (`ISLAMU_EXECUTION_PROFILE`) | `UnitPure` | `IntegrationContainer` | `Distributed` | MSBuild / Roslyn (`Directory.Build.props`) |

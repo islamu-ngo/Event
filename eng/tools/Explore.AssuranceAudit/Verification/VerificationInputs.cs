@@ -3,14 +3,17 @@ using System.Text;
 
 namespace Explore.AssuranceAudit.Verification;
 
-internal sealed record VerificationInputs(string Head, string Index, string Sources, string Tool, string Profile)
+internal sealed record VerificationInputs(string Head, string Index, string Sources, string Tool)
 {
+    public string Profile => "Release/net10.0/constrained/pure/v1";
+
     internal static VerificationInputs Capture()
     {
         string head = VerificationCommand.Git("rev-parse", "--verify", "HEAD").Trim();
         string index = Digest(VerificationCommand.Git("ls-files", "--stage", "-z"));
-        string tool = HashFile(typeof(VerificationCommand).Assembly.Location);
-        return new(head, index, HashFiles(Inputs()), tool, "Release/net10.0/constrained/pure/v1");
+        string tool = HashFiles([typeof(VerificationCommand).Assembly.Location,
+            Environment.ProcessPath ?? throw new InvalidDataException()]);
+        return new(head, index, HashFiles(Inputs()), tool);
     }
 
     // Include linked, untracked and ignored compilation inputs, not just changed tracked paths.

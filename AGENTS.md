@@ -91,9 +91,12 @@ Plans and execution: [`implementation-plan`](.agents/skills/implementation-plan/
 ## Approvals
 
 Proceed with necessary in-scope actions, commands and tools; pair updates with the next action (`INV-GOV-001`).
-A requested UI PR with screenshots includes uploading and embedding them. Ask first for material ambiguity,
-scope growth, sensitive disclosure, destructive or irreversible actions (including data deletion or force-push),
-changes outside this repository or any required approval. Respect explicit stops and unresolved ownership.
+Limit external writes to the outcomes and destinations authorized by the request or its approved workflow.
+For example, a request to open a UI PR with screenshots includes checking the images for sensitive data,
+uploading those screenshots to that PR and embedding them in its description. A local UI review alone does not.
+Ask first for material ambiguity, scope growth, sensitive disclosure, destructive or irreversible actions
+(including data deletion or force-push), changes outside this repository or any required approval.
+Respect explicit stops and unresolved ownership.
 
 ## Readable Technical Communication
 

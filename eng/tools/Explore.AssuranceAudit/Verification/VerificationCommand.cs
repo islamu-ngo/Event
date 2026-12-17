@@ -20,6 +20,8 @@ internal static class VerificationCommand
         try
         {
             if (!File.Exists(Path.Combine(directory, "request"))) return 3;
+            string admission = VerificationAdmission.Verify(id, plan);
+            if (admission != "admitted") return Finish(directory, admission, 3);
             var inputs = VerificationInputs.Capture();
             Publish(directory, "plan.json", JsonSerializer.Serialize(new { Version = 1, inputs, Lane = "pure", plan,
                 Expected = plan.Projects.Select(VerificationEvidence.For), CapabilitySelection.Omissions }));
@@ -50,12 +52,13 @@ internal static class VerificationCommand
         var expected = VerificationEvidence.For(selection);
         if (inputs != VerificationInputs.Capture()) return "drift";
         string[] build = ["build", selection.Project, "--configuration", "Release", "-m:1", "-nr:false",
-            "--verbosity", "quiet", "-p:RestoreLockedMode=true", "--no-incremental"];
+            "--verbosity", "quiet", "-p:RestoreLockedMode=true", "--no-incremental",
+            "-p:RestoreSources=" + Path.GetFullPath("vendor/secretkit/feed")];
         var before = Stopwatch.GetTimestamp();
         int buildExit = Execute("dotnet", build);
         Publish(directory, selection.Assembly + "-build.json", JsonSerializer.Serialize(new
         {
-            Arguments = build, Exit = buildExit, Duration = Stopwatch.GetElapsedTime(before)
+            Arguments = build[..^1].Append("-p:RestoreSources=<local>"), Exit = buildExit, Duration = Stopwatch.GetElapsedTime(before)
         }));
         if (buildExit != 0) return "build-failed";
         if (inputs != VerificationInputs.Capture()) return "drift";

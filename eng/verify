@@ -2,8 +2,13 @@
 # Linux entry point. The audit executable alone resolves test recipes.
 set -euo pipefail
 umask 077
+[[ $(uname -s) == Linux && -r /proc/self/stat && ! -L $0 ]] || exit 3
+# A surviving SDK child remains visible in this session even after launcher death.
+if [[ $(ps -o sid= -p "$$" | tr -d ' ') != "$$" ]]; then
+    exec setsid --wait "$0" "$@"
+fi
 cd -P -- "$(dirname -- "$0")/.."
-invalid() { echo 'usage: eng/verify scope NAME [--plan]' >&2; exit 2; }
+invalid() { echo 'usage: eng/verify scope NAME [--plan]'; exit 2; }
 [[ ${1-} == scope && ${2-} =~ ^[a-z][a-z-]{0,47}$ ]] || invalid
 [[ $# == 2 || ( $# == 3 && $3 == --plan ) ]] || invalid
 
@@ -15,22 +20,76 @@ for part in .omo .omo/evidence "${dir%/*}"; do
     mkdir -p "$part"
 done
 mkdir "$dir"
-printf '1\n%s\n%s\n%s\n' "$PWD" "$2" "${3-run}" >"$dir/request"
-state() { printf '%s\n' "$1" >"$dir/state.tmp"; mv -T "$dir/state.tmp" "$dir/state"; echo "$run $1"; }
+# Publish a complete record or none; util-linux rename stays on the same filesystem.
+publish() {
+    local stage
+    stage=$(mktemp "$1.XXXXXXXX")
+    install -m 600 /dev/stdin "$stage"
+    rename --last -- "${stage#"$1"}" '' "$stage"
+}
+printf '1\n%s\n%s\n%s\n' "$PWD" "$2" "${3-run}" | publish "$dir/request"
+state() { printf '%s\n' "$1" | publish "$dir/state"; echo "$run $1"; }
 state pending
-scratch=$HOME/.cache/agent-tmp
+home=$(getent passwd "$UID" | cut -d: -f6)
+[[ $HOME == "$home" && $PWD != *$'\n'* ]] || { state blocked-home; exit 3; }
+scratch=$home/.cache/agent-tmp
 [[ ${TMPDIR-$scratch} == "$scratch" && $(realpath -e "$scratch") == "$scratch" &&
    -O $scratch && $(stat -c %a "$scratch") == 700 ]] || { state blocked-scratch; exit 3; }
 export TMPDIR=$scratch ISLAMU_EXECUTION_PROFILE=constrained DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
 export MSBUILDDISABLENODEREUSE=1 DOTNET_GCConserveMemory=5 DOTNET_CLI_TELEMETRY_OPTOUT=1
+export DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true GIT_MASTER=1 GIT_PAGER=cat
+unset TUNIT_MAX_PARALLEL_TESTS ISLAMU_TEST_PARALLEL_LIMIT
 slot=$scratch/event-restoration-verification.lock
 [[ ! -L $slot && ( ! -e $slot || ( -O $slot && -f $slot ) ) ]] || exit 3
-exec 9>>"$slot"
+[[ -e $slot ]] || touch "$slot"
+exec 9<"$slot"
 flock -n 9 || { state blocked-busy; exit 75; }
+blocked() { state "blocked-$1"; exit 3; }
+owner=$slot.owner
+boot=$(< /proc/sys/kernel/random/boot_id)
+if [[ -e $owner || -L $owner ]]; then
+    [[ -f $owner && ! -L $owner && -O $owner && $(stat -c '%a:%h' "$owner") == 600:1 &&
+       $(stat -c %s "$owner") -le 256 ]] || blocked owner
+    read -r version oldboot sid start oldrun nonce extra <"$owner" || blocked owner
+    [[ $version == 1 && $sid =~ ^[1-9][0-9]*$ && $start =~ ^[0-9]+$ && -z $extra &&
+       $oldboot =~ ^[a-f0-9-]{36}$ && $oldrun =~ ^[0-9]{8}-[a-f0-9-]{36}$ &&
+       $nonce =~ ^[0-9a-f-]{36}$ ]] || blocked owner
+    if [[ $boot == "$oldboot" ]]; then
+        sessions=$(ps -eo sid=) || blocked owner
+        if awk -v owner="$sid" '$1 == owner {found=1} END {exit !found}' <<<"$sessions"; then
+            blocked surviving-owner
+        fi
+    fi
+fi
+export EVENT_VERIFY_NONCE
+EVENT_VERIFY_NONCE=$(< /proc/sys/kernel/random/uuid)
+start=$(awk '{print $22}' "/proc/$$/stat")
+printf '1 %s %s %s %s %s\n' "$boot" "$$" "$start" "$run" "$EVENT_VERIFY_NONCE" | publish "$owner"
+
+memory=$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)
+group=$(awk -F: '$1=="0" {print $3}' /proc/self/cgroup)
+[[ $memory =~ ^[0-9]+$ && $group == /* && $group != *..* ]] || blocked capacity
+while [[ $group != / && -n $group ]]; do
+    base=/sys/fs/cgroup$group
+    [[ -d $base ]] || blocked cgroup
+    if [[ -e $base/memory.max ]]; then
+        limit=$(< "$base/memory.max")
+        if [[ $limit != max ]]; then
+            current=$(< "$base/memory.current")
+            [[ $limit =~ ^[0-9]+$ && $current =~ ^[0-9]+$ ]] || blocked cgroup
+            available=$(( (limit-current)/1048576 ))
+            if (( available < memory )); then memory=$available; fi
+        fi
+    fi
+    group=${group%/*}
+done
+disk=$(df -Pm "$scratch" . | awk 'NR==2 || (NR>2 && $4<min) {min=$4} END {print min}')
+[[ $disk =~ ^[0-9]+$ && $disk -ge 2048 && $memory -ge 4096 ]] || blocked capacity
+export EVENT_VERIFY_MEMORY=$memory EVENT_VERIFY_DISK=$disk
 state bootstrap
 tool=eng/tools/Explore.AssuranceAudit
 dotnet build "$tool/Explore.AssuranceAudit.csproj" --configuration Release -m:1 -nr:false \
-    --no-incremental --verbosity quiet -p:RestoreLockedMode=true 9>&- >/dev/null 2>&1 ||
+    --no-incremental --verbosity quiet -p:RestoreLockedMode=true "-p:RestoreSources=$PWD/vendor/secretkit/feed" 9<&- |& tail -n 0 ||
     { state blocked-bootstrap; exit 3; }
 export EVENT_VERIFY_RUN=$run
-dotnet "$tool/bin/Release/net10.0/Explore.AssuranceAudit.dll" . --verify "$@" 9>&-
+dotnet "$tool/bin/Release/net10.0/Explore.AssuranceAudit.dll" . --verify "$@"

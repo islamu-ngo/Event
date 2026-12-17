@@ -5,6 +5,43 @@ namespace Event.Architecture.Tests;
 [Category("Governance")]
 public sealed class VerificationRecoveryTests
 {
+    private const string Fixture = "fixture";
+    private const string Passed = "passed";
+    private const string Pending = "pending";
+
+    [Test]
+    public async Task ReapedChildStillProvidesEvidenceAndAFastFailureReturnsItsExitCode()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var journal = new VerificationRecovery(directory.FullName, Fixture);
+            string shell = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
+            string option = OperatingSystem.IsWindows() ? "/c" : "-c";
+            var first = journal.Begin(0, [option, "exit 0"]);
+            using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(shell)
+            {
+                UseShellExecute = false,
+                ArgumentList = { option, "exit 0" }
+            }) ?? throw new InvalidOperationException();
+            await child.WaitForExitAsync();
+            first.Running(child);
+            first.Complete(Passed, child.ExitCode, "binary");
+            await Assert.That(journal.Status(0, out _)).IsEqualTo(Passed);
+
+            string[] arguments = [option, "exit 23"];
+            var second = journal.Begin(1, arguments);
+            int exit = VerificationCommand.Execute(shell, arguments, attempt: second);
+            await Assert.That(exit).IsEqualTo(23);
+            second.Complete("failed", exit, "binary");
+            await Assert.That(journal.Status(1, out _)).IsEqualTo("failed");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Test]
     public async Task APartialReceiptCannotBePromotedByFinalization()
     {
@@ -38,7 +75,7 @@ public sealed class VerificationRecoveryTests
         string directory = Directory.CreateTempSubdirectory().FullName;
         try
         {
-            var journal = new VerificationRecovery(directory, "fixture");
+            var journal = new VerificationRecovery(directory, Fixture);
             string scratch = journal.Begin(0, ["build"]).Results;
             Directory.CreateDirectory(scratch);
             string other = Directory.CreateDirectory(Path.Combine(directory, "results-other")).FullName;
@@ -59,19 +96,19 @@ public sealed class VerificationRecoveryTests
         string directory = Directory.CreateTempSubdirectory().FullName;
         try
         {
-            var journal = new VerificationRecovery(directory, "fixture");
-            File.WriteAllText(Path.Combine(directory, "plan.json"), "fixture");
+            var journal = new VerificationRecovery(directory, Fixture);
+            await File.WriteAllTextAsync(Path.Combine(directory, "plan.json"), Fixture);
             using var child = System.Diagnostics.Process.GetCurrentProcess();
             for (int step = 0; step < 6; step++)
             {
                 var attempt = journal.Begin(step, ["check"]);
                 attempt.Running(child);
-                attempt.Complete("passed", 0, "binary");
+                attempt.Complete(Passed, 0, "binary");
             }
             journal.Seal();
-            string seal = File.ReadAllText(Path.Combine(directory, "seal"));
-            new VerificationRecovery(directory, "fixture").Seal();
-            await Assert.That(File.ReadAllText(Path.Combine(directory, "seal"))).IsEqualTo(seal);
+            string seal = await File.ReadAllTextAsync(Path.Combine(directory, "seal"));
+            new VerificationRecovery(directory, Fixture).Seal();
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(directory, "seal"))).IsEqualTo(seal);
             await Assert.That(Directory.GetFiles(directory, "*.starting")).Count().IsEqualTo(6);
         }
         finally
@@ -101,7 +138,7 @@ public sealed class VerificationRecoveryTests
     public async Task UnreconciledAttemptBlocksReplayAndLaterLaunches(string activeState)
     {
         int next = VerificationRecovery.Next(
-            ["passed", "passed", activeState, "pending", "pending", "pending"],
+            [Passed, Passed, activeState, Pending, Pending, Pending],
             expectedGeneration: 7, currentGeneration: 7,
             sameInputs: true, liveOwner: false, cleanupComplete: true);
 
@@ -112,7 +149,7 @@ public sealed class VerificationRecoveryTests
     public async Task IncompleteCleanupBlocksAnOtherwiseEligibleLaunch()
     {
         int next = VerificationRecovery.Next(
-            ["passed", "passed", "passed", "pending", "pending", "pending"],
+            [Passed, Passed, Passed, Pending, Pending, Pending],
             expectedGeneration: 7, currentGeneration: 7,
             sameInputs: true, liveOwner: false, cleanupComplete: false);
 
@@ -123,7 +160,7 @@ public sealed class VerificationRecoveryTests
     public async Task ChangedInputsBlockRecoveryEvenWhenTheGenerationMatches()
     {
         int next = VerificationRecovery.Next(
-            ["passed", "passed", "passed", "pending", "pending", "pending"],
+            [Passed, Passed, Passed, Pending, Pending, Pending],
             expectedGeneration: 7, currentGeneration: 7,
             sameInputs: false, liveOwner: false, cleanupComplete: true);
 
@@ -133,7 +170,7 @@ public sealed class VerificationRecoveryTests
     [Test]
     public async Task SecondContenderCannotLaunchWhileTheFirstOwnsTheSlotOrAfterItsReceiptAdvances()
     {
-        string[] observedQueue = ["passed", "passed", "passed", "pending", "pending", "pending"];
+        string[] observedQueue = [Passed, Passed, Passed, Pending, Pending, Pending];
         int first = VerificationRecovery.Next(
             observedQueue, expectedGeneration: 7, currentGeneration: 7,
             sameInputs: true, liveOwner: false, cleanupComplete: true);
@@ -141,7 +178,7 @@ public sealed class VerificationRecoveryTests
             observedQueue, expectedGeneration: 7, currentGeneration: 7,
             sameInputs: true, liveOwner: true, cleanupComplete: true);
 
-        string[] advancedQueue = ["passed", "passed", "passed", "passed", "pending", "pending"];
+        string[] advancedQueue = [Passed, Passed, Passed, Passed, Pending, Pending];
         int secondAfterRelease = VerificationRecovery.Next(
             advancedQueue, expectedGeneration: 7, currentGeneration: 8,
             sameInputs: true, liveOwner: false, cleanupComplete: true);
@@ -174,7 +211,7 @@ public sealed class VerificationRecoveryTests
     public async Task FullyAttemptedQueueCannotReplayAnyStep()
     {
         int next = VerificationRecovery.Next(
-            ["passed", "failed", "interrupted", "passed", "failed", "passed"],
+            [Passed, "failed", "interrupted", Passed, "failed", Passed],
             expectedGeneration: 7, currentGeneration: 7,
             sameInputs: true, liveOwner: false, cleanupComplete: true);
 

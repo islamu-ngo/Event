@@ -6,6 +6,10 @@ namespace Explore.AssuranceAudit.Verification;
 // One append-only attempt per step. A missing completion cannot turn a start back into pending.
 internal sealed class VerificationRecovery(string directory, string planHash)
 {
+    private const string Passed = "passed";
+    private const string Interrupted = "interrupted";
+    private const string State = "state";
+
     internal static string Plan(string id, CapabilitySelection plan, VerificationInputs inputs) =>
         JsonSerializer.Serialize(new
         {
@@ -37,12 +41,12 @@ internal sealed class VerificationRecovery(string directory, string planHash)
         return plan.GetProperty("plan").GetProperty("Scope").GetString() ?? throw new InvalidDataException();
     }
 
-    private sealed record Start(string Plan, int Step, Guid Nonce, DateTimeOffset At)
+    private sealed record Start(string PlanHash, int Step, Guid Nonce, DateTimeOffset At)
     {
         public required string[] Arguments { get; init; }
     }
 
-    private sealed record Witness(Guid Nonce, int Pid, DateTime Started);
+    private sealed record Witness(Guid Nonce, int Pid, DateTime? Started, int? ObservedExit);
     private sealed record Completion
     {
         public required string StartHash { get; init; }
@@ -61,7 +65,7 @@ internal sealed class VerificationRecovery(string directory, string planHash)
     {
         if (expectedGeneration != currentGeneration || !sameInputs || liveOwner || !cleanupComplete) return -1;
         int next = 0;
-        while (next < states.Count && states[next] == "passed") next++;
+        while (next < states.Count && states[next] == Passed) next++;
         return next < states.Count && states.Skip(next).All(s => s == "pending") ? next : -1;
     }
 
@@ -72,17 +76,23 @@ internal sealed class VerificationRecovery(string directory, string planHash)
         string start = prefix + ".starting";
         string finish = prefix + ".done";
         if (!File.Exists(start))
-            return File.Exists(finish) || File.Exists(prefix + ".running") ? "interrupted" : "pending";
+            return File.Exists(finish) || File.Exists(prefix + ".running") ? Interrupted : "pending";
         var attempt = Read<Start>(start);
-        if (attempt.Plan != planHash || attempt.Step != index || !File.Exists(finish)) return "interrupted";
+        if (attempt.PlanHash != planHash || attempt.Step != index || !File.Exists(finish)) return Interrupted;
         var result = Read<Completion>(finish);
         if (result.StartHash != VerificationInputs.HashFile(start) || result.End < attempt.At ||
             result.Cleanup != "complete" || attempt.Nonce == Guid.Empty ||
-            result.Verdict == "passed" && (result.Exit != 0 ||
-                Read<Witness>(prefix + ".running").Nonce != attempt.Nonce))
-            return "interrupted";
+            result.Verdict == Passed && (result.Exit != 0 || !Confirmed(prefix, attempt.Nonce)))
+            return Interrupted;
         binary = result.Binary;
         return result.Verdict;
+    }
+
+    private static bool Confirmed(string prefix, Guid nonce)
+    {
+        var witness = Read<Witness>(prefix + ".running");
+        return witness.Nonce == nonce && witness.Pid > 0 &&
+            (witness is { Started: not null, ObservedExit: null } or { Started: null, ObservedExit: 0 });
     }
 
     private static T Read<T>(string file)
@@ -96,20 +106,12 @@ internal sealed class VerificationRecovery(string directory, string planHash)
 
     internal int Recover(int generation, Selection[] projects)
     {
-        string statePath = Path.Combine(directory, "state");
+        string statePath = Path.Combine(directory, State);
         if (new FileInfo(statePath) is { LinkTarget: not null } or { Length: > 64 }) return -1;
         string state = File.ReadAllText(statePath);
         if (state == $"starting-{generation}\n")
         {
-            var start = Read<Start>(Path.Combine(directory, $"step-{generation}.starting"));
-            if (start.Plan != planHash || start.Step != generation || start.Nonce == Guid.Empty) return -1;
-            string scratch = Path.Combine(directory, $"results-{start.Nonce:N}");
-            if (Directory.Exists(scratch))
-            {
-                if (new DirectoryInfo(scratch).LinkTarget != null) return -1;
-                Directory.Delete(scratch, recursive: true);
-            }
-            VerificationCommand.Publish(directory, "state", "interrupted");
+            ReconcileInterrupted(generation);
             return -1;
         }
         if (state != $"ready-{generation}\n") return -1;
@@ -117,16 +119,29 @@ internal sealed class VerificationRecovery(string directory, string planHash)
         for (int i = 0; i < states.Length; i++)
         {
             states[i] = Status(i, out string? binary);
-            if (states[i] != "passed") continue;
+            if (states[i] != Passed) continue;
             var selection = projects[i / 3];
             var result = Read<Completion>(Path.Combine(directory, $"step-{i}.done"));
             if (binary != VerificationInputs.HashFile(selection.Binary) ||
                 !VerificationEvidence.For(selection).Confirms(i % 3, selection.Minimum, result.Digest, result.Executed)) return -1;
         }
         // All six receipts can be settled without repeating any child.
-        if (generation == states.Length && states.All(s => s == "passed")) return generation;
+        if (generation == states.Length && states.All(s => s == Passed)) return generation;
         return Next(states, generation, states.Count(s => s != "pending"),
             sameInputs: true, liveOwner: false, cleanupComplete: true);
+    }
+
+    private void ReconcileInterrupted(int generation)
+    {
+        var start = Read<Start>(Path.Combine(directory, $"step-{generation}.starting"));
+        if (start.PlanHash != planHash || start.Step != generation || start.Nonce == Guid.Empty) return;
+        string scratch = Path.Combine(directory, $"results-{start.Nonce:N}");
+        if (Directory.Exists(scratch))
+        {
+            if (new DirectoryInfo(scratch).LinkTarget != null) return;
+            Directory.Delete(scratch, recursive: true);
+        }
+        VerificationCommand.Publish(directory, State, Interrupted);
     }
 
     internal sealed class Attempt(string directory, int step, Guid nonce, DateTimeOffset started)
@@ -137,8 +152,19 @@ internal sealed class VerificationRecovery(string directory, string planHash)
 
         internal void Running(Process child)
         {
+            DateTime? startTime = null;
+            try
+            {
+                if (!child.HasExited) startTime = child.StartTime.ToUniversalTime();
+            }
+            catch (Exception error) when ((error is InvalidOperationException or System.ComponentModel.Win32Exception)
+                && child.HasExited)
+            {
+                // Linux may reap the child between HasExited and StartTime. Its exit is still observable.
+            }
+            var witness = new Witness(nonce, child.Id, startTime, startTime is null ? child.ExitCode : null);
             VerificationCommand.Publish(directory, $"step-{step}.running",
-                JsonSerializer.Serialize(new Witness(nonce, child.Id, child.StartTime.ToUniversalTime())));
+                JsonSerializer.Serialize(witness));
         }
 
         internal void Complete(string verdict, int exit, string binary, string? digest = null, int? executed = null,
@@ -158,8 +184,8 @@ internal sealed class VerificationRecovery(string directory, string planHash)
                 Cleanup = cleanup
             };
             VerificationCommand.Publish(directory, $"step-{step}.done", JsonSerializer.Serialize(result));
-            if (verdict == "passed" && cleanup == "complete")
-                VerificationCommand.Publish(directory, "state", $"ready-{step + 1}");
+            if (verdict == Passed && cleanup == "complete")
+                VerificationCommand.Publish(directory, State, $"ready-{step + 1}");
         }
     }
 
@@ -167,7 +193,7 @@ internal sealed class VerificationRecovery(string directory, string planHash)
     {
         var attempt = new Start(planHash, step, Guid.NewGuid(), DateTimeOffset.UtcNow) { Arguments = arguments };
         VerificationCommand.Publish(directory, $"step-{step}.starting", JsonSerializer.Serialize(attempt));
-        VerificationCommand.Publish(directory, "state", $"starting-{step}");
+        VerificationCommand.Publish(directory, State, $"starting-{step}");
         return new(directory, step, attempt.Nonce, attempt.At);
     }
 }

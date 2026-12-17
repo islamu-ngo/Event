@@ -6,6 +6,14 @@ namespace Explore.AssuranceAudit.Verification;
 // different identifier spaces. Never derive one expectation from the current run.
 internal sealed record VerificationEvidence(string Discovery, string Results)
 {
+    internal bool Confirms(int stage, int minimum, string? digest, int? executed) => stage switch
+    {
+        0 => executed is null,
+        1 => executed is null && digest == Discovery,
+        2 => executed == minimum && minimum > 0 && digest is { Length: 64 } && digest.All(char.IsAsciiHexDigit),
+        _ => false
+    };
+
     internal static VerificationEvidence For(Selection selection) => selection.Class switch
     {
         "EventLifecycleTests" => new(

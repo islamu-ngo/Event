@@ -63,6 +63,15 @@ The registry owns delivery and delegation; the selected ledger owns phase progre
 receipts and the next action. Use these files and native evidence if graph or
 session state is unavailable.
 
+For Linux focused checks, record the run ID printed before bootstrap. In the
+same checkout, `eng/verify status` and `eng/verify evidence RUN` inspect private
+projections without the SDK. Treat them as historical observations, not proof
+about newer inputs. `eng/verify resume RUN` takes the same nonblocking slot and
+checks the original plan, completed steps and binaries. Only a never-started
+step after confirmed successes can launch. An unknown start, failed assertion,
+changed input or incomplete cleanup requires reconciliation and a new explicit
+selection, not another resume. Retain the old ID beside any new one.
+
 1. Compare the recorded checkout, branch, HEAD, target and delegated inputs to
    the actual checkout and inspect dirty paths and the index. A stale branch or
    missing execution location calls for scoped reconciliation, not recreation,

@@ -8,35 +8,54 @@ internal static class VerificationCommand
 {
     internal static int Run(string root, string[] args)
     {
-        var plan = CapabilitySelection.Parse(args);
-        if (plan is null)
-        {
-            Console.Error.WriteLine("Invalid selection or unavailable lane. Choose event-creation or api-key-issuance.");
-            return 2;
-        }
+        bool resume = args is ["resume", _];
+        if (!resume && CapabilitySelection.Parse(args) is null) return 2;
         string id = Environment.GetEnvironmentVariable("EVENT_VERIFY_RUN") ?? "";
-        if (!Regex.IsMatch(id, @"\A[0-9]{8}-[a-f0-9-]{36}\z") || root != Environment.CurrentDirectory) return 3;
-        string directory = Path.Combine(root, ".omo", "evidence", id[..8] + "-contribution-feedback-loop", id);
+        string target = resume ? args[1] : id;
+        const string pattern = @"\A[0-9]{8}-[a-f0-9-]{36}\z";
+        if (!Regex.IsMatch(id, pattern) || !Regex.IsMatch(target, pattern) || root != Environment.CurrentDirectory) return 3;
+        string Location(string run) => Path.Combine(root, ".omo", "evidence", run[..8] + "-contribution-feedback-loop", run);
+        string directory = Location(target);
+        string request = Location(id);
         try
         {
-            if (!File.Exists(Path.Combine(directory, "request"))) return 3;
+            if (!File.Exists(Path.Combine(request, "request"))) return 3;
+            var plan = CapabilitySelection.Parse(resume ? ["scope", VerificationRecovery.Scope(directory)] : args);
+            if (plan is null) return Finish(request, "refused", 2);
             string admission = VerificationAdmission.Verify(id, plan);
-            if (admission != "admitted") return Finish(directory, admission, 3);
+            if (admission != "admitted") return Finish(request, admission, 3);
             var inputs = VerificationInputs.Capture();
-            Publish(directory, "plan.json", JsonSerializer.Serialize(new { Version = 1, inputs, Lane = "pure", plan,
-                Expected = plan.Projects.Select(VerificationEvidence.For), CapabilitySelection.Omissions }));
+            string manifest = VerificationRecovery.Plan(target, plan, inputs);
+            string hash = VerificationInputs.Digest(manifest + "\n");
+            var journal = new VerificationRecovery(directory, hash);
+            int next = 0;
+            if (resume)
+            {
+                if (hash != VerificationInputs.HashFile(Path.Combine(directory, "plan.json")) ||
+                    !int.TryParse(Environment.GetEnvironmentVariable("EVENT_VERIFY_GENERATION"),
+                        System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int seen) ||
+                    (next = journal.Recover(seen, plan.Projects)) < 0)
+                    return Finish(request, "refused", 4);
+                Publish(request, "state", "resumed");
+            }
+            else Publish(directory, "plan.json", manifest);
             Console.WriteLine("Pure · Release · constrained · serial build then test · TRX");
             foreach (var selection in plan.Projects)
                 Console.WriteLine($"{selection.Project} {selection.Filter} minimum={selection.Minimum} {selection.Reason}");
             Console.WriteLine(CapabilitySelection.Omissions);
             if (plan.Preview) return Finish(directory, "preview", 0);
 
-            foreach (var selection in plan.Projects)
+            if (!resume) Publish(directory, "state", "ready-0");
+            for (int project = next / 3; project < plan.Projects.Length; project++)
             {
-                var verdict = Verify(directory, selection, inputs);
+                var selection = plan.Projects[project];
+                var verdict = Verify(journal, selection, inputs, project * 3, next);
                 Console.WriteLine($"{selection.Class}: {verdict}");
                 if (verdict != "passed") return Finish(directory, verdict, verdict == "failed" ? 1 : 4);
             }
+            if (inputs != VerificationInputs.Capture() || journal.Recover(6, plan.Projects) != 6)
+                return Finish(directory, "incomplete", 4);
+            journal.Seal();
             return Finish(directory, "passed", 0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
@@ -47,57 +66,73 @@ internal static class VerificationCommand
         }
     }
 
-    private static string Verify(string directory, Selection selection, VerificationInputs inputs)
+    private static string Verify(VerificationRecovery journal, Selection selection, VerificationInputs inputs, int step, int next)
     {
-        var expected = VerificationEvidence.For(selection);
         if (inputs != VerificationInputs.Capture()) return "drift";
         string[] build = ["build", selection.Project, "--configuration", "Release", "-m:1", "-nr:false",
             "--verbosity", "quiet", "-p:RestoreLockedMode=true", "--no-incremental",
             "-p:RestoreSources=" + Path.GetFullPath("vendor/secretkit/feed")];
-        var before = Stopwatch.GetTimestamp();
-        int buildExit = Execute("dotnet", build);
-        Publish(directory, selection.Assembly + "-build.json", JsonSerializer.Serialize(new
+        if (next <= step)
         {
-            Arguments = build[..^1].Append("-p:RestoreSources=<local>"), Exit = buildExit, Duration = Stopwatch.GetElapsedTime(before)
-        }));
-        if (buildExit != 0) return "build-failed";
-        if (inputs != VerificationInputs.Capture()) return "drift";
+            var attempt = journal.Begin(step, [.. build[..^1], "-p:RestoreSources=<local>"]);
+            int buildExit = Execute("dotnet", build, attempt: attempt);
+            string result = buildExit != 0 ? "build-failed" : inputs != VerificationInputs.Capture() ? "drift" : "passed";
+            attempt.Complete(result, buildExit, result == "passed" ? VerificationInputs.HashFile(selection.Binary) : "");
+            if (result != "passed") return result;
+        }
         string binary = VerificationInputs.HashFile(selection.Binary);
-        string results = Directory.CreateTempSubdirectory("event-verify-").FullName;
+        if (next <= step + 1)
+        {
+            string[] discovery = [selection.Binary, "--list-tests", "json", "--treenode-filter", selection.Filter,
+                "--results-directory", "<private>"];
+            string result = RunTests(journal, selection, inputs, binary, step + 1, discovery, discover: true);
+            if (result != "passed") return result;
+        }
+        string[] test = ["test", "--project", selection.Project, "--configuration", "Release", "--no-build",
+            "--verbosity", "quiet", "--", "--treenode-filter", selection.Filter, "--minimum-expected-tests",
+            selection.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture), "--results-directory",
+            "<private>", "--report-trx", "--report-trx-filename", "result.trx"];
+        return RunTests(journal, selection, inputs, binary, step + 2, test, discover: false);
+    }
+
+    private static string RunTests(VerificationRecovery journal, Selection selection, VerificationInputs inputs,
+        string binary, int step, string[] arguments, bool discover)
+    {
+        if (inputs != VerificationInputs.Capture() || binary != VerificationInputs.HashFile(selection.Binary)) return "drift";
+        var expected = VerificationEvidence.For(selection);
+        var attempt = journal.Begin(step, arguments);
+        string results = attempt.Results;
+        if (Path.Exists(results)) throw new InvalidDataException();
+        Directory.CreateDirectory(results);
+        string verdict = "interrupted";
+        string? digest = null;
+        string cleanup = "complete";
+        int exit = -1;
         try
         {
-            using var buffer = new MemoryStream();
-            string[] discovery = [selection.Binary, "--list-tests", "json", "--treenode-filter", selection.Filter,
-                "--results-directory", results];
-            if (Execute("dotnet", discovery, buffer) != 0 || !expected.Matches(selection, buffer.ToArray()))
-                return "discovery-incomplete";
-            if (inputs != VerificationInputs.Capture() || binary != VerificationInputs.HashFile(selection.Binary))
-                return "drift";
-            string[] test = ["test", "--project", selection.Project, "--configuration", "Release", "--no-build",
-                "--verbosity", "quiet", "--", "--treenode-filter", selection.Filter, "--minimum-expected-tests",
-                selection.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture), "--results-directory",
-                results, "--report-trx", "--report-trx-filename", "result.trx"];
-            var started = DateTimeOffset.UtcNow;
-            before = Stopwatch.GetTimestamp();
-            int exit = Execute("dotnet", test);
-            var ended = DateTimeOffset.UtcNow;
-            var duration = Stopwatch.GetElapsedTime(before);
-            string verdict = expected.Inspect(selection, results, started, ended, out var digest);
-            if (exit != 0 && verdict != "failed") verdict = "runner-incomplete";
-            if (inputs != VerificationInputs.Capture() || binary != VerificationInputs.HashFile(selection.Binary))
-                verdict = "drift";
-            Publish(directory, selection.Assembly + "-test.json", JsonSerializer.Serialize(new
+            using var buffer = discover ? new MemoryStream() : null;
+            arguments[Array.IndexOf(arguments, "<private>")] = results;
+            exit = Execute("dotnet", arguments, buffer, attempt);
+            if (discover)
             {
-                Version = 1, binary, started, ended, duration, exit, digest, verdict,
-                Executed = verdict is "passed" or "failed" ? selection.Minimum : (int?)null,
-                Arguments = test.Select(value => value == results ? "<private>" : value)
-            }));
-            return verdict;
+                verdict = exit == 0 && expected.Matches(selection, buffer!.ToArray()) ? "passed" : "discovery-incomplete";
+                digest = expected.Discovery;
+            }
+            else
+            {
+                verdict = expected.Inspect(selection, results, attempt.Started, DateTimeOffset.UtcNow, out digest);
+                if (exit != 0 && verdict != "failed") verdict = "runner-incomplete";
+            }
+            if (inputs != VerificationInputs.Capture() || binary != VerificationInputs.HashFile(selection.Binary)) verdict = "drift";
         }
         finally
         {
-            Directory.Delete(results, recursive: true);
+            try { Directory.Delete(results, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { cleanup = "cleanup-failed"; }
+            attempt.Complete(verdict, exit, binary, digest,
+                !discover && verdict is "passed" or "failed" ? selection.Minimum : null, cleanup);
         }
+        return cleanup == "complete" ? verdict : cleanup;
     }
 
     internal static string Git(params string[] args)
@@ -107,7 +142,8 @@ internal static class VerificationCommand
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    private static int Execute(string executable, string[] arguments, MemoryStream? capture = null)
+    private static int Execute(string executable, string[] arguments, MemoryStream? capture = null,
+        VerificationRecovery.Attempt? attempt = null)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -117,8 +153,12 @@ internal static class VerificationCommand
         using var child = Process.Start(start) ?? throw new InvalidOperationException();
         var output = Drain(child.StandardOutput.BaseStream, capture);
         var errors = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
-        child.WaitForExit();
-        Task.WhenAll(output, errors).GetAwaiter().GetResult();
+        try { attempt?.Running(child); }
+        finally
+        {
+            child.WaitForExit();
+            Task.WhenAll(output, errors).GetAwaiter().GetResult();
+        }
         return child.ExitCode;
     }
 

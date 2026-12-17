@@ -8,9 +8,70 @@ if [[ $(ps -o sid= -p "$$" | tr -d ' ') != "$$" ]]; then
     exec setsid --wait "$0" "$@"
 fi
 cd -P -- "$(dirname -- "$0")/.."
-invalid() { echo 'usage: eng/verify scope NAME [--plan]'; exit 2; }
-[[ ${1-} == scope && ${2-} =~ ^[a-z][a-z-]{0,47}$ ]] || invalid
-[[ $# == 2 || ( $# == 3 && $3 == --plan ) ]] || invalid
+invalid() { echo 'usage: eng/verify scope NAME [--plan] | status | evidence RUN | resume RUN'; exit 2; }
+valid_id() { [[ $1 =~ ^[0-9]{8}-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$ ]]; }
+private_file() {
+    [[ -f $1 && ! -L $1 && -O $1 && $(stat -c '%a:%h' "$1") == 600:1 && $(stat -c %s "$1") -le $2 ]]
+}
+inspect() {
+    local id=$1 path value scope hash
+    valid_id "$id" || return 1
+    path=.omo/evidence/${id:0:8}-contribution-feedback-loop/$id
+    [[ -d $path && -O $path && $(realpath -e "$path") == "$PWD/$path" &&
+        $(stat -c %a "$path") == 700 ]] || return 1
+    private_file "$path/state" 64 || return 1
+    read -r value <"$path/state" || return 1
+    case $value in
+        passed)
+            private_file "$path/seal" 65 || return 1
+            private_file "$path/plan.json" 16384 || return 1
+            for record in "$path"/step-{0..5}.{starting,running,done}; do
+                private_file "$record" 16384 || return 1
+            done
+            hash=$(sha256sum "$path/plan.json" "$path"/step-{0..5}.{starting,running,done} |
+                cut -d' ' -f1 | sha256sum | cut -d' ' -f1) || return 1
+            [[ $hash == "$(< "$path/seal")" ]] || return 1
+            scope=$(jq -er 'select(.Version==1 and .Lane=="pure") | .plan.Scope' "$path/plan.json") || return 1
+            [[ $scope == event-creation || $scope == api-key-issuance ]] || return 1
+            echo "$id passed $scope (historical pure checks only)"
+            if [[ ${2-} == detail ]]; then
+                jq -r 'select(.Verdict=="passed" and .Exit==0 and (.Executed|type)=="number") |
+                    "executed=\(.Executed) exit=0 skipped=0"' "$path"/step-{2,5}.done
+            fi
+            ;;
+        pending|bootstrap|starting-[0-5]) echo "$id $value (outcome unknown)" ;;
+        ready-[0-6]|blocked-*|preview|interrupted|drift|failed|build-failed|discovery-incomplete|runner-incomplete|incomplete|cleanup-failed|resumed|refused)
+            [[ $value =~ ^[a-z0-9-]{1,32}$ ]] || return 1
+            echo "$id $value" ;;
+        *) return 1 ;;
+    esac
+}
+unset EVENT_VERIFY_GENERATION
+case ${1-} in
+    status)
+        [[ $# == 1 ]] || invalid
+        shopt -s nullglob
+        for path in .omo/evidence/*-contribution-feedback-loop/*; do
+            valid_id "${path##*/}" || continue
+            inspect "${path##*/}" || echo "${path##*/} unknown"
+        done
+        exit 0 ;;
+    evidence)
+        [[ $# == 2 ]] && valid_id "$2" || invalid
+        inspect "$2" detail || { echo unknown; exit 4; }
+        exit 0 ;;
+    resume)
+        [[ $# == 2 ]] && valid_id "$2" || invalid
+        inspect "$2" || { echo unknown; exit 4; }
+        target=.omo/evidence/${2:0:8}-contribution-feedback-loop/$2
+        read -r current <"$target/state"
+        [[ $current =~ ^(ready|starting)-([0-6])$ ]] || { echo 'No eligible step. Reconcile this attempt before a new selection.'; exit 4; }
+        export EVENT_VERIFY_GENERATION=${BASH_REMATCH[2]} ;;
+    scope)
+        [[ ${2-} =~ ^[a-z][a-z-]{0,47}$ ]] || invalid
+        [[ $# == 2 || ( $# == 3 && $3 == --plan ) ]] || invalid ;;
+    *) invalid ;;
+esac
 
 day=$(date -u +%Y%m%d)
 run=$day-$(< /proc/sys/kernel/random/uuid)
@@ -27,7 +88,7 @@ publish() {
     install -m 600 /dev/stdin "$stage"
     rename --last -- "${stage#"$1"}" '' "$stage"
 }
-printf '1\n%s\n%s\n%s\n' "$PWD" "$2" "${3-run}" | publish "$dir/request"
+printf '1\n%s\n%s\n%s\n' "$PWD" "$2" "${3-$1}" | publish "$dir/request"
 state() { printf '%s\n' "$1" | publish "$dir/state"; echo "$run $1"; }
 state pending
 home=$(getent passwd "$UID" | cut -d: -f6)

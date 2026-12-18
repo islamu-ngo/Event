@@ -138,9 +138,9 @@ internal static class VerificationCommand
         string results = attempt.Results;
         if (Path.Exists(results)) throw new InvalidDataException();
         Directory.CreateDirectory(results);
-        string verdict = "interrupted";
+        string? candidate = null;
         string? digest = null;
-        string cleanup = "complete";
+        string verdict;
         int exit = -1;
         try
         {
@@ -149,30 +149,20 @@ internal static class VerificationCommand
             exit = Execute("dotnet", arguments, buffer, attempt);
             if (buffer is not null)
             {
-                verdict = exit == 0 && expected.Matches(selection, buffer.ToArray()) ? Passed : "discovery-incomplete";
+                candidate = exit == 0 && expected.Matches(selection, buffer.ToArray()) ? Passed : "discovery-incomplete";
                 digest = expected.Discovery;
             }
             else
             {
-                verdict = expected.Inspect(selection, results, attempt.Started, DateTimeOffset.UtcNow, out digest);
-                if (exit != 0 && verdict != "failed") verdict = "runner-incomplete";
+                candidate = expected.Inspect(selection, results, attempt.Started, DateTimeOffset.UtcNow, out digest);
+                if (exit != 0 && candidate != "failed") candidate = "runner-incomplete";
             }
-            if (!IsCurrent()) verdict = Drift;
         }
         finally
         {
-            cleanup = CleanResults(results);
-            attempt.Complete(verdict, exit, binary, digest,
-                !discover && verdict is Passed or "failed" ? selection.Minimum : null, cleanup);
+            verdict = attempt.CompleteTests(candidate, exit, binary, digest, discover ? null : selection.Minimum, IsCurrent);
         }
-        return cleanup == "complete" ? verdict : cleanup;
-    }
-
-    private static string CleanResults(string results)
-    {
-        try { Directory.Delete(results, recursive: true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "cleanup-failed"; }
-        return "complete";
+        return verdict;
     }
 
     internal static string Git(params string[] args)

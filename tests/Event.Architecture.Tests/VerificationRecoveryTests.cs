@@ -8,7 +8,10 @@ public sealed class VerificationRecoveryTests
     private const string Fixture = "fixture";
     private const string Passed = "passed";
     private const string Pending = "pending";
+    private const string Failed = "failed";
+    private const string Interrupted = "interrupted";
 
+    /// <summary>EVENT-6909: a reaped child still has an observable exit, not an unknown launch.</summary>
     [Test]
     public async Task ReapedChildStillProvidesEvidenceAndAFastFailureReturnsItsExitCode()
     {
@@ -33,8 +36,39 @@ public sealed class VerificationRecoveryTests
             var second = journal.Begin(1, arguments);
             int exit = VerificationCommand.Execute(shell, arguments, attempt: second);
             await Assert.That(exit).IsEqualTo(23);
-            second.Complete("failed", exit, "binary");
-            await Assert.That(journal.Status(1, out _)).IsEqualTo("failed");
+            second.Complete(Failed, exit, "binary");
+            await Assert.That(journal.Status(1, out _)).IsEqualTo(Failed);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>EVENT-6909: neither discovery nor execution may advance after a failed final capture.</summary>
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task MissingPostRunInputLeavesAttemptInterrupted(int step)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var journal = new VerificationRecovery(directory.FullName, Fixture);
+            var attempt = journal.Begin(step, ["check"]);
+            using var child = System.Diagnostics.Process.GetCurrentProcess();
+            attempt.Running(child);
+            Directory.CreateDirectory(attempt.Results);
+            string input = Path.Combine(directory.FullName, "global.json");
+            bool IsCurrent() => VerificationInputs.HashFile(input) == VerificationInputs.Digest(Fixture);
+
+            await Assert.That(() => attempt.CompleteTests(Passed, 0, "binary", "digest", step == 2 ? 3 : null, IsCurrent))
+                .Throws<FileNotFoundException>();
+            await File.WriteAllTextAsync(input, Fixture);
+            await Assert.That(journal.Status(step, out _)).IsEqualTo(Interrupted);
+            await Assert.That(Directory.Exists(attempt.Results)).IsFalse();
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(directory.FullName, "state")))
+                .IsEqualTo($"starting-{step}\n");
         }
         finally
         {
@@ -60,11 +94,11 @@ public sealed class VerificationRecoveryTests
             var journal = new VerificationRecovery(directory, Fixture);
             journal.Begin(0, ["build"]);
             var recovered = new VerificationRecovery(directory, Fixture);
-            await Assert.That(recovered.Status(0, out _)).IsEqualTo("interrupted");
+            await Assert.That(recovered.Status(0, out _)).IsEqualTo(Interrupted);
             await Assert.That(() => recovered.Begin(0, ["build"])).Throws<IOException>();
             await Assert.That(Directory.GetFiles(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal)
                 .SequenceEqual(["state", "step-0.starting"])).IsTrue();
-            await Assert.That(recovered.Status(0, out _)).IsEqualTo("interrupted");
+            await Assert.That(recovered.Status(0, out _)).IsEqualTo(Interrupted);
         }
         finally
         {
@@ -85,7 +119,7 @@ public sealed class VerificationRecoveryTests
             await Assert.That(journal.Recover(0, [])).IsEqualTo(-1);
             await Assert.That(Directory.Exists(scratch)).IsFalse();
             await Assert.That(Directory.Exists(other)).IsTrue();
-            await Assert.That(journal.Status(0, out _)).IsEqualTo("interrupted");
+            await Assert.That(journal.Status(0, out _)).IsEqualTo(Interrupted);
         }
         finally
         {
@@ -214,7 +248,7 @@ public sealed class VerificationRecoveryTests
     public async Task FullyAttemptedQueueCannotReplayAnyStep()
     {
         int next = VerificationRecovery.Next(
-            [Passed, "failed", "interrupted", Passed, "failed", Passed],
+            [Passed, Failed, Interrupted, Passed, Failed, Passed],
             expectedGeneration: 7, currentGeneration: 7,
             sameInputs: true, liveOwner: false, cleanupComplete: true);
 

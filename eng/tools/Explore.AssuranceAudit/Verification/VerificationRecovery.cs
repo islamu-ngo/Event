@@ -167,6 +167,32 @@ internal sealed class VerificationRecovery(string directory, string planHash)
                 JsonSerializer.Serialize(witness));
         }
 
+        internal string CompleteTests(string? candidate, int exit, string binary, string? digest, int? count,
+            Func<bool> isCurrent)
+        {
+            // Evidence is provisional until the post-run capture succeeds. If it throws,
+            // the journal must not advance, even if the original inputs are later restored.
+            string verdict = Interrupted;
+            string cleanup;
+            try
+            {
+                if (candidate is not null) verdict = isCurrent() ? candidate : "drift";
+            }
+            finally
+            {
+                cleanup = CleanResults();
+                Complete(verdict, exit, binary, digest, verdict is Passed or "failed" ? count : null, cleanup);
+            }
+            return cleanup == "complete" ? verdict : cleanup;
+        }
+
+        private string CleanResults()
+        {
+            try { Directory.Delete(Results, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "cleanup-failed"; }
+            return "complete";
+        }
+
         internal void Complete(string verdict, int exit, string binary, string? digest = null, int? executed = null,
             string cleanup = "complete")
         {

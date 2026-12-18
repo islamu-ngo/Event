@@ -120,6 +120,24 @@ case ${1-} in
     *) invalid ;;
 esac
 
+# Debian names util-linux rename.ul; plain rename may be the unrelated Perl tool.
+resolve_rename() {
+    local name path version help
+    for name in rename.ul rename; do
+        path=$(type -P "$name") || continue
+        version=$(LC_ALL=C "$path" --version 2>&1) || continue
+        [[ $version == *util-linux* ]] || continue
+        help=$(LC_ALL=C "$path" --help 2>&1) || continue
+        [[ $help == *--last* ]] || continue
+        printf '%s\n' "$path"
+        return 0
+    done
+    return 1
+}
+publisher=$(resolve_rename) || {
+    echo 'Verification requires util-linux rename.ul or rename with --last.' >&2
+    exit 3
+}
 day=$(date -u +%Y%m%d)
 run=$day-$(< /proc/sys/kernel/random/uuid)
 dir=.omo/evidence/$day-contribution-feedback-loop/$run
@@ -133,7 +151,7 @@ publish() {
     local stage
     stage=$(mktemp "$1.XXXXXXXX") || return 1
     if ! install -m 600 /dev/stdin "$stage" ||
-        ! rename --last -- "${stage#"$1"}" '' "$stage"; then
+        ! "$publisher" --last -- "${stage#"$1"}" '' "$stage"; then
         if [[ -e $stage ]]; then unlink -- "$stage"; fi
         return 1
     fi

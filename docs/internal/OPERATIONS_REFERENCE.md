@@ -55,6 +55,8 @@ dotnet run eng/tools/render-governance.cs                                       
 ### Execution profiles
 
 On Linux, use `eng/verify scope event-creation` or `eng/verify scope api-key-issuance` from the checkout.
+Scope and resume require util-linux `rename.ul` or `rename` with `--last` for atomic publication.
+If neither is available, the launcher exits 3 before creating a request. Read-only inspection still works.
 Append `--plan` to bootstrap the audit tool and preview the ordered pure selections without running tests.
 The launcher uses the private scratch directory below and tries `event-restoration-verification.lock` once.
 Exit 75 means busy: consult the owner rather than queueing another build. Exit 2 rejects a selection;

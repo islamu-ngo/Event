@@ -2,12 +2,15 @@ namespace Explore.AssuranceAudit.Verification;
 
 internal static class VerificationDoctor
 {
+    private const string Matched = "matched";
+    private const string Available = "available";
+
     internal static string Route(string tool, string? observation, bool dirty) => tool switch
     {
-        "graph" => observation == "matched" && !dirty ? "available" : "native-search",
-        "csharp" => observation == "available" ? "available" : "targeted-compiler",
-        "yaml" => observation == "available" ? "available" : "owning-parser",
-        "selector" => observation == "matched" ? "available" : "check-filter",
+        "graph" => observation == Matched && !dirty ? Available : "native-search",
+        "csharp" => observation == Available ? Available : "targeted-compiler",
+        "yaml" => observation == Available ? Available : "owning-parser",
+        "selector" => observation == Matched ? Available : "check-filter",
         _ => "unknown"
     };
 
@@ -30,7 +33,7 @@ internal static class VerificationDoctor
         string head = VerificationCommand.Git("rev-parse", "--verify", "HEAD").Trim();
         bool dirty = VerificationCommand.Git("--no-optional-locks", "status", "--porcelain", "--untracked-files=normal").Length != 0;
         var graph = Environment.GetEnvironmentVariable("EVENT_VERIFY_GRAPH_HEAD") == head &&
-            Environment.GetEnvironmentVariable("EVENT_VERIFY_GRAPH_SYMBOLS") == "present" ? "matched" : "unverified";
+            Environment.GetEnvironmentVariable("EVENT_VERIFY_GRAPH_SYMBOLS") == "present" ? Matched : "unverified";
         Console.WriteLine(dirty ? "Checkout: modified" : "Checkout: clean");
         Console.WriteLine($"Graph (reported): {Route("graph", graph, dirty)}. Check native declarations, callers and tests.");
         Console.WriteLine($"C# (reported): {Route("csharp", Environment.GetEnvironmentVariable("EVENT_VERIFY_CSHARP"), dirty)}.");
@@ -40,7 +43,7 @@ internal static class VerificationDoctor
             var selection = CapabilitySelection.Parse(["scope", scope, "--plan"])!;
             foreach (var project in selection.Projects)
             {
-                string filter = File.Exists(project.Project) ? "matched" : "invalid";
+                string filter = File.Exists(project.Project) ? Matched : "invalid";
                 Console.WriteLine($"{scope}: {project.Project} {project.Filter} recipe={Route("selector", filter, dirty)}");
             }
         }

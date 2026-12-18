@@ -13,6 +13,11 @@ internal static class Program
         }
 
         string repositoryRoot = Path.GetFullPath(args[0]);
+        if (args[1] == "--verify")
+        {
+            return Verification.VerificationCommand.Run(repositoryRoot, args[2..]);
+        }
+
         if (args[1] == "--census")
         {
             return Governance.CensusCli.Run(repositoryRoot, args[2..], Console.Out, Console.Error, DateOnly.FromDateTime(DateTime.UtcNow));

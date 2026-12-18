@@ -146,6 +146,20 @@ Start at [EventLifecycleController](../../src/Explore.API/Controllers/EventLifec
 
 ### Focused pilot checks
 
+Start with `eng/verify doctor` on Linux. It does not install tools, build, contact services
+or run tests. If the audit executable is absent or stale, use the manual routes below.
+Graph coverage is unverified unless the caller reports `EVENT_VERIFY_GRAPH_HEAD` and
+`EVENT_VERIFY_GRAPH_SYMBOLS=present` for a clean checkout. `EVENT_VERIFY_CSHARP=available`
+and `EVENT_VERIFY_YAML=available` describe observed availability, not diagnostic results.
+
+With the pinned SDK and [local prerequisites](OPERATIONS_REFERENCE.md#execution-profiles),
+run `eng/verify scope event-creation` for lifecycle and readiness or
+`eng/verify scope api-key-issuance` for receipt identity and serialization. Append `--plan`
+to inspect without executing those checks. Record the run ID. `eng/verify status` lists local
+observations; `eng/verify evidence RUN` inspects a run; `eng/verify resume RUN` continues only
+unstarted work after verified predecessors. See [evidence limits](TESTING.md#focused-local-evidence).
+Use the integration selections below for actual writes, authorization or cross-host behavior.
+
 **Both cards:** [ApplicationServicesRegistration](../../src/Explore.Application/ApplicationServicesRegistration.cs) registers the executor and planner and calls [AddNativeOperations](../../src/Explore.Application/OperationServicesRegistration.cs) for scoped command handlers and authorization. [PersistenceServicesRegistration](../../src/Explore.Persistence/PersistenceServicesRegistration.cs) binds both mutation boundaries, repositories, unit of work, issuance authority and instance scope factory.
 
 For code work, use the [project verification profile](../../PROJECTS.md) and [integration setup](TESTING.md). From the root, copy **one** selection below, then run the shared block. Build once per unchanged project/input. Floors count declared cases, not observed passes. Documentation-only corrections use document checks.

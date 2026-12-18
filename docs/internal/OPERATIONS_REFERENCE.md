@@ -54,6 +54,26 @@ dotnet run eng/tools/render-governance.cs                                       
 
 ### Execution profiles
 
+On Linux, use `eng/verify scope event-creation` or `eng/verify scope api-key-issuance` from the checkout.
+Scope and resume require util-linux `rename.ul` or `rename` with `--last` for atomic publication.
+If neither is available, the launcher exits 3 before creating a request. Read-only inspection still works.
+Append `--plan` to bootstrap the audit tool and preview the ordered pure selections without running tests.
+The launcher uses the private scratch directory below and tries `event-restoration-verification.lock` once.
+Exit 75 means busy: consult the owner rather than queueing another build. Exit 2 rejects a selection;
+3 indicates a prerequisite failure. A completed process is not proof of the selected cases (exit 4).
+These checks omit infrastructure, live authority and required CI.
+
+Use the login user's canonical `$HOME/.cache/agent-tmp` (0700), not a per-checkout alias.
+Allow at least 4 GiB available memory after cgroup limits and 2 GiB free in scratch and the checkout.
+The launcher checks cgroup v2 up to and including the visible root. A v1 memory controller
+on a hybrid host blocks admission because the v2 hierarchy cannot show its memory budget.
+These are admission minima, not guaranteed peak bounds. A private `.owner` pointer beside the existing
+slot records the boot, session, start ticks, request and nonce. A surviving session blocks another
+bootstrap even if its parent exited. Resolve an unknown owner before proceeding; never remove a lock
+or kill a process based on a reused PID. This coordinates cooperating launchers, not manual builds.
+Neither pure selection requests a VM or probes a container daemon. Engine capacity and identity
+are separate prerequisites for future container selections; those selections are not available here.
+
 `ISLAMU_EXECUTION_PROFILE` selects `constrained`, `balanced` (default) or `performance`. All TUnit assemblies inherit
 memory-aware concurrency through `BoundedTestDiscoveryHook` and `TestExecutionProfile`; Testcontainers builders bind
 RAM and JVM ceilings through `ContainerResourceBounds`. On low-RAM or multi-tasking machines and in agent sessions:

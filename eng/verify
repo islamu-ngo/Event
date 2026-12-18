@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# Linux entry point. The audit executable alone resolves test recipes.
+set -euo pipefail
+umask 077
+[[ $(uname -s) == Linux && -r /proc/self/stat && ! -L $0 ]] || exit 3
+# A surviving SDK child remains visible in this session even after launcher death.
+if [[ $(ps -o sid= -p "$$" | tr -d ' ') != "$$" ]]; then
+    exec setsid --wait "$0" "$@"
+fi
+cd -P -- "$(dirname -- "$0")/.."
+invalid() { echo 'usage: eng/verify scope NAME [--plan] | status | evidence RUN | resume RUN | doctor'; exit 2; }
+export GIT_MASTER=1 GIT_PAGER=cat DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true DOTNET_CLI_TELEMETRY_OPTOUT=1
+tool=eng/tools/Explore.AssuranceAudit
+output=$tool/bin/Release/net10.0
+stamp=.omo/evidence/verify-tool.sha256
+tool_source() {
+    git rev-parse --verify HEAD || return 1
+    sha256sum eng/verify global.json Directory.Build.props Directory.Packages.props .editorconfig NuGet.Config || return 1
+    find . eng eng/tools -maxdepth 1 \( -name '*.props' -o -name '*.targets' -o -name '*.rsp' \
+        -o -name .editorconfig -o -name '*.globalconfig' -o -name global.json \) -print0 |
+        LC_ALL=C sort -z | xargs -0 sha256sum || return 1
+    find "$tool" \( -name obj -o -name bin \) -prune -o \
+        \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name packages.lock.json \) \
+        -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+}
+fingerprint() {
+    [[ -d $output && $(realpath -e "$output") == "$PWD/$output" && -f $output/Explore.AssuranceAudit.dll ]] || return 1
+    [[ -z $(find "$output" -type l -print -quit) ]] || return 1
+    {
+        printf '%s\n' "$1"
+        find "$output" -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+    } | sha256sum | cut -d' ' -f1
+}
+unavailable() {
+    echo 'Verification tool unavailable or stale. No build or test attempted.'
+    echo 'Use docs/internal/DEVELOPER_GUIDE.md (Focused pilot checks): event-creation and api-key-issuance.'
+    echo 'Graph: native-search. C#: targeted-compiler. YAML: owning-parser. SDK and selectors unverified.'
+    exit 3
+}
+valid_id() { [[ $1 =~ ^[0-9]{8}-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$ ]]; }
+private_file() {
+    [[ -f $1 && ! -L $1 && -O $1 && $(stat -c '%a:%h' "$1") == 600:1 && $(stat -c %s "$1") -le $2 ]]
+}
+inspect() {
+    local id=$1 path value scope hash record root
+    valid_id "$id" || return 1
+    path=.omo/evidence/${id:0:8}-contribution-feedback-loop/$id
+    [[ -d $path && -O $path && $(realpath -e "$path") == "$PWD/$path" &&
+        $(stat -c %a "$path") == 700 ]] || return 1
+    private_file "$path/state" 64 || return 1
+    read -r value <"$path/state" || return 1
+    [[ $(stat -c %s "$path/state") == $((${#value}+1)) ]] || return 1
+    case $value in
+        passed)
+            private_file "$path/seal" 65 || return 1
+            private_file "$path/plan.json" 16384 || return 1
+            for record in "$path"/step-{0..5}.{starting,running,done}; do
+                private_file "$record" 16384 || return 1
+            done
+            hash=$(sha256sum "$path/plan.json" "$path"/step-{0..5}.{starting,running,done} |
+                cut -d' ' -f1 | sha256sum | cut -d' ' -f1) || return 1
+            [[ $hash == "$(< "$path/seal")" ]] || return 1
+            root=$(printf %s "$PWD" | sha256sum | cut -d' ' -f1) || return 1
+            scope=$(jq -ers --arg id "$id" --arg root "$root" '
+                select(length==7) | .[0] as $plan |
+                select($plan.Version==1 and $plan.id==$id and $plan.Root==$root and
+                       $plan.Lane=="pure" and $plan.plan.Preview==false and
+                       ($plan.plan.Projects|length)==2 and
+                       all(.[1:][]; .Verdict=="passed" and .Cleanup=="complete" and .Exit==0) and
+                       .[3].Executed==$plan.plan.Projects[0].Minimum and
+                       .[6].Executed==$plan.plan.Projects[1].Minimum and
+                       all(.[3,6]; (.Executed|type)=="number" and .Executed>0)) |
+                $plan.plan.Scope' "$path/plan.json" "$path"/step-{0..5}.done) || return 1
+            [[ $scope == event-creation || $scope == api-key-issuance ]] || return 1
+            echo "$id passed $scope (historical pure checks only)"
+            if [[ ${2-} == detail ]]; then
+                jq -r 'select(.Verdict=="passed" and .Exit==0 and (.Executed|type)=="number") |
+                    "executed=\(.Executed) exit=0 skipped=0"' "$path"/step-{2,5}.done
+            fi
+            ;;
+        pending|bootstrap|starting-[0-5]) echo "$id $value (outcome unknown)" ;;
+        blocked-busy|blocked-home|blocked-scratch|blocked-owner|blocked-surviving-owner|blocked-cgroup|blocked-capacity|\
+        blocked-profile|blocked-prerequisites|blocked-bootstrap|ready-[0-6]|preview|interrupted|drift|failed|build-failed|\
+        discovery-incomplete|runner-incomplete|incomplete|cleanup-failed|resumed|refused) echo "$id $value" ;;
+        *) return 1 ;;
+    esac
+}
+unset EVENT_VERIFY_GENERATION
+case ${1-} in
+    doctor)
+        [[ $# == 1 ]] || invalid
+        private_file "$stamp" 65 && [[ $(realpath -e "$stamp") == "$PWD/$stamp" ]] || unavailable
+        type -P dotnet | awk 'END {exit NR!=1}' || unavailable
+        source_id=$(tool_source | sha256sum | cut -d' ' -f1) || unavailable
+        current=$(fingerprint "$source_id") || unavailable
+        [[ $(< "$stamp") == "$current" ]] || unavailable
+        exec dotnet "$output/Explore.AssuranceAudit.dll" . --verify doctor ;;
+    status)
+        [[ $# == 1 ]] || invalid
+        shopt -s nullglob
+        for path in .omo/evidence/*-contribution-feedback-loop/*; do
+            valid_id "${path##*/}" || continue
+            inspect "${path##*/}" || echo "${path##*/} unknown"
+        done
+        exit 0 ;;
+    evidence)
+        [[ $# == 2 ]] && valid_id "$2" || invalid
+        inspect "$2" detail || { echo unknown; exit 4; }
+        exit 0 ;;
+    resume)
+        [[ $# == 2 ]] && valid_id "$2" || invalid
+        inspect "$2" || { echo unknown; exit 4; }
+        target=.omo/evidence/${2:0:8}-contribution-feedback-loop/$2
+        read -r current <"$target/state"
+        [[ $current =~ ^(ready|starting)-([0-6])$ ]] || { echo 'No eligible step. Reconcile this attempt before a new selection.'; exit 4; }
+        export EVENT_VERIFY_GENERATION=${BASH_REMATCH[2]} ;;
+    scope)
+        [[ ${2-} =~ ^[a-z][a-z-]{0,47}$ ]] || invalid
+        [[ $# == 2 || ( $# == 3 && $3 == --plan ) ]] || invalid ;;
+    *) invalid ;;
+esac
+
+# Debian names util-linux rename.ul; plain rename may be the unrelated Perl tool.
+resolve_rename() {
+    local name path version help
+    for name in rename.ul rename; do
+        path=$(type -P "$name") || continue
+        version=$(LC_ALL=C "$path" --version 2>&1) || continue
+        [[ $version == *util-linux* ]] || continue
+        help=$(LC_ALL=C "$path" --help 2>&1) || continue
+        [[ $help == *--last* ]] || continue
+        printf '%s\n' "$path"
+        return 0
+    done
+    return 1
+}
+publisher=$(resolve_rename) || {
+    echo 'Verification requires util-linux rename.ul or rename with --last.' >&2
+    exit 3
+}
+day=$(date -u +%Y%m%d)
+run=$day-$(< /proc/sys/kernel/random/uuid)
+dir=.omo/evidence/$day-contribution-feedback-loop/$run
+for part in .omo .omo/evidence "${dir%/*}"; do
+    [[ ! -L $part && ( ! -e $part || -O $part ) ]] || exit 3
+    mkdir -p "$part"
+done
+mkdir "$dir"
+# Publish a complete record or none; util-linux rename stays on the same filesystem.
+publish() {
+    local stage
+    stage=$(mktemp "$1.XXXXXXXX") || return 1
+    if ! install -m 600 /dev/stdin "$stage" ||
+        ! "$publisher" --last -- "${stage#"$1"}" '' "$stage"; then
+        if [[ -e $stage ]]; then unlink -- "$stage"; fi
+        return 1
+    fi
+}
+printf '1\n%s\n%s\n%s\n' "$PWD" "$2" "${3-$1}" | publish "$dir/request"
+state() { printf '%s\n' "$1" | publish "$dir/state"; echo "$run $1"; }
+state pending
+home=$(getent passwd "$UID" | cut -d: -f6)
+[[ $HOME == "$home" && $PWD != *$'\n'* ]] || { state blocked-home; exit 3; }
+scratch=$home/.cache/agent-tmp
+[[ ${TMPDIR-$scratch} == "$scratch" && $(realpath -e "$scratch") == "$scratch" &&
+   -O $scratch && $(stat -c %a "$scratch") == 700 ]] || { state blocked-scratch; exit 3; }
+export TMPDIR=$scratch ISLAMU_EXECUTION_PROFILE=constrained DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+export MSBUILDDISABLENODEREUSE=1 DOTNET_GCConserveMemory=5
+unset TUNIT_MAX_PARALLEL_TESTS ISLAMU_TEST_PARALLEL_LIMIT
+slot=$scratch/event-restoration-verification.lock
+[[ ! -L $slot && ( ! -e $slot || ( -O $slot && -f $slot ) ) ]] || exit 3
+[[ -e $slot ]] || touch "$slot"
+exec 9<"$slot"
+flock -n 9 || { state blocked-busy; exit 75; }
+blocked() { state "blocked-$1"; exit 3; }
+owner=$slot.owner
+boot=$(< /proc/sys/kernel/random/boot_id)
+if [[ -e $owner || -L $owner ]]; then
+    [[ -f $owner && ! -L $owner && -O $owner && $(stat -c '%a:%h' "$owner") == 600:1 &&
+       $(stat -c %s "$owner") -le 256 ]] || blocked owner
+    read -r version oldboot sid start oldrun nonce extra <"$owner" || blocked owner
+    [[ $version == 1 && $sid =~ ^[1-9][0-9]*$ && $start =~ ^[0-9]+$ && -z $extra &&
+       $oldboot =~ ^[a-f0-9-]{36}$ && $oldrun =~ ^[0-9]{8}-[a-f0-9-]{36}$ &&
+       $nonce =~ ^[0-9a-f-]{36}$ ]] || blocked owner
+    if [[ $boot == "$oldboot" ]]; then
+        sessions=$(ps -eo sid=) || blocked owner
+        if awk -v owner="$sid" '$1 == owner {found=1} END {exit !found}' <<<"$sessions"; then
+            blocked surviving-owner
+        fi
+    fi
+fi
+export EVENT_VERIFY_NONCE
+EVENT_VERIFY_NONCE=$(< /proc/sys/kernel/random/uuid)
+start=$(awk '{print $22}' "/proc/$$/stat")
+printf '1 %s %s %s %s %s\n' "$boot" "$$" "$start" "$run" "$EVENT_VERIFY_NONCE" | publish "$owner"
+
+memory=$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)
+group=$(awk -F: '
+    $1 != "0" && $2 ~ /(^|,)memory(,|$)/ {exit 1}
+    $1 == "0" {print substr($0, 4)}
+' /proc/self/cgroup) || blocked cgroup
+[[ $memory =~ ^[0-9]+$ && $group == /* && $group != *..* ]] || blocked capacity
+while :; do
+    base=/sys/fs/cgroup${group%/}
+    [[ -d $base ]] || blocked cgroup
+    if [[ -e $base/memory.max ]]; then
+        limit=$(< "$base/memory.max")
+        if [[ $limit != max ]]; then
+            current=$(< "$base/memory.current")
+            [[ $limit =~ ^[0-9]+$ && $current =~ ^[0-9]+$ ]] || blocked cgroup
+            available=$(( (limit-current)/1048576 ))
+            if (( available < memory )); then memory=$available; fi
+        fi
+    fi
+    [[ $group != / ]] || break
+    group=${group%/*}
+    group=${group:-/}
+done
+disk=$(df -Pm "$scratch" . | awk 'NR==2 || (NR>2 && $4<min) {min=$4} END {print min}')
+[[ $disk =~ ^[0-9]+$ && $disk -ge 2048 && $memory -ge 4096 ]] || blocked capacity
+export EVENT_VERIFY_MEMORY=$memory EVENT_VERIFY_DISK=$disk
+state bootstrap
+source_id=$(tool_source | sha256sum | cut -d' ' -f1) || blocked bootstrap
+dotnet build "$tool/Explore.AssuranceAudit.csproj" --configuration Release -m:1 -nr:false \
+    --no-incremental --verbosity quiet -p:RestoreLockedMode=true "-p:RestoreSources=$PWD/vendor/secretkit/feed" 9<&- |& tail -n 0 ||
+    { state blocked-bootstrap; exit 3; }
+export EVENT_VERIFY_RUN=$run
+after=$(tool_source | sha256sum | cut -d' ' -f1) || blocked bootstrap
+[[ $source_id == "$after" ]] || blocked bootstrap
+current=$(fingerprint "$source_id") || blocked bootstrap
+[[ $current =~ ^[0-9a-f]{64}$ ]] || blocked bootstrap
+printf '%s\n' "$current" | publish "$stamp" || blocked bootstrap
+result=0
+dotnet "$output/Explore.AssuranceAudit.dll" . --verify "$@" || result=$?
+if (( result == 2 )); then state refused; fi
+exit "$result"

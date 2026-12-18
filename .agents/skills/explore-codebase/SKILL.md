@@ -12,6 +12,12 @@ priority: medium
 
 Use the code-review-graph MCP tools to explore and understand the codebase.
 
+For the focused pilots, `eng/verify doctor` reports checkout and tool availability without
+building. If a graph session is lost, its revision is stale, the tree is dirty or a symbol is
+missing, record the gap. Trace native declarations, callers and tests from the
+[pilot guide](../../../docs/internal/DEVELOPER_GUIDE.md#focused-pilot-checks). An empty graph
+result is not evidence of no impact.
+
 ### Steps
 
 1. Run `list_graph_stats` to see overall codebase metrics.

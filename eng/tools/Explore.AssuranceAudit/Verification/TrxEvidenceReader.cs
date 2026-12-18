@@ -11,7 +11,8 @@ internal static class TrxEvidenceReader
     private const int MaxReportCharacters = 8 * 1024 * 1024;
     private const string Incomplete = "incomplete";
     // XML namespace identifier, not a network endpoint. Changing its scheme rejects native TRX.
-    private static readonly XNamespace Trx = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
+    private static readonly XName TestRun = XName.Get("{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}TestRun");
+    private static readonly XNamespace Trx = TestRun.Namespace;
 
     internal static string Read(
         Stream input, string assembly, IReadOnlyDictionary<Guid, string> expected,
@@ -46,7 +47,7 @@ internal static class TrxEvidenceReader
                 IgnoreComments = true
             });
             var root = XDocument.Load(reader).Root;
-            if (root is null || root.Name != Trx + "TestRun" ||
+            if (root is null || root.Name != TestRun ||
                 SingleChild(root, "Times") is not { } times ||
                 !TryTimestamp(times, "start", out var runStart) ||
                 !TryTimestamp(times, "finish", out var runFinish) ||

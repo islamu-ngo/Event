@@ -9,6 +9,7 @@ internal sealed class VerificationRecovery(string directory, string planHash)
     private const string Passed = "passed";
     private const string Interrupted = "interrupted";
     private const string State = "state";
+    private const string CleanupComplete = "complete";
 
     internal static string Plan(string id, CapabilitySelection plan, VerificationInputs inputs) =>
         JsonSerializer.Serialize(new
@@ -81,7 +82,7 @@ internal sealed class VerificationRecovery(string directory, string planHash)
         if (attempt.PlanHash != planHash || attempt.Step != index || !File.Exists(finish)) return Interrupted;
         var result = Read<Completion>(finish);
         if (result.StartHash != VerificationInputs.HashFile(start) || result.End < attempt.At ||
-            result.Cleanup != "complete" || attempt.Nonce == Guid.Empty ||
+            result.Cleanup != CleanupComplete || attempt.Nonce == Guid.Empty ||
             result.Verdict == Passed && (result.Exit != 0 || !Confirmed(prefix, attempt.Nonce)))
             return Interrupted;
         binary = result.Binary;
@@ -183,18 +184,18 @@ internal sealed class VerificationRecovery(string directory, string planHash)
                 cleanup = CleanResults();
                 Complete(verdict, exit, binary, digest, verdict is Passed or "failed" ? count : null, cleanup);
             }
-            return cleanup == "complete" ? verdict : cleanup;
+            return cleanup == CleanupComplete ? verdict : cleanup;
         }
 
         private string CleanResults()
         {
             try { Directory.Delete(Results, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "cleanup-failed"; }
-            return "complete";
+            return CleanupComplete;
         }
 
         internal void Complete(string verdict, int exit, string binary, string? digest = null, int? executed = null,
-            string cleanup = "complete")
+            string cleanup = CleanupComplete)
         {
             string start = Path.Combine(directory, $"step-{step}.starting");
             var result = new Completion
@@ -210,7 +211,7 @@ internal sealed class VerificationRecovery(string directory, string planHash)
                 Cleanup = cleanup
             };
             VerificationCommand.Publish(directory, $"step-{step}.done", JsonSerializer.Serialize(result));
-            if (verdict == Passed && cleanup == "complete")
+            if (verdict == Passed && cleanup == CleanupComplete)
                 VerificationCommand.Publish(directory, State, $"ready-{step + 1}");
         }
     }

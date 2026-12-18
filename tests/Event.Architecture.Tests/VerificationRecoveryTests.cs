@@ -10,6 +10,7 @@ public sealed class VerificationRecoveryTests
     private const string Pending = "pending";
     private const string Failed = "failed";
     private const string Interrupted = "interrupted";
+    private const string FixtureBinary = "binary";
 
     /// <summary>EVENT-6909: a reaped child still has an observable exit, not an unknown launch.</summary>
     [Test]
@@ -29,14 +30,14 @@ public sealed class VerificationRecoveryTests
             }) ?? throw new InvalidOperationException();
             await child.WaitForExitAsync();
             first.Running(child);
-            first.Complete(Passed, child.ExitCode, "binary");
+            first.Complete(Passed, child.ExitCode, FixtureBinary);
             await Assert.That(journal.Status(0, out _)).IsEqualTo(Passed);
 
             string[] arguments = [option, "exit 23"];
             var second = journal.Begin(1, arguments);
             int exit = VerificationCommand.Execute(shell, arguments, attempt: second);
             await Assert.That(exit).IsEqualTo(23);
-            second.Complete(Failed, exit, "binary");
+            second.Complete(Failed, exit, FixtureBinary);
             await Assert.That(journal.Status(1, out _)).IsEqualTo(Failed);
         }
         finally
@@ -62,7 +63,7 @@ public sealed class VerificationRecoveryTests
             string input = Path.Combine(directory.FullName, "global.json");
             bool IsCurrent() => VerificationInputs.HashFile(input) == VerificationInputs.Digest(Fixture);
 
-            await Assert.That(() => attempt.CompleteTests(Passed, 0, "binary", "digest", step == 2 ? 3 : null, IsCurrent))
+            await Assert.That(() => attempt.CompleteTests(Passed, 0, FixtureBinary, "digest", step == 2 ? 3 : null, IsCurrent))
                 .Throws<FileNotFoundException>();
             await File.WriteAllTextAsync(input, Fixture);
             await Assert.That(journal.Status(step, out _)).IsEqualTo(Interrupted);
@@ -140,7 +141,7 @@ public sealed class VerificationRecoveryTests
             {
                 var attempt = journal.Begin(step, ["check"]);
                 attempt.Running(child);
-                attempt.Complete(Passed, 0, "binary");
+                attempt.Complete(Passed, 0, FixtureBinary);
             }
             journal.Seal();
             string seal = await File.ReadAllTextAsync(Path.Combine(directory, "seal"));
